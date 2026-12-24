@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath} from "../worker/index.js";
-const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
+import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife} from "../worker/index.js";
+const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
@@ -265,4 +266,114 @@ test("public player messages and nearby waves are authenticated, rate-limited an
  await db.prepare("UPDATE public_messages SET created_at_ms=?").bind(Date.now()-86400001).run();
  assert.equal((await call("/api/public-chat","beta-secret")).j.messages.length,0);
  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+});
+
+function cadenceFixture(){
+ const db=mkDB(),env={DB:db,LLM_OWNER_UID:"owner",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"fixture-only",LLM_MODEL:"test",LLM_PUBLIC_AI:"true",LLM_PER_USER_CAP:"50",LLM_GLOBAL_CAP:"500"};
+ const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":uid,...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
+ return {db,env,call};
+}
+function delayedProvider(){
+ let start,finish,count=0;const started=new Promise(r=>start=r),gate=new Promise(r=>finish=r);
+ return {started,finish,get count(){return count},fetch:async()=>{count++;start();return gate}};
+}
+const planResult=(decisions=rulesDecisions(initialWorld()))=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions})}}],usage:{total_tokens:75}}),{status:200});
+test("public free world and player movement continue during delayed AI planning, and staggered clients share one paid cadence",{timeout:5000},async()=>{
+ const {db,call}=cadenceFixture(),p=delayedProvider(),original=globalThis.fetch;
+ const body=(state,type,extra={})=>({type,world:"public",revision:state.revision,playerRevision:state.playerRevision,...extra});
+ try{
+  globalThis.fetch=p.fetch;
+  const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+  const pending=call("/api/action","owner",body(a,"aiPlan"));await p.started;
+  const first=await call("/api/action","guest",body(b,"ruleStep",{automatic:true}));assert.equal(first.status,200);assert.equal(first.j.world.minute,510);
+  assert.ok(first.j.world.npcs.some((n,i)=>n.x!==b.world.npcs[i].x||n.y!==b.world.npcs[i].y));
+  const movement=await call("/api/action","owner",body(a,"movePath",{steps:[{x:13,y:12},{x:14,y:12}]}));assert.equal(movement.status,200);
+  const duplicate=await call("/api/action","guest",body(first.j,"aiPlan"));assert.equal(duplicate.status,200);assert.ok(duplicate.j.skipped);assert.equal(p.count,1);
+  const created=await call("/api/action","guest",body(first.j,"create",{name:"规划期间入住",personality:"新居民"}));assert.equal(created.status,200);
+  await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();
+  const second=await call("/api/action","guest",body(created.j,"ruleStep",{automatic:true}));assert.equal(second.j.world.minute,540);
+  const positions=second.j.world.npcs.map(n=>[n.id,n.x,n.y]);
+  const decisions=rulesDecisions(initialWorld());decisions.find(d=>d.id==="mi").say="一次性的烘焙计划";
+  p.finish(planResult(decisions));const planned=await pending;assert.equal(planned.status,200,JSON.stringify(planned.j));
+  assert.equal(planned.j.planReady,true);assert.equal(planned.j.advanced,false);assert.equal(planned.j.world.minute,540);
+  assert.deepEqual(planned.j.world.npcs.map(n=>[n.id,n.x,n.y]),positions);assert.equal(planned.j.world.player.x,14);assert.equal(planned.j.fallbackCount,1);
+  assert.equal(planned.j.model.used,1);assert.equal(planned.j.model.globalUsed,1);
+  const after=await call("/api/action","guest",body(planned.j,"aiPlan"));assert.ok(after.j.skipped);assert.equal(p.count,1);
+  await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();
+  const tick=await call("/api/action","guest",body(planned.j,"ruleStep",{automatic:true}));assert.equal(tick.j.world.minute,570);assert.equal(tick.j.world.lastDecision.source,"ai");assert.equal(tick.j.world.lastDecision.fallbackCount,1);
+  assert.equal(tick.j.model.globalUsed,1);assert.equal(tick.j.world.events.filter(e=>e.text.includes("一次性的烘焙计划")).length,1);
+  await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();
+  const next=await call("/api/action","guest",body(tick.j,"ruleStep",{automatic:true}));assert.equal(next.j.world.minute,600);assert.equal(next.j.world.events.filter(e=>e.text.includes("一次性的烘焙计划")).length,1);assert.equal(p.count,1);
+  assert.equal((await db.prepare("SELECT lease_token FROM public_worlds WHERE id=1").bind().first()).lease_token,null);
+ }finally{globalThis.fetch=original}
+});
+test("private asynchronous plan preserves player movement and advances free ticks without blocking",{timeout:5000},async()=>{
+ const {db,call}=cadenceFixture(),p=delayedProvider(),original=globalThis.fetch;
+ try{
+  globalThis.fetch=p.fetch;
+  const a=(await call("/api/state","owner")).j,pending=call("/api/action","owner",{type:"aiPlan",revision:a.revision});await p.started;
+  const moved=await call("/api/action","owner",{type:"movePath",revision:a.revision,steps:[{x:13,y:12}]});assert.equal(moved.status,200);
+  const step=await call("/api/action","owner",{type:"ruleStep",revision:moved.j.revision,automatic:true});assert.equal(step.j.world.minute,510);
+  const early=await call("/api/action","owner",{type:"ruleStep",revision:step.j.revision,automatic:true});assert.ok(early.j.skipped);
+  p.finish(planResult());const planned=await pending;assert.equal(planned.status,200);
+  assert.equal(planned.j.world.player.x,13);assert.equal(planned.j.world.minute,510);assert.equal(planned.j.model.used,1);
+  const again=await call("/api/action","owner",{type:"aiPlan",revision:planned.j.revision});assert.ok(again.j.skipped);assert.equal(p.count,1);
+  await db.prepare("UPDATE towns SET last_step_ms=? WHERE user_id=?").bind(Date.now()-8000,"owner").run();
+  const cheap=await call("/api/action","owner",{type:"ruleStep",revision:planned.j.revision,automatic:true});assert.equal(cheap.j.world.minute,540);assert.equal(cheap.j.world.lastDecision.source,"ai");assert.equal(cheap.j.model.used,1);
+  const guest=await call("/api/action","guest",{type:"aiPlan",revision:0});assert.equal(guest.status,403);assert.equal(p.count,1);
+ }finally{globalThis.fetch=original}
+});
+test("failed or expired paid planning releases its own lease, keeps the advanced world and counts one attempt",{timeout:5000},async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;
+ try{
+  const p=delayedProvider();globalThis.fetch=p.fetch;
+  const a=(await call("/api/state?world=public","owner")).j;
+  let pending=call("/api/action","owner",{type:"aiPlan",world:"public",revision:a.revision});await p.started;
+  const tick=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:a.revision});assert.equal(tick.j.world.minute,510);
+  p.finish(new Response("mock unavailable",{status:503}));const failed=await pending;assert.equal(failed.status,502);
+  const lease=await db.prepare("SELECT lease_token,lease_until_ms FROM public_worlds WHERE id=1").bind().first();assert.equal(lease.lease_token,null);assert.equal(lease.lease_until_ms,0);
+  const state=(await call("/api/state?world=public","owner")).j;assert.equal(state.world.minute,510);assert.equal(state.model.used,1);
+  const skip=await call("/api/action","owner",{type:"aiPlan",world:"public",revision:state.revision});assert.ok(skip.j.skipped);assert.equal(p.count,1);
+  const q=delayedProvider();globalThis.fetch=q.fetch;
+  pending=call("/api/action","owner",{type:"aiStep",world:"public",revision:state.revision});await q.started;
+  await db.prepare("UPDATE public_worlds SET lease_token=?,lease_until_ms=? WHERE id=1").bind("newer-lease",Date.now()+40000).run();
+  q.finish(planResult());const late=await pending;assert.equal(late.status,200);assert.ok(late.j.skipped);assert.equal(late.j.world.minute,510);assert.equal(late.j.model.used,2);
+  assert.equal((await db.prepare("SELECT lease_token FROM public_worlds WHERE id=1").bind().first()).lease_token,"newer-lease");
+ }finally{globalThis.fetch=original}
+});
+test("cached bounded AI intents expire, one-shot speech never repeats, and invalid actions fall back",()=>{
+ const w=initialWorld(),now=Date.now(),ds=rulesDecisions(w);
+ ds.find(d=>d.id==="mi").say="只说一次";
+ ds.find(d=>d.id==="bai").destination="invalid";
+ assert.equal(installLifePlan(w,{decisions:ds},"mock",now),1);
+ for(let i=0;i<6;i++)advanceLife(w,now+i*7000);
+ assert.equal(w.events.filter(e=>e.text.includes("只说一次")).length,1);assert.equal(w.turn,6);assert.equal(w.lastDecision.fallbackCount,1);
+ advanceLife(w,now+42000);assert.equal(w.lifePlan,undefined);assert.equal(w.lastDecision.source,"rule");
+ installLifePlan(w,{decisions:ds},"mock",now);
+ advanceLife(w,now+60001);assert.equal(w.lifePlan,undefined);
+});
+test("actual client cadence code starts no new paid request in hidden, paused or free mode and keeps cheap ticks during paid inference",async()=>{
+ const code=readFileSync("src/client.js","utf8"),part=code.slice(code.indexOf("function canAutoLife()"),code.indexOf("function startAuto("));
+ let requests=0,steps=0,resolveFetch;
+ const context=vm.createContext({W:{},auto:1,busy:false,keyPosition:null,heldKeys:new Set(),document:{hidden:false},editing:()=>false,$:()=>({open:false}),mode:"ai",planTimer:1,planPending:false,model:{canUseAI:true,configured:true,quotaReached:false},lastPlanAttempt:0,Date,worldEpoch:1,autoGeneration:1,rev:0,playerRev:0,worldMode:"public",setControls:()=>{},show:()=>{},getState:async()=>{},renderUI:()=>{},stopPlanTimer:()=>{},setFreePaused:()=>{},stopAuto:()=>{},act:async(type,data)=>{assert.equal(type,"ruleStep");assert.equal(data.automatic,true);steps++;return true},fetch:async()=>{requests++;return new Promise(r=>resolveFetch=r)}});
+ vm.runInContext(part,context);
+ context.document.hidden=true;await vm.runInContext("autoPlanTick()",context);assert.equal(requests,0);
+ context.document.hidden=false;context.mode="rule";await vm.runInContext("autoPlanTick()",context);assert.equal(requests,0);
+ context.mode="ai";context.auto=null;await vm.runInContext("autoPlanTick()",context);assert.equal(requests,0);
+ context.auto=1;const pending=vm.runInContext("autoPlanTick()",context);assert.equal(requests,1);assert.equal(context.planPending,true);
+ await vm.runInContext("autoTick()",context);assert.equal(steps,1);
+ await vm.runInContext("autoPlanTick()",context);assert.equal(requests,1);
+ context.document.hidden=true;resolveFetch({ok:true,json:async()=>({usage:{total:40},planReady:true})});await pending;assert.equal(context.planPending,false);
+ await vm.runInContext("autoPlanTick()",context);assert.equal(requests,1);
+});
+test("cadence migration adds default clocks without rewriting existing private or public saves",async()=>{
+ const db=mkDB(2),old=initialWorld();old.player.coins=81;old.minute=990;old.quest.status="complete";
+ const shared=structuredClone(old);delete shared.player;delete shared.quest;
+ await db.prepare("INSERT INTO towns(user_id,revision,state_json,updated_at) VALUES(?,7,?,?)").bind("old",JSON.stringify(old),"oldtime").run();
+ await db.prepare("INSERT INTO public_worlds(id,revision,state_json,last_step_ms) VALUES(1,9,?,123)").bind(JSON.stringify(shared)).run();
+ for(const sql of readFileSync("drizzle/0003_life_cadence.sql","utf8").split("--> statement-breakpoint"))if(sql.trim())await db.prepare(sql.trim()).bind().run();
+ const a=await db.prepare("SELECT revision,state_json,last_plan_ms,last_step_ms,lease_until_ms,lease_token FROM towns WHERE user_id=?").bind("old").first();
+ assert.equal(a.revision,7);assert.deepEqual(JSON.parse(a.state_json),old);assert.equal(a.last_plan_ms,0);assert.equal(a.last_step_ms,0);assert.equal(a.lease_until_ms,0);assert.equal(a.lease_token,null);
+ const b=await db.prepare("SELECT revision,state_json,last_plan_ms,last_step_ms FROM public_worlds WHERE id=1").bind().first();
+ assert.equal(b.revision,9);assert.deepEqual(JSON.parse(b.state_json),shared);assert.equal(b.last_plan_ms,0);assert.equal(b.last_step_ms,123);
 });

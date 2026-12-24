@@ -1,7 +1,7 @@
 // A distinct shared town, never derived from any private towns row.
 // Shared residents/events are public to participants; their own positions, quests,
 // conversations, relationships and player memories are stored independently.
-const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PERSONAL_EVENT_BASE=1000000000, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
+const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PLAN_INTERVAL_MS=45000, PERSONAL_EVENT_BASE=1000000000, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
 const PLAYER_STYLES=[["#e7c98d","#a77945"],["#a8d7bb","#4e8d72"],["#b8b8f2","#7564b3"],["#f0aebf","#af627c"],["#93c8e8","#436f9e"],["#e7bb99","#b26743"]];
 function playerStyle(p){return Number.isInteger(p.style)&&p.style>=0&&p.style<PLAYER_STYLES.length?p.style:parseInt((p.publicId||"0").slice(0,2),16)%PLAYER_STYLES.length||0}
 function freshSharedWorld(){
@@ -14,8 +14,8 @@ function freshPublicPlayer(){
  return {player:{...fresh.player,name:"旅人 "+publicId.slice(0,4).toUpperCase(),publicId},quest:fresh.quest,seq:PERSONAL_EVENT_BASE,events:[],npcDetails:{}};
 }
 async function getShared(db){
- let row=await db.prepare("SELECT revision,state_json,last_step_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first();
- if(!row){await db.prepare("INSERT OR IGNORE INTO public_worlds(id,revision,state_json) VALUES(1,0,?)").bind(JSON.stringify(freshSharedWorld())).run();row=await db.prepare("SELECT revision,state_json,last_step_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first()}
+ let row=await db.prepare("SELECT revision,state_json,last_step_ms,last_plan_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first();
+ if(!row){await db.prepare("INSERT OR IGNORE INTO public_worlds(id,revision,state_json) VALUES(1,0,?)").bind(JSON.stringify(freshSharedWorld())).run();row=await db.prepare("SELECT revision,state_json,last_step_ms,last_plan_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first()}
  return {...row,world:JSON.parse(row.state_json)};
 }
 async function getPublicPlayer(db,uid){
@@ -77,42 +77,28 @@ async function savePublicPlayer(db,uid,rev,p){
 }
 async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
- if(type==="aiStep"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
+ if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
- // World operations have their own revision and server-side clock. Other players'
- // ordinary movements never invalidate the NPC simulation or consume a model call.
- if(type==="ruleStep"||type==="aiStep"||type==="create"){
-  if(body.revision!==row.revision){
+ // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
+ if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
+  if(type!=="aiPlan"&&body.revision!==row.revision){
    if(type!=="create")return publicResponse(env,uid,{skipped:"共享小镇已由其他玩家推进。"});
    throw Object.assign(Error("共享小镇刚刚变化，请重试。"),{status:409});
   }
-  if(row.lease_until_ms>now){if(type==="create")throw Object.assign(Error("小镇正在等待 AI 计划，请稍后。"),{status:409});return publicResponse(env,uid,{skipped:"另一位玩家正在推进 AI 生活。"})}
   const w=row.world;
   if(type==="create"){
    createNPC(w,body);
-   const wr=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND lease_until_ms<=?").bind(JSON.stringify(w),row.revision,now).run();
+   const wr=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=?").bind(JSON.stringify(w),row.revision).run();
    if(wr.meta.changes!==1)throw Object.assign(Error("共享小镇刚刚变化，请重试。"),{status:409});
    return publicResponse(env,uid);
   }
   if(type==="ruleStep"){
    if(now-row.last_step_ms<PUBLIC_STEP_MS)return publicResponse(env,uid,{skipped:"共享小镇每 7 秒最多推进一次。"});
-   advance(w,rulesDecisions(w),"rule");
-   const wr=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=?,last_step_ms=? WHERE id=1 AND revision=? AND last_step_ms<=? AND lease_until_ms<=?").bind(JSON.stringify(w),now,row.revision,now-PUBLIC_STEP_MS,now).run();
+   advanceLife(w,now);
+   const wr=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=?,last_step_ms=? WHERE id=1 AND revision=? AND last_step_ms<=?").bind(JSON.stringify(w),now,row.revision,now-PUBLIC_STEP_MS).run();
    return publicResponse(env,uid,wr.meta.changes===1?{}:{skipped:"共享小镇已被其他玩家推进。"});
   }
-  // Lease protects the world from duplicate simultaneous paid plans across players.
-  const token=crypto.randomUUID(),lease=await db.prepare("UPDATE public_worlds SET lease_token=?,lease_until_ms=? WHERE id=1 AND revision=? AND lease_until_ms<=?").bind(token,now+PLANNING_LEASE_MS,row.revision,now).run();
-  if(lease.meta.changes!==1)return publicResponse(env,uid,{skipped:"另一位玩家已经在规划。"});
-  try{
-   await reserve(env,uid);
-   const m=await complete(env,NPC_SYSTEM,context({...w,quest:{title:"公共小镇",status:"available"}}),1000,true);
-   const {decisions,fallbackIds}=mergeModelDecisions(w,m.parsed);
-   advance(w,decisions,fallbackIds.length===w.npcs.length?"rule":"ai",m.parsed?.exchange,fallbackIds);
-   w.lastDecision.model=m.model;w.lastDecision.fallbackCount=fallbackIds.length;
-   const saved=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=?,last_step_ms=?,lease_token=NULL,lease_until_ms=0 WHERE id=1 AND revision=? AND lease_token=?").bind(JSON.stringify(w),Date.now(),row.revision,token).run();
-   if(saved.meta.changes!==1)throw Object.assign(Error("共享世界已变化，未覆盖其他玩家的状态。"),{status:409});
-   return publicResponse(env,uid,{usage:m.usage,fallbackCount:fallbackIds.length});
-  }finally{await db.prepare("UPDATE public_worlds SET lease_token=NULL,lease_until_ms=0 WHERE id=1 AND lease_token=?").bind(token).run()}
+  return planLife(env,uid,"public",type==="aiPlan");
  }
  // Personal activities read the current public NPC positions but write only this player's data.
  if(body.playerRevision!==p.revision)throw Object.assign(Error("你的存档已变化，请重新同步。"),{status:409});

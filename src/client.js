@@ -46,7 +46,7 @@ function renderPlayerPanel(){
  const host=$("content");if(!W)return;
  if(worldMode!=="public"){host.innerHTML='<div class="empty">个人小镇是独立存档。进入共享小镇后即可见到其他玩家。</div>';return}
  if(!$("playerList")){
-  host.innerHTML='<div class="profile player-profile"><div class="row"><h3>我的旅行者</h3><span class="pill">独立角色</span></div><form id="profileForm"><label>公开昵称<input id="nickname" maxlength="12" required></label><label>外观<select id="avatarStyle">'+AVATARS.map((a,i)=>'<option value="'+i+'">'+a[2]+'</option>').join("")+'</select></label><button class="primary" type="submit">保存角色</button></form><p class="tiny">昵称与外观仅在共享小镇公开，请勿使用真实隐私信息。</p></div><div class="row multiplayer-title"><h3>在线旅人</h3><span class="pill" id="onlineCount"></span></div><div class="player-list" id="playerList"></div><div class="chat"><div class="row chat-heading"><b>小镇公共频道</b><span class="pill">免费 · 所有玩家可见</span></div><div class="chatlog" id="publicChatLog"></div><form class="chatinput" id="publicChatForm"><input id="publicMessage" maxlength="160" placeholder="与其他旅人打招呼…" required><button type="submit" class="primary">发送</button></form></div><p class="tiny">消息公开显示，最多保留 24 小时；不要分享私人信息。与 NPC 的私人聊天不会出现在这里。</p>';
+  host.innerHTML='<div class="profile player-profile"><div class="row"><h3>我的旅行者</h3><span class="pill">独立角色</span></div><form id="profileForm"><label>公开昵称<input id="nickname" maxlength="12" required></label><label>外观<select id="avatarStyle">'+AVATARS.map((a,i)=>'<option value="'+i+'">'+a[2]+'</option>').join("")+'</select></label><button class="primary" type="submit">保存角色</button></form><p class="tiny">昵称与外观仅在共享小镇公开，请勿使用真实隐私信息。</p></div><div class="row multiplayer-title"><h3>在线旅人</h3><span class="pill" id="onlineCount"></span></div><div class="player-list" id="playerList"></div><div class="chat"><div class="row chat-heading"><b>小镇公共频道</b><span class="pill">免费 · 所有玩家可见</span></div><div class="chatlog" id="publicChatLog"></div><form class="chatinput" id="publicChatForm"><input id="publicMessage" maxlength="160" placeholder="与其他旅人打招呼…" required><button type="submit" class="primary">发送</button></form></div><p class="tiny">消息公开显示最多 24 小时；不要分享私人信息。与 NPC 的私人聊天不会出现在这里。</p>';
   $("nickname").value=W.player.name;$("avatarStyle").value=W.player.style??0;
   $("profileForm").onsubmit=async e=>{e.preventDefault();const ok=await act("profile",{name:$("nickname").value.trim(),style:Number($("avatarStyle").value)});if(ok)show("旅行者形象已更新")};
   $("publicChatForm").onsubmit=async e=>{e.preventDefault();const input=$("publicMessage"),v=input.value.trim();if(v&&await social("message",{message:v})){if(input.value.trim()===v)input.value=""}};
@@ -65,23 +65,24 @@ const actionNames={walk:"移动",read:"读书",work:"工作",rest:"休息",socia
 const npcLocation=n=>n.destination?"前往 "+sites[n.destination].name:sites[n.location]?.name||"街道";
 const isNear=n=>W&&Math.abs(W.player.x-n.x)+Math.abs(W.player.y-n.y)<=3;
 function show(msg,keep=false){clearTimeout(noticeTimer);$("notice").className="notice show";$("notice").textContent=msg;if(!keep)noticeTimer=setTimeout(()=>$("notice").className="notice",7000)}
-let freePaused=false;
+let freePaused=false,planTimer=null,planPending=false,lastPlanAttempt=0,autoGeneration=0;
 try{freePaused=sessionStorage.getItem("lumen-free-paused")==="1"}catch{}
 function setFreePaused(v){freePaused=v;try{sessionStorage.setItem("lumen-free-paused",v?"1":"0")}catch{}}
-function stopAuto(msg){if(auto)clearInterval(auto);auto=null;if(msg)show(msg);setControls()}
+function stopPlanTimer(){if(planTimer)clearInterval(planTimer);planTimer=null}
+function stopAuto(msg){if(auto)clearInterval(auto);auto=null;stopPlanTimer();autoGeneration++;if(msg)show(msg);setControls()}
 function setControls(){
  for(const id of ["step","sync","addNpc","modeAI","modeRule","worldPublic","worldPrivate"])$(id).disabled=busy||!W;
  $("play").disabled=busy||!W||!!auto;$("pause").disabled=!auto;
  $("play").textContent=auto?(mode==="ai"?"AI 自动生活中":"免费生活运行中"):mode==="ai"?"▶ AI 自动生活":"▶ 免费自动生活";
- $("autoStatus").textContent=auto?(mode==="ai"?"● AI 自主生活":"● 免费生活模拟"):"Ⅱ 已暂停";
+ $("autoStatus").textContent=auto?(mode==="ai"?(planPending?"● 正在 AI 规划 · NPC 继续走动":"● AI 规划 + 连续模拟"):"● 免费生活模拟"):"Ⅱ 已暂停";
  $("modeAI").disabled=busy||!W||!model.canUseAI||model.quotaReached;$("modeAI").textContent=model.quotaReached?"真实大模型 · 今日额度已满":model.canUseAI?"真实大模型":"真实大模型 · 免费试玩";$("modeAI").classList.toggle("active",mode==="ai");$("modeRule").classList.toggle("active",mode==="rule");$("worldPublic").classList.toggle("active",worldMode==="public");$("worldPrivate").classList.toggle("active",worldMode==="private");
- $("step").textContent=busy?"处理中…":mode==="ai"?"AI 推进 30 分钟":"模拟推进 30 分钟";
+ $("step").disabled=busy||!W||mode==="ai"&&planPending;$("step").textContent=busy?"处理中…":mode==="ai"?(planPending?"AI 规划中…":"AI 推进 30 分钟"):"模拟推进 30 分钟";
 }
-function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;model=j.model||model;if(mode==="ai"&&model.quotaReached){mode="rule";if(auto){clearInterval(auto);auto=setInterval(autoTick,7000)}}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
+function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;model=j.model||model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
 async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
-async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());stopAuto();mode="rule";renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json())}if(type==="aiStep"||type==="chat"&&mode==="ai")stopAuto();throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show("真实模型返回 · "+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
+async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
-function renderUI(){if(!W)return;updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 仅在发言和AI推进时调用；一次调用为所有居民规划行动和可选的双向对话。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程走动和交流。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 45 秒最多一次（公共世界共享节拍），不阻塞移动，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function eventHTML(e){const tag=e.kind==="social"&&e.dialogue?"居民对话 · "+(e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",social:"社交",world:"世界"}[e.kind]||"记录");const body=e.dialogue?.length?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+'</div>'+e.dialogue.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+'</div>').join(""):esc(e.text);return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'}
 
 function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
@@ -104,23 +105,40 @@ if($("chatlog"))$("chatlog").scrollTop=$("chatlog").scrollHeight;
 if($("chatMessage"))$("chatMessage").oninput=e=>draft=e.target.value;
 if($("chatForm"))$("chatForm").onsubmit=async e=>{e.preventDefault();const val=draft.trim();if(!val)return;const ok=await act("chat",{npc:n.id,message:val,mode});if(ok){draft="";renderPanel()}};
 }
-// Only rule simulation may start automatically. Paid AI stepping requires a player click.
+// The rule/intent engine keeps ticking independently while one asynchronous
+// paid plan is in flight. Only an explicitly started visible AI loop may plan.
+function canAutoLife(){return !!(W&&auto&&!busy&&!keyPosition&&!heldKeys.size&&!document.hidden&&!editing()&&!$("newDialog").open)}
 async function autoTick(){
- if(!W||!auto||busy||keyPosition||heldKeys.size||document.hidden||editing()||$("newDialog").open)return;
- const wasAI=mode==="ai";
- if(wasAI&&model.quotaReached){stopAuto();mode="rule";renderUI();startAuto({explicit:true});show("今日模型额度已达上限，继续免费生活。");return}
- const ok=await act(mode==="ai"?"aiStep":"ruleStep");
- if(wasAI&&(model.quotaReached||mode==="rule")){stopAuto();mode="rule";renderUI();startAuto({explicit:true});return}
- if(!ok){if(mode==="rule")setFreePaused(true);stopAuto()}
+ if(!canAutoLife())return;
+ const ok=await act("ruleStep",{automatic:true});
+ if(!ok&&mode==="rule"){setFreePaused(true);stopAuto()}
+}
+async function autoPlanTick(){
+ if(!canAutoLife()||mode!=="ai"||!planTimer||planPending||!model.canUseAI||!model.configured||model.quotaReached||Date.now()-lastPlanAttempt<45000)return;
+ const epoch=worldEpoch,generation=autoGeneration;lastPlanAttempt=Date.now();planPending=true;setControls();
+ try{
+  const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"aiPlan",revision:rev,playerRevision:playerRev,world:worldMode})});
+  const j=await r.json();
+  if(epoch!==worldEpoch||generation!==autoGeneration||document.hidden)return;
+  if(!r.ok){
+   mode="rule";stopPlanTimer();show(r.status===429?"今日模型额度已用尽，继续免费生活。":(j.error||"AI 规划暂时失败")+"，继续免费生活。",true);
+  }else if(j.usage){
+   show(j.planReady?"AI 规划已更新 · "+(j.usage.total??"未知")+" tokens":"AI 规划未应用；小镇继续生活。");
+  }
+  // Never replace a player's more recent move with the response snapshot.
+  // The normal free tick / state poll will also refresh pending plan and quota.
+  if(!busy&&!keyPosition&&!editing())await getState();
+ }catch(e){if(epoch===worldEpoch&&generation===autoGeneration&&!document.hidden){mode="rule";stopPlanTimer();show("AI 规划暂不可用，继续免费生活。")}}
+ finally{planPending=false;setControls();if(W&&epoch===worldEpoch&&!editing()&&!busy)renderUI()}
 }
 function startAuto({explicit=false}={}){
  if(!W||auto||busy||document.hidden)return;
  if(mode==="ai"&&!explicit)return;
  if(mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached)){show("当前模型不可用或额度已满");return}
  if(mode==="rule"){if(!explicit&&freePaused)return;if(explicit)setFreePaused(false)}
- auto=setInterval(autoTick,mode==="ai"?45000:7000);setControls();
- if(explicit&&mode==="ai")show("AI 自动生活已开启，每 45 秒调用一次模型。");
- autoTick();
+ auto=setInterval(autoTick,7000);
+ if(mode==="ai"){lastPlanAttempt=0;planTimer=setInterval(autoPlanTick,1000);show("AI 自动生活：NPC 每 7 秒推进；模型约每 45 秒规划，不阻塞走动。")}
+ setControls();autoTick();
 }
 $("sync").onclick=getState;
 async function switchWorld(next){
@@ -234,7 +252,7 @@ if(!W){ctx.restore();return}const hour=W.minute%1440/60;if(hour<6||hour>=19){rec
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];
 const activeIds=new Set(all.map(n=>n.id));for(const [id,el] of actorLabels)if(!activeIds.has(id)){el.remove();actorLabels.delete(id);delete renderPos[id];delete walkRoutes[id]}
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}
-all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=(n.id==="player"||n.id.startsWith("remote-")?5.5:2)*frame;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"||n.id===selectedVisitor){ctx.strokeStyle=n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
+all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=(n.id==="player"||n.id.startsWith("remote-")?5.5:0.85)*frame;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"||n.id===selectedVisitor){ctx.strokeStyle=n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
 const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length||dist>speed?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale);
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y};

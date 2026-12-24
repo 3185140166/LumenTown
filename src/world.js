@@ -147,5 +147,35 @@ function moveNPC(w,n,d,source){
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;
  for(const d of plans)moveNPC(w,w.npcs.find(n=>n.id===d.id),d,fallbackIds.includes(d.id)?"rule":source);
 socialExchange(w,exchange,source);w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
+// A model result is a short-lived set of inputs, not a replacement world snapshot.
+// A free authoritative tick consumes those intents and revalidates the current roster.
+// Speech and optional exchange are one-shot; destinations may persist over six ticks.
+const PLAN_TURNS=6, PLAN_LIFETIME_MS=60000;
+function installLifePlan(w,result,model,now=Date.now()){
+ const seen=new Map();
+ if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
+ let exchange=null;
+ if(Array.isArray(result?.exchange)&&result.exchange.length===2){
+  const pair=result.exchange.map(l=>({id:typeof l?.id==="string"?l.id:"",text:socialLine(l?.text)}));
+  if(pair[0].id!==pair[1].id&&pair.every(l=>l.text&&w.npcs.some(n=>n.id===l.id)))exchange=pair;
+ }
+ const fallbackCount=w.npcs.length-seen.size;
+ w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange};
+ return fallbackCount;
+}
+function advanceLife(w,now=Date.now()){
+ const plan=w.lifePlan;
+ if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
+  delete w.lifePlan;return advance(w,rulesDecisions(w),"rule");
+ }
+ const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
+ const source=fallbackIds.length===w.npcs.length?"rule":"ai";
+ advance(w,decisions,source,plan.exchange,fallbackIds);
+ // Never replay old speech even if the original plan spans several movement ticks.
+ plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;
+ w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;
+ w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型计划不完整，规则引擎继续生活。";
+ return w;
+}
 function recordChat(w,n,result,question,source){let answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));remember(n,e,"旅行者问我："+question+"；我回答："+answer);n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source});n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer}
 function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，准备"+n.goal+"。"}}
