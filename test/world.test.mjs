@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath} from "../worker/index.js";
 const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readFileSync("drizzle/0000_town.sql","utf8").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null}}}}}}};
-test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,4);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
+test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
 test("real model dispatch route simulated provider",async()=>{const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};const orig=globalThis.fetch;const makeReq=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});try{globalThis.fetch=async()=>new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:100}}),{status:200});const state=await (await route(makeReq("/api/state"),env)).json();let r=await route(makeReq("/api/action",{revision:state.revision,type:"aiStep"}),env);let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.world.lastDecision.source,"ai");assert.equal(j.world.lastDecision.model,"unit-test");assert.equal(j.model.used,1);assert.equal(j.world.minute,510);assert.equal((await (await route(makeReq("/api/state"),env)).json()).world.minute,510)}finally{globalThis.fetch=orig}});
 const together=(w)=>w.npcs.map((n,i)=>({id:n.id,destination:i===2?"garden":"cafe",action:"socialize",goal:"与朋友相处",say:""}));
-const cafeFixture=(all=false)=>{const w=initialWorld();for(const n of w.npcs.slice(0,all?3:2))Object.assign(n,{x:19,y:7,location:"cafe"});return w};
+const legacyRoster=()=>{const w=initialWorld();w.npcs=w.npcs.slice(0,3);return w};
+const cafeFixture=(all=false)=>{const w=legacyRoster();for(const n of w.npcs.slice(0,all?3:2))Object.assign(n,{x:19,y:7,location:"cafe"});return w};
 const socials=w=>w.events.filter(e=>e.kind==="social");
 test("co-located conversation shares one event and exactly one relationship bump, including old saves",()=>{
  let w=cafeFixture();delete w.socialCooldowns;
@@ -24,7 +25,7 @@ test("co-located conversation shares one event and exactly one relationship bump
  advance(w,together(w),"rule");assert.equal(socials(w).length,2);assert.equal(w.npcs[0].relationships.cheng,4);
 });
 test("no social exchange across locations or when one resident is resting",()=>{
- const w=initialWorld(),plans=together(w);plans[1].destination="library";
+ const w=legacyRoster(),plans=together(w);plans[1].destination="library";
  advance(w,plans,"ai",[{id:"bai",text:"你好"},{id:"cheng",text:"你好"}]);assert.equal(socials(w).length,0);
  plans[1].destination="cafe";plans[1].action="rest";advance(w,plans,"rule");assert.equal(socials(w).length,0);
  assert.equal(w.npcs[0].relationships.cheng,undefined);
@@ -47,7 +48,7 @@ test("API step uses one batched provider call for NPC dialogue and rule mode cos
  const orig=globalThis.fetch;let count=0;
  const req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
  try {
-  globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.match(payload.messages[0].content,/exchange/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:together(initialWorld()),exchange:[{id:"bai",text:"你在研究什么？"},{id:"cheng",text:"星光故事的来历。"}]})}}],usage:{total_tokens:100}}),{status:200})};
+  globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.match(payload.messages[0].content,/exchange/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:together(legacyRoster()),exchange:[{id:"bai",text:"你在研究什么？"},{id:"cheng",text:"星光故事的来历。"}]})}}],usage:{total_tokens:100}}),{status:200})};
   const state=await(await route(req("/api/state"),env)).json();
   await env.DB.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(cafeFixture()),"one").run();
   const response=await route(req("/api/action",{revision:state.revision,type:"aiStep"}),env),j=await response.json();assert.equal(response.status,200,JSON.stringify(j));assert.equal(count,1);assert.equal(j.model.used,1);assert.equal(socials(j.world)[0].source,"ai");
@@ -57,7 +58,7 @@ test("API step uses one batched provider call for NPC dialogue and rule mode cos
 });
 
 test("real movement is bounded, traverses legal path, and resumes an in-flight destination after reload",()=>{
- let w=initialWorld();const start={...w.npcs[0]},path=pathTo(start,{x:19,y:7});
+ let w=legacyRoster();const start={...w.npcs[0]},path=pathTo(start,{x:19,y:7});
  advance(w,together(w),"rule");const n=w.npcs[0];
  assert.deepEqual({x:n.x,y:n.y},path[4]);assert.equal(n.location,"library");assert.equal(n.destination,"cafe");assert.equal(n.action,"walk");
  assert.equal(socials(w).length,0,"same destination is not proximity");
@@ -66,7 +67,7 @@ test("real movement is bounded, traverses legal path, and resumes an in-flight d
  advance(w,changes,"rule");assert.equal(w.npcs[0].destination,undefined);assert.equal(w.npcs[0].location,"cafe");assert.equal(w.npcs[0].action,"socialize");assert.ok(socials(w).length>=1);
 });
 test("nearby walkers with different destinations may converse, distant walkers cannot",()=>{
- const w=initialWorld();
+ const w=legacyRoster();
  // From these start points they walk toward different locations and finish two tiles apart.
  Object.assign(w.npcs[0],{x:10,y:10,location:"library"});
  Object.assign(w.npcs[1],{x:19,y:10,location:"cafe"});
@@ -80,7 +81,8 @@ test("nearby walkers with different destinations may converse, distant walkers c
 test("morning schedule sends residents out of their homes immediately at new world entry",()=>{
  const w=initialWorld(),before=w.npcs.map(n=>({x:n.x,y:n.y}));
  advance(w,rulesDecisions(w),"rule");
- assert.ok(w.npcs.every((n,i)=>Math.abs(n.x-before[i].x)+Math.abs(n.y-before[i].y)>0));
+ assert.ok(w.npcs.slice(0,3).every((n,i)=>Math.abs(n.x-before[i].x)+Math.abs(n.y-before[i].y)>0));
+ assert.ok(w.npcs.slice(3).some(n=>n.action==="work"));
  assert.ok(w.npcs.some(n=>n.action==="walk"&&n.destination));
 });
 
@@ -102,4 +104,51 @@ test("enlarged map preserves legacy save coordinates and quest endpoints",()=>{
   const wasBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15]].some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
   if(!wasBlocked)assert.ok(pathTo({x,y},{x:12,y:12}),`legacy coordinate ${x},${y}`);
  }
+});
+
+test("eight defaults occupy new districts and dwell at their roles across a 48-turn simulated day",()=>{
+ const w=initialWorld();assert.equal(w.npcs.length,8);
+ assert.equal(new Set(w.npcs.map(n=>n.id)).size,8);
+ const expected={mi:"bakery",shi:"workshop",qing:"orchard",xi:"harbor",ye:"observatory"},dwell=new Set(),parkVisits=new Set();
+ for(let t=0;t<48;t++){
+  advance(w,rulesDecisions(w),"rule");
+  for(const n of w.npcs){
+   if(!n.destination&&n.action==="work"&&expected[n.id]===n.location)dwell.add(n.id);
+   if(!n.destination&&n.location==="park")parkVisits.add(n.id);
+  }
+ }
+ assert.equal(dwell.size,5,JSON.stringify([...dwell]));assert.ok(parkVisits.has("xi"));
+});
+test("old saves migrate idempotently while preserving three custom slots, people, quest and coins",async()=>{
+ const db=mkDB(),w=legacyRoster();w.schema=1;w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");
+ for(const name of ["蜜芽","旧居民二","旧居民三"])createNPC(w,{name,personality:"旧存档人物"});
+ const snapshot=structuredClone(w);await db.prepare("INSERT INTO towns(user_id,revision,state_json,updated_at) VALUES(?,0,?,?)").bind("legacy",JSON.stringify(w),"now").run();
+ const call=async()=>await(await route(new Request("https://example.test/api/state",{headers:{"oai-authenticated-user-id":"legacy"}}),{DB:db})).json();
+ const first=await call(),second=await call();assert.equal(first.world.schema,2);assert.equal(first.world.npcs.length,11);assert.equal(first.revision,1);assert.equal(second.revision,1);
+ assert.equal(new Set(first.world.npcs.map(n=>n.id)).size,11);assert.equal(new Set(first.world.npcs.map(n=>n.name)).size,11);assert.deepEqual(first.world.npcs.slice(0,6),snapshot.npcs);
+ assert.deepEqual(first.world.player,snapshot.player);assert.deepEqual(first.world.quest,snapshot.quest);assert.deepEqual(first.world,second.world);
+ assert.throws(()=>createNPC(first.world,{name:"超额",personality:"自定义"}));assert.equal(migrateWorld(first.world),false);
+ const fresh=initialWorld();for(let i=0;i<3;i++)createNPC(fresh,{name:"自定义"+i,personality:"热爱生活"});assert.equal(fresh.npcs.length,11);
+});
+test("eight-resident AI step remains one call even if a plan is missing or JSON response truncated",async()=>{
+ const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"};const original=globalThis.fetch;let count=0;
+ const req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+ try{
+  globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.equal(JSON.parse(payload.messages[1].content).residents.length,8);assert.equal(payload.max_tokens,1000);
+   const content=count===1?JSON.stringify({decisions:rulesDecisions(initialWorld()).slice(0,7)}):"{";
+   return new Response(JSON.stringify({choices:[{message:{content}}],usage:{total_tokens:120}}),{status:200})};
+  let w=await(await route(req("/api/state"),env)).json();
+  let r=await route(req("/api/action",{revision:w.revision,type:"aiStep"}),env);w=await r.json();assert.equal(r.status,200,JSON.stringify(w));assert.equal(count,1);assert.equal(w.fallbackCount,1);assert.equal(w.model.used,1);
+  r=await route(req("/api/action",{revision:w.revision,type:"aiStep"}),env);w=await r.json();assert.equal(r.status,200,JSON.stringify(w));assert.equal(count,2);assert.equal(w.fallbackCount,8);assert.equal(w.world.lastDecision.source,"rule");assert.equal(w.model.used,2);
+ }finally{globalThis.fetch=original}
+});
+test("keyboard path batches validate each adjacent tile atomically and persist without model charge",async()=>{
+ const w=initialWorld(),path=[{x:13,y:12},{x:14,y:12},{x:14,y:13}];
+ assert.deepEqual(movePlayerPath(w,{steps:path}),path);assert.deepEqual({x:w.player.x,y:w.player.y},path.at(-1));
+ assert.throws(()=>movePlayerPath(w,{steps:[{x:15,y:13},{x:17,y:13}]}));assert.deepEqual({x:w.player.x,y:w.player.y},path.at(-1));
+ const env={DB:mkDB()},req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"player",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+ const state=await(await route(req("/api/state"),env)).json();
+ const r=await route(req("/api/action",{revision:state.revision,type:"movePath",steps:path}),env),j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.keyboard,true);assert.equal(j.model.used,0);assert.equal(j.world.player.x,14);assert.equal(j.world.player.y,13);
+ const invalid=await route(req("/api/action",{revision:j.revision,type:"movePath",steps:[{x:14,y:14},{x:14,y:15}]}),env);assert.equal(invalid.status,400);
+ const reload=await(await route(req("/api/state"),env)).json();assert.equal(reload.revision,j.revision);assert.equal(reload.world.player.y,13);
 });

@@ -3,14 +3,31 @@ const ACTIONS = ["walk","read","work","rest","socialize","wander"];
 const NPCS = [
   {id:"bai",name:"白曦",role:"星光龙娘",personality:"银发、紫瞳的小龙娘，温柔、好奇、爱读书，也喜欢和居民分享知识。",color:"#d5b6fa",accent:"#a28ae1",home:"library"},
   {id:"cheng",name:"橙璃",role:"橙发学者",personality:"认真、优雅，有时傲娇。喜欢研究和整理知识，价值观是诚实与秩序。",color:"#f5bc72",accent:"#ae7344",home:"cafe"},
-  {id:"lan",name:"蓝团",role:"蓝鲸小厨",personality:"乐观、贪吃、热心。擅长照顾朋友、爱去花园里闲逛。",color:"#95cce9",accent:"#467baf",home:"garden"}
+  {id:"lan",name:"蓝团",role:"蓝鲸小厨",personality:"乐观、贪吃、热心。擅长照顾朋友、爱去花园里闲逛。",color:"#95cce9",accent:"#467baf",home:"garden"},
+  {id:"mi",name:"蜜芽",role:"面包师",personality:"热情勤快，喜欢用烘焙照顾大家，清晨开门，常去集市找新食材。",color:"#e4aa88",accent:"#b76546",home:"bakery"},
+  {id:"shi",name:"砾石",role:"工坊匠人",personality:"沉稳务实，热爱修理机械和研究新工具，常去集市采购材料。",color:"#9cb7c3",accent:"#465a72",home:"workshop"},
+  {id:"qing",name:"青禾",role:"果园养护员",personality:"亲近自然，有耐心，擅长种植，喜欢和朋友分享果实。",color:"#a5d68a",accent:"#457e49",home:"orchard"},
+  {id:"xi",name:"汐舟",role:"码头船工",personality:"开朗可靠，熟悉河道，喜欢讲旅行故事，也常去银杏公园散步。",color:"#87b6d7",accent:"#355e8a",home:"harbor"},
+  {id:"ye",name:"夜铃",role:"观星员",personality:"安静浪漫，热衷星象与传说，时常记录夜空，午后喜欢去河边散步。",color:"#aea2d9",accent:"#6f5c9f",home:"observatory"}
 ];
 const LOCS=Object.keys(PLACES);
 const bound=(v,min,max)=>Math.max(min,Math.min(max,v));
 const sText=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
 function clockDisplay(t){return "第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor((t%1440)/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
 function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,memory:[],relationships:{player:0},chat:[]}}
-function initialWorld(){return {schema:1,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
+function initialWorld(){return {schema:2,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
+// Upgrade only older saves, preserving every existing resident and player-owned field.
+function migrateWorld(w){
+ if(w.schema>=2)return false;
+ const ids=new Set(w.npcs.map(n=>n.id)),names=new Set(w.npcs.map(n=>n.name));let added=[];
+ for(const spec of NPCS){
+  if(ids.has(spec.id))continue;
+  let name=spec.name,i=1;while(names.has(name))name=spec.name+"（"+spec.role+(i++>1?i-1:"")+"）";
+  const n=makeNPC({...spec,name});w.npcs.push(n);names.add(name);ids.add(n.id);added.push(n);
+ }
+ if(added.length){const e=event(w,"world",added.map(n=>n.name).join("、")+" 搬进了小镇。");for(const n of added)remember(n,e)}
+ w.schema=2;return true;
+}
 function event(w,kind,text){const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
 function remember(n,e,summary){if(n.memory.some(m=>m.eventId===e.id))return;n.memory.push({eventId:e.id,at:e.at,text:sText(summary||e.text,210)});n.memory=n.memory.slice(-40)}
 function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
@@ -21,16 +38,49 @@ function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
 function pathTo(from,to){if(!passable(to.x,to.y))return null;const queue=[{...from,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<queue.length;i++){const v=queue[i];if(v.x===to.x&&v.y===to.y)return v.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=v.x+dx,y=v.y+dy,k=x+","+y;if(passable(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y,path:[...v.path,{x,y}]})}}}return null}
 function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");w.player.x=x;w.player.y=y;return path}
+// A short keyboard batch is atomic: every cell must be legal and adjacent.
+function movePlayerPath(w,data){
+ if(!Array.isArray(data.steps)||data.steps.length<1||data.steps.length>8)throw Error("移动批次无效");
+ let pos={x:w.player.x,y:w.player.y};const path=[];
+ for(const step of data.steps){
+  if(!step||!Number.isInteger(step.x)||!Number.isInteger(step.y)||!passable(step.x,step.y)||distance(pos,step)!==1)throw Error("移动经过了不可通行格");
+  pos={x:step.x,y:step.y};path.push(pos);
+ }
+ Object.assign(w.player,pos);return path;
+}
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
-function createNPC(w,data){if(w.npcs.length>=6)throw Error("第一版最多六位居民");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
-function rulesDecisions(w){return w.npcs.map((n,i)=>{const block=Math.floor(w.minute/60)%24;
-let destination=block<7?n.home:block<9?["plaza","garden","cafe"][i%3]:block<10?["library","cafe","garden"][i%3]:block<12?["market","workshop","bakery"][i%3]:block<14?"cafe":block<17?["park","observatory","orchard"][i%3]:block<20?["harbor","plaza","garden"][i%3]:"cottage";
-let action=block<7?"rest":block<9?"wander":block<12?["read","work","wander"][i%3]:block<14?"socialize":block<17?"wander":block<20?"socialize":"rest";
-if(n.energy<25){destination="cottage";action="rest"}
-return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""} }) }
+function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
+// Schedules are attached to character identity, not roster index. Long local work blocks
+// allow residents to settle in the new districts instead of spending the day commuting.
+const SCHEDULES={
+ bai:[[0,"library","rest"],[7,"plaza","wander"],[9,"library","read"],[12,"cafe","socialize"],[15,"library","read"],[19,"plaza","wander"],[21,"library","rest"]],
+ cheng:[[0,"cafe","rest"],[7,"garden","wander"],[9,"cafe","work"],[12,"cafe","socialize"],[14,"library","read"],[18,"plaza","socialize"],[21,"cafe","rest"]],
+ lan:[[0,"garden","rest"],[7,"cafe","wander"],[9,"bakery","work"],[12,"cafe","socialize"],[15,"garden","wander"],[18,"plaza","socialize"],[21,"garden","rest"]],
+ mi:[[0,"bakery","rest"],[6,"bakery","work"],[11,"market","socialize"],[14,"bakery","work"],[17,"orchard","wander"],[20,"bakery","rest"]],
+ shi:[[0,"workshop","rest"],[7,"workshop","work"],[10,"market","work"],[12,"workshop","rest"],[14,"workshop","work"],[18,"market","socialize"],[21,"workshop","rest"]],
+ qing:[[0,"orchard","rest"],[7,"orchard","work"],[11,"bakery","socialize"],[14,"orchard","work"],[18,"orchard","rest"]],
+ xi:[[0,"harbor","rest"],[7,"harbor","work"],[12,"park","socialize"],[15,"harbor","work"],[20,"harbor","rest"]],
+ ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]]
+};
+const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
+function rulesDecisions(w){return w.npcs.map(n=>{
+ const block=Math.floor(w.minute/60)%24,schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE;
+ let [,destination,action]=schedule.slice().reverse().find(([start])=>block>=start);
+ if(n.energy<25){destination=PLACES[n.home]?n.home:"cottage";action="rest"}
+ return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""};
+})}
+function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&ACTIONS.includes(d.action)}
+function cleanPlan(d){return {id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)}}
+function mergeModelDecisions(w,result){
+ const seen=new Map();
+ if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
+ const fallbackIds=[];
+ const decisions=rulesDecisions(w).map(d=>{if(seen.has(d.id))return seen.get(d.id);fallbackIds.push(d.id);return d});
+ return {decisions,fallbackIds};
+}
 function normalizeDecisions(w,result){if(!result||!Array.isArray(result.decisions))throw Error("模型返回的行动列表不完整");
-const seen=new Set();let arr=[];for(const d of result.decisions){if(!w.npcs.some(n=>n.id===d.id)||seen.has(d.id)||!LOCS.includes(d.destination)||!ACTIONS.includes(d.action))continue;seen.add(d.id);arr.push({id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)})}
+const seen=new Set();let arr=[];for(const d of result.decisions){if(!validPlan(w,d)||seen.has(d.id))continue;seen.add(d.id);arr.push(cleanPlan(d))}
 if(arr.length!==w.npcs.length)throw Error("模型没有返回每位居民的有效计划");return arr}
 // At most one conversation per step, with a per-pair cooldown of three turns.
 const SOCIAL_COOLDOWN=3;
@@ -45,8 +95,8 @@ function socialPairs(w,turn=w.turn){
 }
 function socialLine(v){return typeof v==="string"?sText(v,60):""}
 function ruleExchange(a,b){
- const openings={bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
- const responses={bai:"我想读些新故事，再把有趣的发现记下来。",cheng:"我在整理今天的计划，等会儿想读一读资料。",lan:"我想逛逛花园，再想想朋友们爱吃什么！"};
+ const openings={mi:"今天想尝尝什么口味的面包？",shi:"最近有什么想修理的东西？",qing:"今天的果园很适合散步，你想去看看吗？",xi:"河面今天很平静，你想听旅行故事吗？",ye:"昨晚的星空很漂亮，你喜欢看星星吗？",bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
+ const responses={mi:"我正在准备新鲜的面包，等会儿来尝尝吧。",shi:"我想去工坊做些新工具，有需要可以来找我。",qing:"果园里有新鲜的果子，我打算摘一些。",xi:"我想沿河走走，晚些时候回码头。",ye:"我想记录新的星象，夜晚来观星台吧！",bai:"我想读些新故事，再把有趣的发现记下来。",cheng:"我在整理今天的计划，等会儿想读一读资料。",lan:"我想逛逛花园，再想想朋友们爱吃什么！"};
  return [{id:a.id,text:openings[a.id]||"很高兴在这里遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
 }
 function socialExchange(w,proposal,source){
@@ -71,8 +121,8 @@ const NPC_STEP_TILES=5;
 function moveNPC(w,n,d,source){
  const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
  // Finish a planned journey rather than repeatedly replacing its destination.
- if(continuing&&!(n.energy<25&&n.destination!=="cottage"))d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};
- if(n.energy<25)d={id:n.id,destination:"cottage",action:"rest",goal:"回小屋休息",say:""};
+ if(continuing&&!(n.energy<25&&n.destination!==n.home))d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};
+ if(n.energy<25)d={id:n.id,destination:PLACES[n.home]?n.home:"cottage",action:"rest",goal:"回到住处休息",say:""};
  const p=PLACES[d.destination],route=pathTo(n,p);
  if(route===null)throw Error("居民目的地不可达");
  const wasJourney=n.destination===d.destination;
@@ -90,12 +140,12 @@ function moveNPC(w,n,d,source){
   delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;
   if(arrived){const e=event(w,source,n.name+" 抵达"+p.name+"："+n.goal);remember(n,e)}
  }
- n.energy=bound(n.energy+(n.action==="rest"?14:-4),0,100);
+ n.energy=bound(n.energy+({rest:14,work:-3,walk:-3,read:-1,wander:-2,socialize:-1}[n.action]??-2),0,100);
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
 }
-function advance(w,decisions,source,exchange){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;
- for(const d of plans)moveNPC(w,w.npcs.find(n=>n.id===d.id),d,source);
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;
+ for(const d of plans)moveNPC(w,w.npcs.find(n=>n.id===d.id),d,fallbackIds.includes(d.id)?"rule":source);
 socialExchange(w,exchange,source);w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
 function recordChat(w,n,result,question,source){let answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));remember(n,e,"旅行者问我："+question+"；我回答："+answer);n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source});n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer}
 function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，准备"+n.goal+"。"}}

@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
 let W=null,rev=0,model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
+let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
 const T=32,C=MAP_CONFIG.width,R=MAP_CONFIG.height;let tick=0;const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dt=t=>"第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor(t%1440/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
@@ -19,16 +20,16 @@ function setControls(){
  $("modeAI").classList.toggle("active",mode==="ai");$("modeRule").classList.toggle("active",mode==="rule");
  $("step").textContent=busy?"处理中…":mode==="ai"?"AI 推进 30 分钟":"模拟推进 30 分钟";
 }
-function apply(j){const old=W;W=j.world;rev=j.revision;model=j.model||model;if(!old){renderPos={};walkRoutes={}}else{for(const n of [...W.npcs,{...W.player,id:"player"}]){const p=n.id==="player"?old.player:old.npcs.find(a=>a.id===n.id);if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
-async function getState(){if(busy)return;busy=true;setControls();try{const r=await fetch("/api/state",{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
-async function act(type,data={}){if(!W||busy)return false;busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,...data})});const j=await r.json();if(!r.ok){if(r.status===409){const latest=await fetch("/api/state");if(latest.ok)apply(await latest.json())}if(type==="aiStep"||type==="chat"&&mode==="ai")stopAuto();throw Error(j.error||"操作失败")}apply(j);if(j.usage){show("真实模型调用成功 · "+(j.usage.total??"未知")+" tokens");}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
+function apply(j){const old=W;W=j.world;rev=j.revision;model=j.model||model;if(!old){renderPos={};walkRoutes={}}else{for(const n of [...W.npcs,{...W.player,id:"player"}]){const p=n.id==="player"?old.player:old.npcs.find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
+async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state",{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
+async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,...data})});const j=await r.json();if(!r.ok){if(r.status===409){const latest=await fetch("/api/state");if(latest.ok)apply(await latest.json())}if(type==="aiStep"||type==="chat"&&mode==="ai")stopAuto();throw Error(j.error||"操作失败")}apply(j);if(j.usage){show("真实模型返回 · "+(j.usage.total??"未知")+" tokens"+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel()}
-function renderUI(){if(!W)return;$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured?"ok":"bad");$("modelTag").textContent=model.configured?"● "+(model.provider||"真实模型")+" 已配置":"○ 模型未配置";$("usage").textContent="API 今日 "+model.used+"/"+model.cap;$("modelNote").textContent=mode==="ai"?"模型："+model.model+" · 仅在发言和AI推进时调用；一次调用为所有居民规划行动和可选的双向对话。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程走动和交流。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured?"ok":"bad");$("modelTag").textContent=model.configured?"● "+(model.provider||"真实模型")+" 已配置":"○ 模型未配置";$("usage").textContent="API 今日 "+model.used+"/"+model.cap;$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=mode==="ai"?"模型："+model.model+" · 仅在发言和AI推进时调用；一次调用为所有居民规划行动和可选的双向对话。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程走动和交流。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function eventHTML(e){const tag=e.kind==="social"&&e.dialogue?"居民对话 · "+(e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",social:"社交",world:"世界"}[e.kind]||"记录");const body=e.dialogue?.length?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+'</div>'+e.dialogue.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+'</div>').join(""):esc(e.text);return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'}
 
-function renderPanel(){if(!W)return;let n=W.npcs.find(n=>n.id===selected);let html="";
+function renderPanel(){if(!W)return;let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
 if(tab==="people"){
-html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="48" height="48" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
+html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
 html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div><p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p><div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button>';
 if(W.quest.status==="available"&&n.id===W.quest.from)html+='<button class="primary" id="questAction">接受送书任务</button>';
 if(W.quest.status==="accepted"&&n.id===W.quest.to)html+='<button class="primary" id="questAction">交付故事集</button>';
@@ -38,9 +39,9 @@ let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+(
 }else if(tab==="memory"){
 html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div><div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(m=>'<div class="event"><span class="stamp">事件 #'+m.eventId+' · '+esc(dt(m.at))+'</span>'+esc(m.text)+'</div>').join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
 }else{html='<div class="journal">'+W.events.slice().reverse().map(eventHTML).join("")+'</div><p class="tiny">AI 行动、规则移动、任务与社交分别标记来源；所有状态由游戏引擎验证后写入存档。</p>'}
-$("content").innerHTML=html;
+$("content").innerHTML=html;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
 document.querySelectorAll("[data-npc]").forEach(b=>b.onclick=()=>{draft="";selected=b.dataset.npc;renderPanel()});
-document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.id===c.dataset.portrait),g=c.getContext("2d");g.imageSmoothingEnabled=false;sprite(g,24,29,a,1.6,0)});
+document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.id===c.dataset.portrait),g=c.getContext("2d");g.imageSmoothingEnabled=false;sprite(g,28,36,a,1.9,0)});
 if($("go"))$("go").onclick=()=>act("move",{x:n.x,y:n.y});if($("questAction"))$("questAction").onclick=()=>act("quest",{npc:n.id});if($("questGo"))$("questGo").onclick=()=>{selected=W.quest.status==="available"?W.quest.from:W.quest.to;let a=W.npcs.find(n=>n.id===selected);setTab("people");act("move",{x:a.x,y:a.y})};
 if($("chatlog"))$("chatlog").scrollTop=$("chatlog").scrollHeight;
 if($("chatMessage"))$("chatMessage").oninput=e=>draft=e.target.value;
@@ -48,7 +49,7 @@ if($("chatForm"))$("chatForm").onsubmit=async e=>{e.preventDefault();const val=d
 }
 // Only rule simulation may start automatically. Paid AI stepping requires a player click.
 async function autoTick(){
- if(!W||!auto||busy||document.hidden||document.activeElement?.id==="chatMessage"||$("newDialog").open)return;
+ if(!W||!auto||busy||keyPosition||heldKeys.size||document.hidden||document.activeElement?.id==="chatMessage"||$("newDialog").open)return;
  const ok=await act(mode==="ai"?"aiStep":"ruleStep");
  if(!ok){if(mode==="rule")setFreePaused(true);stopAuto()}
 }
@@ -77,10 +78,16 @@ function rnd(x,y){let z=(x*92837111+y*689287499)>>>0;z=(z^(z>>>13))*1274126177;r
 function sprite(g,x,y,n,scale=2,phase=0){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player";let walking=phase>0?Math.sin(phase)*1.5:0;
 rect(g,-7,8,14,2,"#213c36");if(n.id==="bai"){rect(g,-10,-4,5,8,accent);rect(g,5,-4,5,8,accent);rect(g,-8,-7,4,4,color);rect(g,4,-7,4,4,color);rect(g,7,3,5,3,color);rect(g,10,1,2,3,accent)}
 if(n.id==="lan"){rect(g,6,4,6,3,accent);rect(g,10,2,3,5,color)}
-rect(g,-5,5+walking,4,4,"#343746");rect(g,1,5-walking,4,4,"#343746");rect(g,-6,-2,12,8,accent);rect(g,-4,-2,8,8,isPlayer?"#e7d095":color);rect(g,-7,-1,3,5,"#f9d6bc");rect(g,4,-1,3,5,"#f9d6bc");
-rect(g,-7,-12,14,11,"#4d4c59");rect(g,-6,-13,12,10,color);rect(g,-8,-10,3,8,color);rect(g,5,-10,3,8,color);rect(g,-4,-9,8,7,"#f9dfca");rect(g,-4,-7,2,3,isPlayer?"#414356":accent);rect(g,2,-7,2,3,isPlayer?"#414356":accent);rect(g,-4,-7,1,1,"#fff");rect(g,2,-7,1,1,"#fff");rect(g,-1,-3,2,1,"#bd7c7b");rect(g,-4,-11,8,2,color);
+rect(g,-5,5+walking,4,4,"#343746");rect(g,1,5-walking,4,4,"#343746");rect(g,-6,-2,12,8,accent);rect(g,-4,-2,8,8,isPlayer?"#e7d095":color);rect(g,-4,-2,8,1,"#fff1cb");rect(g,-3,4,6,1,accent);rect(g,-1,0,2,5,accent);rect(g,-7,-1,3,5,"#f9d6bc");rect(g,4,-1,3,5,"#f9d6bc");
+rect(g,-7,-12,14,11,"#4d4c59");rect(g,-6,-13,12,10,color);rect(g,-8,-10,3,8,color);rect(g,5,-10,3,8,color);rect(g,-4,-9,8,7,"#f9dfca");rect(g,-4,-7,2,3,isPlayer?"#414356":accent);rect(g,2,-7,2,3,isPlayer?"#414356":accent);rect(g,-4,-7,1,1,"#fff");rect(g,2,-7,1,1,"#fff");rect(g,-1,-3,2,1,"#bd7c7b");rect(g,-4,-4,2,1,"#e6a29a");rect(g,2,-4,2,1,"#e6a29a");rect(g,-4,-11,8,2,color);rect(g,-5,-12,7,1,"#fff4d2");
 if(n.id==="bai"){rect(g,-8,-16,3,5,"#e8dafa");rect(g,5,-16,3,5,"#e8dafa");rect(g,-8,-16,2,2,accent);rect(g,6,-16,2,2,accent)}
 if(n.id==="lan"){rect(g,-2,-16,4,4,accent);rect(g,0,-17,4,2,color);rect(g,-2,-15,5,2,color)}
+// Original distinctive job silhouettes and accessories.
+if(n.id==="mi"){rect(g,-6,-18,12,5,"#fff1d9");rect(g,-8,-15,16,3,"#f6e6c8");rect(g,-4,1,8,6,"#f2e1c7");rect(g,-2,2,4,2,"#bc6e48")}
+if(n.id==="shi"){rect(g,-7,-15,14,3,"#455b74");rect(g,-9,-12,18,2,"#627b91");rect(g,-6,0,3,7,"#8c6b4c");rect(g,3,0,3,7,"#8c6b4c");rect(g,8,0,2,8,"#b7b3a0")}
+if(n.id==="qing"){rect(g,-7,-16,14,4,"#ddc078");rect(g,-10,-12,20,2,"#bc9454");rect(g,-6,0,12,3,"#39764c");rect(g,8,3,4,5,"#8d653a");rect(g,8,3,4,2,"#d6b76b")}
+if(n.id==="xi"){rect(g,-8,-13,16,3,"#315f8d");rect(g,-5,-16,10,3,"#f3e6c7");rect(g,7,-11,4,5,"#315f8d");rect(g,-5,1,10,2,"#eff1d7");rect(g,-5,4,10,1,"#eff1d7")}
+if(n.id==="ye"){rect(g,-8,-5,4,10,"#54467e");rect(g,4,-5,4,10,"#54467e");rect(g,-8,-16,16,3,"#574975");rect(g,-4,-19,9,3,"#7a68a4");rect(g,4,-18,3,3,"#f4d88b");rect(g,8,1,3,6,"#a8d5d9")}
 if(isPlayer){rect(g,-8,-13,16,3,"#b18d52");rect(g,-6,-16,12,3,"#e2cd8c");rect(g,-4,-17,8,2,"#f8e2a3")}
 g.restore()}
 function tree(x,y){rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,"#275a44");rect(ctx,x+1,y+10,30,11,"#315e45");rect(ctx,x+8,y,18,22,"#3b8554");rect(ctx,x+4,y+7,25,10,"#548f5a");rect(ctx,x+10,y+3,10,4,"#79a962");rect(ctx,x+2,y+15,7,5,"#386b4a")}
@@ -142,18 +149,64 @@ function updateCamera(){const p=renderPos.player||(W?{x:W.player.x*T+16,y:W.play
  else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
-function animate(){requestAnimationFrame(animate);tick++;updateCamera();updateMapLabels();ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
+const actorLabels=new Map();
+function actorLabel(n,x,y){
+ let el=actorLabels.get(n.id);
+ if(!el){el=document.createElement("span");el.className="actor-name";$("mapLabels").append(el);actorLabels.set(n.id,el)}
+ const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
+ const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;if(el.textContent!==n.name)el.textContent=n.name;
+ el.classList.toggle("highlight",n.id===selected||n.id==="player");
+ if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
+}
+let lastFrame=performance.now();
+function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
 if(!W){ctx.restore();return}const hour=W.minute%1440/60;if(hour<6||hour>=19){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
-let all=[...W.npcs,{...W.player,id:"player",color:"#edd3a4",accent:"#ae814c",name:"你"}];
+let all=[...W.npcs,{...W.player,...(keyPosition||{}),id:"player",color:"#edd3a4",accent:"#ae814c",name:"你"}];
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}
-all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=n.id==="player"?5:2;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"){ctx.strokeStyle=n.id==="player"?"#f6d776":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
-const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),offset=route.length||dist>speed?0:(idx-(group.length-1)/2)*24;
-sprite(ctx,p.x+offset,p.y-3+Math.sin(tick/30)*.9,n,1.55,dist>speed?tick/5:0);label(n.name,p.x+offset,p.y-32,n.id===selected||n.id==="player")}
+all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=(n.id==="player"?5.5:2)*frame;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"){ctx.strokeStyle=n.id==="player"?"#f6d776":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
+const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length||dist>speed?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale);
+const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
+hitPos[n.id]={x:p.x+spread,y:p.y};
+sprite(ctx,p.x+spread,p.y-3+Math.sin(tick/30)*.9,n,size,dist>speed?tick/5:0);actorLabel(n,p.x+spread,p.y-size*21-6)}
 const latest=W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 ctx.restore();
 }
-canvas.addEventListener("click",e=>{if(!W||busy)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;const n=W.npcs.find(a=>{const p=renderPos[a.id];return p&&Math.abs(px-p.x)<22&&Math.abs(py-p.y)<35});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
-document.addEventListener("keydown",e=>{if(!W||busy||$("newDialog").open||/INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName))return;let d=({ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]})[e.key];if(d){e.preventDefault();act("move",{x:W.player.x+d[0],y:W.player.y+d[1]})}});
+canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
+// Held input predicts legal tiles immediately and sends a short, validated batch
+// to the authoritative world. It does not require an LLM call.
+const DIRECTIONS={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
+function rollbackKeyboard(){
+ keyQueue=[];keyPosition=null;heldKeys.clear();if(W){renderPos.player={x:W.player.x*T+16,y:W.player.y*T+16};walkRoutes.player=[]}
+}
+async function flushKeyboard(){
+ if(keyboardSending||busy||!keyQueue.length||!W)return;
+ keyboardSending=true;lastFlush=performance.now();const steps=keyQueue.splice(0,8);
+ const ok=await act("movePath",{steps});keyboardSending=false;
+ if(!ok){rollbackKeyboard();return}
+ if(keyQueue.length&&(!heldKeys.size||keyQueue.length>=2))flushKeyboard();
+ else if(!heldKeys.size&&!keyQueue.length)keyPosition=null;
+}
+function keyboardTick(){
+ if(!W||document.hidden||$("newDialog").open)return;
+ if(!heldKeys.size){if(keyQueue.length)flushKeyboard();else if(!keyboardSending)keyPosition=null;return}
+ if(busy&&!keyboardSending)return;
+ if((walkRoutes.player||[]).length>=3||keyQueue.length>=6)return;
+ const d=Array.from(heldKeys.values()).at(-1),pos=keyPosition||{x:W.player.x,y:W.player.y},next={x:pos.x+d[0],y:pos.y+d[1]};
+ if(mapPassable(next.x,next.y)){
+  if(!keyPosition){keyPosition=pos;renderPos.player||={x:pos.x*T+16,y:pos.y*T+16};walkRoutes.player=[]}
+  keyPosition=next;keyQueue.push(next);(walkRoutes.player||=[]).push({x:next.x*T+16,y:next.y*T+16});
+ }
+ if(keyQueue.length>=2||performance.now()-lastFlush>=220)flushKeyboard();
+}
+function releaseKeys(){heldKeys.clear();flushKeyboard();if(!keyQueue.length&&!keyboardSending)keyPosition=null}
+document.addEventListener("keydown",e=>{
+ const d=DIRECTIONS[e.key.toLowerCase()];if(!W||!d||$("newDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
+ e.preventDefault();if(e.repeat||heldKeys.has(e.key.toLowerCase()))return;
+ heldKeys.set(e.key.toLowerCase(),d);keyboardTick();
+});
+document.addEventListener("keyup",e=>{if(heldKeys.delete(e.key.toLowerCase())&&!heldKeys.size)releaseKeys()});
+window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
+setInterval(keyboardTick,105);
 animate();getState().then(()=>startAuto());
