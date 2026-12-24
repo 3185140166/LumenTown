@@ -78,7 +78,16 @@ async function route(request,env){
  if(path==="/api/health"&&request.method==="GET")return json({online:true,model:details(env,0,null),database:!!env.DB});
  if(!uid)return json({error:"请登录 ChatGPT 后再进入小镇。",signIn:"/signin-with-chatgpt?return_to=/"},401);
  if(!env.DB)return json({error:"数据库尚未配置。"},503);
- try{if(path==="/api/state"&&request.method==="GET"){if(u.searchParams.get("world")==="public")return json(await publicResponse(env,uid));let {world,revision}=await getWorld(env.DB,uid);return json({world,revision,worldMode:"private",model:await modelDetails(env,uid,"private")})}
+ try{
+ if(path==="/api/presence"&&request.method==="GET")return json(await presence(env,uid));
+ if(path==="/api/public-chat"&&request.method==="GET")return json({messages:await publicMessages(env.DB)});
+ if(path==="/api/public-chat"&&request.method==="POST"){
+  if(request.headers.get("origin")&&request.headers.get("origin")!==u.origin)return json({error:"请求来源无效"},403);
+  if(Number(request.headers.get("content-length")||0)>2000)return json({error:"请求太大"},413);
+  const raw=await request.text();if(raw.length>2000)return json({error:"请求太大"},413);
+  return json(await publicSocial(env,uid,JSON.parse(raw)));
+ }
+ if(path==="/api/state"&&request.method==="GET"){if(u.searchParams.get("world")==="public")return json(await publicResponse(env,uid));let {world,revision}=await getWorld(env.DB,uid);return json({world,revision,worldMode:"private",model:await modelDetails(env,uid,"private")})}
  if(path==="/api/action"&&request.method==="POST"){if(request.headers.get("origin")&&request.headers.get("origin")!==u.origin)return json({error:"请求来源无效"},403);if(Number(request.headers.get("content-length")||0)>16000)return json({error:"请求太大"},413);const raw=await request.text();if(raw.length>16000)return json({error:"请求太大"},413);const body=JSON.parse(raw);if(body?.world==="public")return json(await publicAction(env,uid,body));return json(await perform(env,uid,body))}
  return json({error:"路径不存在"},404)
  }catch(e){return json({error:sText(e.message,180)||"请求失败"},e.status||400)}

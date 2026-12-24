@@ -1,7 +1,9 @@
 // A distinct shared town, never derived from any private towns row.
 // Shared residents/events are public to participants; their own positions, quests,
 // conversations, relationships and player memories are stored independently.
-const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PERSONAL_EVENT_BASE=1000000000;
+const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PERSONAL_EVENT_BASE=1000000000, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
+const PLAYER_STYLES=[["#e7c98d","#a77945"],["#a8d7bb","#4e8d72"],["#b8b8f2","#7564b3"],["#f0aebf","#af627c"],["#93c8e8","#436f9e"],["#e7bb99","#b26743"]];
+function playerStyle(p){return Number.isInteger(p.style)&&p.style>=0&&p.style<PLAYER_STYLES.length?p.style:parseInt((p.publicId||"0").slice(0,2),16)%PLAYER_STYLES.length||0}
 function freshSharedWorld(){
  const w=initialWorld();delete w.player;delete w.quest;
  for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
@@ -33,15 +35,40 @@ function extractPersonal(w){
  return {player:w.player,quest:w.quest,seq:w.seq,events:w.events.filter(e=>e.id>=PERSONAL_EVENT_BASE).slice(-100),npcDetails};
 }
 async function touchPublicPlayer(db,uid,prior){
- if(Date.now()-prior.active_at_ms>=15000)await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id=? AND active_at_ms<=?").bind(Date.now(),uid,Date.now()-15000).run();
+ if(Date.now()-prior.active_at_ms>=HEARTBEAT_MS)await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id=? AND active_at_ms<=?").bind(Date.now(),uid,Date.now()-HEARTBEAT_MS).run();
 }
-async function otherVisitors(db,uid){
- const r=await db.prepare("SELECT state_json FROM public_players WHERE user_id<>? AND active_at_ms>=? ORDER BY active_at_ms DESC LIMIT 24").bind(uid,Date.now()-90000).all();
- return (r.results||[]).flatMap(row=>{try{const p=JSON.parse(row.state_json).player;if(!p.publicId||!mapPassable(p.x,p.y))return [];return [{id:"remote-"+p.publicId,name:p.name,x:p.x,y:p.y,role:"其他玩家"}]}catch{return []}});
+async function otherVisitors(db,uid,now=Date.now()){
+ const r=await db.prepare("SELECT json_extract(state_json,'$.player.publicId') AS publicId,json_extract(state_json,'$.player.name') AS name,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y,json_extract(state_json,'$.player.style') AS style FROM public_players WHERE user_id<>? AND active_at_ms>=? ORDER BY active_at_ms DESC LIMIT 24").bind(uid,now-PRESENCE_TTL_MS).all();
+ return (r.results||[]).flatMap(p=>{if(!p.publicId||!mapPassable(p.x,p.y))return [];return [{id:"remote-"+p.publicId,name:p.name,x:p.x,y:p.y,style:playerStyle(p),role:"其他玩家"}]});
+}
+async function presence(env,uid){
+ const db=env.DB,p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
+ const now=Date.now(),visitors=await otherVisitors(db,uid,now);
+ const count=await db.prepare("SELECT COUNT(*) AS n FROM public_players WHERE active_at_ms>=?").bind(now-PRESENCE_TTL_MS).first();
+ return {visitors,online:Number(count?.n||0),at:now};
+}
+async function publicMessages(db){
+ const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000).all();
+ return (rows.results||[]).reverse().map(r=>({id:r.id,senderId:"remote-"+r.public_id,name:r.display_name,kind:r.kind,text:r.text,at:r.created_at_ms}));
+}
+async function publicSocial(env,uid,body){
+ const db=env.DB,p=await getPublicPlayer(db,uid),me=p.personal.player,now=Date.now();let text,kind;
+ if(body.type==="wave"){
+  const target=(await otherVisitors(db,uid,now)).find(x=>x.id===body.target);
+  if(!target||Math.abs(me.x-target.x)+Math.abs(me.y-target.y)>3)throw Object.assign(Error("请先靠近仍在线的玩家。"),{status:400});
+  kind="wave";text="向 "+target.name+" 挥了挥手 👋";
+ }else if(body.type==="message"){
+  kind="message";text=sText(body.message,160);if(!text)throw Error("请填写公开消息");
+ }else throw Error("未知互动");
+ // Atomic per-account cooldown; user IDs never returned by the public read API.
+ const inserted=await db.prepare("INSERT INTO public_messages(id,user_id,public_id,display_name,kind,text,created_at_ms) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM public_messages WHERE user_id=? AND created_at_ms>?) RETURNING id").bind(crypto.randomUUID(),uid,me.publicId,me.name,kind,text,now,uid,now-3000).first();
+ if(!inserted)throw Object.assign(Error("请间隔 3 秒再发送。"),{status:429});
+ await db.prepare("DELETE FROM public_messages WHERE created_at_ms<?").bind(now-86400000).run();
+ await touchPublicPlayer(db,uid,p);return {messages:await publicMessages(db)};
 }
 async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
- const world=playerView(row.world,p.personal);world.visitors=await otherVisitors(db,uid);
+ const world=playerView(row.world,p.personal);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
 async function savePublicPlayer(db,uid,rev,p){
@@ -92,6 +119,11 @@ async function publicAction(env,uid,body){
  const w=playerView(row.world,p.personal,false);let extra={};
  if(type==="move")extra.path=movePlayer(w,body);
  else if(type==="movePath"){extra.path=movePlayerPath(w,body);extra.keyboard=true}
+ else if(type==="profile"){
+  const name=sText(body.name,12);
+  if(!name||name!==String(body.name||"").trim()||!Number.isInteger(body.style)||body.style<0||body.style>=PLAYER_STYLES.length)throw Error("请填写 1–12 字的昵称并选择外观。");
+  w.player.name=name;w.player.style=body.style;
+ }
  else if(type==="quest")questAction(w,body.npc);
  else if(type==="chat"){
   const n=w.npcs.find(n=>n.id===body.npc);if(!n||!near(w,n))throw Error("请先走到居民附近");

@@ -229,3 +229,40 @@ test("public per-user cap 50 still applies with remaining global budget",async()
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
  }finally{globalThis.fetch=original}
 });
+
+test("fast presence gives independent roles, latest position and style without private data or world advancement",async()=>{
+ const db=mkDB(),env={DB:db};
+ const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
+ assert.equal((await call("/api/presence",null)).status,401);
+ const a=await call("/api/state?world=public","A-private-id"),b=await call("/api/state?world=public","B-private-id");
+ const profile=await call("/api/action","A-private-id",{world:"public",type:"profile",revision:a.j.revision,playerRevision:a.j.playerRevision,name:"小星",style:3});assert.equal(profile.status,200,JSON.stringify(profile.j));
+ const moved=await call("/api/action","A-private-id",{world:"public",type:"movePath",playerRevision:profile.j.playerRevision,steps:[{x:13,y:12},{x:14,y:12}]});assert.equal(moved.status,200);
+ const present=await call("/api/presence","B-private-id");assert.equal(present.status,200);assert.equal(present.j.online,2);assert.equal(present.j.visitors.length,1);
+ assert.deepEqual(present.j.visitors[0],{id:"remote-"+a.j.world.player.publicId,name:"小星",x:14,y:12,style:3,role:"其他玩家"});
+ assert.doesNotMatch(JSON.stringify(present.j),/A-private-id|B-private-id|coins|chat|quest/);
+ const own=await call("/api/state?world=public","A-private-id");assert.equal(own.j.world.player.name,"小星");assert.equal(own.j.world.player.style,3);assert.equal(own.j.revision,a.j.revision);assert.equal(own.j.world.minute,a.j.world.minute);
+ const invalid=await call("/api/action","A-private-id",{world:"public",type:"profile",playerRevision:own.j.playerRevision,name:"超长昵称超过十二个字测试一下",style:99});assert.equal(invalid.status,400);
+ await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id=?").bind(Date.now()-31000,"A-private-id").run();
+ const gone=await call("/api/presence","B-private-id");assert.equal(gone.j.online,1);assert.equal(gone.j.visitors.length,0);
+ const returned=await call("/api/presence","A-private-id");assert.equal(returned.j.online,2);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+});
+test("public player messages and nearby waves are authenticated, rate-limited and never included in NPC private state",async()=>{
+ const db=mkDB(),env={DB:db};
+ const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
+ const a=await call("/api/state?world=public","alpha-secret"),b=await call("/api/state?world=public","beta-secret");
+ assert.equal((await call("/api/public-chat",null)).status,401);
+ assert.equal((await call("/api/public-chat",null,{type:"message",message:"匿名"})).status,401);
+ const msg=await call("/api/public-chat","alpha-secret",{type:"message",message:"公共测试 ABC",name:"伪造",user_id:"beta-secret"});
+ assert.equal(msg.status,200);assert.equal(msg.j.messages[0].name,a.j.world.player.name);assert.doesNotMatch(JSON.stringify(msg.j),/alpha-secret|beta-secret|伪造/);
+ assert.equal((await call("/api/public-chat","alpha-secret",{type:"message",message:"立即重复"})).status,429);
+ assert.equal((await call("/api/public-chat","beta-secret")).j.messages[0].text,"公共测试 ABC");
+ const wave=await call("/api/public-chat","beta-secret",{type:"wave",target:"remote-"+a.j.world.player.publicId});assert.equal(wave.status,200,JSON.stringify(wave.j));assert.ok(wave.j.messages.some(m=>m.kind==="wave"));
+ const moved=await call("/api/action","beta-secret",{world:"public",type:"move",playerRevision:b.j.playerRevision,x:19,y:7});assert.equal(moved.status,200);
+ assert.equal((await call("/api/public-chat","beta-secret",{type:"wave",target:"remote-"+a.j.world.player.publicId})).status,400);
+ const privateState=await call("/api/state","alpha-secret");assert.doesNotMatch(JSON.stringify(privateState.j),/公共测试 ABC/);
+ const publicState=await call("/api/state?world=public","beta-secret");assert.doesNotMatch(JSON.stringify(publicState.j),/公共测试 ABC/);
+ await db.prepare("UPDATE public_messages SET created_at_ms=?").bind(Date.now()-86400001).run();
+ assert.equal((await call("/api/public-chat","beta-secret")).j.messages.length,0);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+});
