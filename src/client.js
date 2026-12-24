@@ -149,12 +149,13 @@ function bagHTML(){
 }
 function farmNear(point){return W&&!playerTraveling()&&Math.abs(W.player.x-point.x)+Math.abs(W.player.y-point.y)<=3}
 function farmHTML(){
- const c=cropView(W),berry=ITEMS.starberry,count=W.player.inventory?.starberry||0,atPlot=farmNear(FARM),atMarket=farmNear(sites[FARM.market]),walk=playerTraveling();
- const status=c.stage==="empty"?"空地 · 可以播种":c.stage==="ready"?"已成熟 · 可以收获":"生长中 · "+c.remaining+" 游戏分钟后成熟";
- const plant=c.stage==="empty",harvest=c.stage==="ready";
- const disabled=busy||!atPlot||plant&&W.player.coins<FARM.seedCost||harvest&&count+FARM.yield>berry.max||!plant&&!harvest;
- const button=plant?"播种星莓 · "+FARM.seedCost+" 星币":harvest?"收获星莓 ×"+FARM.yield:"等待成熟";
- return '<div class="row"><h3>我的农田</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">晨露果园的个人田地。每个玩家独立种植，生长按小镇游戏时钟计算。</p><section class="farm-card"><div class="farm-header"><div class="farm-plot '+c.stage+'" aria-hidden="true">'+(plant?"🟫":harvest?"🫐":"🌱")+'</div><div><h3 class="farm-title">星莓田</h3><div class="farm-status">'+status+'</div><p>种子 '+FARM.seedCost+' 星币 · 生长期 '+FARM.growMinutes+' 分钟 · 产量 '+FARM.yield+' 个</p></div></div><div class="farm-progress" role="progressbar" aria-label="作物成熟度" aria-valuenow="'+c.progress+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+c.progress+'%"></i></div><p>'+(c.stage==="empty"?"播种后会随小镇时间自动生长。":c.stage==="ready"?"果实成熟后一直保留，随时可以收获。":"成熟时间： "+dt(c.readyAt))+'</p><div class="actions"><button data-farm-go="plot" '+(busy||walk?"disabled":"")+'>前往我的田地</button><button class="primary" data-farm-action="'+(plant?"plant":"harvest")+'" '+(disabled?"disabled":"")+'>'+button+'</button></div><p>'+(walk?"正在行走，抵达后即可操作":atPlot?"已到田地附近":"抵达田地 3 格内即可操作")+'</p>'+(plant&&W.player.coins<FARM.seedCost?'<p>星币不足，可先完成送书或果篮任务。</p>':harvest&&count+FARM.yield>berry.max?'<p>背包容量不足，请先出售星莓。</p>':"")+'</section><section class="farm-card farm-market"><div class="row"><h3 class="farm-title">晨曦集市</h3><span class="pill">'+(atMarket?"已到集市附近":"需要前往集市")+'</span></div><div class="inventory-item"><span class="item-icon" aria-hidden="true">'+berry.icon+'</span><div><b>星莓</b><p>每个出售获得 '+berry.sellPrice+' 星币 · 背包 '+count+'/'+berry.max+'</p></div><strong>×'+count+'</strong></div><div class="actions"><button data-farm-go="market" '+(busy||walk?"disabled":"")+'>前往晨曦集市</button><button class="primary" data-farm-action="sell" '+(busy||!atMarket||count<1?"disabled":"")+'>出售星莓 ×1 · +'+berry.sellPrice+' 星币</button></div><p>一轮收获可售得 '+FARM.yield*berry.sellPrice+' 星币，扣除种子净赚 '+(FARM.yield*berry.sellPrice-FARM.seedCost)+' 星币。星莓也可作为甜点原料。</p></section><div class="actions"><button data-open-bag>打开背包与制作</button></div>';
+ const c=cropView(W),bag=W.player.inventory||{},atPlot=farmNear(FARM),atMarket=farmNear(sites[FARM.market]),walk=playerTraveling(),empty=c.stage==="empty";
+ const cropName=empty?"空地":ITEMS[c.kind].name,ready=c.stage==="ready";
+ const status=empty?"选择种子":ready?"已成熟 · 可以收获":"生长中 · "+c.remaining+" 游戏分钟后成熟";
+ const seeds=Object.entries(CROPS).map(([id,s])=>{const i=ITEMS[id];return '<div class="inventory-item seed-option"><span class="item-icon">'+i.icon+'</span><div><b>'+i.name+' · '+s.hint+'</b><p>'+s.seedCost+' 星币种子 · '+s.growMinutes+' 分钟 · 产量 '+s.yield+'<br>出售 '+i.sellPrice+' 星币/份 · 一轮净收益 '+(s.yield*i.sellPrice-s.seedCost)+'</p></div><button class="primary" data-farm-action="plant" data-item="'+id+'" '+(busy||!atPlot||!empty||W.player.coins<s.seedCost?"disabled":"")+' aria-label="播种'+i.name+'">播种</button></div>'}).join("");
+ const active=empty?"":'<p>成熟时间：'+dt(c.readyAt)+' · 收获 '+CROPS[c.kind].yield+' 份</p><div class="farm-progress" role="progressbar" aria-label="作物成熟度" aria-valuenow="'+c.progress+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+c.progress+'%"></i></div><div class="actions"><button class="primary" data-farm-action="harvest" data-item="'+c.kind+'" '+(busy||!atPlot||!ready||(bag[c.kind]||0)+CROPS[c.kind].yield>ITEMS[c.kind].max?"disabled":"")+'>收获'+cropName+' ×'+CROPS[c.kind].yield+'</button></div>'+((bag[c.kind]||0)+CROPS[c.kind].yield>ITEMS[c.kind].max?'<p>背包容量不足，请先出售。</p>':"");
+ const market=Object.entries(CROPS).map(([id,s])=>{const i=ITEMS[id],count=bag[id]||0;return '<div class="inventory-item"><span class="item-icon">'+i.icon+'</span><div><b>'+i.name+'</b><p>每份 '+i.sellPrice+' 星币 · 背包 '+count+'/'+i.max+'</p></div><button data-farm-action="sell" data-item="'+id+'" '+(busy||!atMarket||count<1?"disabled":"")+' aria-label="出售'+i.name+' ×1">出售 +'+i.sellPrice+'</button></div>'}).join("");
+ return '<div class="row"><h3>我的农田</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">晨露果园的个人田地。三种作物可选择，每次种一种，生长按小镇时钟计算。</p><section class="farm-card"><div class="farm-header"><div class="farm-plot '+c.stage+'" aria-hidden="true">'+(empty?"🟫":ready?ITEMS[c.kind].icon:"🌱")+'</div><div><h3 class="farm-title">'+cropName+'</h3><div class="farm-status">'+status+'</div><p>'+(empty?"选择合适的种子开启收获。":"成熟后可随时收获。")+'</p></div></div>'+active+'<div class="actions"><button data-farm-go="plot" '+(busy||walk?"disabled":"")+'>前往我的田地</button></div><p>'+(walk?"正在行走，抵达后即可操作":atPlot?"已到田地附近":"抵达田地 3 格内即可操作")+'</p></section><section class="farm-card"><h3 class="farm-title">种子选择</h3>'+seeds+'<p class="tiny">星莓可制作甜点；日光萝卜适合快速收获；月光花可赠送居民，夜铃与青禾尤其喜爱。</p></section><section class="farm-card farm-market"><div class="row"><h3 class="farm-title">晨曦集市</h3><span class="pill">'+(atMarket?"已到集市附近":"需要前往集市")+'</span></div>'+market+'<div class="actions"><button data-farm-go="market" '+(busy||walk?"disabled":"")+'>前往晨曦集市</button></div></section><div class="actions"><button data-open-bag>打开背包与制作</button></div>';
 }
 async function goFarm(id){
  if(!W||busy||playerTraveling())return;const point=id==="plot"?FARM:sites[FARM.market],path=mapRoute(W.player,point,3);
@@ -226,6 +227,7 @@ if(W.quest.status==="accepted"&&n.id===W.quest.to)html+='<button class="primary"
 if((W.player.inventory?.honeyBread||0)>0)html+='<button data-economy="gift" data-item="honeyBread" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送蜜果面包 · 余 '+W.player.inventory.honeyBread+'</button>';
 
 if((W.player.inventory?.starberryTart||0)>0)html+='<button data-economy="gift" data-item="starberryTart" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送星莓挞 · +'+Math.min(giftPoints(n,"starberryTart"),100-(n.relationships.player||0))+' 好感</button>';
+if((W.player.inventory?.moonflower||0)>0)html+='<button data-economy="gift" data-item="moonflower" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送月光花 · +'+Math.min(giftPoints(n,"moonflower"),100-(n.relationships.player||0))+' 好感</button>';
 html+='</div>'+dailyResidentHTML(n)+'<p class="gift-preference">'+(ITEMS.starberryTart.favorites.includes(n.id)?"♥ 特别喜欢星莓挞，赠送可增加 10 点好感。":"星莓挞礼物可增加 7 点好感。")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
 html=lanternHTML();
@@ -255,7 +257,7 @@ document.querySelectorAll("[data-economy]").forEach(b=>b.onclick=()=>act("econom
 document.querySelectorAll("[data-track-quest]").forEach(b=>b.onclick=()=>trackQuest(trackedQuest===b.dataset.trackQuest?"off":b.dataset.trackQuest));
 document.querySelectorAll("[data-open-farm]").forEach(b=>b.onclick=()=>setTab("farm"));
 document.querySelectorAll("[data-farm-go]").forEach(b=>b.onclick=()=>goFarm(b.dataset.farmGo));
-document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:"starberry"}));
+document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:b.dataset.item}));
 document.querySelectorAll("[data-daily-action]").forEach(b=>b.onclick=()=>act("daily",{operation:b.dataset.dailyAction,day:Number(b.dataset.day),id:b.dataset.request}));
 document.querySelectorAll("[data-daily-go]").forEach(b=>b.onclick=()=>{trackQuest("daily");goTracked()});
 document.querySelectorAll("[data-house-go]").forEach(b=>b.onclick=()=>goHouse(b.dataset.houseGo));
@@ -418,18 +420,18 @@ function actorLabel(n,x,y){
 const farmLabel=document.createElement("span");farmLabel.className="farm-map-label";farmLabel.hidden=true;$("mapLabels").append(farmLabel);
 function drawFarmPlot(){
  if(!W){farmLabel.hidden=true;return}
- const x=FARM.x*T,y=FARM.y*T,stage=cropView(W).stage;
+ const x=FARM.x*T,y=FARM.y*T,c=cropView(W),stage=c.stage,spec=CROPS[c.kind];
  rect(ctx,x+1,y+1,30,30,"#505335");rect(ctx,x+4,y+3,24,26,"#735237");
  for(let j=5;j<29;j+=7)rect(ctx,x+5,y+j,22,3,"#a1784d");
  if(stage!=="empty"){
   for(const [dx,dy] of [[9,10],[21,21]]){
    rect(ctx,x+dx-1,y+dy-5,3,9,"#407e48");rect(ctx,x+dx-5,y+dy-6,6,4,"#9bd274");rect(ctx,x+dx+1,y+dy-9,6,5,"#73bd64");
-   if(stage==="ready"){rect(ctx,x+dx-4,y+dy-2,6,5,"#7987d5");rect(ctx,x+dx-2,y+dy-2,2,2,"#c6d7fa");rect(ctx,x+dx+3,y+dy-7,5,5,"#647acf")}
+   if(stage==="ready"){rect(ctx,x+dx-4,y+dy-2,6,5,spec.color);rect(ctx,x+dx-2,y+dy-2,2,2,spec.highlight);rect(ctx,x+dx+3,y+dy-7,5,5,spec.color)}
   }
  }
  const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
  const visible=tab==="farm"&&sx>=10&&sx<=canvas.width-10&&sy>=8&&sy<=canvas.height-20;farmLabel.hidden=!visible;
- if(visible){const t="我的田地 · "+(stage==="empty"?"空地":stage==="ready"?"成熟":"生长");if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+ if(visible){const t="我的田地 · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+(stage==="ready"?"成熟":"生长"));if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
 }
 function drawFishingSpots(){
  const f=fishingView(W);

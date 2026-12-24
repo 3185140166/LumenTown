@@ -885,3 +885,30 @@ test("lantern validates actual plaza distance and game day, refreshes at midnigh
  a=(await call("/api/state?world=public","owner")).j;assert.deepEqual(a.world.lantern,{day:1,count:0,goal:3,joined:false,complete:false});assert.equal((await light(0)).status,409);
  const next=await light(1);assert.equal(next.status,200);assert.equal(next.j.world.lantern.count,1);assert.equal(next.j.world.lantern.joined,true);assert.equal(next.j.model.globalUsed,0);
 });
+
+test("three crops keep legacy growth and provide distinct costs, yields, prices and collection discoveries",()=>{
+ const w=initialWorld(),act=(operation,item,extra={})=>farmAction(w,{operation,item,...extra});
+ movePlayer(w,{x:34,y:18});w.player.crop={kind:"starberry",plantedAt:390,readyAt:480};act("harvest","starberry");assert.equal(w.player.inventory.starberry,2);
+ act("plant","sunroot",{cost:0,readyAt:0});assert.equal(w.player.coins,27);assert.equal(cropView(w).remaining,60);assert.equal(cropView(w).kind,"sunroot");
+ assert.throws(()=>act("plant","moonflower"),/已有/);assert.throws(()=>act("harvest","starberry"),/不同/);advanceLife(w);assert.equal(cropView(w).progress,50);assert.throws(()=>act("harvest","sunroot"),/尚未/);
+ advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
+ act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
+ w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,7);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
+ const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ for(const id of ["__proto__","honeyBread","moonbass",null])assert.throws(()=>act("plant",id));
+});
+test("public multi-crop farm preserves personal growth and rejects duplicate harvest with shared time",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:34,y:18});b=await act("guest",b,"move",{x:34,y:18});
+ a=await act("owner",a,"farm",{operation:"plant",item:"sunroot"});b=await act("guest",b,"farm",{operation:"plant",item:"moonflower"});
+ for(let i=0;i<2;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep")}
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(cropView(a.world).kind,"sunroot");assert.equal(cropView(a.world).stage,"ready");assert.equal(cropView(b.world).kind,"moonflower");assert.equal(cropView(b.world).remaining,120);
+ const same=body(a,"farm",{operation:"harvest",item:"sunroot"});const rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;assert.equal(a.world.player.inventory.sunroot,2);assert.equal(a.world.player.coins,27);assert.equal(b.world.player.coins,22);assert.equal(b.world.player.inventory.sunroot,undefined);assert.equal(cropView(b.world).remaining,120);assert.ok(b.world.visitors.every(v=>!("crop" in v)));assert.equal(a.model.globalUsed,0);
+ assert.equal(cropView((await call("/api/state","owner")).j.world).stage,"empty");
+});

@@ -105,33 +105,37 @@ function economyAction(w,data){
   const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);
   const text="赠送"+n.name+item.name+" ×1"+(favorite?"（喜欢的礼物）":"")+"，好感 +"+(n.relationships.player-before)+"。";
   recordCollection(p,null,0,n.id);p.fruitErrand=stage;p.inventory=next;
-  const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份"+item.name+"。"+(favorite?"这是我喜欢的甜点。":""));return text;
+  const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份"+item.name+"。"+(favorite?"这是我喜欢的礼物。":""));return text;
  }
  throw Error("未知商店操作。");
 }
 // All money, timing, capacity and range decisions are authoritative.
 function farmAction(w,data){
- const p=w.player,bag=p.inventory||{},crop=cropView(w),op=data.operation,berry=ITEMS.starberry;
- if((data.item!==undefined&&data.item!=="starberry")||(data.quantity!==undefined&&data.quantity!==1))throw Error("种植或售卖数量无效。");
+ const p=w.player,bag=p.inventory||{},crop=cropView(w),op=data.operation;
+ const id=data.item===undefined?(op==="harvest"?crop.kind||"starberry":"starberry"):data.item;
+ if(typeof id!=="string"||!Object.hasOwn(CROPS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("种植或售卖数量无效。");
+ const spec=CROPS[id],item=ITEMS[id];
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
  const receipt=text=>{event(w,"farm",text);return text};
  if(op==="plant"){
   at(FARM,"我的田地");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
-  if(!Number.isSafeInteger(p.coins)||p.coins<FARM.seedCost)throw Error("星币不足，无法购买种子。");
-  p.coins-=FARM.seedCost;p.crop={kind:"starberry",plantedAt:w.minute,readyAt:w.minute+FARM.growMinutes};
-  return receipt("播种星莓，花费 "+FARM.seedCost+" 星币，"+FARM.growMinutes+" 游戏分钟后成熟。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");
+  p.coins-=spec.seedCost;p.crop={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
+  return receipt("播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
  }
  if(op==="harvest"){
-  at(FARM,"我的田地");if(crop.stage!=="ready")throw Error(crop.stage==="empty"?"田地没有待收获作物。":"星莓尚未成熟。");
-  const count=bag.starberry||0;if(count+FARM.yield>berry.max)throw Error("背包星莓容量不足，请先出售。");
-  recordCollection(p,"starberry",FARM.yield);p.inventory={...bag,starberry:count+FARM.yield};delete p.crop;
-  return receipt("收获星莓 ×"+FARM.yield+"，已放入背包。");
+  at(FARM,"我的田地");if(crop.stage==="empty")throw Error("田地没有待收获作物。");
+  if(crop.kind!==id)throw Error("实际种植的作物不同。");
+  if(crop.stage!=="ready")throw Error(item.name+"尚未成熟。");
+  const count=bag[id]||0;if(count+spec.yield>item.max)throw Error("背包"+item.name+"容量不足，请先出售。");
+  recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p.crop;
+  return receipt("收获"+item.name+" ×"+spec.yield+"，已放入背包。");
  }
  if(op==="sell"){
-  at(PLACES[FARM.market],"晨曦集市");const count=bag.starberry||0;
-  if(count<1)throw Error("背包中没有星莓。");
-  const next={...bag};if(count===1)delete next.starberry;else next.starberry=count-1;
-  recordCollection(p);p.inventory=next;p.coins+=berry.sellPrice;return receipt("出售星莓 ×1，获得 "+berry.sellPrice+" 星币。");
+  at(PLACES[FARM.market],"晨曦集市");const count=bag[id]||0;
+  if(count<1)throw Error("背包中没有"+item.name+"。");
+  const next={...bag};if(count===1)delete next[id];else next[id]=count-1;
+  recordCollection(p);p.inventory=next;p.coins+=item.sellPrice;return receipt("出售"+item.name+" ×1，获得 "+item.sellPrice+" 星币。");
  }
  throw Error("未知农田操作。");
 }

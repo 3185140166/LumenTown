@@ -3,6 +3,8 @@ const ITEMS=Object.freeze({
  fruitBasket:Object.freeze({name:"晨露果篮",icon:"🧺",description:"果园采收的委托货物，不可购买或赠送。"}),
  honeyBread:Object.freeze({name:"蜜果面包",icon:"🍞",description:"蜜芽的手作点心，可以赠送给附近居民。",price:3,place:"bakery",max:20,gift:3}),
  starberry:Object.freeze({name:"星莓",icon:"🫐",description:"庭院种植的果实，可在晨曦集市出售。",sellPrice:4,max:20}),
+ sunroot:Object.freeze({name:"日光萝卜",icon:"🥕",description:"快速成熟的根茎作物，适合日常卖给集市。",sellPrice:3,max:20}),
+ moonflower:Object.freeze({name:"月光花",icon:"🌼",description:"慢慢成熟的金色花朵，可出售或送给居民，夜铃和青禾尤其喜爱。",sellPrice:10,max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["ye","qing"])}),
  silverfish:Object.freeze({name:"星池银鱼",icon:"🐟",description:"星海池塘的银色小鱼，集市收购。",sellPrice:3,max:20}),
  moonbass:Object.freeze({name:"月湾鲈鱼",icon:"🐠",description:"月湾码头的河鱼，集市收购。",sellPrice:6,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])})
@@ -11,11 +13,16 @@ const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
 // One personal orchard plot per saved character. Growth uses the world clock.
 const FARM=Object.freeze({x:34,y:18,seedCost:4,growMinutes:90,yield:2,market:"market"});
+const CROPS=Object.freeze({
+ starberry:Object.freeze({seedCost:FARM.seedCost,growMinutes:FARM.growMinutes,yield:FARM.yield,color:"#7987d5",highlight:"#c6d7fa",hint:"适合烘焙"}),
+ sunroot:Object.freeze({seedCost:3,growMinutes:60,yield:2,color:"#ef9e49",highlight:"#ffd093",hint:"快速周转"}),
+ moonflower:Object.freeze({seedCost:8,growMinutes:180,yield:2,color:"#e9c568",highlight:"#fff4b3",hint:"高价值花礼"})
+});
 function cropView(w){
  const planted=w?.player?.crop;
- if(!planted||planted.kind!=="starberry"||!Number.isSafeInteger(planted.readyAt)||!Number.isSafeInteger(planted.plantedAt))return {stage:"empty",remaining:0,progress:0};
- const remaining=Math.max(0,planted.readyAt-w.minute);
- return {stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/FARM.growMinutes*100))),readyAt:planted.readyAt};
+ if(!planted||!Object.hasOwn(CROPS,planted.kind)||!Number.isSafeInteger(planted.readyAt)||!Number.isSafeInteger(planted.plantedAt))return {stage:"empty",remaining:0,progress:0};
+ const remaining=Math.max(0,planted.readyAt-w.minute),spec=CROPS[planted.kind];
+ return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/spec.growMinutes*100))),readyAt:planted.readyAt};
 }
 
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.
@@ -45,6 +52,8 @@ function fishingView(w){
 // Legacy held items prove discovery; consumed or sold historic items are unknown.
 const COLLECTION=Object.freeze([
  Object.freeze({id:"starberry",group:"农作物",hint:"在晨露果园播种并收获星莓。",tab:"farm",action:"前往农田"}),
+ Object.freeze({id:"sunroot",group:"农作物",hint:"在晨露果园播种日光萝卜，60 游戏分钟成熟。",tab:"farm",action:"前往农田"}),
+ Object.freeze({id:"moonflower",group:"农作物",hint:"在晨露果园播种月光花，180 游戏分钟成熟。",tab:"farm",action:"前往农田"}),
  Object.freeze({id:"silverfish",group:"鱼类",hint:"在星海池塘抛竿，等待 30 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"moonbass",group:"鱼类",hint:"在月湾码头抛竿，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
@@ -68,7 +77,8 @@ function collectionView(w){
   badge("baker","甜点匠人","累计已知制作 3 份星莓挞","🥧",n("starberryTart"),3,"bag"),
   badge("friend","暖心邻居","从本版起赠礼给 3 位不同居民","💝",history.gifted.length,3,"people"),
   badge("errand","热心旅人","完成送书和晨露果篮委托","📜",Number(w?.quest?.status==="complete")+Number(w?.player?.fruitErrand==="complete"),2,"quests"),
-  badge("collector","生活收藏家","发现全部 5 种生活物品","🏅",discovered,COLLECTION.length,"collection")
+  badge("collector","生活收藏家","发现 5 种基础生活物品","🏅",["starberry","silverfish","moonbass","honeyBread","starberryTart"].filter(id=>n(id)>0).length,5,"collection"),
+  badge("gardener","丰收园艺师","发现三种不同农作物","🌼",Object.keys(CROPS).filter(id=>n(id)>0).length,3,"farm")
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
