@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync} from "node:fs";
 import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath} from "../worker/index.js";
-const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readFileSync("drizzle/0000_town.sql","utf8").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null}}}}}}};
+const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
@@ -175,5 +175,57 @@ test("public guests have independent saves and cannot reserve or call the owner'
   const untouched=await call("/api/state","sole-owner");assert.equal(untouched.j.revision,0);assert.equal(untouched.j.world.minute,480);assert.equal(untouched.j.world.npcs[0].chat.length,0);
   assert.equal(attempted,0);
   delete env.LLM_OWNER_UID;const failClosed=await call("/api/action","sole-owner",{revision:0,type:"aiStep"});assert.equal(failClosed.status,403);
+ }finally{globalThis.fetch=original}
+});
+test("public world is shared while positions, quests, conversations and old private save remain isolated",async()=>{
+ const db=mkDB(),env={DB:db,LLM_OWNER_UID:"owner"};
+ const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":uid,...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
+ const private0=await call("/api/state","owner");
+ const privateMove=await call("/api/action","owner",{revision:private0.j.revision,type:"move",x:5,y:7});
+ const a=await call("/api/state?world=public","owner"),b=await call("/api/state?world=public","visitor");
+ assert.equal(a.j.world.minute,b.j.world.minute);assert.equal(a.j.world.player.x,12);assert.equal(a.j.world.npcs.length,8);assert.notEqual(a.j.world.player.publicId,b.j.world.player.publicId);
+ const body=(state,type,extras={})=>({world:"public",revision:state.revision,playerRevision:state.playerRevision,type,...extras});
+ let aMove=await call("/api/action","owner",body(a.j,"move",{x:5,y:7}));assert.equal(aMove.status,200);assert.equal(aMove.j.world.player.x,5);
+ let bAfter=await call("/api/state?world=public","visitor");assert.equal(bAfter.j.world.player.x,12);assert.equal(bAfter.j.world.visitors[0].x,5);assert.ok(!JSON.stringify(bAfter.j.world.visitors).includes('"owner"'));
+ let aChat=await call("/api/action","owner",body(aMove.j,"chat",{npc:"bai",mode:"rule",message:"只属于甲玩家的聊天 ABC"}));assert.equal(aChat.status,200,JSON.stringify(aChat.j));
+ let aQuest=await call("/api/action","owner",body(aChat.j,"quest",{npc:"bai"}));assert.equal(aQuest.status,200);assert.equal(aQuest.j.world.quest.status,"accepted");
+ bAfter=await call("/api/state?world=public","visitor");assert.equal(bAfter.j.world.quest.status,"available");
+ assert.equal(bAfter.j.world.npcs[0].chat.length,0);assert.doesNotMatch(JSON.stringify(bAfter.j.world),/只属于甲玩家/);
+ const results=await Promise.all([call("/api/action","owner",body(aQuest.j,"ruleStep")),call("/api/action","visitor",body(bAfter.j,"ruleStep"))]);
+ assert.equal(results.filter(r=>!r.j.skipped).length,1);
+ const first=await call("/api/state?world=public","owner"),second=await call("/api/state?world=public","visitor");
+ assert.equal(first.j.world.minute,510);assert.equal(second.j.world.minute,510);assert.deepEqual(first.j.world.npcs.map(n=>[n.id,n.x,n.y]),second.j.world.npcs.map(n=>[n.id,n.x,n.y]));
+ const old=await call("/api/state","owner");assert.equal(old.j.revision,privateMove.j.revision);assert.equal(old.j.world.minute,480);assert.equal(old.j.world.quest.status,"available");
+});
+test("public per-account and global model caps count legacy attempts and deny concurrent overrun",async()=>{
+ const db=mkDB(),env={DB:db,LLM_OWNER_UID:"owner",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"mock-only",LLM_MODEL:"test",LLM_PUBLIC_AI:"true",LLM_PER_USER_CAP:"50",LLM_GLOBAL_CAP:"500"};
+ const today=new Date().toISOString().slice(0,10);let called=0;
+ await db.prepare("INSERT INTO usage(user_id,usage_day,calls) VALUES(?,?,?)").bind("owner",today,49).run();
+ await db.prepare("INSERT INTO usage(user_id,usage_day,calls) VALUES(?,?,?)").bind("previous",today,450).run();
+ const original=globalThis.fetch;
+ const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":uid,...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
+ try{
+  globalThis.fetch=async()=>{called++;return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:40}}),{status:200})};
+  const a=await call("/api/state","owner"),b=await call("/api/state?world=public","guest");
+  assert.equal(a.j.model.used,49);assert.equal(b.j.model.globalUsed,499);assert.equal(b.j.model.cap,50);assert.equal(b.j.model.globalCap,500);
+  assert.equal(b.j.model.canUseAI,true);
+  const results=await Promise.all([call("/api/action","owner",{revision:a.j.revision,type:"aiStep"}),call("/api/action","guest",{world:"public",revision:b.j.revision,playerRevision:b.j.playerRevision,type:"aiStep"})]);
+  assert.equal(results.filter(r=>r.status===200).length,1);assert.equal(results.filter(r=>r.status===429).length,1);assert.equal(called,1);
+  const final=await call("/api/state?world=public","guest");assert.equal(final.j.model.globalUsed,500);assert.equal(final.j.model.quotaReached,true);
+  const denied=await call("/api/action","guest",{world:"public",revision:final.j.revision,playerRevision:final.j.playerRevision,type:"aiStep"});assert.equal(denied.status,429);assert.equal(called,1);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,1);
+  const free=await call("/api/action","guest",{world:"public",revision:final.j.revision,playerRevision:final.j.playerRevision,type:"move",x:13,y:12});assert.equal(free.status,200);
+ }finally{globalThis.fetch=original}
+});
+test("public per-user cap 50 still applies with remaining global budget",async()=>{
+ const db=mkDB(),env={DB:db,LLM_OWNER_UID:"owner",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"mock",LLM_MODEL:"test",LLM_PUBLIC_AI:"true",LLM_PER_USER_CAP:"50",LLM_GLOBAL_CAP:"500"};
+ const today=new Date().toISOString().slice(0,10);await db.prepare("INSERT INTO usage(user_id,usage_day,calls) VALUES(?,?,?)").bind("guest",today,50).run();
+ const original=globalThis.fetch;
+ try{globalThis.fetch=async()=>{throw Error("must not call")};
+  const headers={"oai-authenticated-user-id":"guest","content-type":"application/json","origin":"https://example.test"};
+  const state=await(await route(new Request("https://example.test/api/state?world=public",{headers}),env)).json();
+  assert.equal(state.model.used,50);assert.equal(state.model.globalUsed,50);assert.equal(state.model.quotaReached,true);
+  const response=await route(new Request("https://example.test/api/action",{method:"POST",headers,body:JSON.stringify({world:"public",revision:state.revision,playerRevision:state.playerRevision,type:"aiStep"})}),env);assert.equal(response.status,429);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
  }finally{globalThis.fetch=original}
 });
