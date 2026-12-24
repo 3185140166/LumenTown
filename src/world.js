@@ -15,7 +15,7 @@ const bound=(v,min,max)=>Math.max(min,Math.min(max,v));
 const sText=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
 function clockDisplay(t){return "第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor((t%1440)/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
 function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,memory:[],relationships:{player:0},chat:[]}}
-function initialWorld(){return {schema:2,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
+function initialWorld(){return {schema:2,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30,inventory:{},fruitErrand:"available"},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
 // Upgrade only older saves, preserving every existing resident and player-owned field.
 function migrateWorld(w){
  if(w.schema>=2)return false;
@@ -48,6 +48,47 @@ function movePlayerPath(w,data){
 }
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");e.eventType="questAccepted";remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");e.eventType="questCompleted";for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
+// A one-time delivery and shop loop. The legacy book quest is untouched.
+function economyAction(w,data){
+ const p=w.player,stage=p.fruitErrand||"available",bag=p.inventory||{},op=data.operation;
+ const at=place=>{if(distance(p,PLACES[place])>3)throw Error("请先前往"+PLACES[place].name+"柜台附近。")};
+ const write=(next,inventory,coins,text)=>{
+  p.fruitErrand=next;p.inventory=inventory;p.coins=coins;
+  event(w,"economy",text);return text;
+ };
+ if(op==="accept"){
+  at("bakery");if(stage!=="available")throw Error("此支线已经接取。");
+  return write("accepted",{...bag},p.coins,"接取支线：前往果园领取晨露果篮。");
+ }
+ if(op==="pickup"){
+  at("orchard");if(stage!=="accepted"||bag.fruitBasket)throw Error("当前没有待领取的果篮。");
+  return write("carrying",{...bag,fruitBasket:1},p.coins,"在果园领取晨露果篮 ×1，请送回面包房。");
+ }
+ if(op==="deliver"){
+  at("bakery");if(stage!=="carrying"||bag.fruitBasket!==1)throw Error("请先领取委托果篮；奖励只可领取一次。");
+  const next={...bag};delete next.fruitBasket;
+  return write("complete",next,p.coins+FRUIT_ERRAND.reward,"晨露果篮已交付，获得 "+FRUIT_ERRAND.reward+" 星币！");
+ }
+ if(op==="buy"){
+  if(data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("商品或购买数量无效。");
+  const item=ITEMS.honeyBread;at(item.place);
+  const count=bag.honeyBread||0;if(count>=item.max)throw Error("蜜果面包已达背包上限。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<item.price)throw Error("星币不足。");
+  return write(stage,{...bag,honeyBread:count+1},p.coins-item.price,"购买蜜果面包 ×1，花费 "+item.price+" 星币。");
+ }
+ if(op==="gift"){
+  if(data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("赠送商品或数量无效。");
+  const n=w.npcs.find(n=>n.id===data.npc);
+  if(!n||!near(w,n))throw Error("请先走到想赠送礼物的居民附近。");
+  const count=bag.honeyBread||0;if(count<1)throw Error("背包中没有蜜果面包。");
+  const next={...bag};if(count===1)delete next.honeyBread;else next.honeyBread=count-1;
+  const before=n.relationships.player||0;changeRelationship(n,"player",3);
+  const text="赠送"+n.name+"蜜果面包 ×1，好感 +"+(n.relationships.player-before)+"。";
+  p.fruitErrand=stage;p.inventory=next;
+  const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份蜜果面包。");return text;
+ }
+ throw Error("未知商店操作。");
+}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.

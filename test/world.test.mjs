@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,economyAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -530,4 +530,66 @@ test("planning receives bounded explicitly recent memory; AI chat receives only 
   const chatted=await call("/api/action","owner",{type:"chat",mode:"ai",revision:initial.revision,npc:"cheng",message:bookQueries[1]});assert.equal(chatted.status,200,JSON.stringify(chatted.j));let m=chatted.j.world.npcs.find(n=>n.id==="cheng").chat.at(-1);assert.ok(m.retrievedIds.includes(id));assert.equal(m.evidenceIds,undefined);assert.ok(!m.retrievedIds.includes(999999));
   const planned=await call("/api/action","owner",{type:"aiPlan",revision:chatted.j.revision});assert.equal(planned.status,200);assert.equal(calls,2);
  }finally{globalThis.fetch=original}
+});
+
+test("fruit errand works for old saves; static counters, one reward, independent book quest",()=>{
+ const w=initialWorld();delete w.player.inventory;delete w.player.fruitErrand;w.quest.status="accepted";w.player.coins=42;
+ const action=(operation,data={})=>economyAction(w,{operation,...data});
+ const go=(x,y)=>movePlayer(w,{x,y});
+ assert.throws(()=>action("accept"),/前往/);go(28,15);action("accept");
+ assert.equal(w.player.fruitErrand,"accepted");assert.throws(()=>action("accept"));assert.throws(()=>action("deliver"));
+ assert.throws(()=>action("pickup"),/前往/);go(36,18);action("pickup");
+ assert.equal(w.player.inventory.fruitBasket,1);assert.throws(()=>action("pickup"));
+ assert.throws(()=>action("deliver"),/前往/);go(28,15);action("deliver");
+ assert.equal(w.player.fruitErrand,"complete");assert.equal(w.player.inventory.fruitBasket,undefined);
+ assert.equal(w.player.coins,50);assert.throws(()=>action("deliver"));assert.equal(w.player.coins,50);assert.equal(w.quest.status,"accepted");
+});
+test("server-owned item price, range, quantity, balance, bag bound and gift validation",()=>{
+ const w=initialWorld(),buy=(extra={})=>economyAction(w,{operation:"buy",item:"honeyBread",...extra});
+ assert.throws(()=>buy(),/前往/);movePlayer(w,{x:28,y:15});
+ for(const data of [{item:"fruitBasket"},{item:"__proto__"},{quantity:0},{quantity:-1},{quantity:2},{quantity:"1"}])assert.throws(()=>buy(data));
+ w.player.coins=2;assert.throws(()=>buy(),/余额|不足/);assert.equal(w.player.coins,2);assert.deepEqual(w.player.inventory,{});
+ w.player.coins=30;buy({price:0,coins:9999});assert.equal(w.player.coins,27);assert.equal(w.player.inventory.honeyBread,1);
+ const gift=(npc)=>economyAction(w,{operation:"gift",item:"honeyBread",npc});
+ assert.throws(()=>gift("bai"),/附近/);assert.equal(w.player.inventory.honeyBread,1);movePlayer(w,{x:5,y:7});gift("bai");
+ assert.equal(w.player.inventory.honeyBread,undefined);assert.equal(w.npcs[0].relationships.player,3);assert.ok(w.npcs[0].memory.some(m=>m.text.includes("蜜果面包")));assert.throws(()=>gift("bai"));assert.equal(w.npcs[0].relationships.player,3);
+ movePlayer(w,{x:28,y:15});w.player.inventory.honeyBread=20;assert.throws(()=>buy(),/上限/);assert.equal(w.player.coins,27);
+});
+test("private economy persists old wallet and book quest; concurrent purchase commits once",async()=>{
+ const {db,call}=cadenceFixture();let state=(await call("/api/state","owner")).j;
+ const old=state.world;delete old.player.inventory;delete old.player.fruitErrand;old.player.coins=47;old.quest.status="complete";
+ await db.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(old),"owner").run();
+ const body=(s,type,data={})=>({type,revision:s.revision,...data});
+ const act=async(type,data)=>{const x=await call("/api/action","owner",body(state,type,data));assert.equal(x.status,200,JSON.stringify(x.j));state=x.j;return x.j};
+ await act("move",{x:28,y:15});await act("economy",{operation:"accept"});await act("move",{x:36,y:18});await act("economy",{operation:"pickup"});
+ state=(await call("/api/state","owner")).j;assert.equal(state.world.player.inventory.fruitBasket,1);assert.equal(state.world.player.coins,47);
+ await act("move",{x:28,y:15});await act("economy",{operation:"deliver"});
+ const stale=body(state,"economy",{operation:"buy",item:"honeyBread"});const results=await Promise.all([call("/api/action","owner",stale),call("/api/action","owner",stale)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);state=(await call("/api/state","owner")).j;
+ assert.equal(state.world.player.coins,52);assert.equal(state.world.player.inventory.honeyBread,1);assert.equal(state.world.quest.status,"complete");assert.equal(state.model.used,0);assert.equal(state.model.globalUsed,0);
+});
+test("public economy has separate old-player bag, private events and one atomic delivery reward",async()=>{
+ const {db,call}=cadenceFixture();
+ let a=(await call("/api/state?world=public","owner")).j;
+ let b=(await call("/api/state?world=public","guest")).j;
+ const row=await db.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("owner").first();
+ const old=JSON.parse(row.state_json);delete old.player.inventory;delete old.player.fruitErrand;
+ await db.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(old),"owner").run();
+ const body=(s,type,data={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...data});
+ const act=async(type,data)=>{const x=await call("/api/action","owner",body(a,type,data));assert.equal(x.status,200,JSON.stringify(x.j));a=x.j;return x.j};
+ await act("move",{x:28,y:15});await act("economy",{operation:"accept"});await act("move",{x:36,y:18});await act("economy",{operation:"pickup"});
+ b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(b.world.player.fruitErrand,"available");assert.deepEqual(b.world.player.inventory,{});assert.equal(b.world.player.coins,30);
+ assert.ok(!b.world.events.some(e=>e.kind==="economy"));assert.ok(b.world.visitors.every(v=>!("inventory" in v)&&!("coins" in v)&&!("fruitErrand" in v)));
+ await act("move",{x:28,y:15});const stale=body(a,"economy",{operation:"deliver",reward:9999});
+ const results=await Promise.all([call("/api/action","owner",stale),call("/api/action","owner",stale)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);a=(await call("/api/state?world=public","owner")).j;
+ assert.equal(a.world.player.coins,38);assert.equal(a.world.player.fruitErrand,"complete");
+ assert.equal((await call("/api/action","owner",body(a,"economy",{operation:"deliver"}))).status,400);
+ await act("economy",{operation:"buy",item:"honeyBread"});const n=a.world.npcs[0];await act("move",{x:n.x,y:n.y});await act("economy",{operation:"gift",item:"honeyBread",npc:n.id});
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(a.world.player.coins,35);assert.equal(a.world.player.inventory.honeyBread,undefined);assert.equal(a.world.npcs[0].relationships.player,3);
+ assert.equal(b.world.player.coins,30);assert.equal(b.world.npcs[0].relationships.player,0);assert.ok(!b.world.npcs[0].memory.some(m=>m.text.includes("蜜果面包")));
+ const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(raw.player,undefined);assert.ok(!raw.events.some(e=>e.kind==="economy"));
+ const privateGame=(await call("/api/state","owner")).j;assert.equal(privateGame.world.player.coins,30);assert.equal(privateGame.world.player.fruitErrand,"available");assert.equal(a.model.globalUsed,0);
 });
