@@ -239,12 +239,29 @@ const SCHEDULES={
  ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]]
 };
 const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
-function rulesDecisions(w){return w.npcs.map(n=>{
- const block=Math.floor(w.minute/60)%24,schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE;
- let [,destination,action]=schedule.slice().reverse().find(([start])=>block>=start);
- if(n.energy<25){destination=PLACES[n.home]?n.home:"cottage";action="rest"}
- return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""};
-})}
+// Rain and snow redirect only optional outdoor leisure. Work, rest,
+// in-progress journeys and valid model intentions keep their existing semantics.
+const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor"]);
+const SHELTER_PLANS=Object.freeze({
+ bai:["library","read","阅读故事"],cheng:["library","read","整理资料"],
+ lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],
+ shi:["workshop","socialize","聊聊手工制作"],qing:["bakery","socialize","聊聊果园近况"],
+ xi:["cafe","socialize","讲讲河道故事"],ye:["observatory","read","整理观星笔记"],
+ custom:["cafe","socialize","和邻居聊聊天"]
+});
+function rulesDecisions(w){
+ const climate=climateAt(w.minute),wet=["rain","snow"].includes(climate.weather);
+ return w.npcs.map(n=>{
+  const block=Math.floor(w.minute/60)%24,schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE;
+  let [,destination,action]=schedule.slice().reverse().find(([start])=>block>=start);
+  if(n.energy<25){destination=PLACES[n.home]?n.home:"cottage";action="rest"}
+  if(wet&&OUTDOOR_LEISURE.has(destination)&&["wander","socialize"].includes(action)){
+   const [shelter,activity,goal]=SHELTER_PLANS[n.id]||SHELTER_PLANS.custom;
+   return {id:n.id,destination:shelter,action:activity,goal:climate.weatherName+" · "+goal,say:""};
+  }
+  return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""};
+ });
+}
 function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&ACTIONS.includes(d.action)}
 function cleanPlan(d){return {id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)}}
 function mergeModelDecisions(w,result){
@@ -265,7 +282,16 @@ function canTalk(n){return n&&n.action!=="rest"&&n.arrivalAction!=="rest"&&n.ene
 function eligiblePair(a,b){return canTalk(a)&&canTalk(b)&&distance(a,b)<=2}
 function topicAvailable(history,key,turn){return !Number.isFinite(history?.topics?.[key])||turn-history.topics[key]>=TOPIC_COOLDOWN}
 function socialTopic(w,a,b,key){
- const history=w.socialHistory?.[key];
+ const history=w.socialHistory?.[key],climate=climateAt(w.minute);
+ // Weather is a genuine current-world fact. Use today's actual event ID only
+ // when retained; one weather conversation per pair per game day.
+ if(["rain","snow"].includes(climate.weather)){
+  const k="weather:"+climate.day;
+  if(history?.weatherDay!==climate.day&&!Number.isFinite(history?.topics?.[k])){
+   const e=w.events.slice().reverse().find(e=>e.eventType==="calendarDay"&&e.day===climate.day&&e.weather===climate.weather&&Number.isInteger(e.id));
+   return {key:k,label:"聊聊今天的"+climate.weatherName,weather:climate.weather,weatherDay:climate.day,evidenceIds:e?[e.id]:[]};
+  }
+ }
  // Only structured, actual arrivals are evidence. Old saves can still use the daily topic.
  for(const e of w.events.slice().reverse()){
   if(w.minute-e.at>180)break;
@@ -296,6 +322,10 @@ function ruleExchange(a,b){
  return [{id:a.id,text:openings[a.id]||"很高兴遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
 }
 function groundedOpening(topic,a,b){
+ if(topic.weather==="rain"||topic.weather==="snow"){
+  const weather=WEATHER[topic.weather].name;
+  return [{id:a.id,text:"今天是"+weather+"，你有什么新的安排？"},{id:b.id,text:"我现在的计划是："+sText(b.goal,30)+"。路上注意安全！"}];
+ }
  if(!topic.placeId)return ruleExchange(a,b);
  const subject=topic.subjectId===a.id?a:b,other=subject===a?b:a,place=PLACES[topic.placeId].name;
  // The traveler describes their own persisted arrival, not a claimed observation of someone else's activity.
@@ -303,6 +333,10 @@ function groundedOpening(topic,a,b){
 }
 function followUp(session,a,b){
  const topic=session.topic;
+ if(topic.weather==="rain"||topic.weather==="snow"){
+  const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
+  return [{id:first.id,text:"天气会变，生活总有值得期待的小事。我的安排是："+sText(first.goal,26)+"。"},{id:second.id,text:"说得好！等天气合适的时候，再一起到小镇走走吧。"}];
+ }
  if(topic.placeId){
   const subject=topic.subjectId===a.id?a:b,other=subject===a?b:a,place=PLACES[topic.placeId].name;
   return [{id:subject.id,text:"刚才说到"+place+"，我接下来的安排是："+sText(subject.goal,22)+"。"},{id:other.id,text:"记住了，我们改天再聊聊"+place+"。"}];
@@ -328,7 +362,8 @@ function closeConversation(w,reason){
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
- w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics}};
+ const weatherDay=Number.isSafeInteger(session.topic.weatherDay)?session.topic.weatherDay:w.socialHistory?.[key]?.weatherDay;
+ w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics,...(Number.isSafeInteger(weatherDay)?{weatherDay}:{})}};
  for(const p of session.participants){
   const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);
   if(!n||!other)continue;

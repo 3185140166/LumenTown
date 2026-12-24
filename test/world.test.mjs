@@ -940,3 +940,31 @@ test("shared midnight produces a single calendar event under concurrent free tic
  assert.equal(a.world.events.filter(e=>e.kind==="weather").length,1);assert.deepEqual(a.world.events.filter(e=>e.kind==="weather"),b.world.events.filter(e=>e.kind==="weather"));
  const own=(await call("/api/state","owner")).j;assert.equal(climateAt(own.world.minute).weather,"clear");assert.ok(!own.world.events.some(e=>e.kind==="weather"));assert.equal(a.model.globalUsed,0);
 });
+
+test("wet-weather schedule redirects optional outdoor leisure only, preserves work, rest, valid model plans and journeys",()=>{
+ const w=initialWorld(),byId=()=>Object.fromEntries(rulesDecisions(w).map(d=>[d.id,d]));
+ const compare=(hour,d)=>{w.minute=d*1440+hour*60;return byId()};
+ const clear=compare(7,0),rain=compare(7,1),snow=compare(7,21);
+ assert.equal(clear.bai.destination,"plaza");assert.equal(clear.cheng.destination,"garden");for(const x of [rain,snow]){assert.equal(x.bai.destination,"library");assert.equal(x.bai.action,"read");assert.equal(x.cheng.destination,"library");assert.equal(x.mi.action,"work");assert.equal(x.qing.destination,"orchard");assert.equal(x.xi.destination,"harbor");assert.equal(x.ye.action,"rest");}
+ assert.match(rain.bai.goal,/雨天/);assert.match(snow.bai.goal,/雪天/);
+ assert.equal(compare(12,1).xi.destination,"cafe");assert.equal(compare(12,0).xi.destination,"park");
+ assert.equal(compare(17,1).mi.destination,"bakery");assert.equal(compare(20,1).mi.action,"rest");assert.equal(compare(18,1).shi.action,"socialize");assert.equal(compare(18,1).shi.destination,"workshop");
+ w.minute=1440+420;const b=w.npcs.find(n=>n.id==="bai");b.energy=20;assert.equal(byId().bai.action,"rest");b.energy=80;
+ const model={decisions:[{id:"bai",destination:"plaza",action:"wander",goal:"独立计划"}]};const merged=mergeModelDecisions(w,model);
+ assert.equal(merged.decisions.find(d=>d.id==="bai").destination,"plaza");assert.equal(merged.decisions.find(d=>d.id==="cheng").destination,"library");
+ Object.assign(b,{x:5,y:7,location:"library",destination:"plaza",arrivalAction:"wander",arrivalGoal:"原来的旅程"});advance(w,rulesDecisions(w),"rule");assert.equal(b.destination,"plaza");assert.match(b.goal,/原来的旅程/);
+});
+test("rain conversation uses real calendar evidence, closes once with real memory and retains per-day cooldown",()=>{
+ const w=cafeFixture(true);w.minute=1440+720;w.events.push({id:++w.seq,at:1440,kind:"weather",eventType:"calendarDay",day:1,weather:"rain",text:"新的一天开始了。今日天气：雨天。"});const weatherId=w.seq;
+ const plans=w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"喝热茶"}));
+ advance(w,plans,"rule");let c=w.conversation;assert.equal(c.topic.weather,"rain");assert.deepEqual(c.topic.evidenceIds,[weatherId]);assert.match(c.dialogue[0].text,/雨天/);const pair=c.participants.map(p=>p.id).sort().join("|");assert.match(c.dialogue[1].text,/喝热茶/);
+ advance(w,plans,"rule");advance(w,plans,"rule");assert.equal(w.events.filter(e=>e.kind==="social").length,1);
+ const e=w.events.find(e=>e.kind==="social");assert.equal(e.topicLabel,"聊聊今天的雨天");assert.deepEqual(e.evidenceIds,[weatherId]);assert.equal(e.evidenceSnapshots[0].eventId,weatherId);assert.equal(e.dialogue.length,4);assert.equal(w.socialHistory[pair].weatherDay,1);
+ for(const p of c.participants)assert.ok(w.npcs.find(n=>n.id===p.id).memory.some(m=>m.eventId===e.id));
+ for(let i=0;i<18;i++)advance(w,plans,"rule");assert.equal(w.events.filter(e=>e.kind==="social"&&e.topicLabel==="聊聊今天的雨天"&&e.sessionId.endsWith(pair)).length,1);
+});
+test("old rainy save or snowy world can mention current weather without inventing a missing event",()=>{
+ const w=cafeFixture(true);w.minute=21*1440+720;const plans=w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"喝热茶"}));advance(w,plans,"rule");
+ assert.equal(w.conversation.topic.weather,"snow");assert.deepEqual(w.conversation.topic.evidenceIds,[]);assert.match(w.conversation.dialogue[0].text,/雪天/);
+ advance(w,plans,"rule");advance(w,plans,"rule");const e=w.events.find(e=>e.kind==="social");assert.deepEqual(e.evidenceIds,[]);assert.deepEqual(e.evidenceSnapshots,[]);
+});
