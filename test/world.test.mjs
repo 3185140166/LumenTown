@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -438,4 +438,96 @@ test("shared NPC sessions use raw shared evidence, never a participant's private
  assert.equal(socials(tick.j.world).length,1);assert.doesNotMatch(JSON.stringify(tick.j.world),/ZX91/);
  const owner=(await call("/api/state?world=public","owner")).j;assert.match(JSON.stringify(owner.world.npcs.find(n=>n.id==="bai").chat),/ZX91/);assert.doesNotMatch(JSON.stringify(socials(owner.world)),/ZX91/);
  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+});
+
+const bookQueries=["星光故事集","还记得我把书交给谁吗？","我上次把书交给了谁","送书任务"];
+const legacyRetrieve=(n,q)=>{const terms=String(q).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[];return n.memory.map((m,i)=>({m,score:terms.reduce((a,t)=>a+(m.text.toLowerCase().includes(t)?3:0),0)+i/(n.memory.length||1)})).sort((a,b)=>b.score-a.score).slice(0,8).map(o=>o.m)};
+test("Chinese memory benchmark: older book evidence wins exact and three colloquial paraphrases; unknown query gets no evidence",()=>{
+ const n={memory:[{eventId:7,at:480,text:"旅行者把白曦的《星光故事集》送给了我。"}]};
+ for(let i=0;i<12;i++)n.memory.push({eventId:100+i,at:510+i*30,text:["我在云朵咖啡馆工作。","蜜芽准备新鲜面包。","今天去了萤火花园散步。"][i%3]});
+ assert.equal(bookQueries.filter(q=>legacyRetrieve(n,q).slice(0,3).some(m=>m.eventId===7)).length,1);
+ for(const q of bookQueries)assert.equal(retrieve(n,q)[0]?.eventId,7,q);
+ assert.equal(retrieve(n,"飞船什么时候修好？").length,0);
+ assert.equal(legacyRetrieve(n,"飞船什么时候修好？").length,8);
+ assert.ok(retrieve(n,"咖啡馆最近怎么样？").length>0);
+ assert.ok(retrieve(n,"咖啡馆最近怎么样？").every(m=>m.text.includes("咖啡馆")));
+ assert.equal(retrieve(n,"你还记得吗？").length,0);
+ // A close lexical echo from an unverified chat must not outrank actual quest evidence.
+ n.memory.push({eventId:999,at:999,text:"旅行者问我：还记得我把书交给谁吗？",type:"playerChat"});
+ assert.equal(retrieve(n,bookQueries[1])[0].eventId,7);n.memory.pop();
+ assert.deepEqual(recentMemory(n,3).map(m=>m.eventId),[111,110,109]);
+ const en={memory:[{eventId:1,at:1,text:"Starlight bakery inventory updated"},{eventId:2,at:2,text:"New orchard schedule"}]};
+ assert.equal(retrieve(en,"BAKERY inventory")[0].eventId,1);assert.equal(retrieve(en,"spaceship repair").length,0);
+});
+test("actual quest and selected session evidence survive 60 routine writes and JSON reload within separate bounded tiers",()=>{
+ let w=initialWorld();Object.assign(w.player,{x:5,y:7});questAction(w,"bai");Object.assign(w.player,{x:19,y:7});questAction(w,"cheng");
+ let n=w.npcs.find(n=>n.id==="cheng"),proof=n.memory.find(m=>bookStatus(m)==="complete"),id=proof.eventId;
+ assert.equal(proof.type,"quest");assert.equal(proof.sourceSnapshot.eventId,id);assert.match(proof.sourceSnapshot.text,/橙璃/);
+ for(let i=0;i<20;i++)remember(n,{id:100+i,at:600+i*30,kind:"social",sessionId:"social-"+i+"-bai|cheng",evidenceIds:[],text:"居民完成交流"+i});
+ for(let i=0;i<60;i++)remember(n,{id:200+i,at:1800+i*30,kind:"rule",text:"在花园散步"+i});
+ w=JSON.parse(JSON.stringify(w));n=w.npcs.find(n=>n.id==="cheng");
+ assert.equal(n.memory.filter(m=>m.type==="chat").length,12);
+ assert.equal(n.memory.filter(m=>!m.type).length,40);
+ assert.ok(n.memory.length<=56);assert.equal(retrieve(n,bookQueries[1])[0].eventId,id);
+ assert.equal(ruleReply(w,n,bookQueries[1]).evidenceIds[0],id);
+ assert.match(ruleReply(w,n,bookQueries[1]).reply,/橙璃.*任务已经完成/);
+});
+test("accepted and completed quest state remain distinct; missing old evidence does not invent an ID",()=>{
+ let w=initialWorld(),bai=w.npcs.find(n=>n.id==="bai");
+ const available=ruleReply(w,bai,"我上次把书交给了谁");assert.match(available.reply,/还没有接取/);assert.equal(available.evidenceIds,undefined);
+ Object.assign(w.player,{x:5,y:7});questAction(w,"bai");const accepted=bai.memory.find(m=>bookStatus(m)==="accepted");assert.ok(accepted);
+ const answer=ruleReply(w,bai,"还记得我把书交给谁吗？");assert.match(answer.reply,/还没有交付/);assert.deepEqual(answer.evidenceIds,[accepted.eventId]);assert.notEqual(answer.reply.includes("任务已经完成"),true);
+ Object.assign(w.player,{x:19,y:7});questAction(w,"cheng");bai.memory=[];w.events=[];
+ const legacy=ruleReply(w,bai,"送书任务");assert.match(legacy.reply,/任务已经完成/);assert.deepEqual(legacy.evidenceIds,[]);
+ assert.match(ruleReply(w,bai,"你现在在做什么？").reply,/我现在/);
+ const unknown=ruleReply(w,bai,"飞船什么时候修好？");assert.match(unknown.reply,/没有找到/);assert.equal(unknown.evidenceIds,undefined);
+});
+test("public player evidence retains personal quest through shared and personal rotation; another account cannot retrieve it",async()=>{
+ const {db,call}=cadenceFixture();
+ const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(state,type,extra={})=>({world:"public",type,revision:state.revision,playerRevision:state.playerRevision,...extra});
+ const atBai=await call("/api/action","owner",body(a,"move",{x:5,y:7}));
+ const accepted=await call("/api/action","owner",body(atBai.j,"quest",{npc:"bai"}));assert.equal(accepted.status,200);
+ const atCheng=await call("/api/action","owner",body(accepted.j,"move",{x:19,y:7}));
+ const completed=await call("/api/action","owner",body(atCheng.j,"quest",{npc:"cheng"}));assert.equal(completed.status,200);
+ const id=completed.j.world.npcs.find(n=>n.id==="cheng").memory.find(m=>bookStatus(m)==="complete").eventId;assert.ok(id>=1000000000);
+ // Rotate both scopes independently, then exercise the ordinary action writeback.
+ const row=await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first(),shared=JSON.parse(row.state_json);
+ const pRow=await db.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("owner").first(),personal=JSON.parse(pRow.state_json);
+ const n=shared.npcs.find(n=>n.id==="cheng"),p=personal.npcDetails.cheng;
+ for(let i=0;i<60;i++){
+  remember(n,{id:100+i,at:900+i*30,kind:"rule",text:"公共咖啡馆日常"+i});
+  remember(p,{id:1000000100+i,at:900+i*30,kind:"rule",eventType:"playerChat",text:"本人私有记录 ZX"+i});
+ }
+ await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(shared)).run();
+ // align the test's private event sequence ahead of its synthetic memory IDs
+ personal.seq=1000000200;
+ await db.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(personal),"owner").run();
+ const owner=(await call("/api/state?world=public","owner")).j;
+ assert.equal(owner.world.npcs.find(n=>n.id==="cheng").memory.filter(m=>m.eventId>=1000000000).length,41);
+ const reply=await call("/api/action","owner",body(owner,"chat",{mode:"rule",npc:"cheng",message:bookQueries[1]}));assert.equal(reply.status,200);
+ const chat=reply.j.world.npcs.find(n=>n.id==="cheng").chat.at(-1);assert.deepEqual(chat.evidenceIds,[id]);assert.match(chat.text,/任务已经完成/);
+ const ownerReload=(await call("/api/state?world=public","owner")).j;assert.equal(retrieve(ownerReload.world.npcs.find(n=>n.id==="cheng"),bookQueries[1])[0].eventId,id);
+ const guest=(await call("/api/state?world=public","guest")).j;assert.equal(guest.world.quest.status,"available");assert.doesNotMatch(JSON.stringify(guest.world),/本人私有记录|1000000200/);
+ const guestMove=await call("/api/action","guest",body(guest,"move",{x:19,y:7}));
+ const gReply=await call("/api/action","guest",body(guestMove.j,"chat",{mode:"rule",npc:"cheng",message:bookQueries[1]}));assert.equal(gReply.status,200);
+ const gChat=gReply.j.world.npcs.find(n=>n.id==="cheng").chat.at(-1);assert.match(gChat.text,/还没有接取/);assert.equal(gChat.evidenceIds,undefined);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+});
+test("planning receives bounded explicitly recent memory; AI chat receives only relevant candidates and cannot forge cited IDs",async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;let calls=0;
+ try{
+  const initial=(await call("/api/state","owner")).j,w=initial.world;
+  Object.assign(w.player,{x:5,y:7});questAction(w,"bai");Object.assign(w.player,{x:19,y:7});questAction(w,"cheng");
+  const n=w.npcs.find(n=>n.id==="cheng"),id=n.memory.find(m=>bookStatus(m)==="complete").eventId;
+  for(let i=0;i<12;i++)remember(n,{id:100+i,at:510+i*30,kind:"rule",text:"咖啡馆普通工作"+i});
+  await db.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(w),"owner").run();
+  globalThis.fetch=async(_url,opt)=>{
+   calls++;const payload=JSON.parse(opt.body),ctx=JSON.parse(payload.messages[1].content);
+   if(calls===1){assert.equal(ctx.resident.recentMemories.length,0);assert.equal(ctx.relevantMemories[0].eventId,id);assert.ok(ctx.relevantMemories.length<=8);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({reply:"你送给了橙璃。",evidenceIds:[999999]})}}],usage:{total_tokens:12}}),{status:200})}
+   assert.ok(ctx.residents.every(n=>n.recentMemories.length<=3));assert.ok(ctx.residents.every(n=>!Object.hasOwn(n,"memories")));return planResult(rulesDecisions(w));
+  };
+  const chatted=await call("/api/action","owner",{type:"chat",mode:"ai",revision:initial.revision,npc:"cheng",message:bookQueries[1]});assert.equal(chatted.status,200,JSON.stringify(chatted.j));let m=chatted.j.world.npcs.find(n=>n.id==="cheng").chat.at(-1);assert.ok(m.retrievedIds.includes(id));assert.equal(m.evidenceIds,undefined);assert.ok(!m.retrievedIds.includes(999999));
+  const planned=await call("/api/action","owner",{type:"aiPlan",revision:chatted.j.revision});assert.equal(planned.status,200);assert.equal(calls,2);
+ }finally{globalThis.fetch=original}
 });

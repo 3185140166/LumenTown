@@ -1,7 +1,7 @@
 // A distinct shared town, never derived from any private towns row.
 // Shared residents/events are public to participants; their own positions, quests,
 // conversations, relationships and player memories are stored independently.
-const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PLAN_INTERVAL_MS=45000, PERSONAL_EVENT_BASE=1000000000, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
+const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PLAN_INTERVAL_MS=45000, PERSONAL_EVENT_BASE=MEMORY_PERSONAL_EVENT_BASE, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
 const PLAYER_STYLES=[["#e7c98d","#a77945"],["#a8d7bb","#4e8d72"],["#b8b8f2","#7564b3"],["#f0aebf","#af627c"],["#93c8e8","#436f9e"],["#e7bb99","#b26743"]];
 function playerStyle(p){return Number.isInteger(p.style)&&p.style>=0&&p.style<PLAYER_STYLES.length?p.style:parseInt((p.publicId||"0").slice(0,2),16)%PLAYER_STYLES.length||0}
 function freshSharedWorld(){
@@ -25,13 +25,13 @@ async function getPublicPlayer(db,uid){
 }
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
- w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:[...n.memory,...(d.memory||[])].sort((a,b)=>a.at-b.at||a.eventId-b.eventId).slice(-80)}});
+ w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
  return w;
 }
 function extractPersonal(w){
  const npcDetails={};
- for(const n of w.npcs){const memory=n.memory.filter(m=>m.eventId>=PERSONAL_EVENT_BASE).slice(-40),chat=n.chat.slice(-40),relationship=n.relationships.player||0;if(memory.length||chat.length||relationship)npcDetails[n.id]={memory,chat,relationship}}
+ for(const n of w.npcs){const memory=retainMemory(n.memory.filter(m=>m.eventId>=PERSONAL_EVENT_BASE)),chat=n.chat.slice(-40),relationship=n.relationships.player||0;if(memory.length||chat.length||relationship)npcDetails[n.id]={memory,chat,relationship}}
  return {player:w.player,quest:w.quest,seq:w.seq,events:w.events.filter(e=>e.id>=PERSONAL_EVENT_BASE).slice(-100),npcDetails};
 }
 async function touchPublicPlayer(db,uid,prior){
@@ -115,7 +115,7 @@ async function publicAction(env,uid,body){
   const n=w.npcs.find(n=>n.id===body.npc);if(!n||!near(w,n))throw Error("请先走到居民附近");
   const q=sText(body.message,400);if(!q)throw Error("请填写消息");
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
-  else{await reserve(env,uid);const m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w),player:w.player.name,question:q,relevantMemories:retrieve(n,q),previousChat:n.chat.slice(-6),quest:w.quest,world:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai");extra.usage=m.usage;extra.model=m.model}
+  else{await reserve(env,uid);const candidates=retrieve(n,q),m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:candidates.map(memoryProjection),previousChat:n.chat.slice(-6),quest:w.quest,world:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.model=m.model}
  }else throw Error("未知操作");
  await savePublicPlayer(db,uid,p.revision,extractPersonal(w));
  return publicResponse(env,uid,extra);

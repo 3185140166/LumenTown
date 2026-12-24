@@ -29,9 +29,7 @@ function migrateWorld(w){
  w.schema=2;return true;
 }
 function event(w,kind,text){const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
-function remember(n,e,summary){if(n.memory.some(m=>m.eventId===e.id))return;n.memory.push({eventId:e.id,at:e.at,text:sText(summary||e.text,210)});n.memory=n.memory.slice(-40)}
 function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
-function retrieve(n,query){const terms=String(query).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[];return n.memory.map((m,i)=>({m,score:terms.reduce((a,t)=>a+(m.text.toLowerCase().includes(t)?3:0),0)+i/(n.memory.length||1)})).sort((a,b)=>b.score-a.score).slice(0,8).map(o=>o.m)}
 function publicWorld(w){return w}
 function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
@@ -48,8 +46,8 @@ function movePlayerPath(w,data){
  }
  Object.assign(w.player,pos);return path;
 }
-function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");remember(n,e);changeRelationship(n,"player",5);return}
-if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
+function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");e.eventType="questAccepted";remember(n,e);changeRelationship(n,"player",5);return}
+if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");e.eventType="questCompleted";for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.
@@ -149,7 +147,7 @@ function closeConversation(w,reason){
  const key=pairKey(...session.participants.map(p=>p.id));
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
- Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,openedAt:session.openedAt,closeReason:reason});
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason});
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -158,7 +156,7 @@ function closeConversation(w,reason){
   const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);
   if(!n||!other)continue;
   const summary="我和"+other.name+"聊了"+session.topic.label.replace(/^聊聊/,"")+"："+session.dialogue.map(l=>l.name+"："+l.text).join("；");
-  remember(n,e,summary);const m=n.memory.find(m=>m.eventId===e.id);if(m)Object.assign(m,{type:"chat",sessionId:session.id,evidenceIds:e.evidenceIds});
+  remember(n,e,summary);
   if(session.dialogue.some(l=>l.id===n.id)&&session.dialogue.some(l=>l.id===other.id))changeRelationship(n,other.id,2);
  }
 }
@@ -259,5 +257,34 @@ function advanceLife(w,now=Date.now()){
  w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型计划不完整，规则引擎继续生活。";
  return w;
 }
-function recordChat(w,n,result,question,source){let answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));remember(n,e,"旅行者问我："+question+"；我回答："+answer);n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source});n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer}
-function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，准备"+n.goal+"。"}}
+function recordChat(w,n,result,question,source,candidates=[]){
+ const answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");
+ const actual=new Set(n.memory.map(m=>m.eventId));
+ const ids=source==="rule"&&Array.isArray(result.evidenceIds)?[...new Set(result.evidenceIds.filter(id=>actual.has(id)))].slice(0,3):[];
+ const retrieved=source==="ai"?[...new Set(candidates.map(m=>m.eventId).filter(id=>actual.has(id)))].slice(0,8):[];
+ const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
+ remember(n,e,"旅行者问我："+question+"；我回答："+answer);
+ n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source,...(ids.length?{evidenceIds:ids}:{}),...(retrieved.length?{retrievedIds:retrieved}:{})});
+ n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
+}
+function ruleReply(w,n,q){
+ const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
+ if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
+ const relevant=retrieve(n,q);
+ if(isBookQuery(q)){
+  // This private player's authoritative quest state wins even if an old
+  // memory has been rotated out. Never invent an event ID.
+  const state=w.quest.status;
+  const match=relevant.find(m=>bookStatus(m)===(state==="complete"?"complete":"accepted"));
+  const evidenceIds=match?[match.eventId]:[];
+  if(state==="complete")return {reply:n.id==="cheng"?"当然！你把白曦的《星光故事集》交给了我（橙璃），任务已经完成。":"你把白曦的《星光故事集》交给了橙璃，任务已经完成啦！",evidenceIds};
+  if(state==="accepted")return {reply:"你已经接受了送书任务，但还没有交付。请把《星光故事集》交给橙璃。",evidenceIds};
+  return {reply:"你还没有接取送书任务。可以先找到白曦，借出《星光故事集》，再交给橙璃。"};
+ }
+ if(relevant.length){
+  const m=relevant[0];
+  return {reply:(m.type==="playerChat"?"我们之前聊过：":"我记得这条记录：")+sText(m.text,120),evidenceIds:[m.eventId]};
+ }
+ if(/记得|之前|上次|什么时候|什么|哪里|谁|怎么|有没有|发生/.test(q))return {reply:"我没有找到与你这个问题相关的记忆，暂时不能确定。"};
+ return current();
+}
