@@ -93,3 +93,17 @@ function houseView(w){
  }
  return {owned,placements,available,count:Object.keys(placements).length};
 }
+
+// One concrete profession-based request per in-game day, per personal save.
+const DAILY_REQUESTS=Object.freeze([
+ Object.freeze({id:"bakery-berries",npc:"mi",item:"starberry",name:"面包房的新鲜星莓",reason:"蜜芽需要新鲜星莓准备今天的点心。",reward:7,relation:5,tab:"farm"}),
+ Object.freeze({id:"kitchen-fish",npc:"lan",item:"moonbass",name:"蓝团的鲜鱼料理",reason:"蓝团想用月湾鲈鱼为居民准备料理。",reward:9,relation:6,tab:"fish"}),
+ Object.freeze({id:"orchard-tart",npc:"qing",item:"starberryTart",name:"青禾的分享甜点",reason:"青禾想用星莓挞招待果园的朋友们。",reward:12,relation:8,tab:"bag"})
+]);
+function dailyView(w){
+ if(!w?.player||!Number.isSafeInteger(w.minute)||w.minute<0)return null;
+ const day=Math.floor(w.minute/1440),spec=DAILY_REQUESTS[day%DAILY_REQUESTS.length],saved=w.player.dailyRequest;
+ const status=saved?.day===day&&saved.id===spec.id&&["accepted","complete"].includes(saved.status)?saved.status:"available";
+ const npc=w.npcs?.find(n=>n.id===spec.npc),held=w.player.inventory?.[spec.item]||0;
+ return {...spec,day,status,held,npcName:npc?.name||"",remaining:(day+1)*1440-w.minute};
+}

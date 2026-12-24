@@ -196,6 +196,31 @@ function houseAction(w,data){
  }
  throw Error("未知小屋操作。");
 }
+// A board acceptance never grants goods. Delivery consumes a real held item.
+function dailyAction(w,data){
+ const p=w.player,d=dailyView(w);
+ if(!d||data.day!==d.day||data.id!==d.id)throw Error("委托已到期或变化，请重新查看每日委托。");
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("委托数量无效。");
+ if(data.operation==="accept"){
+  if(d.status!=="available")throw Error("今天的委托已经接取或完成。");
+  p.dailyRequest={day:d.day,id:d.id,status:"accepted"};
+  const text="接取日常委托："+d.name+"。";event(w,"daily",text);return text;
+ }
+ if(data.operation==="deliver"){
+  if(d.status!=="accepted")throw Error("请先接取委托；每日奖励只可领取一次。");
+  const n=w.npcs.find(n=>n.id===d.npc);if(!n||!near(w,n))throw Error("请先走到委托居民身边。");
+  const bag=p.inventory||{},count=bag[d.item]||0;
+  if(count<1)throw Error("背包中没有"+ITEMS[d.item].name+"。");
+  const next={...bag};if(count===1)delete next[d.item];else next[d.item]=count-1;
+  recordCollection(p);p.inventory=next;p.coins+=d.reward;p.dailyRequest={day:d.day,id:d.id,status:"complete"};
+  const before=n.relationships.player||0;changeRelationship(n,"player",d.relation);
+  const text="完成日常委托「"+d.name+"」，交付"+ITEMS[d.item].name+" ×1，获得 "+d.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
+  const e=event(w,"daily",text);e.eventType="dailyCompleted";e.requestId=d.id;e.requestDay=d.day;
+  remember(n,e,"旅行者完成了我的日常委托「"+d.name+"」，交付给我一份"+ITEMS[d.item].name+"。谢谢你的帮助！");
+  return text;
+ }
+ throw Error("未知委托操作。");
+}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.

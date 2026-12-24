@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,mapRoute,mapPassable,visualTravel}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,mapRoute,mapPassable,visualTravel}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -821,4 +821,41 @@ test("public house uses personal revisions and no public disclosure, survives re
  const p=(await call("/api/state","owner")).j;assert.equal(houseView(p.world).count,0);assert.equal(p.world.player.coins,30);
  same=body(a,"house",{operation:"remove",x:1,y:1});rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
  a=(await call("/api/state?world=public","owner")).j;assert.equal(houseView(a.world).count,0);assert.equal(houseView(a.world).available.lamp,1);assert.equal(a.model.globalUsed,0);
+});
+
+test("daily board uses authoritative game day, item and reward, actual resident location and private memory",()=>{
+ const w=initialWorld(),d=dailyView(w),act=(operation,extra={})=>dailyAction(w,{operation,day:d.day,id:d.id,...extra});
+ assert.equal(d.id,"bakery-berries");assert.equal(d.status,"available");assert.equal(d.item,"starberry");assert.equal(d.remaining,960);
+ assert.throws(()=>act("deliver"),/先接取/);act("accept");assert.equal(w.player.coins,30);assert.throws(()=>act("accept"),/已经/);assert.throws(()=>act("deliver"),/身边/);
+ const n=w.npcs.find(n=>n.id==="mi");movePlayer(w,n);assert.throws(()=>act("deliver"),/背包/);
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant"});for(let i=0;i<3;i++)advanceLife(w);farmAction(w,{operation:"harvest"});
+ movePlayer(w,n);act("deliver",{item:"fruitBasket",reward:999,relation:999});assert.equal(w.player.coins,33);assert.equal(w.player.inventory.starberry,1);assert.equal(n.relationships.player,5);assert.equal(dailyView(w).status,"complete");
+ const evidence=n.memory.find(m=>m.type==="daily");assert.ok(evidence.text.includes("交付给我一份星莓"));assert.equal(evidence.requestDay,0);assert.ok(evidence.sourceSnapshot.text.includes("完成日常委托"));
+ assert.ok(retrieve(n,"你还记得我交付的星莓委托吗？").some(m=>m.eventId===evidence.eventId));assert.equal(ruleReply(w,n,"你还记得我交付的星莓委托吗？").evidenceIds[0],evidence.eventId);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="starberry").count,2);assert.throws(()=>act("deliver"),/先接取/);
+ for(let i=0;i<60;i++)remember(n,{id:10000+i,at:w.minute+i,kind:"world",text:"散步记录"+i});assert.ok(n.memory.some(m=>m.eventId===evidence.eventId));
+ assert.equal(w.quest.status,"available");assert.equal(w.player.fruitErrand,"available");
+});
+test("midnight rotates daily offers, expires incomplete prior requests safely and rejects forged dates and quantities",()=>{
+ const w=initialWorld(),nav=navigationFixture();let d=dailyView(w);
+ const act=(operation,extra={})=>dailyAction(w,{operation,day:d.day,id:d.id,...extra});
+ for(const extra of [{day:1},{day:"0"},{id:"__proto__"},{quantity:2},{quantity:"1"}])assert.throws(()=>act("accept",extra));assert.equal(w.player.dailyRequest,undefined);
+ act("accept");const n=w.npcs.find(n=>n.id==="mi");Object.assign(n,{x:29,y:8});assert.equal(nav.questTarget(w,"daily").x,29);assert.equal(nav.questTarget(w,"daily").id,"mi");
+ w.minute=1440;assert.equal(dailyView(w).id,"kitchen-fish");assert.equal(dailyView(w).status,"available");assert.equal(nav.questTarget(w,"daily"),null);assert.throws(()=>act("deliver"),/到期/);
+ d=dailyView(w);act("accept");movePlayer(w,w.npcs.find(n=>n.id==="lan"));w.player.inventory.moonbass=1;act("deliver");assert.equal(w.player.coins,39);assert.equal(w.player.inventory.moonbass,undefined);assert.equal(dailyView(w).status,"complete");
+ w.minute=2880;d=dailyView(w);assert.equal(d.id,"orchard-tart");act("accept");movePlayer(w,w.npcs.find(n=>n.id==="qing"));w.player.inventory.starberryTart=1;act("deliver");assert.equal(w.player.coins,51);assert.equal(w.player.inventory.starberryTart,undefined);
+ w.minute=4320;d=dailyView(w);assert.equal(d.id,"bakery-berries");assert.equal(d.status,"available");
+});
+test("public daily delivery is once per player per game day, isolated and persists after concurrent calls",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ const accept={operation:"accept",day:0,id:"bakery-berries"},deliver={...accept,operation:"deliver"};
+ a=await act("owner",a,"daily",accept);a=await act("owner",a,"move",{x:34,y:18});a=await act("owner",a,"farm",{operation:"plant"});
+ for(let i=0;i<3;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep")}
+ a=(await call("/api/state?world=public","owner")).j;a=await act("owner",a,"farm",{operation:"harvest"});const mi=a.world.npcs.find(n=>n.id==="mi");a=await act("owner",a,"move",{x:mi.x,y:mi.y});
+ const same=body(a,"daily",deliver),rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(dailyView(a.world).status,"complete");assert.equal(a.world.player.coins,33);assert.equal(a.world.player.inventory.starberry,1);assert.equal(dailyView(b.world).status,"available");assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.kind==="daily"));assert.ok(!b.world.npcs.find(n=>n.id==="mi").memory.some(m=>m.type==="daily"));
+ b=await act("guest",b,"daily",accept);assert.equal(dailyView(b.world).status,"accepted");assert.equal(dailyView((await call("/api/state","owner")).j.world).status,"available");assert.equal(a.model.globalUsed,0);
 });

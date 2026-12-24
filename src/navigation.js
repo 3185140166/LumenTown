@@ -8,6 +8,11 @@ function questTarget(w,track){
   if(!n||!mapPassable(n.x,n.y))return null;
   return {kind:"book",id:n.id,x:n.x,y:n.y,label:q.status==="available"?"找"+n.name+"接取任务":"找"+n.name+"交付故事集",name:n.name,radius:3};
  }
+ if(track==="daily"){
+  const d=dailyView(w);if(!d||d.status!=="accepted")return null;
+  const n=w.npcs.find(n=>n.id===d.npc);if(!n||!mapPassable(n.x,n.y))return null;
+  return {kind:"daily",id:n.id,x:n.x,y:n.y,label:"找"+n.name+"交付"+ITEMS[d.item].name,name:n.name,radius:3};
+ }
  if(track==="fruit"){
   const stage=w.player.fruitErrand||"available";
   const place=stage==="accepted"?"orchard":["available","carrying"].includes(stage)?"bakery":null;if(!place)return null;

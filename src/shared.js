@@ -115,6 +115,7 @@ async function publicAction(env,uid,body){
  else if(type==="farm")extra.receipt=farmAction(w,body);
  else if(type==="fish")extra.receipt=fishAction(w,body);
  else if(type==="house")extra.receipt=houseAction(w,body);
+ else if(type==="daily")extra.receipt=dailyAction(w,body);
  else if(type==="chat"){
   const n=w.npcs.find(n=>n.id===body.npc);if(!n||!near(w,n))throw Error("请先走到居民附近");
   const q=sText(body.message,400);if(!q)throw Error("请填写消息");
