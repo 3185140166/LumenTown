@@ -9,9 +9,10 @@ test("worker endpoints persist state, reject anonymous and invalid rev",async()=
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
 test("real model dispatch route simulated provider",async()=>{const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};const orig=globalThis.fetch;const makeReq=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});try{globalThis.fetch=async()=>new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:100}}),{status:200});const state=await (await route(makeReq("/api/state"),env)).json();let r=await route(makeReq("/api/action",{revision:state.revision,type:"aiStep"}),env);let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.world.lastDecision.source,"ai");assert.equal(j.world.lastDecision.model,"unit-test");assert.equal(j.model.used,1);assert.equal(j.world.minute,510);assert.equal((await (await route(makeReq("/api/state"),env)).json()).world.minute,510)}finally{globalThis.fetch=orig}});
 const together=(w)=>w.npcs.map((n,i)=>({id:n.id,destination:i===2?"garden":"cafe",action:"socialize",goal:"与朋友相处",say:""}));
+const cafeFixture=(all=false)=>{const w=initialWorld();for(const n of w.npcs.slice(0,all?3:2))Object.assign(n,{x:19,y:7,location:"cafe"});return w};
 const socials=w=>w.events.filter(e=>e.kind==="social");
 test("co-located conversation shares one event and exactly one relationship bump, including old saves",()=>{
- let w=initialWorld();delete w.socialCooldowns;
+ let w=cafeFixture();delete w.socialCooldowns;
  advance(w,together(w),"rule");const [e]=socials(w);assert.equal(socials(w).length,1);
  assert.equal(e.dialogue.length,2);assert.equal(e.source,"rule");assert.equal(e.location,"cafe");
  for(const n of w.npcs.slice(0,2))assert.equal(n.memory.filter(m=>m.eventId===e.id).length,1);
@@ -30,14 +31,14 @@ test("no social exchange across locations or when one resident is resting",()=>{
 });
 test("valid model exchange is used; invalid optional exchange falls back without losing the plans",()=>{
  const lines=[{id:"cheng",text:"这本书很有趣。"},{id:"bai",text:"那我们下次一起阅读吧。"}];
- const w=initialWorld();advance(w,together(w),"ai",lines);
+ const w=cafeFixture();advance(w,together(w),"ai",lines);
  assert.equal(socials(w)[0].source,"ai");assert.deepEqual(socials(w)[0].dialogue.map(({id,text})=>({id,text})),lines);
  for(const invalid of [[{id:"bai",text:"x"},{id:"bai",text:"y"}],[{id:"bai",text:"x"},{id:"lan",text:"y"}],[{id:"bai",text:"x"},{id:"unknown",text:"y"}],[{id:"bai",text:{}},{id:"cheng",text:"y"}],null]){
-  const v=initialWorld();advance(v,together(v),"ai",invalid);assert.equal(v.npcs[0].location,"cafe");assert.equal(socials(v)[0].source,"rule");assert.equal(socials(v)[0].dialogue.length,2);
+  const v=cafeFixture();advance(v,together(v),"ai",invalid);assert.equal(v.npcs[0].location,"cafe");assert.equal(socials(v)[0].source,"rule");assert.equal(socials(v)[0].dialogue.length,2);
  }
 });
 test("only one conversation per step and fair rule rotation when all three gather",()=>{
- const w=initialWorld(),plans=together(w).map(d=>({...d,destination:"cafe"}));
+ const w=cafeFixture(true),plans=together(w).map(d=>({...d,destination:"cafe"}));
  for(let i=0;i<3;i++)advance(w,plans,"rule");
  assert.equal(socials(w).length,3);assert.equal(new Set(socials(w).map(e=>e.dialogue.map(l=>l.id).sort().join("|"))).size,3);
 });
@@ -48,8 +49,30 @@ test("API step uses one batched provider call for NPC dialogue and rule mode cos
  try {
   globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.match(payload.messages[0].content,/exchange/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:together(initialWorld()),exchange:[{id:"bai",text:"你在研究什么？"},{id:"cheng",text:"星光故事的来历。"}]})}}],usage:{total_tokens:100}}),{status:200})};
   const state=await(await route(req("/api/state"),env)).json();
+  await env.DB.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(cafeFixture()),"one").run();
   const response=await route(req("/api/action",{revision:state.revision,type:"aiStep"}),env),j=await response.json();assert.equal(response.status,200,JSON.stringify(j));assert.equal(count,1);assert.equal(j.model.used,1);assert.equal(socials(j.world)[0].source,"ai");
   const reload=await(await route(req("/api/state"),env)).json();assert.equal(reload.world.socialCooldowns["bai|cheng"],1);assert.equal(socials(reload.world).length,1);
   const rule=await(await route(req("/api/action",{revision:reload.revision,type:"ruleStep"}),env)).json();assert.equal(rule.model.used,1);assert.equal(count,1);
  }finally{globalThis.fetch=orig}
+});
+
+test("real movement is bounded, traverses legal path, and resumes an in-flight destination after reload",()=>{
+ let w=initialWorld();const start={...w.npcs[0]},path=pathTo(start,{x:19,y:7});
+ advance(w,together(w),"rule");const n=w.npcs[0];
+ assert.deepEqual({x:n.x,y:n.y},path[4]);assert.equal(n.location,"library");assert.equal(n.destination,"cafe");assert.equal(n.action,"walk");
+ assert.equal(socials(w).length,0,"same destination is not proximity");
+ w=JSON.parse(JSON.stringify(w));const changes=together(w);changes[0].destination="library";
+ advance(w,changes,"rule");assert.deepEqual({x:w.npcs[0].x,y:w.npcs[0].y},path[9]);assert.equal(w.npcs[0].destination,"cafe");
+ advance(w,changes,"rule");assert.equal(w.npcs[0].destination,undefined);assert.equal(w.npcs[0].location,"cafe");assert.equal(w.npcs[0].action,"socialize");assert.ok(socials(w).length>=1);
+});
+test("nearby walkers with different destinations may converse, distant walkers cannot",()=>{
+ const w=initialWorld();
+ // From these start points they walk toward different locations and finish two tiles apart.
+ Object.assign(w.npcs[0],{x:10,y:10,location:"library"});
+ Object.assign(w.npcs[1],{x:19,y:10,location:"cafe"});
+ const plans=together(w);plans[0].destination="cafe";plans[1].destination="library";
+ advance(w,plans,"ai",[{id:"bai",text:"早上好"},{id:"cheng",text:"早安"}]);
+ assert.equal(w.npcs[0].destination,"cafe");assert.equal(w.npcs[1].destination,"library");
+ assert.ok(Math.abs(w.npcs[0].x-w.npcs[1].x)+Math.abs(w.npcs[0].y-w.npcs[1].y)<=2);
+ assert.equal(socials(w)[0].source,"ai");assert.equal(socials(w)[0].locationLabel,"小镇街道");
 });

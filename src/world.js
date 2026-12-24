@@ -43,7 +43,7 @@ function socialPairs(w,turn=w.turn){
  const out=[];const cooldowns=w.socialCooldowns||{};
  for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){
   const a=w.npcs[i],b=w.npcs[j],key=pairKey(a.id,b.id),last=cooldowns[key]??-SOCIAL_COOLDOWN;
-  if(a.location===b.location&&a.action!=="rest"&&b.action!=="rest"&&turn-last>=SOCIAL_COOLDOWN)out.push({a,b,key,last});
+  if(distance(a,b)<=2&&a.action!=="rest"&&b.action!=="rest"&&turn-last>=SOCIAL_COOLDOWN)out.push({a,b,key,last});
  }
  return out.sort((x,y)=>x.last-y.last||x.key.localeCompare(y.key));
 }
@@ -63,12 +63,43 @@ function socialExchange(w,proposal,source){
  }
  const {a,b,key}=pair;lines=lines||ruleExchange(a,b);
  const named=lines.map(l=>({...l,name:l.id===a.id?a.name:b.name}));
- const e=event(w,"social",PLACES[a.location].name+" · "+named.map(l=>l.name+"：“"+l.text+"”").join(" "));
- e.dialogue=named;e.location=a.location;e.source=origin;
+ const nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2);
+ const locationLabel=nearby?PLACES[nearby].name:"小镇街道";
+ const e=event(w,"social",locationLabel+" · "+named.map(l=>l.name+"：“"+l.text+"”").join(" "));
+ e.dialogue=named;e.location=nearby||null;e.locationLabel=locationLabel;e.source=origin;
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  for(const n of [a,b]){remember(n,e);changeRelationship(n,n===a?b.id:a.id,2)}
 }
-function advance(w,decisions,source,exchange){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),p=PLACES[d.destination],prev=n.location;n.location=d.destination;n.x=p.x;n.y=p.y;n.action=d.action;n.goal=d.goal||PLACES[d.destination].name;n.energy=bound(n.energy+(d.action==="rest"?14:-4),0,100);n.mood=bound(n.mood+(d.action==="socialize"?4:1),0,100);if(prev!==n.location){const e=event(w,source,n.name+" 前往"+p.name+"：" +n.goal);remember(n,e)} if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}}
+// Keep world coordinates authoritative. A half-hour step moves at most five legal tiles.
+const NPC_STEP_TILES=5;
+function moveNPC(w,n,d,source){
+ const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
+ // Finish a planned journey rather than repeatedly replacing its destination.
+ if(continuing&&!(n.energy<25&&n.destination!=="cottage"))d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};
+ if(n.energy<25)d={id:n.id,destination:"cottage",action:"rest",goal:"回小屋休息",say:""};
+ const p=PLACES[d.destination],route=pathTo(n,p);
+ if(route===null)throw Error("居民目的地不可达");
+ const wasJourney=n.destination===d.destination;
+ const steps=route.slice(0,NPC_STEP_TILES);
+ if(steps.length){
+  const end=steps[steps.length-1];n.x=end.x;n.y=end.y;
+ }
+ if(route.length>NPC_STEP_TILES){
+  n.destination=d.destination;n.arrivalAction=d.action;n.arrivalGoal=d.goal||p.name;
+  n.action="walk";n.goal="前往"+p.name+" · "+n.arrivalGoal;
+  if(!wasJourney){const e=event(w,source,n.name+" 出发前往"+p.name);remember(n,e)}
+ }else{
+  const arrived=n.location!==d.destination||wasJourney;
+  n.location=d.destination;n.action=d.action;n.goal=d.goal||p.name;
+  delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;
+  if(arrived){const e=event(w,source,n.name+" 抵达"+p.name+"："+n.goal);remember(n,e)}
+ }
+ n.energy=bound(n.energy+(n.action==="rest"?14:-4),0,100);
+ n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
+ if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
+}
+function advance(w,decisions,source,exchange){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;
+ for(const d of plans)moveNPC(w,w.npcs.find(n=>n.id===d.id),d,source);
 socialExchange(w,exchange,source);w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
 function recordChat(w,n,result,question,source){let answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));remember(n,e,"旅行者问我："+question+"；我回答："+answer);n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source});n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer}
-function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在在"+PLACES[n.location].name+"，准备"+n.goal+"。"}}
+function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，准备"+n.goal+"。"}}
