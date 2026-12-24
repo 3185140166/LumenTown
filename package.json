@@ -1,0 +1,11 @@
+{
+  "name": "lumen-ai-town",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/assemble.mjs && bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test test/world.test.mjs"
+  }
+}

@@ -1,0 +1,42 @@
+const PLACES = Object.freeze({
+  plaza:{name:"星灯广场",x:12,y:10},library:{name:"月影图书馆",x:5,y:7},
+  cafe:{name:"云朵咖啡馆",x:19,y:7},garden:{name:"萤火花园",x:18,y:15},
+  cottage:{name:"居民小屋",x:5,y:15},pond:{name:"星海池塘",x:12,y:16}
+});
+const ACTIONS = ["walk","read","work","rest","socialize","wander"];
+const NPCS = [
+  {id:"bai",name:"白曦",role:"星光龙娘",personality:"银发、紫瞳的小龙娘，温柔、好奇、爱读书，也喜欢和居民分享知识。",color:"#d5b6fa",accent:"#a28ae1",home:"library"},
+  {id:"cheng",name:"橙璃",role:"橙发学者",personality:"认真、优雅，有时傲娇。喜欢研究和整理知识，价值观是诚实与秩序。",color:"#f5bc72",accent:"#ae7344",home:"cafe"},
+  {id:"lan",name:"蓝团",role:"蓝鲸小厨",personality:"乐观、贪吃、热心。擅长照顾朋友、爱去花园里闲逛。",color:"#95cce9",accent:"#467baf",home:"garden"}
+];
+const LOCS=Object.keys(PLACES);
+const bound=(v,min,max)=>Math.max(min,Math.min(max,v));
+const sText=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
+function clockDisplay(t){return "第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor((t%1440)/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
+function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,memory:[],relationships:{player:0},chat:[]}}
+function initialWorld(){return {schema:1,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
+function event(w,kind,text){const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
+function remember(n,e,summary){if(n.memory.some(m=>m.eventId===e.id))return;n.memory.push({eventId:e.id,at:e.at,text:sText(summary||e.text,210)});n.memory=n.memory.slice(-40)}
+function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
+function retrieve(n,query){const terms=String(query).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[];return n.memory.map((m,i)=>({m,score:terms.reduce((a,t)=>a+(m.text.toLowerCase().includes(t)?3:0),0)+i/(n.memory.length||1)})).sort((a,b)=>b.score-a.score).slice(0,8).map(o=>o.m)}
+function publicWorld(w){return w}
+function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
+function near(w,n){return distance(w.player,n)<=3}
+function passable(x,y){if(!Number.isInteger(x)||!Number.isInteger(y)||x<1||x>22||y<1||y>17)return false;const obstacles=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15]];return !obstacles.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
+function pathTo(from,to){if(!passable(to.x,to.y))return null;const queue=[{...from,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<queue.length;i++){const v=queue[i];if(v.x===to.x&&v.y===to.y)return v.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=v.x+dx,y=v.y+dy,k=x+","+y;if(passable(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y,path:[...v.path,{x,y}]})}}}return null}
+function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");w.player.x=x;w.player.y=y;return path}
+function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");remember(n,e);changeRelationship(n,"player",5);return}
+if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
+function createNPC(w,data){if(w.npcs.length>=6)throw Error("第一版最多六位居民");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
+function rulesDecisions(w){return w.npcs.map((n,i)=>{const block=Math.floor(w.minute/60)%24;
+let destination=block<9?n.home:block<12?["library","cafe","garden"][i%3]:block<14?"cafe":block<17?["garden","library","plaza"][i%3]:block<20?"plaza":"cottage";
+let action=block<9?"rest":block<12?["read","work","wander"][i%3]:block<14?"socialize":block<17?"wander":block<20?"socialize":"rest";
+if(n.energy<25){destination="cottage";action="rest"}
+return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""} }) }
+function normalizeDecisions(w,result){if(!result||!Array.isArray(result.decisions))throw Error("模型返回的行动列表不完整");
+const seen=new Set();let arr=[];for(const d of result.decisions){if(!w.npcs.some(n=>n.id===d.id)||seen.has(d.id)||!LOCS.includes(d.destination)||!ACTIONS.includes(d.action))continue;seen.add(d.id);arr.push({id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)})}
+if(arr.length!==w.npcs.length)throw Error("模型没有返回每位居民的有效计划");return arr}
+function advance(w,decisions,source){w.minute+=30;w.turn++;let plans=normalizeDecisions(w,{decisions});for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),p=PLACES[d.destination],prev=n.location;n.location=d.destination;n.x=p.x;n.y=p.y;n.action=d.action;n.goal=d.goal||PLACES[d.destination].name;n.energy=bound(n.energy+(d.action==="rest"?14:-4),0,100);n.mood=bound(n.mood+(d.action==="socialize"?4:1),0,100);if(prev!==n.location){const e=event(w,source,n.name+" 前往"+p.name+"：" +n.goal);remember(n,e)} if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}}
+for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){const a=w.npcs[i],b=w.npcs[j];if(a.location===b.location){changeRelationship(a,b.id,2);changeRelationship(b,a.id,2);const e=event(w,"social",a.name+" 和 "+b.name+" 在"+PLACES[a.location].name+"相遇。");remember(a,e);remember(b,e)}}w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
+function recordChat(w,n,result,question,source){let answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));remember(n,e,"旅行者问我："+question+"；我回答："+answer);n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source});n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer}
+function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在在"+PLACES[n.location].name+"，准备"+n.goal+"。"}}
