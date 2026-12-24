@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -713,4 +713,40 @@ test("public crafting and gifts derive from a real harvest, persist, reject conc
  assert.equal(a.world.player.inventory.starberryTart,undefined);assert.equal(a.world.npcs.find(n=>n.id==="mi").relationships.player,10);
  assert.equal(b.world.player.inventory.starberryTart,undefined);assert.equal(b.world.player.coins,30);assert.equal(b.world.npcs.find(n=>n.id==="mi").relationships.player,0);
  assert.ok(!b.world.events.some(e=>e.text.includes("星莓挞")));assert.ok(!b.world.npcs.find(n=>n.id==="mi").memory.some(m=>m.text.includes("星莓挞")));assert.equal(a.model.globalUsed,0);
+});
+
+test("fishing cycle at two distinct spots uses authoritative world time and market price",()=>{
+ const w=initialWorld(),act=(operation,extra={})=>fishAction(w,{operation,...extra});
+ assert.equal(fishingView(w).stage,"idle");assert.throws(()=>act("cast",{spot:"harbor"}),/前往/);
+ movePlayer(w,{x:12,y:17});act("cast",{spot:"pond",readyAt:0,price:999});assert.equal(fishingView(w).remaining,30);
+ assert.throws(()=>act("cast",{spot:"pond"}),/已有/);assert.throws(()=>act("reel",{spot:"pond"}),/等待/);
+ advanceLife(w);assert.equal(fishingView(w).stage,"ready");movePlayer(w,{x:17,y:25});
+ assert.throws(()=>act("reel",{spot:"harbor"}),/等待/);assert.throws(()=>act("reel",{spot:"pond"}),/前往/);
+ movePlayer(w,{x:12,y:17});act("reel",{spot:"pond"});assert.equal(w.player.inventory.silverfish,1);assert.throws(()=>act("reel",{spot:"pond"}));
+ movePlayer(w,{x:17,y:25});act("cast",{spot:"harbor"});advanceLife(w);assert.equal(fishingView(w).progress,50);advanceLife(w);act("reel",{spot:"harbor"});
+ assert.equal(w.player.inventory.moonbass,1);movePlayer(w,{x:29,y:8});act("sell",{item:"silverfish",price:999});act("sell",{item:"moonbass"});assert.equal(w.player.coins,39);assert.deepEqual(w.player.inventory,{});
+});
+test("fish invalid inputs and full bag are atomic; cancel releases the line without reward",()=>{
+ const w=initialWorld();movePlayer(w,{x:12,y:17});const act=(operation,extra={})=>fishAction(w,{operation,...extra});
+ for(const args of [{spot:"__proto__"},{spot:"pond",quantity:2},{spot:"pond",quantity:"1"}])assert.throws(()=>act("cast",args));
+ w.player.inventory={silverfish:20};assert.throws(()=>act("cast",{spot:"pond"}),/上限/);w.player.inventory.silverfish=19;
+ act("cast",{spot:"pond"});advanceLife(w);w.player.inventory.silverfish=20;
+ const saved=JSON.stringify(w.player);assert.throws(()=>act("reel",{spot:"pond"}),/上限/);assert.equal(JSON.stringify(w.player),saved);
+ movePlayer(w,{x:29,y:8});assert.throws(()=>act("sell",{item:"honeyBread"}),/鱼种/);act("cancel");assert.equal(fishingView(w).stage,"idle");assert.equal(w.player.inventory.silverfish,20);assert.equal(w.player.coins,30);
+});
+test("public fishing is personal, reload-safe, and catch/sale cannot duplicate under concurrent requests",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:17,y:25});a=await act("owner",a,"fish",{operation:"cast",spot:"harbor"});
+ b=await act("guest",b,"move",{x:17,y:25});assert.equal(fishingView(b.world).stage,"idle");
+ assert.equal((await call("/api/action","guest",body(b,"fish",{operation:"reel",spot:"harbor"}))).status,400);
+ for(let i=0;i<2;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep")}
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(fishingView(a.world).stage,"ready");
+ let same=body(a,"fish",{operation:"reel",spot:"harbor"});let rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(a.world.player.inventory.moonbass,1);assert.equal(fishingView(a.world).stage,"idle");
+ a=await act("owner",a,"move",{x:29,y:8});same=body(a,"fish",{operation:"sell",item:"moonbass"});rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(a.world.player.coins,36);assert.equal(b.world.player.coins,30);assert.equal(b.world.player.inventory.moonbass,undefined);assert.ok(!b.world.events.some(e=>e.kind==="fish"));assert.ok(b.world.visitors.every(v=>!("fishing" in v)&&!("inventory" in v)));assert.equal(a.model.globalUsed,0);
+ const personal=(await call("/api/state","owner")).j;assert.equal(fishingView(personal.world).stage,"idle");assert.equal(personal.world.player.coins,30);
 });

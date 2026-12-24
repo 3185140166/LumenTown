@@ -127,6 +127,39 @@ function farmAction(w,data){
  }
  throw Error("未知农田操作。");
 }
+// Catch and sale are personal transactions; a line cannot be reeled twice.
+function fishAction(w,data){
+ const p=w.player,bag=p.inventory||{},line=fishingView(w),op=data.operation;
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("钓鱼或售卖数量无效。");
+ const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
+ const receipt=text=>{event(w,"fish",text);return text};
+ if(op==="cancel"){
+  if(line.stage==="idle")throw Error("当前没有鱼线。");
+  delete p.fishing;return receipt("已收起鱼线，没有获得鱼。");
+ }
+ if(op==="cast"||op==="reel"){
+  if(typeof data.spot!=="string"||!Object.hasOwn(FISHING,data.spot))throw Error("钓点无效。");
+  const spot=FISHING[data.spot],item=ITEMS[spot.item],count=bag[spot.item]||0;
+  at(spot,spot.name);
+  if(op==="cast"&&line.stage!=="idle")throw Error("已有鱼线，请先收竿或取消。");
+  if(op==="reel"&&(line.spot!==data.spot||line.stage!=="ready"))throw Error("此处没有已咬钩的鱼，请等待。");
+  if(count>=item.max)throw Error(item.name+"已达背包上限，请先出售。");
+  if(op==="cast"){
+   p.fishing={spot:data.spot,startedAt:w.minute,readyAt:w.minute+spot.minutes};
+   return receipt("在"+spot.name+"抛竿，"+spot.minutes+" 游戏分钟后咬钩。");
+  }
+  p.inventory={...bag,[spot.item]:count+1};delete p.fishing;
+  return receipt("钓到"+item.name+" ×1，已放入背包！");
+ }
+ if(op==="sell"){
+  if(!Object.values(FISHING).some(s=>s.item===data.item))throw Error("鱼种无效。");
+  at(PLACES.market,"晨曦集市");const count=bag[data.item]||0,item=ITEMS[data.item];
+  if(count<1)throw Error("背包中没有"+item.name+"。");
+  const next={...bag};if(count===1)delete next[data.item];else next[data.item]=count-1;
+  p.inventory=next;p.coins+=item.sellPrice;return receipt("出售"+item.name+" ×1，获得 "+item.sellPrice+" 星币。");
+ }
+ throw Error("未知钓鱼操作。");
+}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.
