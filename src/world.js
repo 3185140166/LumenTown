@@ -1,8 +1,4 @@
-const PLACES = Object.freeze({
-  plaza:{name:"星灯广场",x:12,y:10},library:{name:"月影图书馆",x:5,y:7},
-  cafe:{name:"云朵咖啡馆",x:19,y:7},garden:{name:"萤火花园",x:18,y:15},
-  cottage:{name:"居民小屋",x:5,y:15},pond:{name:"星海池塘",x:12,y:16}
-});
+const PLACES=Object.freeze(MAP_CONFIG.places);
 const ACTIONS = ["walk","read","work","rest","socialize","wander"];
 const NPCS = [
   {id:"bai",name:"白曦",role:"星光龙娘",personality:"银发、紫瞳的小龙娘，温柔、好奇、爱读书，也喜欢和居民分享知识。",color:"#d5b6fa",accent:"#a28ae1",home:"library"},
@@ -22,14 +18,14 @@ function retrieve(n,query){const terms=String(query).toLowerCase().match(/[\p{L}
 function publicWorld(w){return w}
 function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
-function passable(x,y){if(!Number.isInteger(x)||!Number.isInteger(y)||x<1||x>22||y<1||y>17)return false;const obstacles=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15]];return !obstacles.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
+const passable=mapPassable;
 function pathTo(from,to){if(!passable(to.x,to.y))return null;const queue=[{...from,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<queue.length;i++){const v=queue[i];if(v.x===to.x&&v.y===to.y)return v.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=v.x+dx,y=v.y+dy,k=x+","+y;if(passable(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y,path:[...v.path,{x,y}]})}}}return null}
 function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");w.player.x=x;w.player.y=y;return path}
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
 function createNPC(w,data){if(w.npcs.length>=6)throw Error("第一版最多六位居民");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 function rulesDecisions(w){return w.npcs.map((n,i)=>{const block=Math.floor(w.minute/60)%24;
-let destination=block<7?n.home:block<9?["plaza","garden","cafe"][i%3]:block<12?["library","cafe","garden"][i%3]:block<14?"cafe":block<17?["garden","library","plaza"][i%3]:block<20?"plaza":"cottage";
+let destination=block<7?n.home:block<9?["plaza","garden","cafe"][i%3]:block<10?["library","cafe","garden"][i%3]:block<12?["market","workshop","bakery"][i%3]:block<14?"cafe":block<17?["park","observatory","orchard"][i%3]:block<20?["harbor","plaza","garden"][i%3]:"cottage";
 let action=block<7?"rest":block<9?"wander":block<12?["read","work","wander"][i%3]:block<14?"socialize":block<17?"wander":block<20?"socialize":"rest";
 if(n.energy<25){destination="cottage";action="rest"}
 return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""} }) }

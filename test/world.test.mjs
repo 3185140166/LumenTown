@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer} from "../worker/index.js";
 const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readFileSync("drizzle/0000_town.sql","utf8").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,4);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -82,4 +82,24 @@ test("morning schedule sends residents out of their homes immediately at new wor
  advance(w,rulesDecisions(w),"rule");
  assert.ok(w.npcs.every((n,i)=>Math.abs(n.x-before[i].x)+Math.abs(n.y-before[i].y)>0));
  assert.ok(w.npcs.some(n=>n.action==="walk"&&n.destination));
+});
+
+test("expanded destinations reachable; river crossing uses one of the two bridge corridors",()=>{
+ const w=initialWorld(),origin={x:12,y:12};const newPlaces=[{x:29,y:8},{x:36,y:8},{x:28,y:15},{x:36,y:18},{x:6,y:25},{x:17,y:25},{x:32,y:28}];
+ for(const p of newPlaces){
+  const path=pathTo(origin,p);assert.ok(path?.length>0);
+  let prev=origin;for(const tile of path){assert.equal(Math.abs(tile.x-prev.x)+Math.abs(tile.y-prev.y),1);if(tile.y===21||tile.y===22)assert.ok(tile.x>=11&&tile.x<=13||tile.x>=27&&tile.x<=29);prev=tile}
+  assert.deepEqual(prev,p);
+ }
+ assert.throws(()=>movePlayer(w,{x:20,y:21}));assert.throws(()=>movePlayer(w,{x:40,y:30}));assert.throws(()=>movePlayer(w,{x:28,y:4}));
+ const route=movePlayer(w,{x:32,y:28});assert.ok(route.length>20);assert.equal(w.player.x,32);assert.equal(w.player.y,28);
+});
+test("enlarged map preserves legacy save coordinates and quest endpoints",()=>{
+ const old=initialWorld();old.player={...old.player,x:22,y:17,coins:50};old.quest.status="complete";const restored=JSON.parse(JSON.stringify(old));
+ assert.ok(pathTo(restored.player,{x:5,y:7}));assert.ok(pathTo(restored.player,{x:19,y:7}));
+ assert.equal(restored.player.coins,50);assert.equal(restored.quest.status,"complete");
+ for(let y=1;y<=17;y++)for(let x=1;x<=22;x++){
+  const wasBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15]].some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
+  if(!wasBlocked)assert.ok(pathTo({x,y},{x:12,y:12}),`legacy coordinate ${x},${y}`);
+ }
 });

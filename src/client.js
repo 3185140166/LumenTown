@@ -1,7 +1,7 @@
-const $=id=>document.getElementById(id),canvas=$("map"),ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
+const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
 let W=null,rev=0,model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
-const sites={plaza:{name:"星灯广场",x:12,y:10},library:{name:"月影图书馆",x:5,y:7},cafe:{name:"云朵咖啡馆",x:19,y:7},garden:{name:"萤火花园",x:18,y:15},cottage:{name:"居民小屋",x:5,y:15},pond:{name:"星海池塘",x:12,y:16}};
-const T=32,C=24,R=19;let tick=0;const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sites=MAP_CONFIG.places;
+const T=32,C=MAP_CONFIG.width,R=MAP_CONFIG.height;let tick=0;const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dt=t=>"第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor(t%1440/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
 const actionNames={walk:"移动",read:"读书",work:"工作",rest:"休息",socialize:"社交",wander:"散步"};
 const npcLocation=n=>n.destination?"前往 "+sites[n.destination].name:sites[n.location]?.name||"街道";
@@ -84,21 +84,48 @@ if(n.id==="lan"){rect(g,-2,-16,4,4,accent);rect(g,0,-17,4,2,color);rect(g,-2,-15
 if(isPlayer){rect(g,-8,-13,16,3,"#b18d52");rect(g,-6,-16,12,3,"#e2cd8c");rect(g,-4,-17,8,2,"#f8e2a3")}
 g.restore()}
 function tree(x,y){rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,"#275a44");rect(ctx,x+1,y+10,30,11,"#315e45");rect(ctx,x+8,y,18,22,"#3b8554");rect(ctx,x+4,y+7,25,10,"#548f5a");rect(ctx,x+10,y+3,10,4,"#79a962");rect(ctx,x+2,y+15,7,5,"#386b4a")}
-function house(x,y,w,h,roof,wall,label){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;rect(ctx,xx+3,yy+9,ww+5,hh+8,"#345840");rect(ctx,xx+8,yy+26,ww-16,hh-24,wall);rect(ctx,xx+8,yy+hh-15,ww-16,12,"#9d8464");rect(ctx,xx+3,yy+10,ww-6,25,"#293d42");rect(ctx,xx+8,yy+6,ww-16,24,roof);rect(ctx,xx+16,yy+1,ww-32,12,roof);rect(ctx,xx+9,yy+6,ww-18,4,"#d0bfa8");for(let q=14;q<ww-12;q+=13)rect(ctx,xx+q,yy+14,2,15,"rgba(24,33,38,.18)");let doorX=xx+ww/2-10;rect(ctx,doorX,yy+hh-28,20,25,"#4d493c");rect(ctx,doorX+3,yy+hh-24,13,21,"#92754b");rect(ctx,doorX+12,yy+hh-15,2,2,"#f8dc87");for(let z of [xx+24,xx+ww-42]){rect(ctx,z,yy+39,18,17,"#46575d");rect(ctx,z+3,yy+42,12,11,"#d9ecab");rect(ctx,z+8,yy+42,2,11,"#817c60")}rect(ctx,xx+ww/2-38,yy+29,76,12,"#414b44");ctx.font="10px sans-serif";ctx.fillStyle="#fff0bf";ctx.textAlign="center";ctx.fillText(label,xx+ww/2,yy+38)}
-function routeTiles(from,to){const legal=(x,y)=>x>=1&&x<=22&&y>=1&&y<=17&&![[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15]].some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);const q=[{x:from.x,y:from.y,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<q.length;i++){let a=q[i];if(a.x===to.x&&a.y===to.y)return a.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let x=a.x+dx,y=a.y+dy,k=x+","+y;if(legal(x,y)&&!seen.has(k)){seen.add(k);q.push({x,y,path:[...a.path,{x,y}]})}}}return [to]}
-function pathTile(x,y){return (x>=9&&x<=14&&y>=6&&y<=13)||(y>=7&&y<=8&&x>=2&&x<=21)||(x>=4&&x<=6&&y>=8&&y<=15)||(x>=18&&x<=20&&y>=8&&y<=15)||(y===14&&x>=5&&x<=19)||(y===15&&x>=15&&x<=19)}
+function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;rect(ctx,xx+3,yy+9,ww+5,hh+8,"#345840");rect(ctx,xx+8,yy+26,ww-16,hh-24,wall);rect(ctx,xx+8,yy+hh-15,ww-16,12,"#9d8464");rect(ctx,xx+3,yy+10,ww-6,25,"#293d42");rect(ctx,xx+8,yy+6,ww-16,24,roof);rect(ctx,xx+16,yy+1,ww-32,12,roof);rect(ctx,xx+9,yy+6,ww-18,4,"#d0bfa8");for(let q=14;q<ww-12;q+=13)rect(ctx,xx+q,yy+14,2,15,"rgba(24,33,38,.18)");let doorX=xx+ww/2-10;rect(ctx,doorX,yy+hh-28,20,25,"#4d493c");rect(ctx,doorX+3,yy+hh-24,13,21,"#92754b");rect(ctx,doorX+12,yy+hh-15,2,2,"#f8dc87");for(let z of [xx+24,xx+ww-42]){rect(ctx,z,yy+39,18,17,"#46575d");rect(ctx,z+3,yy+42,12,11,"#d9ecab");rect(ctx,z+8,yy+42,2,11,"#817c60")}rect(ctx,xx+ww/2-38,yy+29,76,12,"#414b44");ctx.font="10px sans-serif";ctx.fillStyle="#fff0bf";ctx.textAlign="center";ctx.fillText(label,xx+ww/2,yy+38);
+if(type==="market"||type==="bakery"||type==="cafe"){const left=xx+ww/2-38,top=yy+48;rect(ctx,left,top,76,12,"#724f41");for(let k=0;k<8;k++)rect(ctx,left+k*9.5,top,9.5,9,k%2===0?roof:"#f1d8a4");rect(ctx,left+2,top+10,72,3,"#a78565")}
+if(type==="workshop"){rect(ctx,xx+ww-37,yy-4,13,20,"#74594c");rect(ctx,xx+ww-40,yy-7,19,5,"#b49276");rect(ctx,xx+15,yy+50,13,12,"#6c777c");rect(ctx,xx+18,yy+53,7,6,"#e6bb82")}
+if(type==="observatory"){const cx=xx+ww/2;rect(ctx,cx-35,yy-6,70,22,"#655f83");rect(ctx,cx-25,yy-16,50,15,"#938ab0");rect(ctx,cx-13,yy-23,26,9,"#beb0cc");rect(ctx,cx+2,yy-20,5,24,"#d9c9e4");rect(ctx,cx-7,yy-14,14,23,"#3c4661")}
+if(type==="library"){rect(ctx,xx+ww/2-11,yy-5,22,15,"#605f87");rect(ctx,xx+ww/2-7,yy-3,14,10,"#f0d9b6");rect(ctx,xx+ww/2-1,yy-3,2,10,"#9691a4")}
+}
+function routeTiles(from,to){const legal=mapPassable;const q=[{x:from.x,y:from.y,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<q.length;i++){let a=q[i];if(a.x===to.x&&a.y===to.y)return a.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let x=a.x+dx,y=a.y+dy,k=x+","+y;if(legal(x,y)&&!seen.has(k)){seen.add(k);q.push({x,y,path:[...a.path,{x,y}]})}}}return [to]}
+function pathTile(x,y){return MAP_CONFIG.roads.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
 function mapBase(){for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:["#619767","#659b69","#5b9163","#689e6d"][Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,"#4a8358");rect(ctx,xx+12,yy+17,2,3,"#4a8358");if(r<.15)rect(ctx,xx+8,yy+10,3,3,"#f5d8aa")}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
-for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,17*T+7)}
-for(let y=1;y<18;y+=2){tree(-7,y*T);tree(23*T+2,y*T)}
-house(2,2,7,4,"#777fa9","#d2c5a6","月影图书馆");house(16,2,7,4,"#b37453","#e5c59b","云朵咖啡馆");house(2,11,6,3,"#9879a0","#e4d4b3","居民小屋");
+for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
+for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
+for(const b of MAP_CONFIG.buildings)house(...b);
 for(let y=14;y<=16;y++)for(let x=10;x<=14;x++){if(y===14&&x<11||y===16&&x===14)continue;rect(ctx,x*T+2,y*T+5,T-4,T-3,"#477a93");rect(ctx,x*T+5,y*T+8,T-10,4,"#80b5b7");if(rnd(x,y)>.6)rect(ctx,x*T+12,y*T+20,8,2,"#accdc3")}
 for(let x=16;x<=21;x++){for(let y=12;y<=16;y++){if(x===18&&y===15||pathTile(x,y))continue;let r=rnd(x,y);rect(ctx,x*T+5,y*T+6,22,18,"#527d58");for(let k=0;k<3;k++){rect(ctx,x*T+7+k*6,y*T+(k%2)*6+9,4,4,["#f4bbbd","#eae0a5","#cbb3e0"][Math.floor((r+k*.4)%1*3)]);rect(ctx,x*T+8+k*6,y*T+(k%2)*6+13,2,4,"#346349")}}}
 const fx=12*T+16,fy=9*T+16;rect(ctx,fx-25,fy-15,50,38,"#6e807d");rect(ctx,fx-20,fy-11,40,30,"#a8b4a5");rect(ctx,fx-15,fy-7,30,23,"#79b0ba");rect(ctx,fx-3,fy-17,6,20,"#e4e7ce");rect(ctx,fx-9,fy-15,18,4,"#c2d7cb");
-for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14]]){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
+// Eastern market stalls, orchard rows, southern river and two traversable wooden bridges.
+for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++){const xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#417a91");rect(ctx,xx,yy+4,T,3,"#75b0b4");rect(ctx,xx+4,yy+16,15,2,"#8fc6c3");if(rnd(x,y)>.6)rect(ctx,xx+20,yy+24,9,2,"#b5d7cc")}
+for(const start of [11,27])for(let y=20;y<=23;y++)for(let x=start;x<start+3;x++){let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#ad895f");for(let v=0;v<T;v+=8){rect(ctx,xx,yy+v,T,2,"#765d46");rect(ctx,xx+4,yy+v+3,22,2,"#c9a77a")}if(x===start||x===start+2)rect(ctx,xx+(x===start?0:28),yy,4,T,"#70553e")}
+for(const [x,y,color] of [[24,9,"#cb806e"],[26,9,"#dab25f"],[31,9,"#88a6bd"],[33,9,"#91b48a"]]){let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+14,29,14,"#886c4d");rect(ctx,xx+4,yy+9,26,8,color);for(let k=0;k<3;k++)rect(ctx,xx+4+k*9,yy+9,4,8,"#f0d9ad");rect(ctx,xx+7,yy+17,5,5,"#dea66b");rect(ctx,xx+19,yy+17,5,5,"#b8d78c")}
+for(let x=33;x<=38;x++)for(let y=11;y<=17;y++){if(pathTile(x,y))continue;let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+3,26,25,"#826a4e");rect(ctx,xx+6,yy+6,20,3,"#ad8b63");for(let k=0;k<3;k++){rect(ctx,xx+6+k*8,yy+13,6,8,"#46844f");rect(ctx,xx+7+k*8,yy+13,3,3,["#e9b57d","#d27e73","#e9dc9a"][Math.floor(rnd(x+k,y)*3)])}}
+// Riverside scenery and a tiny boat, plus fresh flowerbeds in the park.
+for(let x=3;x<=9;x++)for(let y=23;y<=27;y++){if(pathTile(x,y)||x===6&&y===25)continue;let xx=x*T,yy=y*T;rect(ctx,xx+5,yy+6,22,18,"#4e7b55");for(let k=0;k<3;k++)rect(ctx,xx+7+k*6,yy+9+(k%2)*7,4,4,["#eed3a1","#e9b4c5","#c2abe3"][Math.floor(rnd(x+k,y)*3)])}
+let boatX=18*T,boatY=21*T+12;rect(ctx,boatX-18,boatY+6,36,9,"#725843");rect(ctx,boatX-13,boatY+2,26,11,"#c29b6c");rect(ctx,boatX-7,boatY+2,14,3,"#e7cd9f");
+for(const [x,y] of [[3,19],[8,19],[3,24],[8,24],[4,27],[8,27],[23,17],[24,18],[38,10],[38,17],[24,27],[37,24]])tree(x*T,y*T-9);
+for(const [x,y] of [[4,24],[7,26],[19,14],[24,16],[35,19]]){let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+15,25,7,"#704f3b");rect(ctx,xx+3,yy+9,25,6,"#c29564");rect(ctx,xx+6,yy+22,3,5,"#4f483c");rect(ctx,xx+23,yy+22,3,5,"#4f483c")}
+for(let x=15;x<=20;x++){let xx=x*T,yy=23*T;rect(ctx,xx+2,yy+4,T-4,17,"#9e7958");rect(ctx,xx+4,yy+8,T-8,2,"#d3b58a")}
+for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28]]){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
-const ground=document.createElement("canvas");ground.width=canvas.width;ground.height=canvas.height;mapBase();ground.getContext("2d").drawImage(canvas,0,0);
+const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
+const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();ctx=mainCtx;
+let mapView="overview",camera={x:0,y:0,scale:1,ox:0,oy:0};const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function setView(view){mapView=view;$("viewFollow").classList.toggle("active",view==="follow");$("viewOverview").classList.toggle("active",view==="overview");$("viewLabel").textContent=view==="follow"?"跟随旅行者":"全镇地图";}
+$("viewFollow").onclick=()=>setView("follow");$("viewOverview").onclick=()=>setView("overview");setView("overview");
+$("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
+$("visitPlace").onclick=()=>{const p=sites[$("placeSelect").value];if(p&&W&&!busy){setView("follow");act("move",{x:p.x,y:p.y})}};
+function updateCamera(){const p=renderPos.player||(W?{x:W.player.x*T+16,y:W.player.y*T+16}:{x:12*T+16,y:10*T+16});
+ if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
+ else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
+}
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
-function animate(){requestAnimationFrame(animate);tick++;ctx.drawImage(ground,0,0);if(!W)return;const hour=W.minute%1440/60;if(hour<6||hour>=19){rect(ctx,0,0,canvas.width,canvas.height,"rgba(24,39,87,.29)")}
+function animate(){requestAnimationFrame(animate);tick++;updateCamera();ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
+if(!W){ctx.restore();return}const hour=W.minute%1440/60;if(hour<6||hour>=19){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
 let all=[...W.npcs,{...W.player,id:"player",color:"#edd3a4",accent:"#ae814c",name:"你"}];
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}
 all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=n.id==="player"?5:2;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"){ctx.strokeStyle=n.id==="player"?"#f6d776":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
@@ -107,8 +134,16 @@ sprite(ctx,p.x+offset,p.y-3+Math.sin(tick/30)*.9,n,1.55,dist>speed?tick/5:0);lab
 const latest=W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
-for(const key of ["garden","pond","plaza"]){const p=sites[key];ctx.font="11px sans-serif";ctx.fillStyle="#f1f2dc";ctx.textAlign="center";ctx.fillText(p.name,p.x*T+16,p.y*T+28)}
+for(const key of ["garden","pond","plaza","orchard","park","harbor"]){const p=sites[key];ctx.font="11px sans-serif";ctx.fillStyle="#f1f2dc";ctx.textAlign="center";ctx.fillText(p.name,p.x*T+16,p.y*T+28)}
+ ctx.restore();
+ if(mapView==="overview"){
+  for(const [k,p] of Object.entries(sites)){
+   const x=camera.ox+(p.x*T+16)*camera.scale,y=camera.oy+(p.y*T+28)*camera.scale;
+   ctx.font="bold 11px system-ui,sans-serif";const measured=ctx.measureText(p.name).width+8,xx=clamp(x-measured/2,1,canvas.width-measured-1);
+   rect(ctx,xx,y-8,measured,15,"#233e3aed");ctx.fillStyle="#f4ead2";ctx.textAlign="center";ctx.fillText(p.name,xx+measured/2,y+3);
+  }
+ }
 }
-canvas.addEventListener("click",e=>{if(!W||busy)return;const box=canvas.getBoundingClientRect(),px=(e.clientX-box.left)*canvas.width/box.width,py=(e.clientY-box.top)*canvas.height/box.height;const n=W.npcs.find(a=>{const p=renderPos[a.id];return p&&Math.abs(px-p.x)<22&&Math.abs(py-p.y)<35});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
-document.addEventListener("keydown",e=>{if(!W||busy||$("newDialog").open||/INPUT|TEXTAREA|BUTTON/.test(e.target.tagName))return;let d=({ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]})[e.key];if(d){e.preventDefault();act("move",{x:W.player.x+d[0],y:W.player.y+d[1]})}});
+canvas.addEventListener("click",e=>{if(!W||busy)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;const n=W.npcs.find(a=>{const p=renderPos[a.id];return p&&Math.abs(px-p.x)<22&&Math.abs(py-p.y)<35});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
+document.addEventListener("keydown",e=>{if(!W||busy||$("newDialog").open||/INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName))return;let d=({ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]})[e.key];if(d){e.preventDefault();act("move",{x:W.player.x+d[0],y:W.player.y+d[1]})}});
 animate();getState().then(()=>startAuto());

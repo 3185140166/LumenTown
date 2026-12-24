@@ -1,0 +1,33 @@
+// Shared tile geography. Existing v0.2 locations and walkable coordinates stay valid.
+const MAP_CONFIG={
+ width:40,height:30,
+ places:{
+  plaza:{name:"星灯广场",x:12,y:10},library:{name:"月影图书馆",x:5,y:7},
+  cafe:{name:"云朵咖啡馆",x:19,y:7},garden:{name:"萤火花园",x:18,y:15},
+  cottage:{name:"居民小屋",x:5,y:15},pond:{name:"星海池塘",x:12,y:16},
+  market:{name:"晨曦集市",x:29,y:8},workshop:{name:"齿轮工坊",x:36,y:8},
+  bakery:{name:"蜜糖面包坊",x:28,y:15},orchard:{name:"晨露果园",x:36,y:18},
+  park:{name:"银杏公园",x:6,y:25},harbor:{name:"月湾码头",x:17,y:25},
+  observatory:{name:"观星台",x:32,y:28}
+ },
+ buildings:[
+  [2,2,7,4,"#777fa9","#d2c5a6","月影图书馆","library"],
+  [16,2,7,4,"#b37453","#e5c59b","云朵咖啡馆","cafe"],
+  [2,11,6,3,"#9879a0","#e4d4b3","居民小屋","cottage"],
+  [26,3,7,4,"#ba8458","#eed9a9","晨曦集市","market"],
+  [34,3,5,4,"#536b81","#d2ba94","齿轮工坊","workshop"],
+  [25,11,7,3,"#c57c63","#f4dab2","蜜糖面包坊","bakery"],
+  [30,24,6,4,"#6d668c","#d3c6de","观星台","observatory"]
+ ],
+ river:[[1,21,10,22],[14,21,26,22],[30,21,38,22]],
+ blocked:[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],
+          [26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],
+          [1,21,10,22],[14,21,26,22],[30,21,38,22]],
+ roads:[[9,6,14,13],[2,7,38,8],[4,8,6,15],[18,8,20,15],[5,14,19,14],
+        [15,15,19,15],[11,17,13,28],[5,19,37,20],[27,7,29,28],
+        [35,8,36,20],[18,15,29,16],[3,25,29,26],[28,28,37,28],
+        [5,19,7,25],[16,23,18,27]]
+};
+function mapPassable(x,y){
+ return Number.isInteger(x)&&Number.isInteger(y)&&x>=1&&x<=MAP_CONFIG.width-2&&y>=1&&y<=MAP_CONFIG.height-2&&!MAP_CONFIG.blocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
+}
