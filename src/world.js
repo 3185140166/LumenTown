@@ -34,7 +34,7 @@ function publicWorld(w){return w}
 function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
-function pathTo(from,to){if(!passable(to.x,to.y))return null;const queue=[{...from,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<queue.length;i++){const v=queue[i];if(v.x===to.x&&v.y===to.y)return v.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=v.x+dx,y=v.y+dy,k=x+","+y;if(passable(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y,path:[...v.path,{x,y}]})}}}return null}
+function pathTo(from,to){return mapRoute(from,to)}
 function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");w.player.x=x;w.player.y=y;return path}
 // A short keyboard batch is atomic: every cell must be legal and adjacent.
 function movePlayerPath(w,data){

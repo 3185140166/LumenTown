@@ -31,3 +31,15 @@ const MAP_CONFIG={
 function mapPassable(x,y){
  return Number.isInteger(x)&&Number.isInteger(y)&&x>=1&&x<=MAP_CONFIG.width-2&&y>=1&&y<=MAP_CONFIG.height-2&&!MAP_CONFIG.blocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 }
+// Shared shortest-path search. No straight-line fallback across blocked tiles.
+function mapRoute(from,to,radius=0){
+ if(!mapPassable(from?.x,from?.y)||!mapPassable(to?.x,to?.y)||!Number.isInteger(radius)||radius<0||radius>3)return null;
+ const start={x:from.x,y:from.y,path:[]},q=[start],seen=new Set([start.x+","+start.y]);
+ for(let i=0;i<q.length;i++){
+  const a=q[i];if(Math.abs(a.x-to.x)+Math.abs(a.y-to.y)<=radius)return a.path;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const x=a.x+dx,y=a.y+dy,k=x+","+y;
+   if(mapPassable(x,y)&&!seen.has(k)){seen.add(k);q.push({x,y,path:[...a.path,{x,y}]})}
+  }
+ }return null;
+}

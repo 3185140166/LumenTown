@@ -59,6 +59,21 @@ function renderPlayerPanel(){
  if(log.renderedHTML!==messages){log.renderedHTML=messages;const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<40;log.innerHTML=messages;if(nearBottom)log.scrollTop=log.scrollHeight}
 }
 
+function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","off"].includes(s)?s:"book"}catch{return "book"}}
+let trackedQuest=loadQuestTracking(),navCache=null,navKey="",wasWalking=false;
+function playerTraveling(){return visualTravel(W?.player,renderPos.player,(walkRoutes.player||[]).length,!!keyPosition||keyboardSending,T)}
+function navigation(){if(!W)return null;const target=questTarget(W,trackedQuest);const k=target?[trackedQuest,W.player.x,W.player.y,target.x,target.y,target.label].join("|"):"none";if(k!==navKey){navKey=k;navCache=questRoute(W,trackedQuest)}return navCache}
+function trackQuest(id){trackedQuest=id;navKey="";try{sessionStorage.setItem("lumen-track-"+worldMode,id)}catch{}updateNavigation();if(tab==="quests")renderPanel()}
+function questTrackButton(id){return '<button data-track-quest="'+id+'" aria-pressed="'+(trackedQuest===id)+'" class="'+(trackedQuest===id?"active":"")+'">'+(trackedQuest===id?"正在追踪":"地图追踪")+'</button>'}
+function openTrackedObjective(){const t=questTarget(W,trackedQuest);if(t?.kind==="book"){selected=t.id;draft="";setTab("people")}else if(t)setTab("quests")}
+async function goTracked(){
+ if(!W||busy||keyPosition||playerTraveling())return;
+ const nav=navigation();if(!nav||!nav.path)return;
+ openTrackedObjective();
+ if(!nav.path.length){show("已在任务目标附近");return}
+ // Route preview ends at the closest legal tile within interaction range.
+ const {x,y}=nav.destination;await act("move",{x,y});
+}
 const T=32,C=MAP_CONFIG.width,R=MAP_CONFIG.height;let tick=0;const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dt=t=>"第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor(t%1440/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
 const actionNames={walk:"移动",read:"读书",work:"工作",rest:"休息",socialize:"社交",wander:"散步"};
@@ -78,11 +93,11 @@ function setControls(){
  $("modeAI").disabled=busy||!W||!model.canUseAI||model.quotaReached;$("modeAI").textContent=model.quotaReached?"真实大模型 · 今日额度已满":model.canUseAI?"真实大模型":"真实大模型 · 免费试玩";$("modeAI").classList.toggle("active",mode==="ai");$("modeRule").classList.toggle("active",mode==="rule");$("worldPublic").classList.toggle("active",worldMode==="public");$("worldPrivate").classList.toggle("active",worldMode==="private");
  $("step").disabled=busy||!W||mode==="ai"&&planPending;$("step").textContent=busy?"处理中…":mode==="ai"?(planPending?"AI 规划中…":"AI 推进 30 分钟"):"模拟推进 30 分钟";
 }
-function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;model=j.model||model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
+function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;model=j.model||model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);const next=route.map(v=>({x:v.x*T+16,y:v.y*T+16}));if(n.id==="player"&&(walkRoutes.player||[]).length)walkRoutes.player=[...walkRoutes.player,...next];else walkRoutes[n.id]=next}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
 async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
 async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if(type==="economy")show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
-function renderUI(){if(!W)return;updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 45 秒最多一次（公共世界共享节拍），不阻塞移动，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 45 秒最多一次（公共世界共享节拍），不阻塞移动，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -110,15 +125,15 @@ function eventHTML(e){
  return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
 }
 
-function economyNear(place){const p=sites[place];return Math.abs(W.player.x-p.x)+Math.abs(W.player.y-p.y)<=3}
+function economyNear(place){const p=sites[place];return !playerTraveling()&&Math.abs(W.player.x-p.x)+Math.abs(W.player.y-p.y)<=3}
 function economyButton(op,place,label){
- return '<div class="actions"><button data-economy-go="'+place+'">前往'+esc(sites[place].name)+'</button><button class="primary" data-economy="'+op+'" '+(busy||!economyNear(place)?"disabled":"")+'>'+label+'</button></div><p class="tiny">'+(economyNear(place)?"已到柜台附近":"抵达柜台 3 格内即可操作")+'</p>';
+ return '<div class="actions"><button data-economy-go="'+place+'" '+(busy||playerTraveling()?'disabled':'')+'>前往'+esc(sites[place].name)+'</button><button class="primary" data-economy="'+op+'" '+(busy||!economyNear(place)?"disabled":"")+'>'+label+'</button></div><p class="tiny">'+(playerTraveling()?"正在行走，抵达后即可操作":economyNear(place)?"已到柜台附近":"抵达柜台 3 格内即可操作")+'</p>';
 }
 function fruitQuestHTML(){
  const stage=W.player.fruitErrand||"available",steps=["available","accepted","carrying","complete"],progress=steps.indexOf(stage);
  const labels=["接取面包房的委托","在果园领取晨露果篮","送回面包房并领取奖励"];
  let next=stage==="available"?economyButton("accept","bakery","接取委托"):stage==="accepted"?economyButton("pickup","orchard","领取果篮"):stage==="carrying"?economyButton("deliver","bakery","交付果篮"):'<span class="pill">✓ 奖励已领取</span><button data-open-bag>打开背包与商店</button>';
- return '<div class="quest economy-card"><span class="eyebrow">生活支线 · '+(stage==="complete"?"已完成":stage==="available"?"待接取":"进行中")+'</span><div class="quest-title">🧺 '+FRUIT_ERRAND.title+'</div><p>蜜芽需要果园的新鲜果实来烘焙。柜台全天开放，居民外出也能办理。</p><ol>'+labels.map((label,i)=>'<li class="'+(progress>i?"done":"")+'">'+label+'</li>').join("")+'</ol><div class="row"><b>奖励：'+FRUIT_ERRAND.reward+' 星币（一次性）</b></div>'+next+'</div>';
+ return '<div class="quest economy-card"><span class="eyebrow">生活支线 · '+(stage==="complete"?"已完成":stage==="available"?"待接取":"进行中")+'</span><div class="quest-title">🧺 '+FRUIT_ERRAND.title+'</div><p>蜜芽需要果园的新鲜果实来烘焙。柜台全天开放，居民外出也能办理。</p><ol>'+labels.map((label,i)=>'<li class="'+(progress>i?"done":"")+'">'+label+'</li>').join("")+'</ol><div class="row"><b>奖励：'+FRUIT_ERRAND.reward+' 星币（一次性）</b>'+(stage==='complete'?'':questTrackButton('fruit'))+'</div>'+next+'</div>';
 }
 function bagHTML(){
  const bag=W.player.inventory||{},items=Object.entries(ITEMS).filter(([id])=>bag[id]>0);
@@ -129,13 +144,13 @@ function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();retu
 if(tab==="people"){
 html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
 html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div><p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p><div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button>';
-if(W.quest.status==="available"&&n.id===W.quest.from)html+='<button class="primary" id="questAction">接受送书任务</button>';
-if(W.quest.status==="accepted"&&n.id===W.quest.to)html+='<button class="primary" id="questAction">交付故事集</button>';
-if((W.player.inventory?.honeyBread||0)>0)html+='<button data-economy="gift" '+(!isNear(n)||busy?"disabled":"")+'>赠送蜜果面包 · 余 '+W.player.inventory.honeyBread+'</button>';
+if(W.quest.status==="available"&&n.id===W.quest.from)html+='<button class="primary" id="questAction" '+(!isNear(n)||playerTraveling()||busy?'disabled':'')+'>接受送书任务</button>';
+if(W.quest.status==="accepted"&&n.id===W.quest.to)html+='<button class="primary" id="questAction" '+(!isNear(n)||playerTraveling()||busy?'disabled':'')+'>交付故事集</button>';
+if((W.player.inventory?.honeyBread||0)>0)html+='<button data-economy="gift" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送蜜果面包 · 余 '+W.player.inventory.honeyBread+'</button>';
 
 html+='</div></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="quests"){
-let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">前往咖啡馆或橙璃所在的位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+fruitQuestHTML();
+let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+fruitQuestHTML();
 }else if(tab==="bag"){
 html=bagHTML();
 }else if(tab==="memory"){
@@ -144,9 +159,10 @@ html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">
 $("content").innerHTML=html;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
 document.querySelectorAll("[data-npc]").forEach(b=>b.onclick=()=>{draft="";selected=b.dataset.npc;renderPanel()});
 document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.id===c.dataset.portrait),g=c.getContext("2d");g.imageSmoothingEnabled=false;sprite(g,28,36,a,1.9,0)});
-if($("go"))$("go").onclick=()=>act("move",{x:n.x,y:n.y});if($("questAction"))$("questAction").onclick=()=>act("quest",{npc:n.id});if($("questGo"))$("questGo").onclick=()=>{selected=W.quest.status==="available"?W.quest.from:W.quest.to;let a=W.npcs.find(n=>n.id===selected);setTab("people");act("move",{x:a.x,y:a.y})};
-document.querySelectorAll("[data-economy-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.economyGo];act("move",{x:p.x,y:p.y})});
+if($("go"))$("go").onclick=()=>act("move",{x:n.x,y:n.y});if($("questAction"))$("questAction").onclick=()=>act("quest",{npc:n.id});if($("questGo"))$("questGo").onclick=()=>{trackQuest("book");goTracked()};
+document.querySelectorAll("[data-economy-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.economyGo];if(playerTraveling())return;if(tab==="quests"){trackQuest("fruit");goTracked()}else act("move",{x:p.x,y:p.y})});
 document.querySelectorAll("[data-economy]").forEach(b=>b.onclick=()=>act("economy",{operation:b.dataset.economy,item:"honeyBread",npc:selected}));
+document.querySelectorAll("[data-track-quest]").forEach(b=>b.onclick=()=>trackQuest(trackedQuest===b.dataset.trackQuest?"off":b.dataset.trackQuest));
 document.querySelectorAll("[data-open-bag]").forEach(b=>b.onclick=()=>setTab("bag"));
 document.querySelectorAll("[data-open-quests]").forEach(b=>b.onclick=()=>setTab("quests"));
 if($("chatlog"))$("chatlog").scrollTop=$("chatlog").scrollHeight;
@@ -191,7 +207,7 @@ function startAuto({explicit=false}={}){
 $("sync").onclick=getState;
 async function switchWorld(next){
  if(next===worldMode||busy||keyPosition)return;
- stopAuto();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";$("content").innerHTML="";setControls();
+ stopAuto();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";setControls();
  await getState();startAuto();pollPresence();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -233,7 +249,7 @@ if(type==="workshop"){rect(ctx,xx+ww-37,yy-4,13,20,"#74594c");rect(ctx,xx+ww-40,
 if(type==="observatory"){const cx=xx+ww/2;rect(ctx,cx-35,yy-6,70,22,"#655f83");rect(ctx,cx-25,yy-16,50,15,"#938ab0");rect(ctx,cx-13,yy-23,26,9,"#beb0cc");rect(ctx,cx+2,yy-20,5,24,"#d9c9e4");rect(ctx,cx-7,yy-14,14,23,"#3c4661")}
 if(type==="library"){rect(ctx,xx+ww/2-11,yy-5,22,15,"#605f87");rect(ctx,xx+ww/2-7,yy-3,14,10,"#f0d9b6");rect(ctx,xx+ww/2-1,yy-3,2,10,"#9691a4")}
 }
-function routeTiles(from,to){const legal=mapPassable;const q=[{x:from.x,y:from.y,path:[]}],seen=new Set([from.x+","+from.y]);for(let i=0;i<q.length;i++){let a=q[i];if(a.x===to.x&&a.y===to.y)return a.path;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let x=a.x+dx,y=a.y+dy,k=x+","+y;if(legal(x,y)&&!seen.has(k)){seen.add(k);q.push({x,y,path:[...a.path,{x,y}]})}}}return [to]}
+function routeTiles(from,to){return mapRoute(from,to)||[to]}
 function pathTile(x,y){return MAP_CONFIG.roads.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
 function mapBase(){for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:["#619767","#659b69","#5b9163","#689e6d"][Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,"#4a8358");rect(ctx,xx+12,yy+17,2,3,"#4a8358");if(r<.15)rect(ctx,xx+8,yy+10,3,3,"#f5d8aa")}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
@@ -294,9 +310,46 @@ function actorLabel(n,x,y){
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
+// Route overlay is calculated from the validated map, not a straight line.
+// During walks it displays the server-returned remaining route.
+function drawNavigationRoute(){
+ const nav=navigation();if(!nav)return;
+ const walking=playerTraveling(),pixels=walking?(walkRoutes.player||[]):(nav.path||[]).map(p=>({x:p.x*T+16,y:p.y*T+16}));
+ const start=walking?renderPos.player:{x:W.player.x*T+16,y:W.player.y*T+16};
+ if(!start||!pixels.length)return;
+ ctx.save();ctx.beginPath();ctx.moveTo(start.x,start.y);for(const p of pixels)ctx.lineTo(p.x,p.y);
+ ctx.lineJoin="round";ctx.lineCap="round";ctx.strokeStyle="#253a36";ctx.lineWidth=6/camera.scale;ctx.stroke();
+ ctx.strokeStyle="#ffe291";ctx.lineWidth=3/camera.scale;ctx.setLineDash([6/camera.scale,5/camera.scale]);ctx.stroke();ctx.setLineDash([]);
+ const end=pixels.at(-1);ctx.strokeStyle="#ffdd83";ctx.lineWidth=2/camera.scale;ctx.beginPath();ctx.arc(end.x,end.y,8/camera.scale,0,Math.PI*2);ctx.stroke();ctx.restore();
+}
+function updateNavigation(){
+ const nav=navigation(),marker=$("questMarker"),title=$("navGoal"),status=$("navStatus"),go=$("navGo");
+ const target=nav?.target,walk=playerTraveling();
+ const label=target?target.label:trackedQuest==="off"?"未追踪任务":W?"当前任务已完成或暂无目标":"正在加载目标…";
+ if(title.textContent!==label)title.textContent=label;
+ const desc=!target?"在任务栏选择地图追踪":walk?"正在行走 · 到达后再操作":nav.path===null?"暂无可通行路线":!nav.path.length?"已在目标 3 格内":"步行 "+nav.path.length+" 格 · 路线随目标更新";
+
+ go.disabled=!target||!nav.path||busy||walk;
+ const goText=target&&!nav.path?.length?"查看任务":"前往目标";if(go.textContent!==goText)go.textContent=goText;
+ $("navClear").disabled=trackedQuest==="off";
+ for(const id of ["book","fruit"]) {const b=$(id==="book"?"navBook":"navFruit");const pressed=String(trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}b.disabled=!questTarget(W,id)}
+ if(!target){marker.hidden=true;if(status.textContent!==desc)status.textContent=desc;return}
+ // Actual moving NPC sprite is the visual anchor; route uses latest server tile.
+ const p=target.kind==="book"?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
+ const sx=camera.ox+(p.x-camera.x)*camera.scale,sy=camera.oy+(p.y-camera.y)*camera.scale;
+ const visible=sx>10&&sx<canvas.width-10&&sy>10&&sy<canvas.height-10;
+ marker.hidden=!visible;marker.disabled=busy||walk||!nav.path;
+ const message=desc+(!visible&&!walk?" · 目标在视野外":"");if(status.textContent!==message)status.textContent=message;if(!visible)return;
+ const half=marker.offsetWidth/(canvas.clientWidth||canvas.width)*canvas.width/2+3;const left=(clamp(sx,Math.min(half,canvas.width/2),Math.max(canvas.width-half,canvas.width/2))/canvas.width*100).toFixed(2)+"%",top=(clamp(sy,canvas.height*0.075,canvas.height)/canvas.height*100).toFixed(2)+"%";
+ if(marker.style.left!==left)marker.style.left=left;if(marker.style.top!==top)marker.style.top=top;
+ const text="! "+target.label;if(marker.textContent!==text)marker.textContent=text;
+}
+$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navClear").onclick=()=>trackQuest("off");
+$("navGo").onclick=goTracked;$("questMarker").onclick=goTracked;
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
 if(!W){ctx.restore();return}const hour=W.minute%1440/60;if(hour<6||hour>=19){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
+drawNavigationRoute();
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];
 const activeIds=new Set(all.map(n=>n.id));for(const [id,el] of actorLabels)if(!activeIds.has(id)){el.remove();actorLabels.delete(id);delete renderPos[id];delete walkRoutes[id]}
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}
@@ -309,6 +362,8 @@ const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="socia
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 ctx.restore();
+updateNavigation();
+const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W&&!busy&&!editing()&&["people","quests","bag"].includes(tab))renderPanel()}
 }
 canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectedVisitor=v.id;setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
 // Held input predicts legal tiles immediately and sends a short, validated batch
@@ -329,7 +384,7 @@ function keyboardTick(){
  if(!W||document.hidden||$("newDialog").open)return;
  if(!heldKeys.size){if(keyQueue.length)flushKeyboard();else if(!keyboardSending)keyPosition=null;return}
  if(busy&&!keyboardSending)return;
- if((walkRoutes.player||[]).length>=3||keyQueue.length>=6)return;
+ if(!keyPosition&&playerTraveling()||(walkRoutes.player||[]).length>=3||keyQueue.length>=6)return;
  const d=Array.from(heldKeys.values()).at(-1),pos=keyPosition||{x:W.player.x,y:W.player.y},next={x:pos.x+d[0],y:pos.y+d[1]};
  if(mapPassable(next.x,next.y)){
   if(!keyPosition){keyPosition=pos;renderPos.player||={x:pos.x*T+16,y:pos.y*T+16};walkRoutes.player=[]}

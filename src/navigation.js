@@ -1,0 +1,28 @@
+// Navigation is read-only until the player explicitly chooses to walk.
+// Targets derive solely from this account's current world view.
+function questTarget(w,track){
+ if(!w?.player)return null;
+ if(track==="book"){
+  const q=w.quest;if(!q||!["available","accepted"].includes(q.status))return null;
+  const n=w.npcs.find(n=>n.id===(q.status==="available"?q.from:q.to));
+  if(!n||!mapPassable(n.x,n.y))return null;
+  return {kind:"book",id:n.id,x:n.x,y:n.y,label:q.status==="available"?"找"+n.name+"接取任务":"找"+n.name+"交付故事集",name:n.name,radius:3};
+ }
+ if(track==="fruit"){
+  const stage=w.player.fruitErrand||"available";
+  const place=stage==="accepted"?"orchard":["available","carrying"].includes(stage)?"bakery":null;if(!place)return null;
+  const p=MAP_CONFIG.places[place];
+  return {kind:"fruit",id:place,x:p.x,y:p.y,label:stage==="available"?"面包坊接取委托":stage==="accepted"?"果园领取果篮":"面包坊交付果篮",name:p.name,radius:3};
+ }
+ return null;
+}
+function questRoute(w,track){
+ const target=questTarget(w,track);if(!target)return null;
+ const path=mapRoute(w.player,target,target.radius);
+ return {target,path,destination:path?.length?path.at(-1):{x:w.player.x,y:w.player.y}};
+}
+function visualTravel(player,pixels,remaining,keyActive,tileSize=32){
+ if(!player)return false;
+ if(keyActive||remaining>0)return true;
+ return !!pixels&&Math.hypot(pixels.x-(player.x*tileSize+tileSize/2),pixels.y-(player.y*tileSize+tileSize/2))>1;
+}

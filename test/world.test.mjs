@@ -593,3 +593,38 @@ test("public economy has separate old-player bag, private events and one atomic 
  const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(raw.player,undefined);assert.ok(!raw.events.some(e=>e.kind==="economy"));
  const privateGame=(await call("/api/state","owner")).j;assert.equal(privateGame.world.player.coins,30);assert.equal(privateGame.world.player.fruitErrand,"available");assert.equal(a.model.globalUsed,0);
 });
+
+function navigationFixture(){
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,mapRoute,mapPassable,visualTravel}",ctx);return ctx.nav;
+}
+test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
+ const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
+ assert.equal(nav.questTarget(w,"book").id,"bai");assert.equal(nav.questTarget(w,"fruit").id,"bakery");
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"accept"});assert.equal(nav.questTarget(w,"fruit").id,"orchard");
+ movePlayer(w,{x:36,y:18});economyAction(w,{operation:"pickup"});assert.equal(nav.questTarget(w,"fruit").id,"bakery");
+ const loaded=JSON.parse(JSON.stringify(w));assert.equal(nav.questTarget(loaded,"fruit").label,"面包坊交付果篮");
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"deliver"});assert.equal(nav.questTarget(w,"fruit"),null);
+ assert.equal(nav.questTarget(w,"off"),null);w.quest.status="accepted";
+ const cheng=w.npcs.find(n=>n.id==="cheng");Object.assign(cheng,{x:29,y:8});assert.equal(nav.questTarget(w,"book").x,29);assert.equal(nav.questTarget(w,"book").id,"cheng");
+ w.quest.status="complete";assert.equal(nav.questTarget(w,"book"),null);
+ assert.equal(nav.questTarget(initialWorld(),"fruit").id,"bakery");
+});
+test("shortest route to the interaction radius is legal and matches authoritative walks",()=>{
+ const nav=navigationFixture(),w=initialWorld();movePlayer(w,{x:28,y:15});w.player.fruitErrand="accepted";
+ const plan=nav.questRoute(w,"fruit");assert.equal(plan.path.length,8);
+ const serverPath=movePlayer(w,plan.destination);assert.deepEqual(JSON.parse(JSON.stringify(plan.path)),serverPath);
+ assert.equal(Math.abs(w.player.x-36)+Math.abs(w.player.y-18),3);
+ economyAction(w,{operation:"pickup"});let previous={x:w.player.x,y:w.player.y};
+ for(const p of nav.questRoute(w,"fruit").path){assert.ok(nav.mapPassable(p.x,p.y));assert.equal(Math.abs(p.x-previous.x)+Math.abs(p.y-previous.y),1);previous=p}
+ assert.equal(nav.mapRoute({x:12,y:12},{x:3,y:3}),null);assert.equal(nav.mapRoute({x:12,y:12},{x:900,y:900}),null);
+ const river=nav.mapRoute({x:20,y:20},{x:20,y:24});assert.ok(river.length>4);assert.ok(river.every(p=>nav.mapPassable(p.x,p.y)));
+ const q=initialWorld();q.player.x=35;q.player.y=18;q.player.fruitErrand="accepted";const arrived=nav.questRoute(q,"fruit");assert.equal(arrived.path.length,0);assert.deepEqual(JSON.parse(JSON.stringify(arrived.destination)),{x:35,y:18});
+});
+test("visual travel remains true after server committed destination until route playback ends",()=>{
+ const nav=navigationFixture(),p={x:28,y:15};
+ assert.equal(nav.visualTravel(p,{x:12*32+16,y:12*32+16},8,false),true);
+ assert.equal(nav.visualTravel(p,{x:28*32+16,y:15*32+16},1,false),true);
+ assert.equal(nav.visualTravel(p,{x:28*32+16,y:15*32+16},0,true),true);
+ assert.equal(nav.visualTravel(p,{x:28*32+16,y:15*32+16},0,false),false);
+ assert.equal(nav.visualTravel(p,null,0,false),false);assert.equal(nav.visualTravel(null,null,0,false),false);
+});
