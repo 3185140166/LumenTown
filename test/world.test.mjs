@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -787,4 +787,38 @@ test("public collection persists after sale and counts one concurrent catch; gue
  a=(await call("/api/state?world=public","owner")).j;a=await act("owner",a,"move",{x:29,y:8});a=await act("owner",a,"fish",{operation:"sell",item:"silverfish"});a=(await call("/api/state?world=public","owner")).j;
  assert.equal(collectionView(a.world).discovered,1);assert.equal(collectionView(a.world).entries.find(e=>e.id==="silverfish").count,1);assert.equal(collectionView(a.world).entries.find(e=>e.id==="silverfish").held,0);
  b=(await call("/api/state?world=public","guest")).j;assert.equal(collectionView(b.world).discovered,0);assert.ok(b.world.visitors.every(v=>!("collection" in v)));const own=(await call("/api/state","owner")).j;assert.equal(collectionView(own.world).discovered,0);assert.equal(a.model.globalUsed,0);
+});
+
+test("free cottage works with old saves; furniture purchase, placement, storage and redecorating preserve ownership",()=>{
+ const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),view=()=>houseView(w);
+ assert.equal(w.player.house,undefined);assert.equal(view().count,0);assert.throws(()=>act("buy",{item:"lamp"}),/前往/);
+ movePlayer(w,{x:36,y:8});act("buy",{item:"lamp",price:0});act("buy",{item:"table"});act("buy",{item:"plant"});assert.equal(w.player.coins,13);
+ assert.deepEqual(view().available,{lamp:1,table:1,plant:1});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
+ movePlayer(w,{x:5,y:15});act("place",{item:"lamp",x:1,y:1});act("place",{item:"table",x:2,y:1});act("place",{item:"plant",x:4,y:2});assert.equal(view().count,3);
+ assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1});
+ act("remove",{x:1,y:1});assert.equal(view().available.lamp,1);act("place",{item:"lamp",x:3,y:2});assert.equal(view().placements["3,2"],"lamp");assert.equal(view().placements["1,1"],undefined);assert.equal(view().count,3);assert.equal(w.player.coins,13);
+});
+test("housing rejects illegal position, occupied cells, insufficient inventory, unknown product and forged pricing",()=>{
+ const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra});
+ movePlayer(w,{x:36,y:8});const original=JSON.stringify(w.player);
+ for(const extra of [{item:"__proto__"},{item:"bed"},{item:"table",quantity:2},{item:"lamp",quantity:"1"}])assert.throws(()=>act("buy",extra));assert.equal(JSON.stringify(w.player),original);
+ for(let i=0;i<3;i++)act("buy",{item:"plant"});assert.throws(()=>act("buy",{item:"plant"}),/上限/);assert.equal(w.player.coins,18);
+ w.player.coins=4;assert.throws(()=>act("buy",{item:"table",price:0}),/不足/);
+ movePlayer(w,{x:5,y:15});const saved=JSON.stringify(w.player);
+ for(const extra of [{item:"plant",x:-1,y:0},{item:"plant",x:0,y:0},{item:"plant",x:2,y:3},{item:"plant",x:5,y:0},{item:"plant",x:"1",y:1},{item:"lamp",x:1,y:1},{item:"__proto__",x:1,y:1}])assert.throws(()=>act("place",extra));assert.equal(JSON.stringify(w.player),saved);
+ act("place",{item:"plant",x:1,y:1});assert.throws(()=>act("place",{item:"plant",x:1,y:1}),/已有/);assert.throws(()=>act("remove",{x:0,y:0}),/不可/);assert.throws(()=>act("remove",{x:4,y:3}),/没有/);
+ act("remove",{x:1,y:1});assert.equal(houseView(w).available.plant,3);
+});
+test("public house uses personal revisions and no public disclosure, survives reload and duplicate requests",async()=>{
+ const {call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:36,y:8});let same=body(a,"house",{operation:"buy",item:"lamp",price:0});let rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(a.world.player.coins,25);assert.equal(houseView(a.world).owned.lamp,1);
+ a=await act("owner",a,"move",{x:5,y:15});same=body(a,"house",{operation:"place",item:"lamp",x:1,y:1});rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(houseView(a.world).placements["1,1"],"lamp");assert.equal(houseView(a.world).available.lamp,0);
+ b=await act("guest",b,"move",{x:5,y:15});assert.equal(houseView(b.world).count,0);assert.equal(b.world.player.coins,30);assert.ok(b.world.visitors.every(v=>!("house" in v)));assert.ok(!b.world.events.some(e=>e.kind==="house"));assert.equal((await call("/api/action","guest",body(b,"house",{operation:"remove",x:1,y:1}))).status,400);
+ const p=(await call("/api/state","owner")).j;assert.equal(houseView(p.world).count,0);assert.equal(p.world.player.coins,30);
+ same=body(a,"house",{operation:"remove",x:1,y:1});rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(houseView(a.world).count,0);assert.equal(houseView(a.world).available.lamp,1);assert.equal(a.model.globalUsed,0);
 });

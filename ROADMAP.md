@@ -12,6 +12,7 @@
 | [Generative Agents](https://github.com/joonspk-research/generative_agents) | 观察、记忆、反思和规划 | 事件重要性、时效性、相关性检索；周期反思并保存证据 ID |
 | [AgentVerse](https://github.com/OpenBMB/AgentVerse) | 多 Agent 仿真和协作 | 居民之间有不同目标、协作或关系，不仅玩家问答 |
 | [Luanti Minetest Game](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua) | 作物生长阶段、种子与收获物、加工配方 | 个人农田、世界时钟成熟、未来连接烹饪制作 |
+| [MineClone5](https://github.com/minetest-mods-camp/MineClone5) | 收集物品和按格自由建造 | 个人小屋、固定格设施、独立家具所有权（自有规则和美术） |
 | [Luanti 游戏扩展菜单讨论](https://github.com/luanti-org/luanti/issues/7868) | 将成就与库存分开呈现，提供独立入口 | 独立图鉴栏、成就进度、回到对应玩法 |
 | [Ethereal](https://github.com/AntumLuanti/mod-ethereal) | 水域/生态区差异化鱼种 | 池塘和码头各自鱼种与等候时间，鱼获交易（自有规则与美术） |
 | [FLARE](https://github.com/flareteam/flare-engine/blob/master/src/MenuVendor.cpp) | 独立商品、库存与交易界面 | 服务端固定商品与价格，背包、交易、任务奖励分离 |
@@ -34,7 +35,8 @@
 - **v0.12.0 烘焙及偏好**：连接农田、商店和烘焙配方，消耗原料制作星莓挞，依据居民偏好赠礼 +7/+10，真实记忆可检索。
 - **v0.13.0 休闲钓鱼**：两处钓点、世界时钟咬钩、个人鱼线、收竿入包、集市售卖，57 项测试及浏览器交易验证。
 - **v0.14.0 生活收藏**：5 种物品图鉴、6 项个人成就，实际获取和赠礼记录、旧档保守补记，消耗后依旧保留；61 项测试与浏览器成就持久化验证。
-- **下一轮：居住建设**。给玩家增加独立小屋与初步装饰交互（不覆盖旧存档、不增加模型消耗）；之后完善更多作物、家具与多人合作。
+- **v0.15.0 个人小屋**：5×4 格独立室内，三类家具在工坊购买，近距离摆放、收回和更换位置；64 项测试和浏览器刷新验证。
+- **下一轮：居民日常委托**。根据居民职业和真实生活物品安排可重复的每日委托，任务明确、每日限额、真实关系及记忆反馈，把钓鱼、种植、烘焙重新连接到 NPC 生活（零额外模型调用）；之后逐步完善更多作物与多人合作。
 - 完成居民扩充后按 AI Town 架构将高频移动模拟与低频 LLM 决策解耦，完善邀请/走近/加入/多轮对话/结束状态机（维持成本上限），再恢复中文记忆检索和长期记忆优化。
 
 ## 原始计划（顺序已调整）

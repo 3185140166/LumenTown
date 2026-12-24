@@ -168,6 +168,34 @@ function fishAction(w,data){
  }
  throw Error("未知钓鱼操作。");
 }
+// Housing changes write only to the current player's save.
+function houseAction(w,data){
+ const p=w.player,h=houseView(w),op=data.operation;
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("家具数量无效。");
+ const at=place=>{if(distance(p,PLACES[place])>3)throw Error("请先前往"+PLACES[place].name+"附近。")};
+ const receipt=text=>{p.house={owned:h.owned,placements:h.placements};event(w,"house",text);return text};
+ if(op==="buy"){
+  at(HOUSE.shop);
+  if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");
+  const item=FURNITURE[data.item];
+  if(h.owned[data.item]>=item.max)throw Error("此家具已达拥有上限。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<item.price)throw Error("星币不足。");
+  h.owned[data.item]++;p.coins-=item.price;return receipt("购买"+item.name+" ×1，花费 "+item.price+" 星币。");
+ }
+ if(op==="place"||op==="remove"){
+  at(HOUSE.location);const key=houseCell(data.x,data.y);
+  if(key===null||Object.hasOwn(HOUSE.reserved,key))throw Error("这个位置不可布置家具。");
+  if(op==="remove"){
+   const id=h.placements[key];if(!id)throw Error("这里没有可收回的家具。");
+   delete h.placements[key];return receipt("收回"+FURNITURE[id].name+"，家具存入储物箱。");
+  }
+  if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");
+  if(h.placements[key])throw Error("这里已有家具，请先收回。");
+  if(h.available[data.item]<1)throw Error("储物箱没有可摆放的家具。");
+  h.placements[key]=data.item;return receipt("布置"+FURNITURE[data.item].name+"。");
+ }
+ throw Error("未知小屋操作。");
+}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.

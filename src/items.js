@@ -72,3 +72,24 @@ function collectionView(w){
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
+
+// Personal cottage: a 5×4 room with an immutable bed and doorway.
+// Owned furniture count includes both stored and placed objects.
+const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",reserved:Object.freeze({"0,0":"bed","2,3":"door"})});
+const FURNITURE=Object.freeze({
+ lamp:Object.freeze({name:"星灯台灯",price:5,max:3,style:"lamp",description:"琥珀色灯罩，照亮温暖的小屋。"}),
+ table:Object.freeze({name:"橡木茶桌",price:8,max:3,style:"table",description:"手工木桌，适合放一杯热茶。"}),
+ plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"})
+});
+function houseCell(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<HOUSE.width&&y>=0&&y<HOUSE.height?x+","+y:null}
+function houseView(w){
+ const h=w?.player?.house||{},owned={},placements={},available={};
+ for(const [id,item] of Object.entries(FURNITURE)){
+  const n=h.owned?.[id];owned[id]=Number.isSafeInteger(n)&&n>0?Math.min(n,item.max):0;available[id]=owned[id];
+ }
+ for(let y=0;y<HOUSE.height;y++)for(let x=0;x<HOUSE.width;x++){
+  const key=houseCell(x,y),id=h.placements?.[key];
+  if(!Object.hasOwn(HOUSE.reserved,key)&&typeof id==="string"&&Object.hasOwn(FURNITURE,id)&&available[id]>0){placements[key]=id;available[id]--}
+ }
+ return {owned,placements,available,count:Object.keys(placements).length};
+}
