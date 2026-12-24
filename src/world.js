@@ -14,7 +14,7 @@ const bound=(v,min,max)=>Math.max(min,Math.min(max,v));
 const sText=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
 function clockDisplay(t){return "第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor((t%1440)/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
 function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,memory:[],relationships:{player:0},chat:[]}}
-function initialWorld(){return {schema:1,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
+function initialWorld(){return {schema:1,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
 function event(w,kind,text){const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
 function remember(n,e,summary){if(n.memory.some(m=>m.eventId===e.id))return;n.memory.push({eventId:e.id,at:e.at,text:sText(summary||e.text,210)});n.memory=n.memory.slice(-40)}
 function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
@@ -36,7 +36,39 @@ return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"
 function normalizeDecisions(w,result){if(!result||!Array.isArray(result.decisions))throw Error("模型返回的行动列表不完整");
 const seen=new Set();let arr=[];for(const d of result.decisions){if(!w.npcs.some(n=>n.id===d.id)||seen.has(d.id)||!LOCS.includes(d.destination)||!ACTIONS.includes(d.action))continue;seen.add(d.id);arr.push({id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)})}
 if(arr.length!==w.npcs.length)throw Error("模型没有返回每位居民的有效计划");return arr}
-function advance(w,decisions,source){w.minute+=30;w.turn++;let plans=normalizeDecisions(w,{decisions});for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),p=PLACES[d.destination],prev=n.location;n.location=d.destination;n.x=p.x;n.y=p.y;n.action=d.action;n.goal=d.goal||PLACES[d.destination].name;n.energy=bound(n.energy+(d.action==="rest"?14:-4),0,100);n.mood=bound(n.mood+(d.action==="socialize"?4:1),0,100);if(prev!==n.location){const e=event(w,source,n.name+" 前往"+p.name+"：" +n.goal);remember(n,e)} if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}}
-for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){const a=w.npcs[i],b=w.npcs[j];if(a.location===b.location){changeRelationship(a,b.id,2);changeRelationship(b,a.id,2);const e=event(w,"social",a.name+" 和 "+b.name+" 在"+PLACES[a.location].name+"相遇。");remember(a,e);remember(b,e)}}w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
+// At most one conversation per step, with a per-pair cooldown of three turns.
+const SOCIAL_COOLDOWN=3;
+function pairKey(a,b){return [a,b].sort().join("|")}
+function socialPairs(w,turn=w.turn){
+ const out=[];const cooldowns=w.socialCooldowns||{};
+ for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){
+  const a=w.npcs[i],b=w.npcs[j],key=pairKey(a.id,b.id),last=cooldowns[key]??-SOCIAL_COOLDOWN;
+  if(a.location===b.location&&a.action!=="rest"&&b.action!=="rest"&&turn-last>=SOCIAL_COOLDOWN)out.push({a,b,key,last});
+ }
+ return out.sort((x,y)=>x.last-y.last||x.key.localeCompare(y.key));
+}
+function socialLine(v){return typeof v==="string"?sText(v,60):""}
+function ruleExchange(a,b){
+ const openings={bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
+ const responses={bai:"我想读些新故事，再把有趣的发现记下来。",cheng:"我在整理今天的计划，等会儿想读一读资料。",lan:"我想逛逛花园，再想想朋友们爱吃什么！"};
+ return [{id:a.id,text:openings[a.id]||"很高兴在这里遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
+}
+function socialExchange(w,proposal,source){
+ const pairs=socialPairs(w);if(!pairs.length)return;
+ let pair=pairs[0],lines,origin="rule";
+ // Optional model text must describe two distinct eligible residents; malformed text never invalidates movement.
+ if(source==="ai"&&Array.isArray(proposal)&&proposal.length===2&&proposal.every(l=>l&&typeof l.id==="string"&&socialLine(l.text))){
+  const match=pairs.find(p=>proposal[0].id!==proposal[1].id&&proposal.every(l=>l.id===p.a.id||l.id===p.b.id));
+  if(match){pair=match;lines=proposal.map(l=>({id:l.id,text:socialLine(l.text)}));origin="ai"}
+ }
+ const {a,b,key}=pair;lines=lines||ruleExchange(a,b);
+ const named=lines.map(l=>({...l,name:l.id===a.id?a.name:b.name}));
+ const e=event(w,"social",PLACES[a.location].name+" · "+named.map(l=>l.name+"：“"+l.text+"”").join(" "));
+ e.dialogue=named;e.location=a.location;e.source=origin;
+ w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
+ for(const n of [a,b]){remember(n,e);changeRelationship(n,n===a?b.id:a.id,2)}
+}
+function advance(w,decisions,source,exchange){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),p=PLACES[d.destination],prev=n.location;n.location=d.destination;n.x=p.x;n.y=p.y;n.action=d.action;n.goal=d.goal||PLACES[d.destination].name;n.energy=bound(n.energy+(d.action==="rest"?14:-4),0,100);n.mood=bound(n.mood+(d.action==="socialize"?4:1),0,100);if(prev!==n.location){const e=event(w,source,n.name+" 前往"+p.name+"：" +n.goal);remember(n,e)} if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}}
+socialExchange(w,exchange,source);w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
 function recordChat(w,n,result,question,source){let answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));remember(n,e,"旅行者问我："+question+"；我回答："+answer);n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source});n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer}
 function ruleReply(w,n,q){if(w.quest.status==="complete"&&/书|任务|送|记得/.test(q))return {reply:n.id==="cheng"?"当然！是你把白曦的《星光故事集》送给了我，谢谢你。":"我记得你完成了送书的任务，大家都知道啦！"};if(/书|任务/.test(q))return {reply:n.id==="bai"?"能帮我把《星光故事集》带给橙璃吗？她在云朵咖啡馆附近。":"白曦可能有件事需要你的帮助。"};return {reply:"你好，"+w.player.name+"！我现在在"+PLACES[n.location].name+"，准备"+n.goal+"。"}}

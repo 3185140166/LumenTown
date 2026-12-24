@@ -8,3 +8,48 @@ test("authoritative simulation and quest memory",()=>{const w=initialWorld();con
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
 test("real model dispatch route simulated provider",async()=>{const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};const orig=globalThis.fetch;const makeReq=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});try{globalThis.fetch=async()=>new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:100}}),{status:200});const state=await (await route(makeReq("/api/state"),env)).json();let r=await route(makeReq("/api/action",{revision:state.revision,type:"aiStep"}),env);let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.world.lastDecision.source,"ai");assert.equal(j.world.lastDecision.model,"unit-test");assert.equal(j.model.used,1);assert.equal(j.world.minute,510);assert.equal((await (await route(makeReq("/api/state"),env)).json()).world.minute,510)}finally{globalThis.fetch=orig}});
+const together=(w)=>w.npcs.map((n,i)=>({id:n.id,destination:i===2?"garden":"cafe",action:"socialize",goal:"与朋友相处",say:""}));
+const socials=w=>w.events.filter(e=>e.kind==="social");
+test("co-located conversation shares one event and exactly one relationship bump, including old saves",()=>{
+ let w=initialWorld();delete w.socialCooldowns;
+ advance(w,together(w),"rule");const [e]=socials(w);assert.equal(socials(w).length,1);
+ assert.equal(e.dialogue.length,2);assert.equal(e.source,"rule");assert.equal(e.location,"cafe");
+ for(const n of w.npcs.slice(0,2))assert.equal(n.memory.filter(m=>m.eventId===e.id).length,1);
+ assert.equal(w.npcs[0].relationships.cheng,2);assert.equal(w.npcs[1].relationships.bai,2);
+ assert.ok(!w.npcs[2].memory.some(m=>m.eventId===e.id));
+ // A serialized save from one step to the next must preserve the cooldown.
+ w=JSON.parse(JSON.stringify(w));advance(w,together(w),"rule");advance(w,together(w),"rule");
+ assert.equal(socials(w).length,1);assert.equal(w.npcs[0].relationships.cheng,2);
+ advance(w,together(w),"rule");assert.equal(socials(w).length,2);assert.equal(w.npcs[0].relationships.cheng,4);
+});
+test("no social exchange across locations or when one resident is resting",()=>{
+ const w=initialWorld(),plans=together(w);plans[1].destination="library";
+ advance(w,plans,"ai",[{id:"bai",text:"你好"},{id:"cheng",text:"你好"}]);assert.equal(socials(w).length,0);
+ plans[1].destination="cafe";plans[1].action="rest";advance(w,plans,"rule");assert.equal(socials(w).length,0);
+ assert.equal(w.npcs[0].relationships.cheng,undefined);
+});
+test("valid model exchange is used; invalid optional exchange falls back without losing the plans",()=>{
+ const lines=[{id:"cheng",text:"这本书很有趣。"},{id:"bai",text:"那我们下次一起阅读吧。"}];
+ const w=initialWorld();advance(w,together(w),"ai",lines);
+ assert.equal(socials(w)[0].source,"ai");assert.deepEqual(socials(w)[0].dialogue.map(({id,text})=>({id,text})),lines);
+ for(const invalid of [[{id:"bai",text:"x"},{id:"bai",text:"y"}],[{id:"bai",text:"x"},{id:"lan",text:"y"}],[{id:"bai",text:"x"},{id:"unknown",text:"y"}],[{id:"bai",text:{}},{id:"cheng",text:"y"}],null]){
+  const v=initialWorld();advance(v,together(v),"ai",invalid);assert.equal(v.npcs[0].location,"cafe");assert.equal(socials(v)[0].source,"rule");assert.equal(socials(v)[0].dialogue.length,2);
+ }
+});
+test("only one conversation per step and fair rule rotation when all three gather",()=>{
+ const w=initialWorld(),plans=together(w).map(d=>({...d,destination:"cafe"}));
+ for(let i=0;i<3;i++)advance(w,plans,"rule");
+ assert.equal(socials(w).length,3);assert.equal(new Set(socials(w).map(e=>e.dialogue.map(l=>l.id).sort().join("|"))).size,3);
+});
+test("API step uses one batched provider call for NPC dialogue and rule mode costs zero",async()=>{
+ const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};
+ const orig=globalThis.fetch;let count=0;
+ const req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+ try {
+  globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.match(payload.messages[0].content,/exchange/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:together(initialWorld()),exchange:[{id:"bai",text:"你在研究什么？"},{id:"cheng",text:"星光故事的来历。"}]})}}],usage:{total_tokens:100}}),{status:200})};
+  const state=await(await route(req("/api/state"),env)).json();
+  const response=await route(req("/api/action",{revision:state.revision,type:"aiStep"}),env),j=await response.json();assert.equal(response.status,200,JSON.stringify(j));assert.equal(count,1);assert.equal(j.model.used,1);assert.equal(socials(j.world)[0].source,"ai");
+  const reload=await(await route(req("/api/state"),env)).json();assert.equal(reload.world.socialCooldowns["bai|cheng"],1);assert.equal(socials(reload.world).length,1);
+  const rule=await(await route(req("/api/action",{revision:reload.revision,type:"ruleStep"}),env)).json();assert.equal(rule.model.used,1);assert.equal(count,1);
+ }finally{globalThis.fetch=orig}
+});
