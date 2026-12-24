@@ -677,3 +677,40 @@ test("shared clock ripens independent player crops; another user cannot harvest 
  const shared=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(shared.player,undefined);assert.ok(!shared.events.some(e=>e.kind==="farm"));
  const personal=(await call("/api/state","owner")).j;assert.equal(cropView(personal.world).stage,"empty");assert.equal(personal.world.player.coins,30);assert.equal(a.model.globalUsed,0);
 });
+
+test("bakery crafting consumes authoritative recipe inputs, not quest items or coins; invalid inputs are atomic",()=>{
+ const w=initialWorld();w.player.inventory={starberry:2,honeyBread:2,fruitBasket:1};w.player.fruitErrand="carrying";
+ const craft=(extra={})=>economyAction(w,{operation:"craft",recipe:"starberryTart",...extra});
+ assert.throws(()=>craft(),/前往/);movePlayer(w,{x:28,y:15});
+ for(const data of [{recipe:"__proto__"},{recipe:"fruitBasket"},{quantity:0},{quantity:2},{quantity:"1"}])assert.throws(()=>craft(data));
+ const save=JSON.stringify(w.player);w.player.inventory.starberryTart=20;assert.throws(()=>craft(),/上限/);assert.equal(w.player.inventory.honeyBread,2);assert.equal(w.player.inventory.starberry,2);delete w.player.inventory.starberryTart;assert.equal(JSON.stringify(w.player),save);
+ craft({inputs:{},price:999,output:"fruitBasket"});assert.deepEqual(w.player.inventory,{starberry:1,honeyBread:1,fruitBasket:1,starberryTart:1});assert.equal(w.player.coins,30);
+ craft();assert.deepEqual(w.player.inventory,{fruitBasket:1,starberryTart:2});assert.throws(()=>craft(),/缺少/);assert.equal(w.player.fruitErrand,"carrying");assert.equal(w.quest.status,"available");
+});
+test("different resident gift preferences, cap and real memory evidence; no arbitrary gifts",()=>{
+ const w=initialWorld();w.player.inventory={starberryTart:4,honeyBread:1,starberry:1};
+ const gift=(npc,item,extra={})=>economyAction(w,{operation:"gift",npc,item,...extra});
+ assert.throws(()=>gift("mi","starberryTart"),/附近/);movePlayer(w,{x:28,y:15});assert.throws(()=>gift("mi","starberry"),/无效/);assert.throws(()=>gift("mi","starberryTart",{quantity:2}),/无效/);
+ gift("mi","starberryTart");assert.equal(w.npcs.find(n=>n.id==="mi").relationships.player,10);
+ movePlayer(w,{x:5,y:7});gift("bai","starberryTart");assert.equal(w.npcs[0].relationships.player,7);
+ gift("bai","honeyBread");assert.equal(w.npcs[0].relationships.player,10);
+ const mem=retrieve(w.npcs[0],"你还记得我送你的星莓挞吗");assert.ok(mem.some(m=>m.text.includes("星莓挞")));
+ w.npcs[0].relationships.player=98;gift("bai","starberryTart",{points:999});assert.equal(w.npcs[0].relationships.player,100);
+ assert.equal(w.player.inventory.starberryTart,1);assert.ok(w.events.some(e=>e.text.includes("好感 +2")));assert.equal(w.player.inventory.starberry,1);
+});
+test("public crafting and gifts derive from a real harvest, persist, reject concurrent duplication, and isolate others",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:34,y:18});a=await act("owner",a,"farm",{operation:"plant"});
+ for(let i=0;i<3;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep")}
+ a=(await call("/api/state?world=public","owner")).j;a=await act("owner",a,"farm",{operation:"harvest"});a=await act("owner",a,"move",{x:28,y:15});
+ a=await act("owner",a,"economy",{operation:"buy",item:"honeyBread"});
+ const same=body(a,"economy",{operation:"craft",recipe:"starberryTart"});const results=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.deepEqual(a.world.player.inventory,{starberry:1,starberryTart:1});assert.equal(a.world.player.coins,23);
+ const mi=a.world.npcs.find(n=>n.id==="mi");a=await act("owner",a,"move",{x:mi.x,y:mi.y});a=await act("owner",a,"economy",{operation:"gift",item:"starberryTart",npc:mi.id});
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(a.world.player.inventory.starberryTart,undefined);assert.equal(a.world.npcs.find(n=>n.id==="mi").relationships.player,10);
+ assert.equal(b.world.player.inventory.starberryTart,undefined);assert.equal(b.world.player.coins,30);assert.equal(b.world.npcs.find(n=>n.id==="mi").relationships.player,0);
+ assert.ok(!b.world.events.some(e=>e.text.includes("星莓挞")));assert.ok(!b.world.npcs.find(n=>n.id==="mi").memory.some(m=>m.text.includes("星莓挞")));assert.equal(a.model.globalUsed,0);
+});

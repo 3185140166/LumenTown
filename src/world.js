@@ -76,16 +76,28 @@ function economyAction(w,data){
   if(!Number.isSafeInteger(p.coins)||p.coins<item.price)throw Error("星币不足。");
   return write(stage,{...bag,honeyBread:count+1},p.coins-item.price,"购买蜜果面包 ×1，花费 "+item.price+" 星币。");
  }
+ if(op==="craft"){
+  if(typeof data.recipe!=="string"||!Object.hasOwn(RECIPES,data.recipe)||(data.quantity!==undefined&&data.quantity!==1))throw Error("配方或制作数量无效。");
+  const recipe=RECIPES[data.recipe],item=ITEMS[recipe.output];at(recipe.place);
+  const state=recipeStatus(bag,recipe);
+  if(state.missing.length)throw Error("缺少制作原料："+state.missing.map(([id,count])=>ITEMS[id].name+" ×"+count).join("、"));
+  if(state.full)throw Error(item.name+"已达背包上限。");
+  const next={...bag};for(const [id,needed] of Object.entries(recipe.inputs)){
+   next[id]-=needed;if(next[id]===0)delete next[id];
+  }
+  next[recipe.output]=(next[recipe.output]||0)+recipe.quantity;
+  return write(stage,next,p.coins,"烘焙"+item.name+" ×"+recipe.quantity+"，消耗"+Object.entries(recipe.inputs).map(([id,count])=>ITEMS[id].name+" ×"+count).join("、")+"。");
+ }
  if(op==="gift"){
-  if(data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("赠送商品或数量无效。");
-  const n=w.npcs.find(n=>n.id===data.npc);
+  if(typeof data.item!=="string"||!Object.hasOwn(ITEMS,data.item)||!ITEMS[data.item].gift||(data.quantity!==undefined&&data.quantity!==1))throw Error("赠送商品或数量无效。");
+  const n=w.npcs.find(n=>n.id===data.npc),item=ITEMS[data.item];
   if(!n||!near(w,n))throw Error("请先走到想赠送礼物的居民附近。");
-  const count=bag.honeyBread||0;if(count<1)throw Error("背包中没有蜜果面包。");
-  const next={...bag};if(count===1)delete next.honeyBread;else next.honeyBread=count-1;
-  const before=n.relationships.player||0;changeRelationship(n,"player",3);
-  const text="赠送"+n.name+"蜜果面包 ×1，好感 +"+(n.relationships.player-before)+"。";
+  const count=bag[data.item]||0;if(count<1)throw Error("背包中没有"+item.name+"。");
+  const next={...bag};if(count===1)delete next[data.item];else next[data.item]=count-1;
+  const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);
+  const text="赠送"+n.name+item.name+" ×1"+(favorite?"（喜欢的礼物）":"")+"，好感 +"+(n.relationships.player-before)+"。";
   p.fruitErrand=stage;p.inventory=next;
-  const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份蜜果面包。");return text;
+  const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份"+item.name+"。"+(favorite?"这是我喜欢的甜点。":""));return text;
  }
  throw Error("未知商店操作。");
 }
