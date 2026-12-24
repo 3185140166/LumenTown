@@ -100,6 +100,7 @@ async function perform(env,uid,body){
  else if(type==="movePath"){extra.path=movePlayerPath(w,body);extra.keyboard=true}
  else if(type==="quest"){questAction(w,body.npc)}
  else if(type==="economy"){extra.receipt=economyAction(w,body)}
+ else if(type==="farm"){extra.receipt=farmAction(w,body)}
  else if(type==="create"){createNPC(w,body)}
  else if(type==="ruleStep"){
   if(body.automatic===true&&Date.now()-last_step_ms<PUBLIC_STEP_MS)return privateResponse(env,uid,{skipped:"每 7 秒最多自动推进一次。"});
@@ -133,4 +134,4 @@ async function route(request,env){
  }catch(e){return json({error:sText(e.message,180)||"请求失败"},e.status||400)}
 }
 export default {fetch:route};
-export {initialWorld, rulesDecisions, advance, pathTo, movePlayer, near, retrieve, questAction, economyAction, createNPC, normalizeDecisions, recordChat, route, perform, complete, details, migrateWorld, mergeModelDecisions, movePlayerPath, installLifePlan, advanceLife, remember, retainMemory, recentMemory, bookStatus, ruleReply};
+export {initialWorld, rulesDecisions, advance, pathTo, movePlayer, near, retrieve, questAction, economyAction, farmAction, cropView, createNPC, normalizeDecisions, recordChat, route, perform, complete, details, migrateWorld, mergeModelDecisions, movePlayerPath, installLifePlan, advanceLife, remember, retainMemory, recentMemory, bookStatus, ruleReply};

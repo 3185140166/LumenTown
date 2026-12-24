@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,economyAction,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -627,4 +627,53 @@ test("visual travel remains true after server committed destination until route 
  assert.equal(nav.visualTravel(p,{x:28*32+16,y:15*32+16},0,true),true);
  assert.equal(nav.visualTravel(p,{x:28*32+16,y:15*32+16},0,false),false);
  assert.equal(nav.visualTravel(p,null,0,false),false);assert.equal(nav.visualTravel(null,null,0,false),false);
+});
+
+test("plant, grow by exactly three world ticks, harvest, sell and repeat without touching quests",()=>{
+ const w=initialWorld();delete w.player.crop;delete w.player.inventory;w.player.coins=30;w.quest.status="accepted";w.player.fruitErrand="carrying";
+ const act=(operation,extra={})=>farmAction(w,{operation,...extra});
+ assert.equal(cropView(w).stage,"empty");assert.throws(()=>act("plant"),/前往/);
+ movePlayer(w,{x:34,y:18});act("plant",{cost:0,readyAt:0,coins:1000});assert.equal(w.player.coins,26);assert.equal(cropView(w).remaining,90);
+ assert.throws(()=>act("plant"),/已有/);assert.throws(()=>act("harvest"),/尚未/);
+ for(let i=0;i<2;i++)advanceLife(w);assert.equal(cropView(w).remaining,30);assert.equal(cropView(w).progress,67);assert.throws(()=>act("harvest"));
+ advanceLife(w);assert.equal(cropView(w).stage,"ready");assert.equal(cropView(w).progress,100);
+ act("harvest",{yield:999});assert.equal(w.player.inventory.starberry,2);assert.equal(cropView(w).stage,"empty");assert.throws(()=>act("harvest"));
+ assert.throws(()=>act("sell"),/前往/);movePlayer(w,{x:29,y:8});act("sell",{price:999});act("sell");assert.equal(w.player.coins,34);
+ assert.equal(w.player.inventory.starberry,undefined);assert.throws(()=>act("sell"));assert.equal(w.quest.status,"accepted");assert.equal(w.player.fruitErrand,"carrying");
+ movePlayer(w,{x:34,y:18});act("plant");assert.equal(w.player.coins,30);assert.equal(cropView(w).remaining,90);
+});
+test("invalid farm actions, seed balance, and full inventory never mutate crop or wallet",()=>{
+ const w=initialWorld();movePlayer(w,{x:34,y:18});
+ for(const data of [{item:"fruitBasket"},{quantity:0},{quantity:2},{quantity:"1"}])assert.throws(()=>farmAction(w,{operation:"plant",...data}));
+ w.player.coins=3;assert.throws(()=>farmAction(w,{operation:"plant"}),/不足/);assert.equal(cropView(w).stage,"empty");assert.equal(w.player.coins,3);
+ w.player.coins=30;farmAction(w,{operation:"plant"});for(let i=0;i<3;i++)advanceLife(w);
+ w.player.inventory.starberry=19;const saved=JSON.stringify(w.player);assert.throws(()=>farmAction(w,{operation:"harvest"}),/容量/);assert.equal(JSON.stringify(w.player),saved);
+ w.player.inventory.starberry=18;farmAction(w,{operation:"harvest"});assert.equal(w.player.inventory.starberry,20);
+});
+test("private plot uses in-game clock, survives reload and rejects concurrent harvest and sell",async()=>{
+ const {call}=cadenceFixture();let s=(await call("/api/state","owner")).j;
+ const body=(type,extra={})=>({type,revision:s.revision,...extra});
+ const act=async(type,extra)=>{const r=await call("/api/action","owner",body(type,extra));assert.equal(r.status,200,JSON.stringify(r.j));s=r.j;return s};
+ await act("move",{x:34,y:18});await act("farm",{operation:"plant"});s=(await call("/api/state","owner")).j;
+ assert.equal(cropView(s.world).remaining,90);
+ for(let i=0;i<3;i++)await act("ruleStep");assert.equal(cropView(s.world).stage,"ready");
+ let same=body("farm",{operation:"harvest"}),rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ s=(await call("/api/state","owner")).j;assert.equal(s.world.player.inventory.starberry,2);assert.equal(cropView(s.world).stage,"empty");
+ await act("move",{x:29,y:8});same=body("farm",{operation:"sell"});rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ s=(await call("/api/state","owner")).j;assert.equal(s.world.player.coins,30);assert.equal(s.world.player.inventory.starberry,1);assert.equal(s.model.globalUsed,0);
+});
+test("shared clock ripens independent player crops; another user cannot harvest or observe them",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:34,y:18});a=await act("owner",a,"farm",{operation:"plant"});
+ b=await act("guest",b,"move",{x:34,y:18});assert.equal(cropView(b.world).stage,"empty");assert.equal(b.world.player.coins,30);
+ assert.equal((await call("/api/action","guest",body(b,"farm",{operation:"harvest"}))).status,400);
+ for(let i=0;i<3;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep")}
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(cropView(a.world).stage,"ready");assert.equal(cropView(b.world).stage,"empty");
+ const same=body(a,"farm",{operation:"harvest"}),results=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(a.world.player.inventory.starberry,2);
+ assert.equal(b.world.player.inventory.starberry,undefined);assert.ok(!b.world.events.some(e=>e.kind==="farm"));assert.ok(b.world.visitors.every(v=>!("crop" in v)&&!("inventory" in v)));
+ const shared=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(shared.player,undefined);assert.ok(!shared.events.some(e=>e.kind==="farm"));
+ const personal=(await call("/api/state","owner")).j;assert.equal(cropView(personal.world).stage,"empty");assert.equal(personal.world.player.coins,30);assert.equal(a.model.globalUsed,0);
 });

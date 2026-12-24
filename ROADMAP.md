@@ -11,6 +11,7 @@
 | [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) | 共享世界状态与独立 Agent 逻辑、位置/会话 tick 分离 | 路径与行为连续、NPC 见面才交谈；保持服务器校验状态 |
 | [Generative Agents](https://github.com/joonspk-research/generative_agents) | 观察、记忆、反思和规划 | 事件重要性、时效性、相关性检索；周期反思并保存证据 ID |
 | [AgentVerse](https://github.com/OpenBMB/AgentVerse) | 多 Agent 仿真和协作 | 居民之间有不同目标、协作或关系，不仅玩家问答 |
+| [Luanti Minetest Game](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua) | 作物生长阶段、种子与收获物、加工配方 | 个人农田、世界时钟成熟、未来连接烹饪制作 |
 | [FLARE](https://github.com/flareteam/flare-engine/blob/master/src/MenuVendor.cpp) | 独立商品、库存与交易界面 | 服务端固定商品与价格，背包、交易、任务奖励分离 |
 | [agentWorld](https://github.com/philippe-ths/agentWorld) | 基于世界快照的结构化行动 + 无头仿真评估 | 可重放的确定性场景测试和代理行为指标 |
 
@@ -27,7 +28,8 @@
 - **v0.8.0 中文长期记忆检索**：正相关性门控、汉字二元组及实际任务别名，分区持久证据与最近上下文；固定旧任务口语化查询 Recall@3 1/4→4/4，未知返回空，60 次日常写入后仍保留关键记录。
 - **v0.9.0 生活支线与星币经济**：领取果篮、交付一次性奖励、买面包、赠送居民并提升好感；独立个人背包和私密交易日志，严格服务端校验及并发写入。
 - **v0.10.0 地图任务追踪**：独立任务阶段/移动居民目标、地图标记、合法最短路径至互动范围、清晰在途反馈、可取消和跨世界独立。
-- **下一轮：生产生活**。优先一项可玩采集/种植循环（个人资源、游戏时钟成熟、服务端交易），再拓展烹饪制作、房屋与合作，保持经济授权和模型额度。
+- **v0.11.0 生活生产**：个人星莓田、购买种子播种、定时成熟、收获入包、集市售卖，三种地图作物状态及服务端校验。
+- **下一轮：加工制作**。将农作物连接面包房和工坊，加入可实际消耗原料的配方与独立物品用途；后续逐步增加作物、钓鱼、房屋及多人合作。
 - 完成居民扩充后按 AI Town 架构将高频移动模拟与低频 LLM 决策解耦，完善邀请/走近/加入/多轮对话/结束状态机（维持成本上限），再恢复中文记忆检索和长期记忆优化。
 
 ## 原始计划（顺序已调整）

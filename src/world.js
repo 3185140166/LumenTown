@@ -89,6 +89,32 @@ function economyAction(w,data){
  }
  throw Error("未知商店操作。");
 }
+// All money, timing, capacity and range decisions are authoritative.
+function farmAction(w,data){
+ const p=w.player,bag=p.inventory||{},crop=cropView(w),op=data.operation,berry=ITEMS.starberry;
+ if((data.item!==undefined&&data.item!=="starberry")||(data.quantity!==undefined&&data.quantity!==1))throw Error("种植或售卖数量无效。");
+ const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
+ const receipt=text=>{event(w,"farm",text);return text};
+ if(op==="plant"){
+  at(FARM,"我的田地");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<FARM.seedCost)throw Error("星币不足，无法购买种子。");
+  p.coins-=FARM.seedCost;p.crop={kind:"starberry",plantedAt:w.minute,readyAt:w.minute+FARM.growMinutes};
+  return receipt("播种星莓，花费 "+FARM.seedCost+" 星币，"+FARM.growMinutes+" 游戏分钟后成熟。");
+ }
+ if(op==="harvest"){
+  at(FARM,"我的田地");if(crop.stage!=="ready")throw Error(crop.stage==="empty"?"田地没有待收获作物。":"星莓尚未成熟。");
+  const count=bag.starberry||0;if(count+FARM.yield>berry.max)throw Error("背包星莓容量不足，请先出售。");
+  p.inventory={...bag,starberry:count+FARM.yield};delete p.crop;
+  return receipt("收获星莓 ×"+FARM.yield+"，已放入背包。");
+ }
+ if(op==="sell"){
+  at(PLACES[FARM.market],"晨曦集市");const count=bag.starberry||0;
+  if(count<1)throw Error("背包中没有星莓。");
+  const next={...bag};if(count===1)delete next.starberry;else next.starberry=count-1;
+  p.inventory=next;p.coins+=berry.sellPrice;return receipt("出售星莓 ×1，获得 "+berry.sellPrice+" 星币。");
+ }
+ throw Error("未知农田操作。");
+}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.
