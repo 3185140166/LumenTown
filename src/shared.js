@@ -145,7 +145,7 @@ async function publicAction(env,uid,body){
   const n=w.npcs.find(n=>n.id===body.npc);if(!n||!near(w,n))throw Error("请先走到居民附近");
   const q=sText(body.message,400);if(!q)throw Error("请填写消息");
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
-  else{await reserve(env,uid);const candidates=retrieve(n,q),m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:candidates.map(memoryProjection),previousChat:n.chat.slice(-6),quest:w.quest,world:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.model=m.model}
+  else{await reserve(env,uid);const candidates=retrieve(n,q),m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:candidates.map(memoryProjection),previousChat:n.chat.slice(-6),quest:w.quest,world:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.model=m.model}
  }else throw Error("未知操作");
  await savePublicPlayer(db,uid,p.revision,extractPersonal(w));
  return publicResponse(env,uid,extra);

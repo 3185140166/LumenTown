@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -911,4 +911,32 @@ test("public multi-crop farm preserves personal growth and rejects duplicate har
  const same=body(a,"farm",{operation:"harvest",item:"sunroot"});const rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;assert.equal(a.world.player.inventory.sunroot,2);assert.equal(a.world.player.coins,27);assert.equal(b.world.player.coins,22);assert.equal(b.world.player.inventory.sunroot,undefined);assert.equal(cropView(b.world).remaining,120);assert.ok(b.world.visitors.every(v=>!("crop" in v)));assert.equal(a.model.globalUsed,0);
  assert.equal(cropView((await call("/api/state","owner")).j.world).stage,"empty");
+});
+
+test("calendar has four seven-day seasons, deterministic daily weather and cross-season forecast",()=>{
+ const days=Array.from({length:28},(_,d)=>climateAt(d*1440+480));assert.deepEqual([...new Set(days.map(d=>d.season))],["spring","summer","autumn","winter"]);assert.deepEqual([...new Set(days.map(d=>d.weather))].sort(),["clear","cloud","rain","snow"]);
+ for(let d=0;d<28;d++){const c=days[d];assert.equal(c.seasonDay,d%7+1);assert.equal(c.year,1);assert.equal(climateAt(d*1440+1439).weather,c.weather);assert.equal(climateAt(d*1440).night,true);assert.equal(c.night,false);if(c.weather==="snow")assert.equal(c.season,"winter");assert.deepEqual(climateForecast(d*1440+300).map(c=>c.day),[d,d+1,d+2]);}
+ assert.equal(climateAt(28*1440).year,2);assert.equal(climateAt(28*1440).season,"spring");assert.equal(climateForecast(6*1440)[1].season,"summer");assert.equal(climateForecast(20*1440)[1].weather,"snow");assert.equal(climateAt(-1).day,0);
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/climate.js","utf8")+"\nthis.calculate=climateAt",ctx);
+ for(let d=0;d<40;d++)assert.equal(JSON.stringify(ctx.calculate(d*1440+480)),JSON.stringify(climateAt(d*1440+480)));
+});
+test("weather query reads actual forecast rather than inventing memory; season changes don't alter existing crop timing",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.minute=7*1440-30;movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant"});
+ const ready=w.player.crop.readyAt;const pastEvents=w.events.length;
+ assert.ok(ruleReply(w,n,"明天天气怎么样？").reply.includes("夏季"));
+ advanceLife(w);assert.equal(w.minute,7*1440);assert.equal(climateAt(w.minute).season,"summer");assert.equal(w.player.crop.readyAt,ready);assert.equal(cropView(w).remaining,60);
+ const es=w.events.filter(e=>e.kind==="weather");assert.equal(es.length,1);assert.equal(es[0].eventType,"calendarDay");assert.equal(es[0].day,7);assert.match(es[0].text,/夏季/);
+ assert.ok(ruleReply(w,n,"今天天气怎么样？").reply.includes(climateAt(w.minute).weatherName));assert.equal(climateContext(w.minute).tomorrow,climateForecast(w.minute)[1].weatherName);
+ advanceLife(w);assert.equal(w.events.filter(e=>e.kind==="weather").length,1);advanceLife(w);assert.equal(cropView(w).stage,"ready");assert.ok(w.events.length>=pastEvents);
+});
+test("shared midnight produces a single calendar event under concurrent free ticks, private day remains separate",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1410), last_step_ms=0 WHERE id=1").bind().run();
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});
+ const r=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(r.every(x=>x.status===200));
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(a.world.minute,1440);assert.equal(b.world.minute,1440);assert.deepEqual(climateAt(a.world.minute),climateAt(b.world.minute));assert.equal(climateAt(a.world.minute).weather,"rain");
+ assert.equal(a.world.events.filter(e=>e.kind==="weather").length,1);assert.deepEqual(a.world.events.filter(e=>e.kind==="weather"),b.world.events.filter(e=>e.kind==="weather"));
+ const own=(await call("/api/state","owner")).j;assert.equal(climateAt(own.world.minute).weather,"clear");assert.ok(!own.world.events.some(e=>e.kind==="weather"));assert.equal(a.model.globalUsed,0);
 });

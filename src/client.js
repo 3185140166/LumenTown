@@ -97,7 +97,13 @@ function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.
 async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
 async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
-function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 45 秒最多一次（公共世界共享节拍），不阻塞移动，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderClimate(){
+ const c=climateAt(W.minute),forecast=climateForecast(W.minute);
+ $("season").textContent=c.weatherIcon+" "+c.weatherName+" · "+c.seasonName+" · "+(c.night?"夜晚":"白天");
+ const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>';
+ if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}
+}
+function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 45 秒最多一次（公共世界共享节拍），不阻塞移动，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -120,7 +126,7 @@ function conversationHTML(w){
 }
 function eventHTML(e){
  const social=e.kind==="social"&&e.dialogue;
- const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",festival:"多人活动",social:"社交",world:"世界"}[e.kind]||"记录");
+ const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",festival:"多人活动",weather:"天气日历",social:"社交",world:"世界"}[e.kind]||"记录");
  const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
 }
@@ -347,7 +353,14 @@ if(n.id==="xi"){rect(g,-8,-13,16,3,"#315f8d");rect(g,-5,-16,10,3,"#f3e6c7");rect
 if(n.id==="ye"){rect(g,-8,-5,4,10,"#54467e");rect(g,4,-5,4,10,"#54467e");rect(g,-8,-16,16,3,"#574975");rect(g,-4,-19,9,3,"#7a68a4");rect(g,4,-18,3,3,"#f4d88b");rect(g,8,1,3,6,"#a8d5d9")}
 if(isPlayer){rect(g,-8,-13,16,3,accent);rect(g,-6,-16,12,3,color);rect(g,-4,-17,8,2,"#f8e2a3")}
 g.restore()}
-function tree(x,y){rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,"#275a44");rect(ctx,x+1,y+10,30,11,"#315e45");rect(ctx,x+8,y,18,22,"#3b8554");rect(ctx,x+4,y+7,25,10,"#548f5a");rect(ctx,x+10,y+3,10,4,"#79a962");rect(ctx,x+2,y+15,7,5,"#386b4a")}
+const LAND_PALETTES={
+ spring:{grass:["#619767","#659b69","#5b9163","#689e6d"],leaf:["#275a44","#315e45","#3b8554","#548f5a","#79a962","#386b4a"],tuft:"#4a8358",petal:"#f5d8aa"},
+ summer:{grass:["#51945a","#579b5a","#4b8c50","#5a9e5d"],leaf:["#20583a","#276842","#2c8249","#409451","#6ba85a","#245b36"],tuft:"#367946",petal:"#f6df89"},
+ autumn:{grass:["#a89a57","#af9e5d","#9f9254","#b5a36a"],leaf:["#694b35","#8b5533","#b76d39","#d68c45","#e1b065","#99623a"],tuft:"#92773f",petal:"#e8a75e"},
+ winter:{grass:["#c4d8d8","#d4e3e4","#bdd2d8","#e0e8e4"],leaf:["#43676b","#557781","#7896a0","#a5c1c6","#e1eef1","#657e87"],tuft:"#9ebdc2",petal:"#effafa"}
+};
+let mapArtSeason="spring";
+function tree(x,y){const colors=LAND_PALETTES[mapArtSeason].leaf;rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,colors[0]);rect(ctx,x+1,y+10,30,11,colors[1]);rect(ctx,x+8,y,18,22,colors[2]);rect(ctx,x+4,y+7,25,10,colors[3]);rect(ctx,x+10,y+3,10,4,colors[4]);rect(ctx,x+2,y+15,7,5,colors[5])}
 function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;rect(ctx,xx+3,yy+9,ww+5,hh+8,"#345840");rect(ctx,xx+8,yy+26,ww-16,hh-24,wall);rect(ctx,xx+8,yy+hh-15,ww-16,12,"#9d8464");rect(ctx,xx+3,yy+10,ww-6,25,"#293d42");rect(ctx,xx+8,yy+6,ww-16,24,roof);rect(ctx,xx+16,yy+1,ww-32,12,roof);rect(ctx,xx+9,yy+6,ww-18,4,"#d0bfa8");for(let q=14;q<ww-12;q+=13)rect(ctx,xx+q,yy+14,2,15,"rgba(24,33,38,.18)");let doorX=xx+ww/2-10;rect(ctx,doorX,yy+hh-28,20,25,"#4d493c");rect(ctx,doorX+3,yy+hh-24,13,21,"#92754b");rect(ctx,doorX+12,yy+hh-15,2,2,"#f8dc87");for(let z of [xx+24,xx+ww-42]){rect(ctx,z,yy+39,18,17,"#46575d");rect(ctx,z+3,yy+42,12,11,"#d9ecab");rect(ctx,z+8,yy+42,2,11,"#817c60")}
 if(type==="market"||type==="bakery"||type==="cafe"){const left=xx+ww/2-38,top=yy+48;rect(ctx,left,top,76,12,"#724f41");for(let k=0;k<8;k++)rect(ctx,left+k*9.5,top,9.5,9,k%2===0?roof:"#f1d8a4");rect(ctx,left+2,top+10,72,3,"#a78565")}
 if(type==="workshop"){rect(ctx,xx+ww-37,yy-4,13,20,"#74594c");rect(ctx,xx+ww-40,yy-7,19,5,"#b49276");rect(ctx,xx+15,yy+50,13,12,"#6c777c");rect(ctx,xx+18,yy+53,7,6,"#e6bb82")}
@@ -356,7 +369,7 @@ if(type==="library"){rect(ctx,xx+ww/2-11,yy-5,22,15,"#605f87");rect(ctx,xx+ww/2-
 }
 function routeTiles(from,to){return mapRoute(from,to)||[to]}
 function pathTile(x,y){return MAP_CONFIG.roads.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
-function mapBase(){for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:["#619767","#659b69","#5b9163","#689e6d"][Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,"#4a8358");rect(ctx,xx+12,yy+17,2,3,"#4a8358");if(r<.15)rect(ctx,xx+8,yy+10,3,3,"#f5d8aa")}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
+function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
 for(const b of MAP_CONFIG.buildings)house(...b);
@@ -378,6 +391,10 @@ for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
 const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();ctx=mainCtx;
+function updateGroundSeason(season){
+ if(season===mapArtSeason)return;
+ mapArtSeason=season;const current=ctx;ctx=ground.getContext("2d");ctx.clearRect(0,0,ground.width,ground.height);mapBase();ctx=current;
+}
 let mapView="overview",camera={x:0,y:0,scale:1,ox:0,oy:0};const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Labels remain sharp at any map scale and monitor DPR: the canvas only renders game art.
 const mapLabels=Object.entries(sites).map(([id,p])=>{
@@ -477,9 +494,22 @@ function updateNavigation(){
 }
 $("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navClear").onclick=()=>trackQuest("off");
 $("navGo").onclick=goTracked;$("questMarker").onclick=goTracked;
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function drawWeather(c){
+ if(c.weather==="clear")return;
+ rect(ctx,0,0,ground.width,ground.height,c.weather==="cloud"?"rgba(79,93,111,.10)":c.weather==="rain"?"rgba(48,77,106,.16)":"rgba(221,240,245,.10)");
+ if(c.weather==="cloud")return;
+ const drift=reducedMotion.matches?0:tick, snow=c.weather==="snow",count=snow?100:130;
+ ctx.save();ctx.globalAlpha=snow?.65:.45;
+ for(let i=0;i<count;i++){
+  const x=(rnd(i,7)*ground.width+drift*(snow?.45:1.7))%ground.width,y=(rnd(i,11)*ground.height+drift*(snow?1.0:5.5))%ground.height;
+  if(snow){rect(ctx,x,y,3,3,"#f1fbff");rect(ctx,x-1,y+1,5,1,"#e6f3ff")}
+  else{ctx.strokeStyle="#d4ecff";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-5,y+12);ctx.stroke()}
+ }ctx.restore();
+}
 let lastFrame=performance.now();
-function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;ctx.restore();return}drawFarmPlot();drawFishingSpots();const hour=W.minute%1440/60;if(hour<6||hour>=19){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
+function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
+if(!W){farmLabel.hidden=true;ctx.restore();return}drawFarmPlot();drawFishingSpots();drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];

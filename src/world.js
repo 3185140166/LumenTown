@@ -405,9 +405,11 @@ function moveNPC(w,n,d,source){
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions});w.minute+=30;w.turn++;
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previous=climateAt(w.minute);w.minute+=30;w.turn++;
  for(const d of plans)moveNPC(w,w.npcs.find(n=>n.id===d.id),d,fallbackIds.includes(d.id)?"rule":source);
-socialExchange(w,exchange,source);w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
+socialExchange(w,exchange,source);
+ const today=climateAt(w.minute);if(today.day!==previous.day){const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather})}
+ w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
 // A model result is a short-lived set of inputs, not a replacement world snapshot.
 // A free authoritative tick consumes those intents and revalidates the current roster.
 // Speech and optional exchange are one-shot; destinations may persist over six ticks.
@@ -447,6 +449,8 @@ function recordChat(w,n,result,question,source,candidates=[]){
 function ruleReply(w,n,q){
  const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
+ if(/明天.{0,8}(天气|下雨|下雪)|明天会不会(下雨|下雪)/.test(q)){const c=climateForecast(w.minute)[1];return {reply:"明天是"+c.seasonName+"第 "+c.seasonDay+" 天，天气预报是"+c.weatherName+"。"}}
+ if(/今天.{0,8}(天气|下雨|下雪)|现在.{0,8}(天气|季节)|什么季节|今天会不会(下雨|下雪)/.test(q)){const c=climateAt(w.minute);return {reply:"现在是"+c.seasonName+"第 "+c.seasonDay+" 天，今天是"+c.weatherName+"。"}}
  const relevant=retrieve(n,q);
  if(isBookQuery(q)){
   // This private player's authoritative quest state wins even if an old
