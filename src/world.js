@@ -82,39 +82,125 @@ function mergeModelDecisions(w,result){
 function normalizeDecisions(w,result){if(!result||!Array.isArray(result.decisions))throw Error("模型返回的行动列表不完整");
 const seen=new Set();let arr=[];for(const d of result.decisions){if(!validPlan(w,d)||seen.has(d.id))continue;seen.add(d.id);arr.push(cleanPlan(d))}
 if(arr.length!==w.npcs.length)throw Error("模型没有返回每位居民的有效计划");return arr}
-// At most one conversation per step, with a per-pair cooldown of three turns.
-const SOCIAL_COOLDOWN=3;
+// Authoritative, bounded two-person sessions. Opening lines are visible immediately;
+// two cheap ticks later the single completed transcript becomes a shared memory.
+const SOCIAL_COOLDOWN=3, TOPIC_COOLDOWN=12, INVITE_TURNS=3, INVITE_MS=25000;
 function pairKey(a,b){return [a,b].sort().join("|")}
+function canTalk(n){return n&&n.action!=="rest"&&n.arrivalAction!=="rest"&&n.energy>=25}
+function eligiblePair(a,b){return canTalk(a)&&canTalk(b)&&distance(a,b)<=2}
+function topicAvailable(history,key,turn){return !Number.isFinite(history?.topics?.[key])||turn-history.topics[key]>=TOPIC_COOLDOWN}
+function socialTopic(w,a,b,key){
+ const history=w.socialHistory?.[key];
+ // Only structured, actual arrivals are evidence. Old saves can still use the daily topic.
+ for(const e of w.events.slice().reverse()){
+  if(w.minute-e.at>180)break;
+  if(e.eventType!=="arrival"||!PLACES[e.placeId]||![a.id,b.id].includes(e.npcId)||!Number.isInteger(e.id))continue;
+  const k="arrival:"+e.npcId+":"+e.placeId;if(!topicAvailable(history,k,w.turn))continue;
+  return {key:k,label:"聊聊"+PLACES[e.placeId].name,placeId:e.placeId,subjectId:e.npcId,evidenceIds:[e.id]};
+ }
+ return topicAvailable(history,"daily",w.turn)?{key:"daily",label:"聊聊今天的生活",evidenceIds:[]}:null;
+}
 function socialPairs(w,turn=w.turn){
- const out=[];const cooldowns=w.socialCooldowns||{};
+ const out=[],cooldowns=w.socialCooldowns||{};
  for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){
   const a=w.npcs[i],b=w.npcs[j],key=pairKey(a.id,b.id),last=cooldowns[key]??-SOCIAL_COOLDOWN;
-  if(distance(a,b)<=2&&a.action!=="rest"&&b.action!=="rest"&&turn-last>=SOCIAL_COOLDOWN)out.push({a,b,key,last});
+  if(!eligiblePair(a,b)||turn-last<SOCIAL_COOLDOWN)continue;
+  const topic=socialTopic(w,a,b,key);if(topic)out.push({a,b,key,last,topic});
  }
  return out.sort((x,y)=>x.last-y.last||x.key.localeCompare(y.key));
 }
 function socialLine(v){return typeof v==="string"?sText(v,60):""}
+function validExchange(w,proposal){
+ if(!Array.isArray(proposal)||proposal.length!==2)return null;
+ const lines=proposal.map(l=>({id:typeof l?.id==="string"?l.id:"",text:socialLine(l?.text)}));
+ return lines[0].id!==lines[1].id&&lines.every(l=>l.text&&w.npcs.some(n=>n.id===l.id))?lines:null;
+}
 function ruleExchange(a,b){
- const openings={mi:"今天想尝尝什么口味的面包？",shi:"最近有什么想修理的东西？",qing:"今天的果园很适合散步，你想去看看吗？",xi:"河面今天很平静，你想听旅行故事吗？",ye:"昨晚的星空很漂亮，你喜欢看星星吗？",bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
+ const openings={mi:"今天想尝尝什么口味的面包？",shi:"最近有什么想修理的东西？",qing:"今天的果园很适合散步，你想去看看吗？",xi:"河面今天很平静，你想听旅行故事吗？",ye:"你喜欢观察星空吗？",bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
  const responses={mi:"我正在准备新鲜的面包，等会儿来尝尝吧。",shi:"我想去工坊做些新工具，有需要可以来找我。",qing:"果园里有新鲜的果子，我打算摘一些。",xi:"我想沿河走走，晚些时候回码头。",ye:"我想记录新的星象，夜晚来观星台吧！",bai:"我想读些新故事，再把有趣的发现记下来。",cheng:"我在整理今天的计划，等会儿想读一读资料。",lan:"我想逛逛花园，再想想朋友们爱吃什么！"};
- return [{id:a.id,text:openings[a.id]||"很高兴在这里遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
+ return [{id:a.id,text:openings[a.id]||"很高兴遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
+}
+function groundedOpening(topic,a,b){
+ if(!topic.placeId)return ruleExchange(a,b);
+ const subject=topic.subjectId===a.id?a:b,other=subject===a?b:a,place=PLACES[topic.placeId].name;
+ // The traveler describes their own persisted arrival, not a claimed observation of someone else's activity.
+ return [{id:subject.id,text:"我今天到过"+place+"，想和你聊聊这趟行程。"},{id:other.id,text:"原来你去了"+place+"！你接下来有什么打算？"}];
+}
+function followUp(session,a,b){
+ const topic=session.topic;
+ if(topic.placeId){
+  const subject=topic.subjectId===a.id?a:b,other=subject===a?b:a,place=PLACES[topic.placeId].name;
+  return [{id:subject.id,text:"刚才说到"+place+"，我接下来的安排是："+sText(subject.goal,22)+"。"},{id:other.id,text:"记住了，我们改天再聊聊"+place+"。"}];
+ }
+ const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
+ const replies={bai:"听你这么说，我想把今天的想法记下来。",cheng:"我们可以先把自己的计划安排好，再找时间交流。",lan:"那我们之后再一起找点有趣的事情做吧！",mi:"下次有空来面包坊坐坐，我们再聊。",shi:"有空来工坊看看，我也想听听你的想法。",qing:"改天到果园走走，再慢慢聊。",xi:"之后路过码头，记得来打个招呼。",ye:"等到夜色降临，我们可以继续聊星空。"};
+ return [{id:first.id,text:replies[first.id]||"谢谢你分享刚才的想法，之后有空再聊。"},{id:second.id,text:"好呀！我接下来的安排是："+sText(second.goal,22)+"。回头见。"}];
+}
+function appendDialogue(session,lines,source,w){
+ for(const l of lines){
+  const n=w.npcs.find(n=>n.id===l.id);
+  if(n&&session.participants.some(p=>p.id===n.id)&&socialLine(l.text))session.dialogue.push({id:n.id,name:n.name,text:socialLine(l.text),source,at:w.minute});
+ }
+}
+function closeConversation(w,reason){
+ const session=w.conversation;if(!session)return;
+ delete w.conversation;
+ if(!session.dialogue?.length)return;
+ const key=pairKey(...session.participants.map(p=>p.id));
+ const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
+ const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,openedAt:session.openedAt,closeReason:reason});
+ w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
+ const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
+ const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
+ w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics}};
+ for(const p of session.participants){
+  const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);
+  if(!n||!other)continue;
+  const summary="我和"+other.name+"聊了"+session.topic.label.replace(/^聊聊/,"")+"："+session.dialogue.map(l=>l.name+"："+l.text).join("；");
+  remember(n,e,summary);const m=n.memory.find(m=>m.eventId===e.id);if(m)Object.assign(m,{type:"chat",sessionId:session.id,evidenceIds:e.evidenceIds});
+  if(session.dialogue.some(l=>l.id===n.id)&&session.dialogue.some(l=>l.id===other.id))changeRelationship(n,other.id,2);
+ }
+}
+function startConversation(w,pair,lines=null){
+ const {a,b,key}=pair;let topic=pair.topic,origin="rule";
+ if(lines&&topicAvailable(w.socialHistory?.[key],"daily",w.turn)){
+  topic={key:"daily",label:"临场交流",evidenceIds:[]};origin="ai";
+ }else lines=groundedOpening(topic,a,b);
+ const nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2);
+ const session={id:"social-"+w.turn+"-"+key,participants:[{id:a.id,name:a.name},{id:b.id,name:b.name}],topic,phase:"participating",openedTurn:w.turn,openedAt:w.minute,expiresTurn:w.turn+2,location:nearby||null,locationLabel:nearby?PLACES[nearby].name:"小镇街道",dialogue:[]};
+ appendDialogue(session,lines,origin,w);w.conversation=session;
+ if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
 }
 function socialExchange(w,proposal,source){
- const pairs=socialPairs(w);if(!pairs.length)return;
- let pair=pairs[0],lines,origin="rule";
- // Optional model text must describe two distinct eligible residents; malformed text never invalidates movement.
- if(source==="ai"&&Array.isArray(proposal)&&proposal.length===2&&proposal.every(l=>l&&typeof l.id==="string"&&socialLine(l.text))){
-  const match=pairs.find(p=>proposal[0].id!==proposal[1].id&&proposal.every(l=>l.id===p.a.id||l.id===p.b.id));
-  if(match){pair=match;lines=proposal.map(l=>({id:l.id,text:socialLine(l.text)}));origin="ai"}
+ const active=w.conversation;
+ const invite=w.socialInvitation;
+ if(invite&&(invite.expiresTurn<w.turn||invite.expiresAt<=Date.now()||!invite.ids.every(id=>canTalk(w.npcs.find(n=>n.id===id)))))delete w.socialInvitation;
+ if(active){
+  const [a,b]=active.participants.map(p=>w.npcs.find(n=>n.id===p.id));
+  if(!eligiblePair(a,b)){closeConversation(w,!canTalk(a)||!canTalk(b)?"居民准备休息或离开":"居民渐渐走远");return}
+  if(w.turn>=active.expiresTurn){closeConversation(w,"话题聊完");return}
+  if(active.phase==="participating"){
+   appendDialogue(active,followUp(active,a,b),"rule",w);active.phase="continuing";
+  }
+  return;
  }
- const {a,b,key}=pair;lines=lines||ruleExchange(a,b);
- const named=lines.map(l=>({...l,name:l.id===a.id?a.name:b.name}));
- const nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2);
- const locationLabel=nearby?PLACES[nearby].name:"小镇街道";
- const e=event(w,"social",locationLabel+" · "+named.map(l=>l.name+"：“"+l.text+"”").join(" "));
- e.dialogue=named;e.location=nearby||null;e.locationLabel=locationLabel;e.source=origin;
- w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
- for(const n of [a,b]){remember(n,e);changeRelationship(n,n===a?b.id:a.id,2)}
+ const pairs=socialPairs(w),lines=source==="ai"?validExchange(w,proposal):null;
+ if(lines){
+  const key=pairKey(...lines.map(l=>l.id)),match=pairs.find(p=>p.key===key);
+  if(match){startConversation(w,match,lines);return}
+  const [a,b]=lines.map(l=>w.npcs.find(n=>n.id===l.id)),last=w.socialCooldowns?.[key]??-SOCIAL_COOLDOWN;
+  // An unspoken model proposal becomes only a short-lived approach intent.
+  // No stale text, no teleporting, no forcing paths across the map.
+  if(canTalk(a)&&canTalk(b)&&distance(a,b)>2&&distance(a,b)<=6&&w.turn-last>=SOCIAL_COOLDOWN){
+   w.socialInvitation={ids:[a.id,b.id],names:[a.name,b.name],phase:"walkingOver",expiresTurn:w.turn+INVITE_TURNS,expiresAt:Date.now()+INVITE_MS};
+  }
+ }
+ if(w.socialInvitation){
+  const key=pairKey(...w.socialInvitation.ids),match=pairs.find(p=>p.key===key);
+  if(match){startConversation(w,match);return}
+ }
+ if(pairs.length)startConversation(w,pairs[0]);
 }
 // Keep world coordinates authoritative. A half-hour step moves at most five legal tiles.
 const NPC_STEP_TILES=5;
@@ -133,12 +219,12 @@ function moveNPC(w,n,d,source){
  if(route.length>NPC_STEP_TILES){
   n.destination=d.destination;n.arrivalAction=d.action;n.arrivalGoal=d.goal||p.name;
   n.action="walk";n.goal="前往"+p.name+" · "+n.arrivalGoal;
-  if(!wasJourney){const e=event(w,source,n.name+" 出发前往"+p.name);remember(n,e)}
+  if(!wasJourney){const e=event(w,source,n.name+" 出发前往"+p.name);Object.assign(e,{eventType:"departure",npcId:n.id,placeId:d.destination});remember(n,e)}
  }else{
   const arrived=n.location!==d.destination||wasJourney;
   n.location=d.destination;n.action=d.action;n.goal=d.goal||p.name;
   delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;
-  if(arrived){const e=event(w,source,n.name+" 抵达"+p.name+"："+n.goal);remember(n,e)}
+  if(arrived){const e=event(w,source,n.name+" 抵达"+p.name+"："+n.goal);Object.assign(e,{eventType:"arrival",npcId:n.id,placeId:d.destination});remember(n,e)}
  }
  n.energy=bound(n.energy+({rest:14,work:-3,walk:-3,read:-1,wander:-2,socialize:-1}[n.action]??-2),0,100);
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
@@ -154,11 +240,7 @@ const PLAN_TURNS=6, PLAN_LIFETIME_MS=60000;
 function installLifePlan(w,result,model,now=Date.now()){
  const seen=new Map();
  if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
- let exchange=null;
- if(Array.isArray(result?.exchange)&&result.exchange.length===2){
-  const pair=result.exchange.map(l=>({id:typeof l?.id==="string"?l.id:"",text:socialLine(l?.text)}));
-  if(pair[0].id!==pair[1].id&&pair.every(l=>l.text&&w.npcs.some(n=>n.id===l.id)))exchange=pair;
- }
+ const exchange=validExchange(w,result?.exchange);
  const fallbackCount=w.npcs.length-seen.size;
  w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange};
  return fallbackCount;

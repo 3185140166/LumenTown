@@ -13,35 +13,41 @@ const together=(w)=>w.npcs.map((n,i)=>({id:n.id,destination:i===2?"garden":"cafe
 const legacyRoster=()=>{const w=initialWorld();w.npcs=w.npcs.slice(0,3);return w};
 const cafeFixture=(all=false)=>{const w=legacyRoster();for(const n of w.npcs.slice(0,all?3:2))Object.assign(n,{x:19,y:7,location:"cafe"});return w};
 const socials=w=>w.events.filter(e=>e.kind==="social");
-test("co-located conversation shares one event and exactly one relationship bump, including old saves",()=>{
- let w=cafeFixture();delete w.socialCooldowns;
- advance(w,together(w),"rule");const [e]=socials(w);assert.equal(socials(w).length,1);
- assert.equal(e.dialogue.length,2);assert.equal(e.source,"rule");assert.equal(e.location,"cafe");
- for(const n of w.npcs.slice(0,2))assert.equal(n.memory.filter(m=>m.eventId===e.id).length,1);
- assert.equal(w.npcs[0].relationships.cheng,2);assert.equal(w.npcs[1].relationships.bai,2);
- assert.ok(!w.npcs[2].memory.some(m=>m.eventId===e.id));
- // A serialized save from one step to the next must preserve the cooldown.
- w=JSON.parse(JSON.stringify(w));advance(w,together(w),"rule");advance(w,together(w),"rule");
- assert.equal(socials(w).length,1);assert.equal(w.npcs[0].relationships.cheng,2);
- advance(w,together(w),"rule");assert.equal(socials(w).length,2);assert.equal(w.npcs[0].relationships.cheng,4);
+test("co-located session is persisted, closes once and cannot farm repetitive greetings over ten ticks",()=>{
+ let w=cafeFixture();delete w.socialCooldowns;delete w.socialHistory;delete w.conversation;
+ advance(w,together(w),"rule");
+ assert.ok(w.conversation);assert.equal(w.conversation.phase,"participating");assert.equal(w.conversation.dialogue.length,2);assert.equal(socials(w).length,0);
+ assert.equal(w.npcs[0].relationships.cheng,undefined);
+ const sessionId=w.conversation.id,opening=structuredClone(w.conversation.dialogue);
+ w=JSON.parse(JSON.stringify(w));advance(w,together(w),"rule");
+ assert.equal(w.conversation.id,sessionId);assert.equal(w.conversation.phase,"continuing");assert.equal(w.conversation.dialogue.length,4);assert.deepEqual(w.conversation.dialogue.slice(0,2),opening);
+ assert.equal(new Set(w.conversation.dialogue.map(l=>l.text)).size,4);assert.equal(socials(w).length,0);
+ w=JSON.parse(JSON.stringify(w));advance(w,together(w),"rule");const [e]=socials(w);
+ assert.equal(w.conversation,undefined);assert.equal(socials(w).length,1);assert.equal(e.sessionId,sessionId);
+ assert.equal(e.dialogue.length,4);assert.equal(e.source,"rule");assert.equal(e.location,"cafe");assert.equal(e.closeReason,"话题聊完");
+ for(const n of w.npcs.slice(0,2)){assert.equal(n.memory.filter(m=>m.eventId===e.id).length,1);assert.equal(n.memory.find(m=>m.eventId===e.id).type,"chat")}
+ assert.equal(w.npcs[0].relationships.cheng,2);assert.equal(w.npcs[1].relationships.bai,2);assert.ok(!w.npcs[2].memory.some(m=>m.eventId===e.id));
+ for(let i=3;i<10;i++)advance(w,together(w),"rule");
+ assert.equal(socials(w).length,1);assert.equal(w.npcs[0].relationships.cheng,2);assert.equal(w.socialCooldowns["bai|cheng"],3);
 });
 test("no social exchange across locations or when one resident is resting",()=>{
  const w=legacyRoster(),plans=together(w);plans[1].destination="library";
- advance(w,plans,"ai",[{id:"bai",text:"你好"},{id:"cheng",text:"你好"}]);assert.equal(socials(w).length,0);
- plans[1].destination="cafe";plans[1].action="rest";advance(w,plans,"rule");assert.equal(socials(w).length,0);
+ advance(w,plans,"ai",[{id:"bai",text:"你好"},{id:"cheng",text:"你好"}]);assert.equal(socials(w).length,0);assert.equal(w.conversation,undefined);
+ plans[1].destination="cafe";plans[1].action="rest";advance(w,plans,"rule");assert.equal(socials(w).length,0);assert.equal(w.conversation,undefined);
  assert.equal(w.npcs[0].relationships.cheng,undefined);
 });
 test("valid model exchange is used; invalid optional exchange falls back without losing the plans",()=>{
  const lines=[{id:"cheng",text:"这本书很有趣。"},{id:"bai",text:"那我们下次一起阅读吧。"}];
  const w=cafeFixture();advance(w,together(w),"ai",lines);
- assert.equal(socials(w)[0].source,"ai");assert.deepEqual(socials(w)[0].dialogue.map(({id,text})=>({id,text})),lines);
+ assert.ok(w.conversation.dialogue.every(l=>l.source==="ai"));assert.deepEqual(w.conversation.dialogue.map(({id,text})=>({id,text})),lines);
+ advance(w,together(w),"rule");advance(w,together(w),"rule");assert.equal(socials(w)[0].source,"mixed");assert.equal(socials(w)[0].dialogue.length,4);
  for(const invalid of [[{id:"bai",text:"x"},{id:"bai",text:"y"}],[{id:"bai",text:"x"},{id:"lan",text:"y"}],[{id:"bai",text:"x"},{id:"unknown",text:"y"}],[{id:"bai",text:{}},{id:"cheng",text:"y"}],null]){
-  const v=cafeFixture();advance(v,together(v),"ai",invalid);assert.equal(v.npcs[0].location,"cafe");assert.equal(socials(v)[0].source,"rule");assert.equal(socials(v)[0].dialogue.length,2);
+  const v=cafeFixture();advance(v,together(v),"ai",invalid);assert.equal(v.npcs[0].location,"cafe");assert.ok(v.conversation.dialogue.every(l=>l.source==="rule"));assert.equal(v.conversation.dialogue.length,2);
  }
 });
-test("only one conversation per step and fair rule rotation when all three gather",()=>{
+test("only one bounded session at a time and fair pair rotation when all three gather",()=>{
  const w=cafeFixture(true),plans=together(w).map(d=>({...d,destination:"cafe"}));
- for(let i=0;i<3;i++)advance(w,plans,"rule");
+ for(let i=0;i<9;i++){advance(w,plans,"rule");if(w.conversation){assert.equal(w.conversation.participants.length,2);assert.equal(new Set(w.conversation.dialogue.map(l=>l.id)).size,2)}}
  assert.equal(socials(w).length,3);assert.equal(new Set(socials(w).map(e=>e.dialogue.map(l=>l.id).sort().join("|"))).size,3);
 });
 test("API step uses one batched provider call for NPC dialogue and rule mode costs zero",async()=>{
@@ -52,9 +58,10 @@ test("API step uses one batched provider call for NPC dialogue and rule mode cos
   globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.match(payload.messages[0].content,/exchange/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:together(legacyRoster()),exchange:[{id:"bai",text:"你在研究什么？"},{id:"cheng",text:"星光故事的来历。"}]})}}],usage:{total_tokens:100}}),{status:200})};
   const state=await(await route(req("/api/state"),env)).json();
   await env.DB.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(cafeFixture()),"one").run();
-  const response=await route(req("/api/action",{revision:state.revision,type:"aiStep"}),env),j=await response.json();assert.equal(response.status,200,JSON.stringify(j));assert.equal(count,1);assert.equal(j.model.used,1);assert.equal(socials(j.world)[0].source,"ai");
-  const reload=await(await route(req("/api/state"),env)).json();assert.equal(reload.world.socialCooldowns["bai|cheng"],1);assert.equal(socials(reload.world).length,1);
-  const rule=await(await route(req("/api/action",{revision:reload.revision,type:"ruleStep"}),env)).json();assert.equal(rule.model.used,1);assert.equal(count,1);
+  const response=await route(req("/api/action",{revision:state.revision,type:"aiStep"}),env),j=await response.json();assert.equal(response.status,200,JSON.stringify(j));assert.equal(count,1);assert.equal(j.model.used,1);assert.equal(j.world.conversation.dialogue[0].source,"ai");assert.equal(socials(j.world).length,0);
+  const reload=await(await route(req("/api/state"),env)).json();assert.equal(reload.world.conversation.id,j.world.conversation.id);assert.equal(reload.world.conversation.dialogue.length,2);assert.equal(socials(reload.world).length,0);
+  const rule=await(await route(req("/api/action",{revision:reload.revision,type:"ruleStep"}),env)).json();assert.equal(rule.model.used,1);assert.equal(rule.world.conversation.dialogue.length,4);
+  const closed=await(await route(req("/api/action",{revision:rule.revision,type:"ruleStep"}),env)).json();assert.equal(closed.model.used,1);assert.equal(socials(closed.world).length,1);assert.equal(socials(closed.world)[0].source,"mixed");assert.equal(count,1);
  }finally{globalThis.fetch=orig}
 });
 
@@ -62,10 +69,10 @@ test("real movement is bounded, traverses legal path, and resumes an in-flight d
  let w=legacyRoster();const start={...w.npcs[0]},path=pathTo(start,{x:19,y:7});
  advance(w,together(w),"rule");const n=w.npcs[0];
  assert.deepEqual({x:n.x,y:n.y},path[4]);assert.equal(n.location,"library");assert.equal(n.destination,"cafe");assert.equal(n.action,"walk");
- assert.equal(socials(w).length,0,"same destination is not proximity");
+ assert.equal(socials(w).length,0,"same destination is not proximity");assert.equal(w.conversation,undefined);
  w=JSON.parse(JSON.stringify(w));const changes=together(w);changes[0].destination="library";
  advance(w,changes,"rule");assert.deepEqual({x:w.npcs[0].x,y:w.npcs[0].y},path[9]);assert.equal(w.npcs[0].destination,"cafe");
- advance(w,changes,"rule");assert.equal(w.npcs[0].destination,undefined);assert.equal(w.npcs[0].location,"cafe");assert.equal(w.npcs[0].action,"socialize");assert.ok(socials(w).length>=1);
+ advance(w,changes,"rule");assert.equal(w.npcs[0].destination,undefined);assert.equal(w.npcs[0].location,"cafe");assert.equal(w.npcs[0].action,"socialize");assert.ok(w.conversation||socials(w).length>=1);
 });
 test("nearby walkers with different destinations may converse, distant walkers cannot",()=>{
  const w=legacyRoster();
@@ -76,7 +83,7 @@ test("nearby walkers with different destinations may converse, distant walkers c
  advance(w,plans,"ai",[{id:"bai",text:"早上好"},{id:"cheng",text:"早安"}]);
  assert.equal(w.npcs[0].destination,"cafe");assert.equal(w.npcs[1].destination,"library");
  assert.ok(Math.abs(w.npcs[0].x-w.npcs[1].x)+Math.abs(w.npcs[0].y-w.npcs[1].y)<=2);
- assert.equal(socials(w)[0].source,"ai");assert.equal(socials(w)[0].locationLabel,"小镇街道");
+ assert.equal(w.conversation.dialogue[0].source,"ai");assert.equal(w.conversation.locationLabel,"小镇街道");
 });
 
 test("morning schedule sends residents out of their homes immediately at new world entry",()=>{
@@ -376,4 +383,59 @@ test("cadence migration adds default clocks without rewriting existing private o
  assert.equal(a.revision,7);assert.deepEqual(JSON.parse(a.state_json),old);assert.equal(a.last_plan_ms,0);assert.equal(a.last_step_ms,0);assert.equal(a.lease_until_ms,0);assert.equal(a.lease_token,null);
  const b=await db.prepare("SELECT revision,state_json,last_plan_ms,last_step_ms FROM public_worlds WHERE id=1").bind().first();
  assert.equal(b.revision,9);assert.deepEqual(JSON.parse(b.state_json),shared);assert.equal(b.last_plan_ms,0);assert.equal(b.last_step_ms,123);
+});
+
+test("a resident departing or resting closes only the spoken lines, without adding a third speaker",()=>{
+ for(const reason of ["rest","leave"]){
+  const w=cafeFixture(true),plans=together(w).map(d=>({...d,destination:"cafe"}));
+  advance(w,plans,"rule");const first=structuredClone(w.conversation);
+  assert.equal(first.dialogue.length,2);assert.equal(first.participants.length,2);
+  const d=plans.find(d=>d.id===first.participants[1].id);
+  if(reason==="rest")d.action="rest";else d.destination="library";
+  advance(w,plans,"ai",[{id:first.participants[0].id,text:"伪造的后续"},{id:"lan",text:"第三人插话"}]);
+  assert.equal(w.conversation,undefined);const e=socials(w)[0];assert.equal(e.sessionId,first.id);assert.deepEqual(e.dialogue,first.dialogue);
+  assert.match(e.closeReason,/休息|走远|离开/);assert.equal(new Set(e.dialogue.map(l=>l.id)).size,2);
+  assert.ok(!w.npcs.find(n=>n.id==="lan").memory.some(m=>m.eventId===e.id));
+ }
+});
+test("session picks up an actual arrival and preserves its evidence ID through continuation and both memories",()=>{
+ const w=initialWorld();w.npcs=w.npcs.filter(n=>["mi","qing"].includes(n.id));
+ const q=w.npcs.find(n=>n.id==="qing");Object.assign(q,{x:29,y:15,location:"orchard"});
+ const plans=w.npcs.map(n=>({id:n.id,destination:"bakery",action:"socialize",goal:"和朋友交流",say:""}));
+ advance(w,plans,"rule");const arrival=w.events.find(e=>e.eventType==="arrival"&&e.npcId==="qing");assert.ok(arrival);
+ const c=w.conversation;assert.equal(c.topic.placeId,"bakery");assert.deepEqual(c.topic.evidenceIds,[arrival.id]);assert.equal(c.dialogue[0].id,"qing");assert.match(c.dialogue[0].text,/蜜糖面包坊/);
+ advance(w,plans,"rule");assert.match(w.conversation.dialogue[2].text,/刚才说到蜜糖面包坊/);assert.deepEqual(w.conversation.topic.evidenceIds,[arrival.id]);
+ advance(w,plans,"rule");const e=socials(w)[0];assert.deepEqual(e.evidenceIds,[arrival.id]);assert.equal(e.dialogue.length,4);
+ for(const n of w.npcs){const m=n.memory.find(m=>m.eventId===e.id);assert.equal(m.type,"chat");assert.deepEqual(m.evidenceIds,[arrival.id]);assert.match(m.text,/蜜糖面包坊/)}
+});
+test("unspoken AI proposal becomes a short-lived approach intent; reaching range uses fresh grounded lines",()=>{
+ const w=legacyRoster();Object.assign(w.npcs[0],{x:9,y:7,location:"library"});Object.assign(w.npcs[1],{x:19,y:7,location:"cafe"});
+ const plans=together(w),proposal=[{id:"bai",text:"陈旧不可重放的话A"},{id:"cheng",text:"陈旧不可重放的话B"}];
+ const now=Date.now();installLifePlan(w,{decisions:plans,exchange:proposal},"mock",now);
+ advanceLife(w,now);assert.equal(w.conversation,undefined);assert.ok(w.socialInvitation);assert.equal(w.lifePlan.exchange,null);assert.doesNotMatch(JSON.stringify(w.socialInvitation),/陈旧不可重放/);
+ const invite=structuredClone(w.socialInvitation);
+ advanceLife(w,now+7000);assert.ok(w.conversation);assert.equal(w.socialInvitation,undefined);assert.deepEqual(w.conversation.participants.map(p=>p.id).sort(),invite.ids.sort());assert.doesNotMatch(JSON.stringify(w.conversation),/陈旧不可重放/);assert.ok(w.conversation.dialogue.every(l=>l.source==="rule"));
+});
+test("expired invitation and model plan do not replay proposed text or force a route",()=>{
+ const w=legacyRoster();Object.assign(w.npcs[0],{x:9,y:7,location:"library"});Object.assign(w.npcs[1],{x:19,y:7,location:"cafe"});
+ const now=Date.now(),proposal=[{id:"bai",text:"不应该出现的旧句子"},{id:"cheng",text:"过期模型回答"}];
+ installLifePlan(w,{decisions:together(w),exchange:proposal},"mock",now);
+ advanceLife(w,now);assert.ok(w.socialInvitation);
+ w.socialInvitation.expiresAt=Date.now()-1;
+ advanceLife(w,now+60001);assert.equal(w.lifePlan,undefined);assert.equal(w.socialInvitation,undefined);assert.doesNotMatch(JSON.stringify(w.events),/不应该出现的旧句子|过期模型回答/);if(w.conversation)assert.ok(w.conversation.dialogue.every(l=>l.source==="rule"));
+});
+test("shared NPC sessions use raw shared evidence, never a participant's private NPC conversations",async()=>{
+ const {db,call}=cadenceFixture(),a=(await call("/api/state?world=public","owner")).j;
+ const fixture=cafeFixture();delete fixture.player;delete fixture.quest;fixture.minute=720;
+ for(const n of fixture.npcs){delete n.relationships.player;n.chat=[]}
+ await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(fixture)).run();
+ const moved=await call("/api/action","owner",{type:"move",world:"public",revision:a.revision,playerRevision:a.playerRevision,x:19,y:7});assert.equal(moved.status,200);
+ const secret="仅属于本人私聊 ZX91";
+ const chat=await call("/api/action","owner",{type:"chat",world:"public",mode:"rule",npc:"bai",message:secret,playerRevision:moved.j.playerRevision});assert.equal(chat.status,200);
+ const b=(await call("/api/state?world=public","guest")).j;
+ let tick=await call("/api/action","guest",{type:"ruleStep",world:"public",revision:b.revision});assert.equal(tick.status,200);assert.ok(tick.j.world.conversation);assert.doesNotMatch(JSON.stringify(tick.j.world),/ZX91/);
+ for(let i=0;i<2;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();tick=await call("/api/action","guest",{type:"ruleStep",world:"public",revision:tick.j.revision});assert.equal(tick.status,200)}
+ assert.equal(socials(tick.j.world).length,1);assert.doesNotMatch(JSON.stringify(tick.j.world),/ZX91/);
+ const owner=(await call("/api/state?world=public","owner")).j;assert.match(JSON.stringify(owner.world.npcs.find(n=>n.id==="bai").chat),/ZX91/);assert.doesNotMatch(JSON.stringify(socials(owner.world)),/ZX91/);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
 });
