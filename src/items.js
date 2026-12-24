@@ -19,9 +19,7 @@ function cropView(w){
 }
 
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.
-const RECIPES=Object.freeze({silverfish:Object.freeze({name:"星池银鱼",icon:"🐟",description:"星海池塘的银色小鱼，集市收购。",sellPrice:3,max:20}),
- moonbass:Object.freeze({name:"月湾鲈鱼",icon:"🐠",description:"月湾码头的河鱼，集市收购。",sellPrice:6,max:20}),
- starberryTart:Object.freeze({name:"星莓挞",place:"bakery",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1})});
+const RECIPES=Object.freeze({starberryTart:Object.freeze({name:"星莓挞",place:"bakery",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1})});
 function recipeStatus(bag,recipe){
  const inventory=bag||{},missing=Object.entries(recipe.inputs).filter(([id,count])=>(inventory[id]||0)<count);
  return {missing,full:(inventory[recipe.output]||0)+recipe.quantity>ITEMS[recipe.output].max};
@@ -41,4 +39,36 @@ function fishingView(w){
  if(!line||!Object.hasOwn(FISHING,line.spot)||!Number.isSafeInteger(line.startedAt)||!Number.isSafeInteger(line.readyAt))return {stage:"idle",remaining:0,progress:0};
  const spot=FISHING[line.spot],remaining=Math.max(0,line.readyAt-w.minute);
  return {stage:remaining?"waiting":"ready",spot:line.spot,remaining,readyAt:line.readyAt,progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/spot.minutes*100)))};
+}
+
+// Collection history is a conservative lower bound, not invented lifetime stats.
+// Legacy held items prove discovery; consumed or sold historic items are unknown.
+const COLLECTION=Object.freeze([
+ Object.freeze({id:"starberry",group:"农作物",hint:"在晨露果园播种并收获星莓。",tab:"farm",action:"前往农田"}),
+ Object.freeze({id:"silverfish",group:"鱼类",hint:"在星海池塘抛竿，等待 30 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
+ Object.freeze({id:"moonbass",group:"鱼类",hint:"在月湾码头抛竿，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
+ Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
+ Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"})
+]);
+function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
+function collectionHistory(p){
+ const known=p?.collection?.acquired||{},bag=p?.inventory||{},acquired={};
+ for(const {id} of COLLECTION){const n=Math.max(collectionCount(known[id]),collectionCount(bag[id]));if(n)acquired[id]=n}
+ const gifts=Array.isArray(p?.collection?.gifted)?[...new Set(p.collection.gifted.filter(id=>typeof id==="string"&&id.length<=40))].slice(0,11):[];
+ return {acquired,gifted:gifts};
+}
+function collectionView(w){
+ const history=collectionHistory(w?.player),n=id=>history.acquired[id]||0;
+ const entries=COLLECTION.map(e=>({...e,count:n(e.id),held:collectionCount(w?.player?.inventory?.[e.id])}));
+ const discovered=entries.filter(e=>e.count>0).length;
+ const badge=(id,title,desc,icon,value,target,tab)=>({id,title,desc,icon,value:Math.min(value,target),target,earned:value>=target,tab});
+ const badges=[
+  badge("grow","星莓农夫","累计已知获得 6 颗星莓","🌱",n("starberry"),6,"farm"),
+  badge("angling","双水域钓手","收集星池银鱼与月湾鲈鱼","🎣",Number(n("silverfish")>0)+Number(n("moonbass")>0),2,"fish"),
+  badge("baker","甜点匠人","累计已知制作 3 份星莓挞","🥧",n("starberryTart"),3,"bag"),
+  badge("friend","暖心邻居","从本版起赠礼给 3 位不同居民","💝",history.gifted.length,3,"people"),
+  badge("errand","热心旅人","完成送书和晨露果篮委托","📜",Number(w?.quest?.status==="complete")+Number(w?.player?.fruitErrand==="complete"),2,"quests"),
+  badge("collector","生活收藏家","发现全部 5 种生活物品","🏅",discovered,COLLECTION.length,"collection")
+ ];
+ return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }

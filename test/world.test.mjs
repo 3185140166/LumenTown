@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -749,4 +749,42 @@ test("public fishing is personal, reload-safe, and catch/sale cannot duplicate u
  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
  assert.equal(a.world.player.coins,36);assert.equal(b.world.player.coins,30);assert.equal(b.world.player.inventory.moonbass,undefined);assert.ok(!b.world.events.some(e=>e.kind==="fish"));assert.ok(b.world.visitors.every(v=>!("fishing" in v)&&!("inventory" in v)));assert.equal(a.model.globalUsed,0);
  const personal=(await call("/api/state","owner")).j;assert.equal(fishingView(personal.world).stage,"idle");assert.equal(personal.world.player.coins,30);
+});
+
+test("collection records authoritative acquisitions and remains after gift, sale and ingredient consumption",()=>{
+ const w=initialWorld(),view=()=>collectionView(w),entry=id=>view().entries.find(e=>e.id===id),badge=id=>view().badges.find(b=>b.id===id);
+ assert.equal(view().discovered,0);assert.equal(view().earned,0);
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant"});for(let i=0;i<3;i++)advanceLife(w);farmAction(w,{operation:"harvest",yield:999});
+ assert.equal(entry("starberry").count,2);assert.equal(entry("starberry").held,2);
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"buy",item:"honeyBread"});
+ economyAction(w,{operation:"craft",recipe:"starberryTart"});assert.equal(view().discovered,3);assert.equal(entry("honeyBread").held,0);assert.equal(entry("honeyBread").count,1);
+ const mi=w.npcs.find(n=>n.id==="mi");movePlayer(w,mi);economyAction(w,{operation:"gift",npc:mi.id,item:"starberryTart"});assert.equal(entry("starberryTart").held,0);assert.equal(entry("starberryTart").count,1);assert.equal(badge("friend").value,1);
+ movePlayer(w,{x:12,y:17});fishAction(w,{operation:"cast",spot:"pond"});advanceLife(w);fishAction(w,{operation:"reel",spot:"pond"});
+ movePlayer(w,{x:17,y:25});fishAction(w,{operation:"cast",spot:"harbor"});advanceLife(w);advanceLife(w);fishAction(w,{operation:"reel",spot:"harbor"});assert.equal(view().discovered,5);assert.ok(badge("collector").earned);assert.ok(badge("angling").earned);
+ movePlayer(w,{x:29,y:8});fishAction(w,{operation:"sell",item:"silverfish"});fishAction(w,{operation:"sell",item:"moonbass"});farmAction(w,{operation:"sell"});
+ assert.equal(entry("silverfish").held,0);assert.equal(entry("moonbass").held,0);assert.equal(entry("starberry").held,0);assert.equal(view().discovered,5);assert.equal(view().earned,2);
+});
+test("legacy inventory is a lower bound; consuming existing items preserves it, invalid recipes do not mutate history",()=>{
+ const w=initialWorld();w.player.inventory={honeyBread:3,starberry:2,moonbass:1};w.quest.status="complete";w.player.fruitErrand="complete";const get=id=>collectionView(w).entries.find(e=>e.id===id);
+ assert.equal(collectionView(w).discovered,3);assert.ok(collectionView(w).badges.find(b=>b.id==="errand").earned);assert.equal(w.player.collection,undefined);
+ movePlayer(w,{x:28,y:15});const saved=JSON.stringify(w.player);for(const recipe of ["silverfish","moonbass","__proto__"])assert.throws(()=>economyAction(w,{operation:"craft",recipe}),/配方/);assert.equal(JSON.stringify(w.player),saved);
+ economyAction(w,{operation:"craft",recipe:"starberryTart"});assert.equal(get("starberry").count,2);assert.equal(get("starberry").held,1);assert.equal(get("starberryTart").count,1);assert.equal(get("honeyBread").count,3);
+ economyAction(w,{operation:"buy",item:"honeyBread"});assert.equal(get("honeyBread").count,4);
+ movePlayer(w,{x:29,y:8});fishAction(w,{operation:"sell",item:"moonbass"});assert.equal(get("moonbass").held,0);assert.equal(get("moonbass").count,1);
+});
+test("gift achievement counts distinct residents, not repeated gifts to one resident",()=>{
+ const w=initialWorld();w.player.inventory={honeyBread:4};const gift=id=>{movePlayer(w,w.npcs.find(n=>n.id===id));economyAction(w,{operation:"gift",npc:id,item:"honeyBread"})};
+ gift("bai");gift("bai");assert.equal(collectionView(w).badges.find(b=>b.id==="friend").value,1);
+ gift("cheng");gift("lan");assert.ok(collectionView(w).badges.find(b=>b.id==="friend").earned);assert.equal(collectionView(w).entries.find(e=>e.id==="honeyBread").count,4);
+});
+test("public collection persists after sale and counts one concurrent catch; guests and private saves remain isolated",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:12,y:17});a=await act("owner",a,"fish",{operation:"cast",spot:"pond"});
+ await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep");
+ a=(await call("/api/state?world=public","owner")).j;const same=body(a,"fish",{operation:"reel",spot:"pond",collection:{acquired:{silverfish:999}}});const rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;a=await act("owner",a,"move",{x:29,y:8});a=await act("owner",a,"fish",{operation:"sell",item:"silverfish"});a=(await call("/api/state?world=public","owner")).j;
+ assert.equal(collectionView(a.world).discovered,1);assert.equal(collectionView(a.world).entries.find(e=>e.id==="silverfish").count,1);assert.equal(collectionView(a.world).entries.find(e=>e.id==="silverfish").held,0);
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(collectionView(b.world).discovered,0);assert.ok(b.world.visitors.every(v=>!("collection" in v)));const own=(await call("/api/state","owner")).j;assert.equal(collectionView(own.world).discovered,0);assert.equal(a.model.globalUsed,0);
 });

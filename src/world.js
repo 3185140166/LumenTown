@@ -48,11 +48,19 @@ function movePlayerPath(w,data){
 }
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");e.eventType="questAccepted";remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");e.eventType="questCompleted";for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
+// Commit discovery only after the action is validated and before inventory changes.
+function recordCollection(p,id,count=0,giftedId=null){
+ const h=collectionHistory(p);
+ if(id&&COLLECTION.some(e=>e.id===id)&&Number.isSafeInteger(count)&&count>0)h.acquired[id]=Math.min(Number.MAX_SAFE_INTEGER,(h.acquired[id]||0)+count);
+ if(giftedId&&!h.gifted.includes(giftedId)&&h.gifted.length<11)h.gifted.push(giftedId);
+ p.collection=h;
+}
 // A one-time delivery and shop loop. The legacy book quest is untouched.
 function economyAction(w,data){
  const p=w.player,stage=p.fruitErrand||"available",bag=p.inventory||{},op=data.operation;
  const at=place=>{if(distance(p,PLACES[place])>3)throw Error("请先前往"+PLACES[place].name+"柜台附近。")};
  const write=(next,inventory,coins,text)=>{
+  recordCollection(p,op==="buy"?"honeyBread":op==="craft"?RECIPES[data.recipe].output:null,op==="buy"?1:op==="craft"?RECIPES[data.recipe].quantity:0);
   p.fruitErrand=next;p.inventory=inventory;p.coins=coins;
   event(w,"economy",text);return text;
  };
@@ -96,7 +104,7 @@ function economyAction(w,data){
   const next={...bag};if(count===1)delete next[data.item];else next[data.item]=count-1;
   const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);
   const text="赠送"+n.name+item.name+" ×1"+(favorite?"（喜欢的礼物）":"")+"，好感 +"+(n.relationships.player-before)+"。";
-  p.fruitErrand=stage;p.inventory=next;
+  recordCollection(p,null,0,n.id);p.fruitErrand=stage;p.inventory=next;
   const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份"+item.name+"。"+(favorite?"这是我喜欢的甜点。":""));return text;
  }
  throw Error("未知商店操作。");
@@ -116,14 +124,14 @@ function farmAction(w,data){
  if(op==="harvest"){
   at(FARM,"我的田地");if(crop.stage!=="ready")throw Error(crop.stage==="empty"?"田地没有待收获作物。":"星莓尚未成熟。");
   const count=bag.starberry||0;if(count+FARM.yield>berry.max)throw Error("背包星莓容量不足，请先出售。");
-  p.inventory={...bag,starberry:count+FARM.yield};delete p.crop;
+  recordCollection(p,"starberry",FARM.yield);p.inventory={...bag,starberry:count+FARM.yield};delete p.crop;
   return receipt("收获星莓 ×"+FARM.yield+"，已放入背包。");
  }
  if(op==="sell"){
   at(PLACES[FARM.market],"晨曦集市");const count=bag.starberry||0;
   if(count<1)throw Error("背包中没有星莓。");
   const next={...bag};if(count===1)delete next.starberry;else next.starberry=count-1;
-  p.inventory=next;p.coins+=berry.sellPrice;return receipt("出售星莓 ×1，获得 "+berry.sellPrice+" 星币。");
+  recordCollection(p);p.inventory=next;p.coins+=berry.sellPrice;return receipt("出售星莓 ×1，获得 "+berry.sellPrice+" 星币。");
  }
  throw Error("未知农田操作。");
 }
@@ -148,7 +156,7 @@ function fishAction(w,data){
    p.fishing={spot:data.spot,startedAt:w.minute,readyAt:w.minute+spot.minutes};
    return receipt("在"+spot.name+"抛竿，"+spot.minutes+" 游戏分钟后咬钩。");
   }
-  p.inventory={...bag,[spot.item]:count+1};delete p.fishing;
+  recordCollection(p,spot.item,1);p.inventory={...bag,[spot.item]:count+1};delete p.fishing;
   return receipt("钓到"+item.name+" ×1，已放入背包！");
  }
  if(op==="sell"){
@@ -156,7 +164,7 @@ function fishAction(w,data){
   at(PLACES.market,"晨曦集市");const count=bag[data.item]||0,item=ITEMS[data.item];
   if(count<1)throw Error("背包中没有"+item.name+"。");
   const next={...bag};if(count===1)delete next[data.item];else next[data.item]=count-1;
-  p.inventory=next;p.coins+=item.sellPrice;return receipt("出售"+item.name+" ×1，获得 "+item.sellPrice+" 星币。");
+  recordCollection(p);p.inventory=next;p.coins+=item.sellPrice;return receipt("出售"+item.name+" ×1，获得 "+item.sellPrice+" 星币。");
  }
  throw Error("未知钓鱼操作。");
 }

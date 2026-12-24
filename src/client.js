@@ -145,7 +145,7 @@ function recipeHTML(bag){
 function bagHTML(){
  const bag=W.player.inventory||{},items=Object.entries(ITEMS).filter(([id])=>bag[id]>0);
  const bread=ITEMS.honeyBread,canBuy=economyNear(bread.place)&&W.player.coins>=bread.price&&(bag.honeyBread||0)<bread.max&&!busy;
- return '<div class="row"><h3>我的背包</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">物品与星币属于当前角色，不与其他玩家共享。</p><div class="inventory">'+(items.length?items.map(([id,item])=>'<div class="inventory-item"><span class="item-icon" aria-hidden="true">'+item.icon+'</span><div><b>'+item.name+'</b><p>'+item.description+'</p></div><strong>×'+bag[id]+'</strong></div>').join(""):'<div class="empty">背包为空。完成生活支线或到面包房购买物品，也可以种植星莓。</div>')+'</div><div class="quest economy-card"><span class="eyebrow">常驻商店 · '+(economyNear(bread.place)?"已到柜台":"需要前往柜台")+'</span><div class="quest-title">🍞 蜜芽面包房</div><div class="inventory-item"><span class="item-icon" aria-hidden="true">'+bread.icon+'</span><div><b>'+bread.name+'</b><p>'+bread.description+'</p></div><strong>'+bread.price+' 星币</strong></div><div class="actions"><button data-economy-go="bakery">前往面包房</button><button class="primary" data-economy="buy" '+(canBuy?"":"disabled")+'>购买 ×1 · '+bread.price+' 星币</button></div><p class="tiny">最多携带 '+bread.max+' 个。选中附近居民即可赠送点心，增加好感。</p></div>'+recipeHTML(bag)+'<div class="actions"><button data-open-quests>查看生活支线</button><button data-open-farm>我的农田</button><button data-open-fish>去钓鱼</button></div>';
+ return '<div class="row"><h3>我的背包</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">物品与星币属于当前角色，不与其他玩家共享。</p><div class="inventory">'+(items.length?items.map(([id,item])=>'<div class="inventory-item"><span class="item-icon" aria-hidden="true">'+item.icon+'</span><div><b>'+item.name+'</b><p>'+item.description+'</p></div><strong>×'+bag[id]+'</strong></div>').join(""):'<div class="empty">背包为空。完成生活支线或到面包房购买物品，也可以种植星莓。</div>')+'</div><div class="quest economy-card"><span class="eyebrow">常驻商店 · '+(economyNear(bread.place)?"已到柜台":"需要前往柜台")+'</span><div class="quest-title">🍞 蜜芽面包房</div><div class="inventory-item"><span class="item-icon" aria-hidden="true">'+bread.icon+'</span><div><b>'+bread.name+'</b><p>'+bread.description+'</p></div><strong>'+bread.price+' 星币</strong></div><div class="actions"><button data-economy-go="bakery">前往面包房</button><button class="primary" data-economy="buy" '+(canBuy?"":"disabled")+'>购买 ×1 · '+bread.price+' 星币</button></div><p class="tiny">最多携带 '+bread.max+' 个。选中附近居民即可赠送点心，增加好感。</p></div>'+recipeHTML(bag)+'<div class="actions"><button data-open-quests>查看生活支线</button><button data-open-farm>我的农田</button><button data-open-fish>去钓鱼</button><button data-collection-tab="collection">查看图鉴</button></div>';
 }
 function farmNear(point){return W&&!playerTraveling()&&Math.abs(W.player.x-point.x)+Math.abs(W.player.y-point.y)<=3}
 function farmHTML(){
@@ -176,6 +176,12 @@ async function goFishing(id){
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}
  const d=path.at(-1);setView("follow");await act("move",{x:d.x,y:d.y});
 }
+function collectionHTML(){
+ const c=collectionView(W),pct=Math.round(c.discovered/c.total*100);
+ const items=c.entries.map(e=>{const item=ITEMS[e.id],found=e.count>0;return '<article class="collection-item '+(found?"discovered":"undiscovered")+'"><span class="collection-icon" aria-hidden="true">'+(found?item.icon:"?")+'</span><div><div class="row"><b>'+item.name+'</b><span class="pill">'+(found?"已发现":"未发现")+'</span></div><p>'+e.group+' · '+e.hint+'</p>'+(found?'<small>已知累计 '+e.count+' · 当前持有 '+e.held+'</small>':'<small>找到第一份即可点亮图鉴</small>')+'</div><button data-collection-tab="'+e.tab+'">'+e.action+'</button></article>'}).join("");
+ const badges=c.badges.map(b=>'<article class="badge-card '+(b.earned?"earned":"")+'"><div class="badge-title"><span aria-hidden="true">'+b.icon+'</span><div><b>'+b.title+'</b><p>'+b.desc+'</p></div><strong>'+ (b.earned?"✓":b.value+"/"+b.target)+'</strong></div><div class="farm-progress" role="progressbar" aria-label="'+b.title+'" aria-valuenow="'+b.value+'" aria-valuemin="0" aria-valuemax="'+b.target+'"><i style="width:'+Math.round(b.value/b.target*100)+'%"></i></div><div class="row"><small>'+(b.earned?"已达成":b.value+" / "+b.target)+'</small>'+(b.tab!=="collection"&&!b.earned?'<button data-collection-tab="'+b.tab+'">继续探索</button>':'')+'</div></article>').join("");
+ return '<section class="collection-overview"><span class="eyebrow">个人生活档案</span><h3>我的收藏图鉴</h3><p>已发现 '+c.discovered+' / '+c.total+' 种 · 成就 '+c.earned+' / '+c.badges.length+'</p><div class="farm-progress" role="progressbar" aria-label="物品图鉴" aria-valuenow="'+c.discovered+'" aria-valuemin="0" aria-valuemax="'+c.total+'"><i style="width:'+pct+'%"></i></div><small>出售、赠送或消耗物品后也保留已发现记录。各角色存档独立。</small></section><h3>生活物品</h3><div class="collection-grid">'+items+'</div><h3>生活成就</h3><div class="badge-grid">'+badges+'</div><p class="tiny">旧存档仅补记已有背包物品及已完成委托；无法验证的历史不计入累计。成就为个人纪念徽章，不额外发放星币。</p>';
+}
 function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
 if(tab==="people"){
 html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
@@ -194,6 +200,8 @@ html=bagHTML();
 html=farmHTML();
 }else if(tab==="fish"){
 html=fishingHTML();
+}else if(tab==="collection"){
+html=collectionHTML();
 }else if(tab==="memory"){
 html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div><div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(memoryCard).join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><p class="tiny">关键任务与会话分别保留，普通观察按近期保留。聊天时根据问题检索相关记忆。</p><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
 }else{html='<div class="journal">'+W.events.slice().reverse().map(eventHTML).join("")+'</div><p class="tiny">AI 行动、规则移动、任务与社交分别标记来源；所有状态由游戏引擎验证后写入存档。</p>'}
@@ -207,6 +215,7 @@ document.querySelectorAll("[data-track-quest]").forEach(b=>b.onclick=()=>trackQu
 document.querySelectorAll("[data-open-farm]").forEach(b=>b.onclick=()=>setTab("farm"));
 document.querySelectorAll("[data-farm-go]").forEach(b=>b.onclick=()=>goFarm(b.dataset.farmGo));
 document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:"starberry"}));
+document.querySelectorAll("[data-collection-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.collectionTab));
 document.querySelectorAll("[data-open-fish]").forEach(b=>b.onclick=()=>setTab("fish"));
 document.querySelectorAll("[data-fish-go]").forEach(b=>b.onclick=()=>goFishing(b.dataset.fishGo));
 document.querySelectorAll("[data-fish-action]").forEach(b=>b.onclick=()=>act("fish",{operation:b.dataset.fishAction,spot:b.dataset.spot,item:b.dataset.item}));
