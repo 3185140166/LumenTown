@@ -1,0 +1,35 @@
+// Read-only social projection. Only actual resident IDs can form graph edges.
+// Scores are directed; they may differ in legacy saves. Never infer counts from points.
+function relationScore(v){return Number.isFinite(v)?Math.max(-100,Math.min(100,v)):0}
+function exactPairSession(sessionId,key){return typeof sessionId==="string"&&/^social-\d+-/.test(sessionId)&&sessionId.replace(/^social-\d+-/,"")===key}
+function relationshipView(w){
+ const residents=(w?.npcs||[]).filter(n=>typeof n.id==="string"&&n.id!=="player"),nodes=residents.map(n=>({id:n.id,name:n.name,role:n.role}));
+ const ids=new Set(nodes.map(n=>n.id)),events=(w?.events||[]).filter(e=>e.kind==="social"&&typeof e.sessionId==="string"&&Number.isSafeInteger(e.id)&&e.id<1000000000&&Array.isArray(e.dialogue));
+ const latest=new Map();
+ for(const e of events){
+  const lines=e.dialogue.filter(l=>ids.has(l.id)&&typeof l.text==="string"&&l.text.trim()),speakers=[...new Set(lines.map(l=>l.id))].sort();
+  if(speakers.length!==2||lines.length!==e.dialogue.length)continue;
+  const key=speakers.join("|");if(!exactPairSession(e.sessionId,key))continue;const old=latest.get(key);
+  if(!old||e.at>old.at||e.at===old.at&&e.id>old.id)latest.set(key,e);
+ }
+ const edges=[];
+ for(let i=0;i<residents.length;i++)for(let j=i+1;j<residents.length;j++){
+  const a=residents[i],b=residents[j],ab=relationScore(a.relationships?.[b.id]),ba=relationScore(b.relationships?.[a.id]);
+  if(!ab&&!ba)continue;
+  const key=[a.id,b.id].sort().join("|"),event=latest.get(key);
+  let evidence=null;
+  if(event)evidence={kind:"session",eventId:event.id,at:event.at,topic:event.topicLabel||"居民会话",place:event.locationLabel||"小镇",source:event.source||"rule",closeReason:event.closeReason||"",dialogue:event.dialogue.map(l=>({id:l.id,name:l.name,text:l.text,source:l.source}))};
+  else{
+   // Both residents must still hold the exact same server-authored session snapshot.
+   // A snapshot does not prove both spoke, so it is explicitly not a score-change record.
+   const matches=(a.memory||[]).filter(m=>m.type==="chat"&&Number.isSafeInteger(m.eventId)&&m.eventId<1000000000&&exactPairSession(m.sessionId,key)&&m.sourceSnapshot?.eventId===m.eventId)
+    .filter(m=>(b.memory||[]).some(x=>x.type==="chat"&&x.sessionId===m.sessionId&&x.eventId===m.eventId&&x.sourceSnapshot?.eventId===m.eventId&&x.sourceSnapshot.text===m.sourceSnapshot.text));
+   matches.sort((x,y)=>y.at-x.at||y.eventId-x.eventId);
+   const m=matches[0];if(m)evidence={kind:"snapshot",eventId:m.eventId,at:m.at,text:m.sourceSnapshot.text};
+  }
+  edges.push({key,a:a.id,b:b.id,ab,ba,evidence});
+ }
+ edges.sort((x,y)=>Math.max(Math.abs(y.ab),Math.abs(y.ba))-Math.max(Math.abs(x.ab),Math.abs(x.ba))||x.key.localeCompare(y.key));
+ return {nodes,edges,possible:nodes.length*(nodes.length-1)/2};
+}
+function ownAffinityView(w){return (w?.npcs||[]).map(n=>({id:n.id,name:n.name,score:relationScore(n.relationships?.player)})).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))}

@@ -92,7 +92,7 @@ async function publicSocial(env,uid,body){
 }
 async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
- const world=playerView(row.world,p.personal);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
+ const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
 async function savePublicPlayer(db,uid,rev,p){

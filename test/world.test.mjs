@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -967,4 +967,33 @@ test("old rainy save or snowy world can mention current weather without inventin
  const w=cafeFixture(true);w.minute=21*1440+720;const plans=w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"喝热茶"}));advance(w,plans,"rule");
  assert.equal(w.conversation.topic.weather,"snow");assert.deepEqual(w.conversation.topic.evidenceIds,[]);assert.match(w.conversation.dialogue[0].text,/雪天/);
  advance(w,plans,"rule");advance(w,plans,"rule");const e=w.events.find(e=>e.kind==="social");assert.deepEqual(e.evidenceIds,[]);assert.deepEqual(e.evidenceSnapshots,[]);
+});
+
+test("sparse relationship projection preserves directional and neutral scores, reads no private affinity",()=>{
+ const w=initialWorld();let net=relationshipView(w);assert.equal(net.nodes.length,8);assert.equal(net.possible,28);assert.equal(net.edges.length,0);
+ const [a,b]=w.npcs;Object.assign(a.relationships,{[b.id]:4,player:99,unknown:90});Object.assign(b.relationships,{[a.id]:-2,player:5});
+ net=relationshipView(w);assert.equal(net.edges.length,1);assert.deepEqual(net.edges[0],{key:"bai|cheng",a:"bai",b:"cheng",ab:4,ba:-2,evidence:null});assert.equal(ownAffinityView(w)[0].score,99);assert.doesNotMatch(JSON.stringify(net),/99|unknown|player/);
+ const before=JSON.stringify(w);relationshipView(w);assert.equal(JSON.stringify(w),before);delete a.relationships;assert.equal(relationshipView(w).edges[0].ab,0);
+});
+test("relationship evidence only uses actual closed both-speaker exact-ID sessions; snapshot fallback is explicitly distinct",()=>{
+ const w=cafeFixture(true),plans=w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"喝茶"}));
+ advance(w,plans,"rule");assert.equal(relationshipView(w).edges.length,0);advance(w,plans,"rule");advance(w,plans,"rule");
+ const edge=relationshipView(w).edges[0],e=w.events.find(e=>e.kind==="social");assert.equal(edge.ab,2);assert.equal(edge.ba,2);assert.equal(edge.evidence.eventId,e.id);assert.equal(edge.evidence.kind,"session");assert.equal(edge.evidence.dialogue.length,4);
+ w.events.push({...e,id:e.id+100,at:e.at+1,dialogue:[e.dialogue[0]]},{...e,id:e.id+101,at:e.at+2,sessionId:"social-99-bai|lan"},{...e,id:1000000000,at:e.at+3});
+ assert.equal(relationshipView(w).edges[0].evidence.eventId,e.id);
+ w.events=[];assert.equal(relationshipView(w).edges[0].evidence.kind,"snapshot");assert.equal(relationshipView(w).edges[0].evidence.eventId,e.id);
+ w.npcs.find(n=>n.id==="cheng").memory=[];assert.equal(relationshipView(w).edges[0].evidence,null);
+});
+test("public relationship graph is derived from shared world and independent of differing private affinity and private event rotation",async()=>{
+ const {db,call}=cadenceFixture();await call("/api/state?world=public","owner");await call("/api/state?world=public","guest");
+ const w=cafeFixture(true),plans=w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"喝茶"}));delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ advance(w,plans,"rule");advance(w,plans,"rule");advance(w,plans,"rule");
+ await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+ const s1=(await call("/api/state?world=public","owner")).j,s2=(await call("/api/state?world=public","guest")).j;
+ assert.deepEqual(s1.world.relationshipNetwork,s2.world.relationshipNetwork);assert.equal(s1.world.relationshipNetwork.edges[0].evidence.kind,"session");
+ const pr=await db.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("owner").first(),p=JSON.parse(pr.state_json);p.npcDetails.bai={relationship:39,memory:[],chat:[]};p.events=Array.from({length:100},(_,i)=>({id:1000000000+i,at:w.minute+i,kind:"economy",text:"only-owner"}));
+ await db.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(p),"owner").run();
+ const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ assert.deepEqual(a.world.relationshipNetwork,b.world.relationshipNetwork);assert.deepEqual(a.world.relationshipNetwork,s1.world.relationshipNetwork);assert.equal(a.world.events.some(e=>e.kind==="social"),false);assert.equal(ownAffinityView(a.world)[0].score,39);assert.equal(ownAffinityView(b.world)[0].score,0);assert.doesNotMatch(JSON.stringify(b.world),/only-owner/);assert.equal(a.model.globalUsed,0);
+ const personal=(await call("/api/state","owner")).j;assert.equal(relationshipView(personal.world).edges.length,0);
 });

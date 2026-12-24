@@ -224,7 +224,46 @@ function lanternHTML(){
  const lights=Array.from({length:l.goal},(_,i)=>'<span class="lantern-light '+(i<l.count?"lit":"")+'" aria-label="'+(i<l.count?"已点亮":"未点亮")+'">✦</span>').join("");
  return '<section class="quest lantern-card"><div class="row"><span class="eyebrow">第 '+(l.day+1)+' 天 · 公共协作</span><span class="pill">'+(l.complete?"✓ 合作成功":"进行中")+'</span></div><h3 class="quest-title">星灯广场 · 一起点灯</h3><p>三位不同的旅人各点亮一盏星灯，让广场在夜色中发光。</p><div class="lantern-lights">'+lights+'</div><div class="progress"><span style="width:'+l.count/l.goal*100+'%"></span></div><p><b>'+l.count+' / '+l.goal+' 位旅人已贡献</b> · '+(l.joined?"今日已点灯":l.complete?"今日活动已结束":"尚未参与")+'</p><div class="actions"><button id="lanternGo" '+(busy||walking||near?"disabled":"")+'>前往星灯广场</button><button id="lanternLight" class="primary" '+(busy||walking||!near||l.joined||l.complete?"disabled":"")+'>点亮我的星灯</button></div><p class="tiny">'+(walking?"正在行走，请等待到达。":near?"已到广场附近。":"请走到广场 3 格以内。")+' 每人每天仅一次，午夜刷新；不需要星币、物品或 AI 额度。不同旅人不必同时在线。</p></section>';
 }
-function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
+let relationFocus="all",relationPair=null;
+const scoreText=v=>v>0?"+"+v:String(v);
+function relationGraph(net,focus){
+ const nodes=net.nodes,positions=new Map(nodes.map((n,i)=>{const angle=-Math.PI/2+Math.PI*2*i/Math.max(nodes.length,1);return [n.id,{x:180+140*Math.cos(angle),y:137+94*Math.sin(angle)}]}));
+ const paths=net.edges.filter(e=>focus==="all"||e.a===focus||e.b===focus).map(e=>{const a=positions.get(e.a),b=positions.get(e.b),selected=e.key===relationPair,negative=e.ab<0||e.ba<0,width=selected?4:Math.max(1.5,Math.min(5,1.5+Math.max(Math.abs(e.ab),Math.abs(e.ba))/36));
+  return '<line x1="'+a.x.toFixed(2)+'" y1="'+a.y.toFixed(2)+'" x2="'+b.x.toFixed(2)+'" y2="'+b.y.toFixed(2)+'" stroke="'+(selected?"#ffdc89":negative?"#d79eaa":"#8acbab")+'" stroke-width="'+width+'" opacity="'+(selected?1:.76)+'" '+(negative?'stroke-dasharray="5 4"':"")+'/>';
+ }).join("");
+ const dots=nodes.map((n,i)=>{const q=positions.get(n.id),hot=focus==="all"||focus===n.id||net.edges.some(e=>e.a===n.id&&e.b===focus||e.b===n.id&&e.a===focus),label=[...String(n.name)].slice(0,5).join("")+([...String(n.name)].length>5?"…":"");
+  return '<g opacity="'+(hot?1:.45)+'"><circle cx="'+q.x.toFixed(2)+'" cy="'+q.y.toFixed(2)+'" r="13" fill="'+AVATARS[i%AVATARS.length][0]+'" stroke="'+(focus===n.id?"#ffdc89":"#20373e")+'" stroke-width="3"/><text x="'+q.x.toFixed(2)+'" y="'+(q.y+25).toFixed(2)+'" text-anchor="middle" fill="#f5f0df" paint-order="stroke" stroke="#20373e" stroke-width="3" font-size="13" font-weight="650">'+esc(label)+'</text></g>';
+ }).join("");
+ return '<div class="relation-graph"><svg viewBox="0 0 360 275" aria-hidden="true" focusable="false">'+paths+dots+'</svg><div class="relation-legend"><span>● 居民</span><span>━ 非零好感</span><span>┄ 含负值</span><span>金线：选中关系</span></div><p class="tiny">零分不代表不喜欢；下方文字列表保留双方各自分数。</p></div>';
+}
+function renderRelationsPanel(){
+ const net=worldMode==="public"&&W.relationshipNetwork?W.relationshipNetwork:relationshipView(W),byId=new Map(net.nodes.map(n=>[n.id,n]));
+ if(relationFocus!=="all"&&!byId.has(relationFocus))relationFocus="all";
+ const filtered=net.edges.filter(e=>relationFocus==="all"||e.a===relationFocus||e.b===relationFocus);
+ if(!filtered.some(e=>e.key===relationPair))relationPair=filtered[0]?.key||null;
+ const edge=filtered.find(e=>e.key===relationPair);
+ const picker=[{id:"all",name:"全镇"},...net.nodes].map(n=>'<button data-rel-focus="'+esc(n.id)+'" aria-pressed="'+(relationFocus===n.id)+'" class="'+(relationFocus===n.id?"active":"")+'">'+esc(n.name)+'</button>').join("");
+ const list=filtered.length?filtered.map(e=>{const a=byId.get(e.a),b=byId.get(e.b);return '<button class="relation-edge" data-rel-pair="'+esc(e.key)+'" aria-pressed="'+(e.key===relationPair)+'"><b>'+esc(a.name)+' ↔ '+esc(b.name)+'</b><small>'+esc(a.name)+' → '+esc(b.name)+' '+scoreText(e.ab)+' · '+esc(b.name)+' → '+esc(a.name)+' '+scoreText(e.ba)+'</small></button>'}).join(""):'<div class="empty">目前没有非零关系。居民仍可在真实相遇后逐渐建立好感。</div>';
+ let detail="";
+ if(edge){
+  const a=byId.get(edge.a),b=byId.get(edge.b),e=edge.evidence;
+  detail='<section class="relation-evidence"><div class="row"><h3>'+esc(a.name)+' 与 '+esc(b.name)+'</h3><span class="pill">关系详情</span></div><p>'+esc(a.name)+' → '+esc(b.name)+'：'+scoreText(edge.ab)+'<br>'+esc(b.name)+' → '+esc(a.name)+'：'+scoreText(edge.ba)+'</p>';
+  if(e?.kind==="session")detail+='<p class="tiny">最近保留的双方实际发言会话 · 真实事件 #'+e.eventId+' · '+esc(dt(e.at))+'</p><div class="social-place">'+esc(e.place)+' · '+esc(e.topic)+'</div>'+dialogueHTML(e.dialogue)+(e.closeReason?'<p class="tiny">结束：'+esc(e.closeReason)+'</p>':"");
+  else if(e?.kind==="snapshot")detail+='<p class="tiny">双方共同保留的会话快照 #'+e.eventId+' · '+esc(dt(e.at))+'（原始会话已不在近期日志，无法确认双方发言）</p><p>'+esc(e.text)+'</p>';
+  else detail+='<p class="tiny">没有保留的双方会话详情；现有好感分数仍然有效。</p>';
+  detail+='</section>';
+ }
+ const personal=ownAffinityView(W).map(n=>'<button data-rel-profile="'+esc(n.id)+'"><span>'+esc(n.name)+'</span><strong>'+scoreText(n.score)+'</strong></button>').join("");
+ const host=$("content"),html='<div class="relations-panel"><div class="row"><h3>居民关系网络</h3><span class="pill">'+net.edges.length+' / '+net.possible+' 对非零关系</span></div><p class="tiny">'+(worldMode==="public"?"公共居民关系为全镇共享。":"当前个人小镇的居民关系。")+' 只展示已记录的好感，不推算历史总次数。</p><div class="relation-picker" role="group" aria-label="选择居民">'+picker+'</div>'+relationGraph(net,relationFocus)+'<h3>'+(relationFocus==="all"?"已记录的关系":esc(byId.get(relationFocus).name)+" 的关系")+'</h3><div class="relation-edges">'+list+'</div>'+detail+'<h3>我与居民</h3><p class="tiny">这是当前角色的个人好感，与 NPC 彼此的公共关系独立。点击查看居民档案。</p><div class="relation-own">'+personal+'</div></div>';
+ if(host.relationMarkup===html&&host.querySelector(".relations-panel"))return;
+ const active=document.activeElement,focusAttr=["relFocus","relPair","relProfile"].find(k=>active?.dataset?.[k]!==undefined),focusValue=focusAttr?active.dataset[focusAttr]:null;
+ host.relationMarkup=html;host.innerHTML=html;
+ host.querySelectorAll("[data-rel-focus]").forEach(b=>b.onclick=()=>{relationFocus=b.dataset.relFocus;relationPair=null;renderRelationsPanel()});
+ host.querySelectorAll("[data-rel-pair]").forEach(b=>b.onclick=()=>{relationPair=b.dataset.relPair;renderRelationsPanel()});
+ host.querySelectorAll("[data-rel-profile]").forEach(b=>b.onclick=()=>{selected=b.dataset.relProfile;draft="";setTab("people")});
+ if(focusAttr)Array.from(host.querySelectorAll("button")).find(b=>b.dataset[focusAttr]===focusValue)?.focus({preventScroll:true});
+}
+function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
 if(tab==="people"){
 html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+(/(?:雨天|雪天) ·/.test(a.goal||"")?' · 天气调整':'')+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
 html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div><p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p><div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button>';
