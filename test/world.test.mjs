@@ -76,3 +76,10 @@ test("nearby walkers with different destinations may converse, distant walkers c
  assert.ok(Math.abs(w.npcs[0].x-w.npcs[1].x)+Math.abs(w.npcs[0].y-w.npcs[1].y)<=2);
  assert.equal(socials(w)[0].source,"ai");assert.equal(socials(w)[0].locationLabel,"小镇街道");
 });
+
+test("morning schedule sends residents out of their homes immediately at new world entry",()=>{
+ const w=initialWorld(),before=w.npcs.map(n=>({x:n.x,y:n.y}));
+ advance(w,rulesDecisions(w),"rule");
+ assert.ok(w.npcs.every((n,i)=>Math.abs(n.x-before[i].x)+Math.abs(n.y-before[i].y)>0));
+ assert.ok(w.npcs.some(n=>n.action==="walk"&&n.destination));
+});

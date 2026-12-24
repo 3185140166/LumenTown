@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),canvas=$("map"),ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
-let W=null,rev=0,model={},selected="bai",tab="people",mode="ai",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
+let W=null,rev=0,model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 const sites={plaza:{name:"星灯广场",x:12,y:10},library:{name:"月影图书馆",x:5,y:7},cafe:{name:"云朵咖啡馆",x:19,y:7},garden:{name:"萤火花园",x:18,y:15},cottage:{name:"居民小屋",x:5,y:15},pond:{name:"星海池塘",x:12,y:16}};
 const T=32,C=24,R=19;let tick=0;const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dt=t=>"第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor(t%1440/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
@@ -7,18 +7,23 @@ const actionNames={walk:"移动",read:"读书",work:"工作",rest:"休息",socia
 const npcLocation=n=>n.destination?"前往 "+sites[n.destination].name:sites[n.location]?.name||"街道";
 const isNear=n=>W&&Math.abs(W.player.x-n.x)+Math.abs(W.player.y-n.y)<=3;
 function show(msg,keep=false){clearTimeout(noticeTimer);$("notice").className="notice show";$("notice").textContent=msg;if(!keep)noticeTimer=setTimeout(()=>$("notice").className="notice",7000)}
+let freePaused=false;
+try{freePaused=sessionStorage.getItem("lumen-free-paused")==="1"}catch{}
+function setFreePaused(v){freePaused=v;try{sessionStorage.setItem("lumen-free-paused",v?"1":"0")}catch{}}
 function stopAuto(msg){if(auto)clearInterval(auto);auto=null;if(msg)show(msg);setControls()}
 function setControls(){
  for(const id of ["step","sync","addNpc","modeAI","modeRule"])$(id).disabled=busy||!W;
  $("play").disabled=busy||!W||!!auto;$("pause").disabled=!auto;
+ $("play").textContent=auto?(mode==="ai"?"AI 自动生活中":"免费生活运行中"):mode==="ai"?"▶ AI 自动生活":"▶ 免费自动生活";
+ $("autoStatus").textContent=auto?(mode==="ai"?"● AI 自主生活":"● 免费生活模拟"):"Ⅱ 已暂停";
  $("modeAI").classList.toggle("active",mode==="ai");$("modeRule").classList.toggle("active",mode==="rule");
  $("step").textContent=busy?"处理中…":mode==="ai"?"AI 推进 30 分钟":"模拟推进 30 分钟";
 }
-function apply(j){const old=W;W=j.world;rev=j.revision;model=j.model||model;if(!old){renderPos={};walkRoutes={}}else{for(const n of [...W.npcs,{...W.player,id:"player"}]){const p=n.id==="player"?old.player:old.npcs.find(a=>a.id===n.id);if(p&&(p.x!==n.x||p.y!==n.y)){let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
+function apply(j){const old=W;W=j.world;rev=j.revision;model=j.model||model;if(!old){renderPos={};walkRoutes={}}else{for(const n of [...W.npcs,{...W.player,id:"player"}]){const p=n.id==="player"?old.player:old.npcs.find(a=>a.id===n.id);if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);walkRoutes[n.id]=route.map(v=>({x:v.x*T+16,y:v.y*T+16}))}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
 async function getState(){if(busy)return;busy=true;setControls();try{const r=await fetch("/api/state",{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
 async function act(type,data={}){if(!W||busy)return false;busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,...data})});const j=await r.json();if(!r.ok){if(r.status===409){const latest=await fetch("/api/state");if(latest.ok)apply(await latest.json())}if(type==="aiStep"||type==="chat"&&mode==="ai")stopAuto();throw Error(j.error||"操作失败")}apply(j);if(j.usage){show("真实模型调用成功 · "+(j.usage.total??"未知")+" tokens");}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel()}
-function renderUI(){if(!W)return;$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured?"ok":"bad");$("modelTag").textContent=model.configured?"● "+(model.provider||"真实模型")+" 已配置":"○ 模型未配置";$("usage").textContent="API 今日 "+model.used+"/"+model.cap;$("modelNote").textContent=mode==="ai"?"模型："+model.model+" · 仅在发言和AI推进时调用；一次调用为所有居民规划行动和可选的双向对话。每日上限 "+model.cap+" 次。":"规则模式零 API 调用，居民根据作息活动并交流；可以随时切回真实 AI。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("season").textContent=(W.minute%1440<360||W.minute%1440>=1140?"☾ 夜晚":"☀ 晴天")+" · 春";$("modelTag").className="tag "+(model.configured?"ok":"bad");$("modelTag").textContent=model.configured?"● "+(model.provider||"真实模型")+" 已配置":"○ 模型未配置";$("usage").textContent="API 今日 "+model.used+"/"+model.cap;$("modelNote").textContent=mode==="ai"?"模型："+model.model+" · 仅在发言和AI推进时调用；一次调用为所有居民规划行动和可选的双向对话。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程走动和交流。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function eventHTML(e){const tag=e.kind==="social"&&e.dialogue?"居民对话 · "+(e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",social:"社交",world:"世界"}[e.kind]||"记录");const body=e.dialogue?.length?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+'</div>'+e.dialogue.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+'</div>').join(""):esc(e.text);return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'}
 
 function renderPanel(){if(!W)return;let n=W.npcs.find(n=>n.id===selected);let html="";
@@ -27,7 +32,7 @@ html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===s
 html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div><p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p><div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button>';
 if(W.quest.status==="available"&&n.id===W.quest.from)html+='<button class="primary" id="questAction">接受送书任务</button>';
 if(W.quest.status==="accepted"&&n.id===W.quest.to)html+='<button class="primary" id="questAction">交付故事集</button>';
-html+='</div></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天。'+(mode==="ai"?"对话调用真实大模型。":"当前为规则预览。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
+html+='</div></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="quests"){
 let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">前往咖啡馆或橙璃所在的位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>';
 }else if(tab==="memory"){
@@ -41,7 +46,30 @@ if($("chatlog"))$("chatlog").scrollTop=$("chatlog").scrollHeight;
 if($("chatMessage"))$("chatMessage").oninput=e=>draft=e.target.value;
 if($("chatForm"))$("chatForm").onsubmit=async e=>{e.preventDefault();const val=draft.trim();if(!val)return;const ok=await act("chat",{npc:n.id,message:val,mode});if(ok){draft="";renderPanel()}};
 }
-$("sync").onclick=getState;$("step").onclick=()=>act(mode==="ai"?"aiStep":"ruleStep");$("modeAI").onclick=()=>{stopAuto();mode="ai";renderUI();setControls()};$("modeRule").onclick=()=>{stopAuto();mode="rule";renderUI();setControls()};$("play").onclick=()=>{if(mode==="ai"&&!model.configured){show("模型连接尚未配置");return}if(auto||busy)return;auto=setInterval(()=>{if(!document.hidden&&!busy)act(mode==="ai"?"aiStep":"ruleStep")},mode==="ai"?45000:7000);setControls();act(mode==="ai"?"aiStep":"ruleStep");show(mode==="ai"?"自动生活已开启，每 45 秒调用一次模型。":"零费用的规则模拟已开启")};$("pause").onclick=()=>stopAuto("自动生活已暂停");document.addEventListener("visibilitychange",()=>{if(document.hidden)stopAuto()});window.addEventListener("pagehide",()=>stopAuto());$("addNpc").onclick=()=>$("newDialog").showModal();$("cancelNew").onclick=()=>$("newDialog").close();$("newForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),ok=await act("create",{name:f.get("name"),personality:f.get("personality")});if(ok){$("newDialog").close();e.target.reset()}};
+// Only rule simulation may start automatically. Paid AI stepping requires a player click.
+async function autoTick(){
+ if(!W||!auto||busy||document.hidden||document.activeElement?.id==="chatMessage"||$("newDialog").open)return;
+ const ok=await act(mode==="ai"?"aiStep":"ruleStep");
+ if(!ok){if(mode==="rule")setFreePaused(true);stopAuto()}
+}
+function startAuto({explicit=false}={}){
+ if(!W||auto||busy||document.hidden)return;
+ if(mode==="ai"&&!explicit)return;
+ if(mode==="ai"&&!model.configured){show("模型连接尚未配置");return}
+ if(mode==="rule"){if(!explicit&&freePaused)return;if(explicit)setFreePaused(false)}
+ auto=setInterval(autoTick,mode==="ai"?45000:7000);setControls();
+ if(explicit&&mode==="ai")show("AI 自动生活已开启，每 45 秒调用一次模型。");
+ autoTick();
+}
+$("sync").onclick=getState;
+$("step").onclick=()=>act(mode==="ai"?"aiStep":"ruleStep");
+$("modeAI").onclick=()=>{stopAuto();mode="ai";renderUI();setControls();show("真实大模型已选中；点击 AI 推进或 AI 自动生活才消耗额度。")};
+$("modeRule").onclick=()=>{stopAuto();mode="rule";renderUI();setControls();startAuto({explicit:true})};
+$("play").onclick=()=>startAuto({explicit:true});
+$("pause").onclick=()=>{if(mode==="rule")setFreePaused(true);stopAuto("自动生活已暂停")};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopAuto();else if(mode==="rule")startAuto()});
+window.addEventListener("pagehide",()=>stopAuto());
+$("addNpc").onclick=()=>$("newDialog").showModal();$("cancelNew").onclick=()=>$("newDialog").close();$("newForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),ok=await act("create",{name:f.get("name"),personality:f.get("personality")});if(ok){$("newDialog").close();e.target.reset()}};
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 /* Pixel world, all art is drawn locally from original geometric primitives. */
 function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
@@ -83,4 +111,4 @@ for(const key of ["garden","pond","plaza"]){const p=sites[key];ctx.font="11px sa
 }
 canvas.addEventListener("click",e=>{if(!W||busy)return;const box=canvas.getBoundingClientRect(),px=(e.clientX-box.left)*canvas.width/box.width,py=(e.clientY-box.top)*canvas.height/box.height;const n=W.npcs.find(a=>{const p=renderPos[a.id];return p&&Math.abs(px-p.x)<22&&Math.abs(py-p.y)<35});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
 document.addEventListener("keydown",e=>{if(!W||busy||$("newDialog").open||/INPUT|TEXTAREA|BUTTON/.test(e.target.tagName))return;let d=({ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]})[e.key];if(d){e.preventDefault();act("move",{x:W.player.x+d[0],y:W.player.y+d[1]})}});
-animate();getState();
+animate();getState().then(()=>startAuto());

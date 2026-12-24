@@ -29,8 +29,8 @@ function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
 function createNPC(w,data){if(w.npcs.length>=6)throw Error("第一版最多六位居民");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 function rulesDecisions(w){return w.npcs.map((n,i)=>{const block=Math.floor(w.minute/60)%24;
-let destination=block<9?n.home:block<12?["library","cafe","garden"][i%3]:block<14?"cafe":block<17?["garden","library","plaza"][i%3]:block<20?"plaza":"cottage";
-let action=block<9?"rest":block<12?["read","work","wander"][i%3]:block<14?"socialize":block<17?"wander":block<20?"socialize":"rest";
+let destination=block<7?n.home:block<9?["plaza","garden","cafe"][i%3]:block<12?["library","cafe","garden"][i%3]:block<14?"cafe":block<17?["garden","library","plaza"][i%3]:block<20?"plaza":"cottage";
+let action=block<7?"rest":block<9?"wander":block<12?["read","work","wander"][i%3]:block<14?"socialize":block<17?"wander":block<20?"socialize":"rest";
 if(n.energy<25){destination="cottage";action="rest"}
 return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""} }) }
 function normalizeDecisions(w,result){if(!result||!Array.isArray(result.decisions))throw Error("模型返回的行动列表不完整");
