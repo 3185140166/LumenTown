@@ -859,3 +859,29 @@ test("public daily delivery is once per player per game day, isolated and persis
  assert.equal(dailyView(a.world).status,"complete");assert.equal(a.world.player.coins,33);assert.equal(a.world.player.inventory.starberry,1);assert.equal(dailyView(b.world).status,"available");assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.kind==="daily"));assert.ok(!b.world.npcs.find(n=>n.id==="mi").memory.some(m=>m.type==="daily"));
  b=await act("guest",b,"daily",accept);assert.equal(dailyView(b.world).status,"accepted");assert.equal(dailyView((await call("/api/state","owner")).j.world).status,"available");assert.equal(a.model.globalUsed,0);
 });
+
+test("shared lantern event counts distinct players atomically, emits one shared completion, and never spends model or player resources",async()=>{
+ const {db,call}=cadenceFixture(),users=["owner","guest","third","fourth"];
+ const state=async uid=>(await call("/api/state?world=public",uid)).j;
+ const a=await state("owner"), b=await state("guest");await state("third");await state("fourth");
+ const light=uid=>call("/api/action",uid,{world:"public",type:"lantern",day:0,publicId:a.world.player.publicId,quantity:99});
+ assert.deepEqual(a.world.lantern,{day:0,count:0,goal:3,joined:false,complete:false});
+ await db.prepare("UPDATE public_worlds SET last_step_ms=?, last_plan_ms=?, lease_until_ms=?,lease_token=? WHERE id=1").bind(123,456,789,"fixture").run();
+ const rs=await Promise.all([light("owner"),light("owner"),light("guest"),light("third"),light("fourth")]);assert.ok(rs.every(r=>r.status===200),JSON.stringify(rs.map(r=>r.j.error)));
+ const results=await Promise.all(users.map(state));assert.equal(results.filter(s=>s.world.lantern.joined).length,3);
+ for(const s of results){assert.equal(s.world.lantern.count,3);assert.equal(s.world.lantern.complete,true);assert.equal(s.world.events.filter(e=>e.kind==="festival").length,1);assert.equal(s.world.minute,a.world.minute);assert.equal(s.world.player.coins,30);assert.deepEqual(s.world.player.inventory,{});assert.equal(s.model.globalUsed,0);assert.ok(!("lanternContributors" in s.world));assert.deepEqual(s.world.npcs.map(n=>[n.id,n.x,n.y]),a.world.npcs.map(n=>[n.id,n.x,n.y]));}
+ const row=await db.prepare("SELECT revision,state_json,last_step_ms,last_plan_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=1").bind().first();assert.equal(row.revision,3);assert.equal(row.last_step_ms,123);assert.equal(row.last_plan_ms,456);assert.equal(row.lease_until_ms,789);assert.equal(row.lease_token,"fixture");
+ assert.equal(JSON.parse(row.state_json).lanternContributors.ids.length,3);assert.equal((await light("owner")).status,200);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+ const privateState=(await call("/api/state","owner")).j;assert.ok(!privateState.world.lantern);assert.equal((await call("/api/action","owner",{world:"private",type:"lantern",day:0,revision:privateState.revision})).status,400);
+});
+test("lantern validates actual plaza distance and game day, refreshes at midnight without losing history",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j;
+ const move=async(x,y)=>{const r=await call("/api/action","owner",{world:"public",type:"move",x,y,playerRevision:a.playerRevision});assert.equal(r.status,200);a=r.j};
+ const light=(day,extra={})=>call("/api/action","owner",{world:"public",type:"lantern",day,...extra});
+ await move(36,18);assert.equal((await light(0,{x:12,y:10})).status,400);assert.equal((await light("0")).status,409);
+ await move(12,10);assert.equal((await light(0)).j.world.lantern.count,1);assert.equal((await light(0)).j.world.lantern.count,1);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1440) WHERE id=1").bind().run();
+ a=(await call("/api/state?world=public","owner")).j;assert.deepEqual(a.world.lantern,{day:1,count:0,goal:3,joined:false,complete:false});assert.equal((await light(0)).status,409);
+ const next=await light(1);assert.equal(next.status,200);assert.equal(next.j.world.lantern.count,1);assert.equal(next.j.world.lantern.joined,true);assert.equal(next.j.model.globalUsed,0);
+});

@@ -23,8 +23,32 @@ async function getPublicPlayer(db,uid){
  if(!row){await db.prepare("INSERT OR IGNORE INTO public_players(user_id,revision,state_json,active_at_ms) VALUES(?,0,?,?)").bind(uid,JSON.stringify(freshPublicPlayer()),Date.now()).run();row=await db.prepare("SELECT revision,state_json,active_at_ms FROM public_players WHERE user_id=?").bind(uid).first()}
  return {...row,personal:JSON.parse(row.state_json)};
 }
+// Shared daily event: bounded pseudonymous contributors; never expose the list.
+const LANTERN_GOAL=3;
+function lanternView(shared,publicId){
+ const day=Math.floor(shared.minute/1440),record=shared.lanternContributors;
+ const ids=record?.day===day&&Array.isArray(record.ids)?[...new Set(record.ids)].slice(0,LANTERN_GOAL):[];
+ return {day,count:ids.length,goal:LANTERN_GOAL,joined:ids.includes(publicId),complete:ids.length===LANTERN_GOAL};
+}
+async function lightLantern(env,uid,body){
+ const db=env.DB;
+ for(let retry=0;retry<5;retry++){
+  const row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,v=lanternView(w,me.publicId);
+  if(body.day!==v.day)throw Object.assign(Error("活动已刷新，请查看今日星灯。"),{status:409});
+  if(v.joined||v.complete)return publicResponse(env,uid,{receipt:v.joined?"你今天已经点亮了星灯。":"今日星灯已全部点亮！"});
+  if(distance(me,PLACES.plaza)>3)throw Error("请先走到星灯广场附近。");
+  const ids=v.count?w.lanternContributors.ids.slice(0,LANTERN_GOAL):[];
+  w.lanternContributors={day:v.day,ids:[...ids,me.publicId]};
+  if(v.count+1===LANTERN_GOAL)event(w,"festival","三位旅人齐心点亮了星灯广场！今日星灯活动圆满完成。");
+  // Ensure the position checked belongs to the same personal revision at commit time.
+  const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)").bind(JSON.stringify(w),row.revision,uid,p.revision).run();
+  if(result.meta.changes===1)return publicResponse(env,uid,{receipt:v.count+1===LANTERN_GOAL?"星灯全部点亮，合作成功！":"你点亮了一盏星灯！"});
+ }
+ throw Object.assign(Error("小镇正在同步，请再试一次。"),{status:409});
+}
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
+ w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
  return w;
@@ -77,6 +101,7 @@ async function savePublicPlayer(db,uid,rev,p){
 }
 async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
+ if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
