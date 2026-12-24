@@ -26,6 +26,8 @@
 
 ## 本地预览
 Node 24+。执行 `npm run build`、`npm test`、`npm run dev`。本地开发环境使用内存 SQLite 和本地模拟身份，仅支持规则模式，不含密钥。正式 Site 使用 D1 并验证用户身份。
-配置名：`LLM_PROVIDER`、`LLM_ENDPOINT`、`LLM_MODEL`、`LLM_API_KEY`（secret）。勿把真实密钥写入源代码、日志或前端。
+公开试玩需要通过 ChatGPT 登录，每个真实登录 ID 对应独立 D1 存档。访客只能使用规则模拟，服务端 AI 动作和模型对话均按站点专属主人 ID 授权，未配置主人 ID 时拒绝全部真实模型请求，不接受请求正文提供的 ID。私有 GitHub 仓库和密钥不随网页公开。
+
+配置名：`LLM_PROVIDER`、`LLM_ENDPOINT`、`LLM_MODEL`、`LLM_API_KEY`（secret）、`LLM_OWNER_UID`（站点专属、已确认主人的登录 ID；secret，仅后端）。勿把真实密钥写入源代码、日志或前端。
 
 维护测试：每轮必要时最多 3 次真实 API 请求，同一日累计最多 6 次（含失败尝试），单独记录调用及 token；没有可靠跨轮计数和安全密钥路径时仅做离线测试。

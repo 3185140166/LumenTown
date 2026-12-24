@@ -7,7 +7,7 @@ const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readFileSync("drizzl
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
-test("real model dispatch route simulated provider",async()=>{const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};const orig=globalThis.fetch;const makeReq=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});try{globalThis.fetch=async()=>new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:100}}),{status:200});const state=await (await route(makeReq("/api/state"),env)).json();let r=await route(makeReq("/api/action",{revision:state.revision,type:"aiStep"}),env);let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.world.lastDecision.source,"ai");assert.equal(j.world.lastDecision.model,"unit-test");assert.equal(j.model.used,1);assert.equal(j.world.minute,510);assert.equal((await (await route(makeReq("/api/state"),env)).json()).world.minute,510)}finally{globalThis.fetch=orig}});
+test("real model dispatch route simulated provider",async()=>{const env={DB:mkDB(),LLM_OWNER_UID:"one",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};const orig=globalThis.fetch;const makeReq=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});try{globalThis.fetch=async()=>new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:100}}),{status:200});const state=await (await route(makeReq("/api/state"),env)).json();let r=await route(makeReq("/api/action",{revision:state.revision,type:"aiStep"}),env);let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.world.lastDecision.source,"ai");assert.equal(j.world.lastDecision.model,"unit-test");assert.equal(j.model.used,1);assert.equal(j.world.minute,510);assert.equal((await (await route(makeReq("/api/state"),env)).json()).world.minute,510)}finally{globalThis.fetch=orig}});
 const together=(w)=>w.npcs.map((n,i)=>({id:n.id,destination:i===2?"garden":"cafe",action:"socialize",goal:"与朋友相处",say:""}));
 const legacyRoster=()=>{const w=initialWorld();w.npcs=w.npcs.slice(0,3);return w};
 const cafeFixture=(all=false)=>{const w=legacyRoster();for(const n of w.npcs.slice(0,all?3:2))Object.assign(n,{x:19,y:7,location:"cafe"});return w};
@@ -44,7 +44,7 @@ test("only one conversation per step and fair rule rotation when all three gathe
  assert.equal(socials(w).length,3);assert.equal(new Set(socials(w).map(e=>e.dialogue.map(l=>l.id).sort().join("|"))).size,3);
 });
 test("API step uses one batched provider call for NPC dialogue and rule mode costs zero",async()=>{
- const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};
+ const env={DB:mkDB(),LLM_OWNER_UID:"one",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};
  const orig=globalThis.fetch;let count=0;
  const req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
  try {
@@ -131,7 +131,7 @@ test("old saves migrate idempotently while preserving three custom slots, people
  const fresh=initialWorld();for(let i=0;i<3;i++)createNPC(fresh,{name:"自定义"+i,personality:"热爱生活"});assert.equal(fresh.npcs.length,11);
 });
 test("eight-resident AI step remains one call even if a plan is missing or JSON response truncated",async()=>{
- const env={DB:mkDB(),LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"};const original=globalThis.fetch;let count=0;
+ const env={DB:mkDB(),LLM_OWNER_UID:"one",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"};const original=globalThis.fetch;let count=0;
  const req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
  try{
   globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.equal(JSON.parse(payload.messages[1].content).residents.length,8);assert.equal(payload.max_tokens,1000);
@@ -151,4 +151,29 @@ test("keyboard path batches validate each adjacent tile atomically and persist w
  const r=await route(req("/api/action",{revision:state.revision,type:"movePath",steps:path}),env),j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.keyboard,true);assert.equal(j.model.used,0);assert.equal(j.world.player.x,14);assert.equal(j.world.player.y,13);
  const invalid=await route(req("/api/action",{revision:j.revision,type:"movePath",steps:[{x:14,y:14},{x:14,y:15}]}),env);assert.equal(invalid.status,400);
  const reload=await(await route(req("/api/state"),env)).json();assert.equal(reload.revision,j.revision);assert.equal(reload.world.player.y,13);
+});
+
+test("public guests have independent saves and cannot reserve or call the owner's model",async()=>{
+ const db=mkDB(),env={DB:db,LLM_OWNER_UID:"sole-owner",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-secret-not-real",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};
+ const original=globalThis.fetch;let attempted=0;
+ const call=async(path,uid,body)=>{const resp=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:resp.status,j:await resp.json()}};
+ try {
+  globalThis.fetch=async()=>{attempted++;throw Error("unexpected real model")};
+  const landing=await route(new Request("https://example.test/"),env);assert.match(await landing.text(),/signin-with-chatgpt\?return_to=\//);
+  assert.equal((await call("/api/state",null)).status,401);
+  assert.equal((await call("/api/action",null,{revision:0,type:"aiStep"})).status,401);
+  const owner=await call("/api/state","sole-owner");assert.equal(owner.j.model.access,"owner");assert.equal(owner.j.model.configured,true);assert.equal(owner.j.model.cap,24);
+  const guest=await call("/api/state","visitor");assert.equal(guest.j.model.access,"visitor");assert.equal(guest.j.model.configured,false);assert.equal(guest.j.model.cap,0);
+  const h=await call("/api/health",null);assert.equal(h.j.model.configured,false);assert.doesNotMatch(JSON.stringify(h.j),/test-secret|unit-test/);
+  const denied=await call("/api/action","visitor",{revision:0,type:"aiStep",user_id:"sole-owner"});assert.equal(denied.status,403);
+  const chatDenied=await call("/api/action","visitor",{revision:0,type:"chat",mode:"ai",npc:"bai",message:"你好"});assert.equal(chatDenied.status,403);
+  const implicitDenied=await call("/api/action","visitor",{revision:0,type:"chat",npc:"bai",message:"你好"});assert.equal(implicitDenied.status,403);
+  assert.equal(attempted,0);assert.equal(await db.prepare("SELECT calls FROM usage WHERE user_id=?").bind("visitor").first(),null);
+  const move=await call("/api/action","visitor",{revision:0,type:"move",x:5,y:7});assert.equal(move.status,200);
+  const chat=await call("/api/action","visitor",{revision:1,type:"chat",mode:"rule",npc:"bai",message:"访客的独立聊天"});assert.equal(chat.status,200);
+  const rule=await call("/api/action","visitor",{revision:2,type:"ruleStep"});assert.equal(rule.status,200);assert.equal(rule.j.model.used,0);
+  const untouched=await call("/api/state","sole-owner");assert.equal(untouched.j.revision,0);assert.equal(untouched.j.world.minute,480);assert.equal(untouched.j.world.npcs[0].chat.length,0);
+  assert.equal(attempted,0);
+  delete env.LLM_OWNER_UID;const failClosed=await call("/api/action","sole-owner",{revision:0,type:"aiStep"});assert.equal(failClosed.status,403);
+ }finally{globalThis.fetch=original}
 });
