@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -996,4 +996,33 @@ test("public relationship graph is derived from shared world and independent of 
  const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
  assert.deepEqual(a.world.relationshipNetwork,b.world.relationshipNetwork);assert.deepEqual(a.world.relationshipNetwork,s1.world.relationshipNetwork);assert.equal(a.world.events.some(e=>e.kind==="social"),false);assert.equal(ownAffinityView(a.world)[0].score,39);assert.equal(ownAffinityView(b.world)[0].score,0);assert.doesNotMatch(JSON.stringify(b.world),/only-owner/);assert.equal(a.model.globalUsed,0);
  const personal=(await call("/api/state","owner")).j;assert.equal(relationshipView(personal.world).edges.length,0);
+});
+
+test("friend meeting is bounded by legal routes, reciprocal affinity, free time, energy and ongoing plans",()=>{
+ const w=initialWorld(),[a,b]=w.npcs;w.minute=720;w.npcs=[a,b];Object.assign(a,{x:5,y:7,location:"library",action:"read",energy:80});Object.assign(b,{x:12,y:7,location:"library",action:"wander",energy:80});
+ a.relationships[b.id]=18;b.relationships[a.id]=18;
+ const choice=()=>friendMeetingCandidate(w,rulesDecisions(w));const c=choice();assert.ok(c);assert.equal(c.destination,"library");assert.equal(c.ticks,2);
+ for(const n of [a,b])assert.ok(pathTo(n,{x:5,y:7}).length<=10);
+ b.relationships[a.id]=0;assert.equal(choice(),null);b.relationships[a.id]=18;
+ a.relationships.player=100;b.relationships.player=-100;assert.deepEqual(choice(),c);
+ b.energy=30;assert.equal(choice(),null);b.energy=80;b.destination="cafe";assert.equal(choice(),null);delete b.destination;
+ w.conversation={participants:[{id:a.id},{id:b.id}]};assert.equal(choice(),null);delete w.conversation;
+ w.minute=9*60;assert.equal(choice(),null);w.minute=13*60+30;assert.equal(choice(),null);
+ w.minute=1440+720;const wet=choice();assert.ok(wet);assert.equal(wet.destination,"library");w.minute=21*1440+720;assert.equal(choice().destination,"library");
+ w.minute=720;Object.assign(a,{x:20,y:20,location:"plaza"});Object.assign(b,{x:20,y:23,location:"garden"});assert.equal(pathTo(a,b).length,17);assert.equal(choice(),null);
+});
+test("optional friend meeting logs only intent until actual arrival, then closes ordinary evidence-backed conversation",()=>{
+ const w=initialWorld(),[a,b]=w.npcs;w.minute=720;w.npcs=[a,b];Object.assign(a,{x:5,y:7,location:"library",action:"read",energy:80});Object.assign(b,{x:13,y:7,location:"library",action:"wander",energy:80});a.relationships[b.id]=18;b.relationships[a.id]=18;
+ advanceLife(w);assert.ok(w.friendMeeting);assert.equal(w.friendMeeting.phase,"walking");const intent=w.events.find(e=>e.eventType==="friendMeetingIntent");assert.equal(intent.id,w.friendMeeting.eventId);assert.equal(w.conversation,undefined);assert.equal(a.relationships[b.id],18);assert.ok(pathTo(b,a).length===3); // only five legal steps traveled
+ // The next tick ends the planned journey at the meeting site, not a fabricated arrival.
+ advanceLife(w);assert.equal(w.conversation.meetingEventId,intent.id);assert.ok(w.conversation.topic.evidenceIds.includes(intent.id));assert.equal(w.friendMeeting.phase,"talking");assert.equal(w.conversation.location,"library");assert.equal(a.relationships[b.id],18);
+ advanceLife(w);advanceLife(w);const e=w.events.find(e=>e.meetingEventId===intent.id);assert.ok(e);assert.equal(e.dialogue.length,4);assert.equal(a.relationships[b.id],20);assert.equal(b.relationships[a.id],20);assert.equal(w.friendMeeting,undefined);assert.equal(relationshipView(w).edges[0].evidence.eventId,e.id);
+ assert.equal(friendMeetingCandidate(w,rulesDecisions(w)),null);
+});
+test("capped friend preference preserves unfamiliar social opportunities and natural growth over three days",()=>{
+ const w=cafeFixture(true),[a,b,c]=w.npcs;w.turn=20;w.minute=720;for(const n of w.npcs)n.action="socialize";a.relationships[b.id]=18;b.relationships[a.id]=18;w.socialCooldowns={"bai|cheng":12};
+ assert.notEqual(socialPairs(w)[0].key,"bai|cheng");w.socialCooldowns={"bai|cheng":12,"bai|lan":11,"cheng|lan":11};assert.equal(socialPairs(w)[0].key,"bai|cheng");assert.notEqual(socialPairs(w,21)[0].key,"bai|cheng");
+ const world=initialWorld(),intents=new Set(),completed=new Set(),counts=[];
+ for(let step=1;step<=144;step++){advanceLife(world);for(const e of world.events){if(e.eventType==="friendMeetingIntent")intents.add(e.id);if(e.kind==="social"&&e.meetingEventId)completed.add(e.meetingEventId)}if(step%48===0)counts.push(relationshipView(world).edges.length)}
+ assert.deepEqual(counts,[6,6,7]);assert.equal(intents.size,2);assert.ok(completed.size>=1);assert.ok([...completed].every(id=>intents.has(id)));
 });

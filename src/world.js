@@ -262,6 +262,57 @@ function rulesDecisions(w){
   return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""};
  });
 }
+// Optional friend visit, using only actual reciprocal resident affinity and
+// short, legal routes. No new model request, and no compulsory social time.
+const MEETING_PLACES=new Set(["plaza","library","cafe","garden","market","bakery","workshop","park","observatory"]);
+const FRIEND_MAX_ROUTE=10,FRIEND_INTERVAL=10,FRIEND_PAIR_COOLDOWN=6;
+function freePlan(d){return d&&["socialize","wander"].includes(d.action)}
+function remainingBlock(w,n){
+ const schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE,hour=w.minute%1440/60;
+ return Math.floor(((schedule.find(x=>x[0]>hour)?.[0]??24)*60-w.minute%1440)/30);
+}
+function mutualFriend(a,b){return Math.min(Number(a.relationships?.[b.id]||0),Number(b.relationships?.[a.id]||0))}
+function friendMeetingCandidate(w,plans){
+ if(w.conversation||w.socialInvitation||w.friendMeeting||w.turn-(w.lastFriendMeetingTurn??-FRIEND_INTERVAL)<FRIEND_INTERVAL)return null;
+ const wet=["rain","snow"].includes(climateAt(w.minute).weather),free=w.npcs.filter(n=>n.energy>=40&&!n.destination&&freePlan(plans.find(d=>d.id===n.id)));
+ const choices=[];
+ for(let i=0;i<free.length;i++)for(let j=i+1;j<free.length;j++){
+  const a=free[i],b=free[j],key=pairKey(a.id,b.id),affinity=mutualFriend(a,b),last=w.socialCooldowns?.[key]??-FRIEND_PAIR_COOLDOWN;
+  if(affinity<2||w.turn-last<FRIEND_PAIR_COOLDOWN||!socialTopic(w,a,b,key))continue;
+  const ap=plans.find(d=>d.id===a.id),bp=plans.find(d=>d.id===b.id);
+  const possible=[...new Set([ap.destination,bp.destination,a.location,b.location])].filter(p=>MEETING_PLACES.has(p)&&(!wet||!OUTDOOR_LEISURE.has(p)));
+  for(const destination of possible){
+   if(ap.destination===destination&&bp.destination===destination)continue;
+   const pa=pathTo(a,PLACES[destination]),pb=pathTo(b,PLACES[destination]);if(!pa||!pb||Math.max(pa.length,pb.length)>FRIEND_MAX_ROUTE||pa.length+pb.length===0)continue;
+   const ticks=Math.max(1,Math.ceil(Math.max(pa.length,pb.length)/NPC_STEP_TILES));
+   if(Math.min(remainingBlock(w,a),remainingBlock(w,b))<ticks+2)continue;
+   // Bounded preference rather than letting already-close friends monopolize encounters.
+   choices.push({ids:[a.id,b.id],key,destination,ticks,steps:pa.length+pb.length,last,score:Math.min(affinity,10)-Math.floor((pa.length+pb.length)/3)});
+  }
+ }
+ return choices.sort((a,b)=>b.score-a.score||a.last-b.last||a.steps-b.steps||a.key.localeCompare(b.key)||a.destination.localeCompare(b.destination))[0]||null;
+}
+function friendMeetingPlans(w,plans){
+ let meet=w.friendMeeting;
+ if(meet){
+  const members=meet.ids.map(id=>w.npcs.find(n=>n.id===id)),matching=w.conversation&&pairKey(...w.conversation.participants.map(p=>p.id))===meet.key;
+  const wet=["rain","snow"].includes(climateAt(w.minute).weather);
+  if((!matching&&w.turn>=meet.expiresTurn)||members.some(n=>!n||n.energy<25||!freePlan(plans.find(d=>d.id===n.id))||n.destination&&n.destination!==meet.destination)||wet&&OUTDOOR_LEISURE.has(meet.destination)||w.conversation&&!matching){delete w.friendMeeting;meet=null}
+ }
+ if(!meet){
+  const choice=friendMeetingCandidate(w,plans);if(!choice)return plans;
+  const names=choice.ids.map(id=>w.npcs.find(n=>n.id===id).name);
+  const e=event(w,"meeting",names.join("与")+" 想在"+PLACES[choice.destination].name+"见面。");
+  Object.assign(e,{eventType:"friendMeetingIntent",participants:choice.ids.slice(),placeId:choice.destination});
+  meet=w.friendMeeting={ids:choice.ids,key:choice.key,destination:choice.destination,names,createdTurn:w.turn,expiresTurn:w.turn+choice.ticks+1,eventId:e.id,phase:"walking"};
+  w.lastFriendMeetingTurn=w.turn;
+ }
+ return plans.map(d=>{
+  if(!meet.ids.includes(d.id))return d;
+  const other=w.npcs.find(n=>n.id===meet.ids.find(id=>id!==d.id));
+  return {...d,destination:meet.destination,action:"socialize",goal:"与"+other.name+"在"+PLACES[meet.destination].name+"见面",say:""};
+ });
+}
 function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&ACTIONS.includes(d.action)}
 function cleanPlan(d){return {id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)}}
 function mergeModelDecisions(w,result){
@@ -308,7 +359,9 @@ function socialPairs(w,turn=w.turn){
   if(!eligiblePair(a,b)||turn-last<SOCIAL_COOLDOWN)continue;
   const topic=socialTopic(w,a,b,key);if(topic)out.push({a,b,key,last,topic});
  }
- return out.sort((x,y)=>x.last-y.last||x.key.localeCompare(y.key));
+ // One in three ticks uses strictly least-recent ordering for exploration.
+ const bias=p=>turn%3===0?0:Math.min(3,Math.max(0,mutualFriend(p.a,p.b))/4);
+ return out.sort((x,y)=>(x.last-bias(x))-(y.last-bias(y))||x.key.localeCompare(y.key));
 }
 function socialLine(v){return typeof v==="string"?sText(v,60):""}
 function validExchange(w,proposal){
@@ -356,9 +409,10 @@ function closeConversation(w,reason){
  delete w.conversation;
  if(!session.dialogue?.length)return;
  const key=pairKey(...session.participants.map(p=>p.id));
+ if(w.friendMeeting?.key===key)delete w.friendMeeting;
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
- Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason});
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{})});
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -396,6 +450,18 @@ function socialExchange(w,proposal,source){
   return;
  }
  const pairs=socialPairs(w),lines=source==="ai"?validExchange(w,proposal):null;
+ const meet=w.friendMeeting;
+ if(meet){
+  const match=pairs.find(p=>p.key===meet.key&&distance(p.a,PLACES[meet.destination])<=2&&distance(p.b,PLACES[meet.destination])<=2);
+  if(match){
+   // Only real proximity can open a conversation, not the intent itself.
+   const e=w.events.find(e=>e.id===meet.eventId&&e.eventType==="friendMeetingIntent");
+   if(e)match.topic={...match.topic,evidenceIds:[...new Set([...match.topic.evidenceIds,e.id])].slice(0,3)};
+   startConversation(w,match);meet.phase="talking";if(e)w.conversation.meetingEventId=e.id;return;
+  }
+  if(w.turn<meet.expiresTurn)return;
+  delete w.friendMeeting;
+ }
  if(lines){
   const key=pairKey(...lines.map(l=>l.id)),match=pairs.find(p=>p.key===key);
   if(match){startConversation(w,match,lines);return}
@@ -460,8 +526,9 @@ function installLifePlan(w,result,model,now=Date.now()){
 function advanceLife(w,now=Date.now()){
  const plan=w.lifePlan;
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
-  delete w.lifePlan;return advance(w,rulesDecisions(w),"rule");
+  delete w.lifePlan;return advance(w,friendMeetingPlans(w,rulesDecisions(w)),"rule");
  }
+ if(w.friendMeeting?.phase!=="talking")delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  advance(w,decisions,source,plan.exchange,fallbackIds);

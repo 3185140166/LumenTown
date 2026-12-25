@@ -119,14 +119,15 @@ function memoryCard(m){
  return '<div class="event"><span class="stamp">'+tag+'事件 #'+esc(m.eventId)+' · '+esc(dt(m.at))+'</span>'+esc(m.text)+snapshot+supporting+'</div>';
 }
 function conversationHTML(w){
- const c=w.conversation,i=w.socialInvitation;
+ const c=w.conversation,i=w.socialInvitation,m=w.friendMeeting;
  if(c)return '<div class="conversation-card"><div class="row"><b>💬 '+esc(c.participants.map(p=>p.name).join(" · "))+'</b><span class="pill">'+(c.phase==="continuing"?"继续交谈":"刚刚开始")+'</span></div><div class="social-place">'+esc(c.locationLabel)+' · '+esc(c.topic.label)+'</div>'+evidenceHTML(c.topic.evidenceIds)+dialogueHTML(c.dialogue)+'<div class="tiny">会话进行中 · 结束后形成一条共同记忆</div></div>';
+ if(m&&m.phase==="walking"&&m.expiresTurn>=w.turn)return '<div class="conversation-card invitation"><b>🤝 '+esc(m.names.join(" · "))+'</b><div class="tiny">好友会面计划 · '+esc(sites[m.destination]?.name||"小镇")+' · 等待实际抵达，尚未开始交谈</div></div>';
  if(i&&i.expiresAt>Date.now()&&i.expiresTurn>=w.turn)return '<div class="conversation-card invitation"><b>🤝 '+esc(i.names.join(" · "))+'</b><div class="tiny">计划交流 · 等待实际走近，未开始对话</div></div>';
  return "";
 }
 function eventHTML(e){
  const social=e.kind==="social"&&e.dialogue;
- const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",festival:"多人活动",weather:"天气日历",social:"社交",world:"世界"}[e.kind]||"记录");
+ const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",festival:"多人活动",weather:"天气日历",meeting:"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
  const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
 }
