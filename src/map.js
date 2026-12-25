@@ -54,3 +54,14 @@ function mapRoute(from,to,radius=0){
   }
  }return null;
 }
+
+// Contextual interaction uses the same authoritative Manhattan radius as
+// chat/quest actions. A visual or predicted position never unlocks interaction.
+function nearbyResidentView(w){
+ if(!w?.player||!mapPassable(w.player.x,w.player.y))return [];
+ const q=w.quest;
+ return (w.npcs||[]).filter(n=>mapPassable(n.x,n.y)).map(n=>({
+  id:n.id,name:n.name,role:n.role,distance:Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y),
+  book:q?.status==="available"&&q.from===n.id?"accept":q?.status==="accepted"&&q.to===n.id?"deliver":null
+ })).filter(n=>n.distance<=3).sort((a,b)=>a.distance-b.distance||String(a.id).localeCompare(String(b.id)));
+}

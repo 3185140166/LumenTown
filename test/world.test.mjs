@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1850,7 +1850,7 @@ function touchFixture(coarse=false){
  const controls={hidden:true,querySelectorAll:()=>buttons},toggle={classList:{toggle(){}},setAttribute(){}},doc={hidden:false,handlers:{},addEventListener(k,f){this.handlers[k]=f}},win={handlers:{},matchMedia:q=>({matches:coarse&&q.includes("coarse")}),addEventListener(k,f){this.handlers[k]=f}};
  const context=vm.createContext({document:doc,window:win,$:id=>id==="touchControls"?controls:id==="touchToggle"?toggle:{open:false},setInterval(){},console});
  const text=readFileSync("src/client.js","utf8"),start=text.indexOf("const DIRECTIONS="),end=text.indexOf("animate();getState()",start);
- vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0;function setView(v){mapView=v};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes});`,context);
+ vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0;function setView(v){mapView=v};function updateNearbyHUD(){};function nearbyLocked(){return heldKeys.size>0||mapView==="resident"};function nearbyResidentView(){return [{id:"bai"}]};let quickOpened=[];function openQuickResident(id){quickOpened.push(id)};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes,quickOpened:[...quickOpened]});`,context);
  const send=(i,type,id=5,extra={})=>buttons[i].handlers[type]({pointerId:id,button:0,detail:1,preventDefault(){},...extra});
  return {buttons,controls,toggle,doc,win,send,state:context.state};
 }
@@ -2308,4 +2308,36 @@ test("starter progress accepts actual out-of-order discovery and legacy evidence
  explorationAction(w,{place:"plaza"});assert.equal(starterView(w).complete,true);
  // Historic acquisitions remain even if sold or gifted.
  w.player.inventory={};w.player.collection={acquired:{silverfish:1}};assert.equal(starterView(w).complete,true);
+});
+
+
+test("nearby interaction lists actual residents at radius three in deterministic order, not visitors or predicted position",()=>{
+ const w=initialWorld();w.player.x=12;w.player.y=12;
+ const [a,b,c,d]=w.npcs;
+ Object.assign(a,{x:12,y:12});Object.assign(b,{x:13,y:12});Object.assign(c,{x:12,y:13});Object.assign(d,{x:15,y:12});
+ w.npcs=[d,c,b,a];w.visitors=[{id:"remote-test",x:12,y:12}];w.player.predicted={x:50,y:35};
+ const before=JSON.stringify(w),v=nearbyResidentView(w);
+ assert.equal(v[0].id,a.id);assert.equal(v[0].distance,0);assert.equal(v[0].book,"accept");
+ assert.deepEqual(v.slice(1,3).map(x=>x.id),[b.id,c.id].sort());assert.equal(v.at(-1).distance,3);
+ assert.ok(!v.some(x=>x.id==="remote-test"));assert.equal(JSON.stringify(w),before);
+ w.player.x=16;w.player.y=12;assert.ok(!nearbyResidentView(w).some(x=>x.id===a.id));
+});
+
+test("nearby quest context follows real quest state, and server still rejects out-of-range actions",()=>{
+ const w=initialWorld();movePlayer(w,{x:5,y:7});
+ assert.equal(nearbyResidentView(w).find(x=>x.id==="bai").book,"accept");
+ questAction(w,"bai");assert.equal(nearbyResidentView(w).find(x=>x.id==="bai").book,null);
+ assert.throws(()=>questAction(w,"cheng"),/居民身边/);
+ movePlayer(w,{x:19,y:7});assert.equal(nearbyResidentView(w).find(x=>x.id==="cheng").book,"deliver");
+ questAction(w,"cheng");assert.equal(nearbyResidentView(w).find(x=>x.id==="cheng").book,null);
+ assert.equal(w.player.coins,50);assert.equal(nearbyResidentView(null).length,0);
+});
+
+
+test("E only opens nearby interaction in player view, not while moving, typing, repeating or using modifier shortcuts",()=>{
+ const a=touchFixture(true),send=(key,extra={})=>a.doc.handlers.keydown({key,target:{tagName:"BODY"},preventDefault(){},...extra});
+ send("e");assert.equal(a.state().quickOpened.length,0);
+ send("w");send("e");assert.equal(a.state().quickOpened.length,0);a.doc.handlers.keyup({key:"w"});
+ send("e",{target:{tagName:"INPUT"}});send("e",{repeat:true});send("e",{ctrlKey:true});assert.equal(a.state().quickOpened.length,0);
+ send("e");assert.deepEqual([...a.state().quickOpened],["bai"]);
 });
