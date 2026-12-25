@@ -204,3 +204,5 @@
 - **v0.95.0 地图真实对话气泡**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的权威会话状态和独立 UI，及 [Godot Dialogue Manager 示例气泡](https://github.com/nathanhoad/example_dialogue_balloons) 的轻量可读展示。原创单条最新发言、实际双方位置和同屏门槛、清晰 HTML 中文、智能避让及全图/结束隐藏；无玩家私聊、虚假会面或模型新增调用。304项测试及真实相遇→气泡→全图隐藏/恢复→结束实测。下一轮继续丰富生活玩法或探索区。
 
 - **v0.96.0 雨日采集与暖汤**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的湿润环境采集物与汤类制作、[FarmTypeManager](https://github.com/Esca-MMC/FarmTypeManager) 的条件采集点机制。原创虚构雨露菇仅春秋雨天白天可采，公共双版本校验、独立个人采集记录；结合真实农田萝卜和咖啡馆/暖炉制作，实际饱腹+55、与原餐食共用每日援助上限。306项测试及真实雨天采集、熬汤、饥饿居民援助和图鉴浏览器验证。下一轮可考虑探索型任务、生活生产或世界公共设施。
+
+- **v0.97.0 月影阅读护照**：参考 [Luanti Tasks](https://github.com/AntumLuanti/mod-tasks) 的个人任务记录、[FelixDev StardewMods](https://github.com/Pathoschild/Mods.FelixDev) 的书籍阅读机制，原创三本小镇小书及实地借阅/阅读/归还三阶段，保留事件证据、只在合法地标近旁操作，个人护照与公共镇志分离，无额外费用或模型。308项测试及实际浏览器三册完整路线、清晰书摘和刷新验证。下一轮可增强居民生活目标/社交计划或探索引导。

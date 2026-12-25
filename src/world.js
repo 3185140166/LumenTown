@@ -320,6 +320,37 @@ function tourAction(w,data){
  if(completed)player.coins+=v.reward;
  return completed?"水岸漫游全部完成！获得 "+v.reward+" 星币。":"已记录第 "+(v.count+1)+" / "+v.total+" 站："+v.next.name;
 }
+// Borrow at the library, deliberately read at the named landmark, and return.
+function libraryTrailAction(w,data){
+ const p=w.player,v=libraryTrailView(w),b=v.books.find(b=>b.id===data.id),op=data.operation;
+ if(!b||!["borrow","read","return","cancel"].includes(op))throw Error("未知借阅操作。");
+ if(b.record)throw Error("这册书已完成阅读护照，不再重复登记。");
+ if(op==="borrow"){
+  if(!v.nearLibrary)throw Error("请先到月影图书馆3个可通行格内借阅。");
+  if(v.active)throw Error("每次只能借阅一册，请先归还当前书籍。");
+  const e=event(w,"explore","旅行者在月影图书馆借阅《"+b.title+"》。");Object.assign(e,{eventType:"libraryBookBorrowed",bookId:b.id,placeId:"library"});
+  p.libraryTrail={records:v.records,active:{id:b.id,borrowAt:w.minute,borrowEventId:e.id}};
+  return "已借阅《"+b.title+"》，到"+b.placeName+"附近实地阅读。";
+ }
+ if(!b.active)throw Error("请先借阅这册书。");
+ const {phase,...active}=b.active;
+ if(op==="read"){
+  if(phase==="read")throw Error("已经阅读，请回图书馆归还。");
+  if(!b.near)throw Error("请先沿可通行路线走到"+b.placeName+"3格内。");
+  const e=event(w,"explore","旅行者在"+b.placeName+"阅读《"+b.title+"》。");Object.assign(e,{eventType:"libraryBookRead",bookId:b.id,placeId:b.place,evidenceIds:[active.borrowEventId]});
+  p.libraryTrail={records:v.records,active:{...active,readAt:w.minute,readEventId:e.id}};
+  return "已在"+b.placeName+"阅读《"+b.title+"》，可以回图书馆归还。";
+ }
+ if(!v.nearLibrary)throw Error("请先回到月影图书馆3个可通行格内。");
+ if(op==="cancel"){
+  if(phase==="read")throw Error("已经阅读，请正常归还以收录阅读护照。");
+  p.libraryTrail={records:v.records};return "已归还未读书籍，可重新借阅。";
+ }
+ if(phase!=="read")throw Error("还没有实地阅读；可取消借阅未读书籍。");
+ const e=event(w,"explore","旅行者归还《"+b.title+"》，阅读护照收录一册。");Object.assign(e,{eventType:"libraryBookReturned",bookId:b.id,placeId:"library",evidenceIds:[active.borrowEventId,active.readEventId]});
+ p.libraryTrail={records:[...v.records,{...active,returnAt:w.minute,returnEventId:e.id}]};
+ return "完成《"+b.title+"》阅读护照 · "+(v.count+1)+"/"+v.total+(v.count+1===v.total?" · 月影读旅人！":"。");
+}
 // Record a real in-game position, weather and clock; no synthetic historical entries.
 function natureAction(w,data){
  const v=natureView(w),s=v.entries.find(s=>s.id===data.id);

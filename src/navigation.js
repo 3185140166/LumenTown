@@ -236,7 +236,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment"]);
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","libraryBookBorrowed","libraryBookRead","libraryBookReturned"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;
@@ -264,7 +264,7 @@ function eventSiteRoute(w,site){
 // Original town directory: links only to gameplay already implemented.
 const PLACE_GUIDES=Object.freeze({
  plaza:{icon:"✦",desc:"小镇的中心，旅人常在这里集合。",services:[["coop","多人点亮星灯","共享世界的每日协作活动"],["players","在线旅行者","查看其他旅行者和公共频道"]]},
- library:{icon:"📚",desc:"白曦平日研读故事集的地方，馆内可阅览从真实居民见闻整理的月影镇志。",services:[["chronicle","月影镇志","到图书馆近旁阅览公共灯道见闻，含观察者和事件依据"],["quests","送书主线","找到白曦接取任务，实际交付给橙璃"],["memory","居民记忆","查询居民已发生的真实经历"]]},
+ library:{icon:"📚",desc:"白曦平日研读故事集的地方，馆内可阅览从真实居民见闻整理的月影镇志。",services:[["chronicle","月影镇志","到图书馆近旁阅览公共灯道见闻，含观察者和事件依据"],["explore","月影阅读护照","在图书馆借书，到对应地标阅读，再归还收录"],["quests","送书主线","找到白曦接取任务，实际交付给橙璃"],["memory","居民记忆","查询居民已发生的真实经历"]]},
  cafe:{icon:"☕",desc:"橙璃整理笔记、居民交流和休息的场所。",services:[["people","居民档案","观察或走到附近居民身边"],["soupRecipe","暖湾鱼汤","使用银鱼和日光萝卜熬制，分享给饥饿居民"],["chronicle","查看面包供货镇志","图书馆收录实际装载、送达和成交纪事"]]},
  garden:{icon:"🌷",desc:"蓝团喜欢的花园，邻居会在这里散步。",services:[["people","居民档案","查看当前居民的行动"]]},
  cottage:{icon:"🏠",desc:"旅行者自己的小屋，家具独立保存。",services:[["house","布置我的小屋","布置家具、存取生活物品或使用暖炉料理台"]]},

@@ -221,6 +221,28 @@ function tourView(w){
   stops:SCENIC_TOUR.stops.map((s,i)=>({...s,name:MAP_CONFIG.places[s.id].name,record:history[i]||null}))};
 }
 
+// Original books and personal field-reading receipts. Only one book can be out.
+const LIBRARY_TRAILS=Object.freeze([
+ Object.freeze({id:"water-pages",title:"池畔的慢时光",place:"pond",icon:"🌊",excerpt:"有时，把一整天的计划放在石头上，听一会儿水声，比匆匆赶回家更有意义。星海池塘的岸边，就是这样一张留白的纸。"}),
+ Object.freeze({id:"post-pages",title:"星光邮路手记",place:"postoffice",icon:"✉️",excerpt:"信封很轻，信里的心意却能越过长长的街道。邮差把一座座小屋连起来，让每一个等待都有了方向。"}),
+ Object.freeze({id:"forest-pages",title:"风铃林间小册",place:"forest",icon:"🎐",excerpt:"风在枝叶间留下轻响，像有人轻轻翻书。林间的小径不急着抵达终点，愿每个旅人都留一点时间给偶然。"})
+]);
+function libraryTrailView(w){
+ const max=w?.minute??-1,raw=w?.player?.libraryTrail||{},seen=new Set(),records=[];
+ const valid=(r,phase)=>r&&LIBRARY_TRAILS.some(b=>b.id===r.id)&&Number.isSafeInteger(r.borrowAt)&&r.borrowAt>=0&&r.borrowAt<=max&&Number.isSafeInteger(r.borrowEventId)&&r.borrowEventId>0&&
+ (phase==="borrowed"||Number.isSafeInteger(r.readAt)&&r.readAt>=r.borrowAt&&r.readAt<=max&&Number.isSafeInteger(r.readEventId)&&r.readEventId>r.borrowEventId)&&
+ (phase!=="returned"||Number.isSafeInteger(r.returnAt)&&r.returnAt>=r.readAt&&r.returnAt<=max&&Number.isSafeInteger(r.returnEventId)&&r.returnEventId>r.readEventId);
+ const base=r=>({id:r.id,borrowAt:r.borrowAt,borrowEventId:r.borrowEventId});
+ const read=r=>({...base(r),readAt:r.readAt,readEventId:r.readEventId});
+ for(const r of Array.isArray(raw.records)?raw.records:[]){
+  if(!valid(r,"returned")||seen.has(r.id)||records.at(-1)?.returnEventId>=r.borrowEventId)continue;
+  seen.add(r.id);records.push({...read(r),returnAt:r.returnAt,returnEventId:r.returnEventId});
+ }
+ const a=raw.active,active=valid(a,"borrowed")&&!seen.has(a.id)&&!(records.at(-1)?.returnEventId>=a.borrowEventId)?(valid(a,"read")?{...read(a),phase:"read"}:{...base(a),phase:"borrowed"}):null;
+ return {records,active,count:records.length,total:LIBRARY_TRAILS.length,nearLibrary:landmarkNear(w?.player,"library"),
+  books:LIBRARY_TRAILS.map(b=>({...b,record:records.find(r=>r.id===b.id)||null,active:active?.id===b.id?active:null,near:landmarkNear(w?.player,b.place),placeName:MAP_CONFIG.places[b.place].name}))};
+}
+
 // A field guide of original, weather/time-gated scenic observations.
 // These are simulated scenery notes, not sightings of real animals.
 const NATURE_NOTES=Object.freeze([
