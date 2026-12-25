@@ -1685,9 +1685,9 @@ test("actual work produces bounded NPC wages and bakery stock, then natural sale
  for(let i=0;i<9;i++)advance(w,rulesDecisions(w),"rule");
  const sales=w.events.filter(e=>e.eventType==="npcTrade");assert.equal(sales.length,2);
  assert.deepEqual(sales.map(e=>e.buyerId),["lan","qing"]);for(const e of sales){assert.equal(e.price,3);assert.equal(e.energyGained,8)}
- assert.equal(residentMarketView(mi).coins,10);assert.equal(residentMarketView(mi).bread,1);assert.equal(residentMarketView(lan).coins,1);assert.equal(residentMarketView(qing).coins,1);
+ assert.equal(residentMarketView(mi).coins,8);assert.equal(residentMarketView(mi).bread,1);assert.equal(residentMarketView(lan).coins,1);assert.equal(residentMarketView(qing).coins,3);
  assert.equal(w.npcs.reduce((sum,n)=>sum+residentMarketView(n).coins,0),w.events.filter(e=>e.eventType==="professionComplete").reduce((sum,e)=>sum+e.npcWage,0));
- assert.ok(mi.memory.some(m=>m.eventId===sales[0].id&&m.type==="npcTrade"));assert.ok(lan.memory.some(m=>m.eventId===sales[0].id));assert.match(ruleReply(w,mi,"你有多少星币").reply,/10 星币.*库存 1 份/);
+ assert.ok(mi.memory.some(m=>m.eventId===sales[0].id&&m.type==="npcTrade"));assert.ok(lan.memory.some(m=>m.eventId===sales[0].id));assert.match(ruleReply(w,mi,"你有多少星币").reply,/8 星币.*库存 1 份/);
  assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});
  for(let i=0;i<23;i++)advance(w,rulesDecisions(w),"rule");assert.ok(diaryHistory(mi)[0].facts.some(f=>f.kind==="npcTrade"));
 });
@@ -1714,10 +1714,10 @@ test("public NPC wages and stock synchronize once across accounts and do not aff
   const rr=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(rr.every(r=>r.status===200));
  }
  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
- const get=s=>residentMarketView(s.world.npcs.find(n=>n.id==="mi"));assert.deepEqual(get(a),get(b));assert.equal(get(a).coins,10);assert.equal(get(a).bread,1);
+ const get=s=>residentMarketView(s.world.npcs.find(n=>n.id==="mi"));assert.deepEqual(get(a),get(b));assert.equal(get(a).coins,8);assert.equal(get(a).bread,1);
  const act=async(s,type,extra)=>{const r=await call("/api/action","owner",{world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});assert.equal(r.status,200);return r.j};
  a=await act(a,"move",{x:28,y:15});a=await act(a,"economy",{operation:"buy",item:"honeyBread"});
- assert.equal(a.world.player.coins,27);assert.equal(a.world.player.inventory.honeyBread,1);assert.equal(get(a).bread,1);assert.equal(get(a).coins,10);
+ assert.equal(a.world.player.coins,27);assert.equal(a.world.player.inventory.honeyBread,1);assert.equal(get(a).bread,1);assert.equal(get(a).coins,8);
  assert.equal(b.world.player.coins,30);const own=(await call("/api/state","owner")).j;assert.equal(get(own).coins,0);assert.equal(get(own).bread,0);assert.equal(a.model.globalUsed,0);
 });
 
@@ -1759,4 +1759,38 @@ test("public rule shopping plan and evidence-backed purchase are shared once des
  }
  assert.ok(tripId);const sale=a.world.events.find(e=>e.shoppingOrigin==="rule");assert.equal(sale.buyerId,"hui");assert.deepEqual(sale.evidenceIds,[tripId]);assert.equal(b.world.events.filter(e=>e.id===sale.id).length,1);
  assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal((await call("/api/state","owner")).j.world.shoppingTrip,undefined);
+});
+
+test("resident supply chain produces berries, transfers actual funds and ingredients at delivery, and consumes them after a full bake interval",()=>{
+ const w=initialWorld(),mi=w.npcs.find(n=>n.id==="mi"),qing=w.npcs.find(n=>n.id==="qing");w.npcs=[mi,qing];w.minute=540;
+ Object.assign(mi,{action:"work",energy:90});Object.assign(qing,{action:"work",energy:90});
+ const tick=(destination="orchard",action="work")=>advance(w,[{id:mi.id,destination:"bakery",action:"work",goal:"工作"},{id:qing.id,destination,action,goal:"供货"}],"rule");
+ tick();tick();assert.equal(residentMarketView(qing).berries,4);assert.equal(residentMarketView(qing).coins,4);assert.equal(residentMarketView(mi).bread,3);assert.equal(residentMarketView(mi).berries,0);assert.equal(residentMarketView(mi).coins,4);
+ qing.energy=100;tick("bakery","socialize");assert.equal(qing.destination,"bakery");assert.equal(residentMarketView(qing).berries,4);assert.ok(!w.events.some(e=>e.eventType==="npcSupply"));
+ tick("bakery","socialize");tick("bakery","socialize");assert.equal(qing.location,"bakery");assert.equal(residentMarketView(qing).berries,2);assert.equal(residentMarketView(qing).coins,6);assert.equal(residentMarketView(mi).berries,2);assert.equal(residentMarketView(mi).coins,2);
+ const supply=w.events.find(e=>e.eventType==="npcSupply");assert.equal(supply.quantity,2);assert.equal(supply.price,2);assert.equal(residentMarketView(mi).bread,3);assert.ok(!w.events.some(e=>e.eventType==="npcBatch"));
+ for(let i=0;i<5&&!w.events.some(e=>e.eventType==="npcBatch");i++)tick("bakery","socialize");assert.equal(residentMarketView(mi).berries,0);assert.equal(residentMarketView(mi).bread,5);const batch=w.events.find(e=>e.eventType==="npcBatch");assert.equal(batch.inputQty,2);assert.equal(batch.outputQty,2);assert.ok(mi.memory.some(m=>m.eventId===batch.id));assert.ok(qing.memory.some(m=>m.eventId===supply.id));assert.equal(residentMarketView(mi).coins,2);
+ tick("bakery","socialize");assert.equal(w.events.filter(e=>e.eventType==="npcSupply").length,1);assert.equal(w.events.filter(e=>e.eventType==="npcBatch").length,1);assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});
+});
+test("supply and extra production respect stock/cash caps and cannot create false receipts",()=>{
+ const w=initialWorld(),mi=w.npcs.find(n=>n.id==="mi"),qing=w.npcs.find(n=>n.id==="qing");w.npcs=[mi,qing];w.minute=720;
+ Object.assign(mi,{action:"work",energy:90,residentMarket:{coins:1,bread:12,berries:10,lastWageDay:0,lastWage:4},professionDay:{day:0,minutes:60,eventId:1,completedAt:600}});
+ Object.assign(qing,{x:28,y:15,location:"bakery",action:"socialize",energy:100,residentMarket:{coins:10,berries:4}});
+ const tick=()=>advance(w,[{id:mi.id,destination:"bakery",action:"work",goal:"工作"},{id:qing.id,destination:"bakery",action:"socialize",goal:"供货"}],"rule");
+ tick();assert.ok(!w.events.some(e=>e.eventType==="npcSupply"||e.eventType==="npcBatch"));mi.residentMarket.coins=5;mi.residentMarket.berries=11;tick();assert.ok(!w.events.some(e=>e.eventType==="npcSupply"||e.eventType==="npcBatch"));
+ mi.residentMarket.berries=10;qing.residentMarket.coins=499;tick();assert.ok(!w.events.some(e=>e.eventType==="npcSupply"||e.eventType==="npcBatch"));
+ qing.residentMarket.coins=10;tick();assert.equal(residentMarketView(mi).berries,12);assert.equal(residentMarketView(mi).bread,12);assert.equal(w.events.filter(e=>e.eventType==="npcSupply").length,1);assert.ok(!w.events.some(e=>e.eventType==="npcBatch"));
+ mi.residentMarket.bread=10;tick();assert.equal(residentMarketView(mi).berries,10);assert.equal(residentMarketView(mi).bread,12);assert.equal(w.events.filter(e=>e.eventType==="npcBatch").length,1);
+});
+test("two public accounts observe exactly one supply and extra bakery batch after natural work, without player changes",async()=>{
+ const {db,call}=cadenceFixture();let a,b;
+ for(let i=0;i<16;i++){
+  await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});
+  const r=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(r.every(x=>x.status===200));
+ }
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const get=s=>residentMarketView(s.world.npcs.find(n=>n.id==="mi"));assert.deepEqual(get(a),get(b));assert.equal(get(a).bread,2);assert.equal(get(a).berries,0);assert.equal(get(a).coins,11);
+ for(const kind of ["npcSupply","npcBatch"]){const matches=a.world.events.filter(e=>e.eventType===kind);assert.equal(matches.length,1);assert.equal(b.world.events.filter(e=>e.id===matches[0].id).length,1)}
+ assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal(get((await call("/api/state","owner")).j).berries,0);
 });

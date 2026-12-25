@@ -669,11 +669,35 @@ function professionIncome(n,e){
  const account=residentMarketView(n);
  if(account.lastWageDay===e.professionDay)return;
  const wage=Math.min(NPC_WAGE,NPC_WALLET_MAX-account.coins);
- const produced=n.id==="mi"?Math.min(NPC_BREAD_BATCH,NPC_BREAD_CAP-account.bread):0;
- n.residentMarket={...account,coins:account.coins+wage,bread:account.bread+produced,lastWageDay:e.professionDay,lastWage:wage};
- Object.assign(e,{npcWage:wage,npcBreadProduced:produced});
+ const produced=n.id==="mi"?Math.min(NPC_BREAD_BATCH,NPC_BREAD_CAP-account.bread):0,berries=n.id==="qing"?Math.min(NPC_BERRY_HARVEST,NPC_BERRY_CAP-account.berries):0;
+ n.residentMarket={...account,coins:account.coins+wage,bread:account.bread+produced,berries:account.berries+berries,lastWageDay:e.professionDay,lastWage:wage};
+ Object.assign(e,{npcWage:wage,npcBreadProduced:produced,npcBerriesProduced:berries});
  if(wage)e.text+=" 获得职业补贴 "+wage+" 星币。";
  if(produced)e.text+=" 居民专用面包库存 +"+produced+"。";
+ if(berries)e.text+=" 居民专用星莓收获 +"+berries+"。";
+}
+// The orchard worker physically delivers two berries to the bakery's
+// standing procurement counter. Both NPC accounts are changed atomically.
+function residentSupplyTick(w){
+ const qing=w.npcs.find(n=>n.id==="qing"),mi=w.npcs.find(n=>n.id==="mi"),p=PLACES.bakery,day=Math.floor(w.minute/1440);
+ if(!qing||!mi||qing.destination||qing.location!=="bakery"||qing.x!==p.x||qing.y!==p.y||qing.recovery||qing.action==="rest")return;
+ const seller=residentMarketView(qing),buyer=residentMarketView(mi);
+ if(seller.lastSupplyDay===day||seller.berries<NPC_SUPPLY_QTY||buyer.coins<NPC_SUPPLY_PRICE||seller.coins>NPC_WALLET_MAX-NPC_SUPPLY_PRICE||buyer.berries>NPC_BERRY_CAP-NPC_SUPPLY_QTY)return;
+ const e=event(w,"npcMarket","青禾在面包坊供货柜台交付居民专用星莓 ×"+NPC_SUPPLY_QTY+"，蜜芽支付 "+NPC_SUPPLY_PRICE+" 星币。");
+ Object.assign(e,{eventType:"npcSupply",buyerId:"mi",sellerId:"qing",placeId:"bakery",itemId:"starberry",quantity:NPC_SUPPLY_QTY,price:NPC_SUPPLY_PRICE});
+ qing.residentMarket={...seller,coins:seller.coins+NPC_SUPPLY_PRICE,berries:seller.berries-NPC_SUPPLY_QTY,lastSupplyDay:day,lastSupplyEventId:e.id};
+ mi.residentMarket={...buyer,coins:buyer.coins-NPC_SUPPLY_PRICE,berries:buyer.berries+NPC_SUPPLY_QTY,lastSupplyEventId:e.id};
+ remember(qing,e);remember(mi,e,"面包坊供货柜台收到青禾的居民专用星莓 ×"+NPC_SUPPLY_QTY+"，支付 "+NPC_SUPPLY_PRICE+" 星币。");
+}
+// A separate supplementary baking batch requires a full work interval,
+// already-owned berries and room for every loaf; it never pays another wage.
+function residentSupplementBake(w,n,wasAt,previousMinute){
+ if(n.id!=="mi"||!wasAt||!professionAt(n,professionSpec(n))||Math.floor(previousMinute/1440)!==Math.floor(w.minute/1440))return;
+ const m=residentMarketView(n),day=Math.floor(w.minute/1440);
+ if(m.lastBatchDay===day||m.berries<NPC_SUPPLY_QTY||m.bread>NPC_BREAD_CAP-NPC_SUPPLY_BREAD)return;
+ const e=event(w,"npcMarket","蜜芽在面包坊完成加料烘焙，消耗居民专用星莓 ×"+NPC_SUPPLY_QTY+"，补充蜜果面包 ×"+NPC_SUPPLY_BREAD+"。");
+ Object.assign(e,{eventType:"npcBatch",npcId:n.id,placeId:"bakery",inputId:"starberry",inputQty:NPC_SUPPLY_QTY,outputId:"honeyBread",outputQty:NPC_SUPPLY_BREAD});
+ n.residentMarket={...m,berries:m.berries-NPC_SUPPLY_QTY,bread:m.bread+NPC_SUPPLY_BREAD,lastBatchDay:day,lastBatchEventId:e.id};remember(n,e);
 }
 const SHOPPING_GOAL="购买面包补充体力",SHOPPING_MAX_ROUTE=15,SHOPPING_MAX_TURNS=4;
 function shoppingBlocked(w,n){
@@ -775,8 +799,8 @@ function archiveResidentDiaries(w,day){
  }
 }
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute)}
- residentMarketTick(w);
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute)}
+ residentSupplyTick(w);residentMarketTick(w);
 socialExchange(w,exchange,source);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
@@ -901,7 +925,7 @@ function ruleReply(w,n,q){
   return {reply:"第 "+(day+1)+" 天的日记记录了："+diary.facts.map(f=>f.text).join(" "),evidenceIds:diary.facts.map(f=>f.eventId)};
  }
  if(/^(?:你)?(?:现在|目前)?(?:有多少星币|有多少钱|钱包余额|今天赚了多少钱|今天工资多少)[？?。!！]*$/.test(q)){
-  const m=residentMarketView(n);return {reply:"我的居民钱包里有 "+m.coins+" 星币。"+(m.lastWageDay===Math.floor(w.minute/1440)?"今天实际获得职业补贴 "+m.lastWage+" 星币。":"今天还没有获得职业补贴。")+(n.id==="mi"?"居民专用面包库存 "+m.bread+" 份。":"")+" 这与你的玩家钱包独立。"};
+  const m=residentMarketView(n);return {reply:"我的居民钱包里有 "+m.coins+" 星币。"+(m.lastWageDay===Math.floor(w.minute/1440)?"今天实际获得职业补贴 "+m.lastWage+" 星币。":"今天还没有获得职业补贴。")+(n.id==="mi"?"居民专用面包库存 "+m.bread+" 份，星莓原料 "+m.berries+" 份。":n.id==="qing"?"居民专用星莓库存 "+m.berries+" 份。":"")+" 这与你的玩家钱包独立。"};
  }
  if(/邮局.{0,6}(?:在哪|哪里|怎么走)/.test(q))return {reply:"星光邮局位于小镇东区，在探索地点选「星光邮局」前往即可。"};
  if(/来信|信箱|信件|感谢信|欢迎信|便笺|寄.{0,4}信/.test(q)){

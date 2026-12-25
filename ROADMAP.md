@@ -82,3 +82,5 @@
 - **v0.35.0 居民自主经济**：参考 [Agora 的 NPC 需求与生产交易](https://github.com/nicolagheza/Agora) 和 [population_simulator 的账本约束](https://github.com/morriartie/population_simulator)，原创每日职业补贴、蜜芽生产、居民真实到店自助交易、币转移与消耗、体力恢复，NPC 经济与玩家商店隔离。129 项测试、浏览器自然销售两笔核实成功。下一步可增加受库存和需求约束的实际采购行动。
 
 - **v0.36.0 主动采购行程**：参考 [AI Town 真实移动至目标的引擎约束](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Agora 需求驱动的购买](https://github.com/nicolagheza/Agora)，原创体力/余额/库存/日程共同限制的短程采购，规则和模型均可提出，实际执行才结算。132 项测试、自然浏览器采购及刷新通过。下一步可做更明显的城市经济与居民生产链联动。
+
+- **v0.37.0 果园到面包房的供应链**：参考 [Brunnfeld 的材料与职业生产流程](https://github.com/marcopatzelt/brunnfeld-agentic-world) 和 [Agora 的生产与交易](https://github.com/nicolagheza/Agora)，原创职业产出→真实供货→真实原料扣减→额外烘焙，资金库存有界，玩家经济独立。135 项测试与浏览器自然工作日验证。下一步考虑全镇经济面板与居民交易可视化，让生活世界的发展更一目了然。
