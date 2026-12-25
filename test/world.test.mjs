@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2284,4 +2284,28 @@ test("natural fourteen-day focus rescues career target without suppressing overa
   for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete"){work++;if(e.npcId==="lan")lanDays.push(e.professionDay+1)}if(e.kind==="social"&&e.sessionId){chat++;pairs.add([...new Set(e.dialogue.map(l=>l.id))].sort().join("|"))}if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meal++;}
  }
  assert.ok(defer>=1);assert.ok(career[0]>=20);assert.equal(career[1],23);assert.ok(lanDays.includes(5));assert.ok(work>=120);assert.ok(chat>=140);assert.ok(pairs.size>=17);assert.ok(meal>=170);
+});
+
+
+test("starter journal tracks actual personal save progress without awarding or mutating anything",()=>{
+ const w=initialWorld(),other=initialWorld();
+ assert.equal(starterView(w).count,0);assert.equal(starterView(w).next.id,"stamp");
+ // Simply standing at plaza does not count; real stamp does.
+ const before=JSON.stringify(w);starterView(w);assert.equal(JSON.stringify(w),before);
+ explorationAction(w,{place:"plaza"});assert.equal(starterView(w).count,1);assert.equal(starterView(w).next.id,"accept");
+ movePlayer(w,{x:5,y:7});questAction(w,"bai");assert.equal(starterView(w).count,2);assert.equal(starterView(w).next.id,"deliver");
+ movePlayer(w,{x:19,y:7});questAction(w,"cheng");assert.equal(starterView(w).count,3);assert.equal(w.player.coins,50);
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"buy",item:"honeyBread"});
+ const end=starterView(w);assert.equal(end.count,4);assert.equal(end.complete,true);assert.equal(end.next,null);assert.equal(w.player.coins,47);
+ assert.deepEqual(starterView(JSON.parse(JSON.stringify(w))),end);
+ assert.equal(starterView(other).count,0);
+});
+
+test("starter progress accepts actual out-of-order discovery and legacy evidence, not invalid stamps or guessed visits",()=>{
+ const w=initialWorld();w.player.exploration=[{id:"plaza",at:0,eventId:0},{id:"unknown",at:480,eventId:2}];
+ w.player.inventory={silverfish:1};assert.equal(starterView(w).count,1);assert.equal(starterView(w).next.id,"stamp");assert.equal(starterView(w).steps[3].done,true);
+ w.quest.status="complete";assert.equal(starterView(w).count,3);
+ explorationAction(w,{place:"plaza"});assert.equal(starterView(w).complete,true);
+ // Historic acquisitions remain even if sold or gifted.
+ w.player.inventory={};w.player.collection={acquired:{silverfish:1}};assert.equal(starterView(w).complete,true);
 });

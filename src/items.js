@@ -89,6 +89,23 @@ function collectionView(w){
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
 
+// Starter journal is a projection of the current authenticated save, never a new
+// quest counter, reward or mutation. Existing verified progress counts in any order.
+function starterView(w){
+ const stamp=explorationHistory(w?.player)[0]||null;
+ const status=w?.quest?.status;
+ const acquired=collectionHistory(w?.player).acquired;
+ const item=COLLECTION.find(e=>acquired[e.id]>0)||null;
+ const steps=[
+  {id:"stamp",title:"留下第一枚旅行印章",detail:stamp?MAP_CONFIG.places[stamp.id].name+" · 已盖章 #"+stamp.eventId:"靠近星灯广场或任一地标后盖章。",done:!!stamp},
+  {id:"accept",title:"认识白曦",detail:"找到白曦，接取星光故事集送书委托。",done:status==="accepted"||status==="complete"},
+  {id:"deliver",title:"帮橙璃收到故事集",detail:"跟随任务目标到橙璃当前位置交付，获得20星币。",done:status==="complete"},
+  {id:"collect",title:"体验一项小镇生活",detail:item?ITEMS[item.id].name+" · 已发现":"购买面包、收获农作物、钓鱼或制作料理，发现第一件生活物品。",done:!!item}
+ ];
+ const count=steps.filter(x=>x.done).length;
+ return {steps,count,total:steps.length,complete:count===steps.length,next:steps.find(x=>!x.done)||null};
+}
+
 // Personal travel passport. No legacy visits are inferred from current position.
 const EXPLORATION_AREAS=Object.freeze([
  Object.freeze({id:"center",name:"旧城生活区",icon:"🏘️",places:Object.freeze(["plaza","library","cafe","garden","cottage","pond"])}),

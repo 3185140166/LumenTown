@@ -105,7 +105,7 @@ function renderClimate(){
  const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>'+(c.weather==="rain"||c.weather==="snow"?'<p class="weather-note">居民的规则日程会将部分户外休闲改为室内活动，工作与原有行程照常。</p>':'');
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}
 }
-function renderUI(){if(!W)return;updateResidentLocator();if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateExplorationHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}renderLifeFeed();renderPanel()}
+function renderUI(){if(!W)return;updateResidentLocator();if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateExplorationHUD();updateStarterHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}renderLifeFeed();renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -232,6 +232,43 @@ function collectionHTML(){
 }
 let houseTool=null;
 let exploreFilter="all";
+function updateStarterHUD(){
+ if(!W)return;
+ const v=starterView(W),host=$("starterJournal"),summary=$("starterSummary"),body=$("starterBody");
+ host.hidden=false;
+ const title="新手旅行指南 · "+v.count+"/"+v.total;
+ const hint=v.complete?"✓ 旅程已开启":v.next.title;
+ const summaryHTML=esc(title)+' <small>'+esc(hint)+'</small>';
+ if(summary.innerHTML!==summaryHTML)summary.innerHTML=summaryHTML;
+ const locked=busy||playerTraveling(),disabled=locked?"disabled":"";
+ let actions="";
+ if(v.next?.id==="stamp"){
+  const near=landmarkNear(W.player,"plaza");
+  actions='<button class="primary" data-starter="'+(near?"stamp":"plaza")+'" '+disabled+'>'+(near?"为星灯广场盖章":"前往星灯广场")+'</button><button data-starter="explore">查看所有地标</button>';
+ }else if(["accept","deliver"].includes(v.next?.id)){
+  const n=questTarget(W,"book"),near=n&&isNear(n);
+  actions=n?'<button class="primary" data-starter="'+(near?"book-action":"book-go")+'" '+disabled+'>'+(near?(v.next.id==="accept"?"接受送书任务":"交付故事集"):"前往 "+esc(n.name))+'</button><button data-starter="book-profile">打开居民档案</button>':'<button data-starter="quests">查看任务</button>';
+ }else if(v.next?.id==="collect"){
+  const near=economyNear("bakery"),canBuy=W.player.coins>=ITEMS.honeyBread.price;
+  actions='<button class="primary" data-starter="'+(near?"bread-buy":"bakery")+'" '+(locked||near&&!canBuy?"disabled":"")+'>'+(near?"购买蜜果面包 · 3星币":"前往面包坊")+'</button><button data-starter="farm">种植</button><button data-starter="fish">钓鱼</button><button data-starter="bag">商店与料理</button>';
+ }else actions='<button data-starter="quests">继续任务</button><button data-starter="explore">探索全镇</button><button data-starter="collection">查看图鉴</button>';
+ const markup='<div class="farm-progress" role="progressbar" aria-label="新手旅程进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+v.count/v.total*100+'%"></i></div><ol class="starter-steps">'+v.steps.map((step,i)=>'<li class="'+(step.done?"done":step.id===v.next?.id?"next":"")+'"><span class="starter-check" aria-hidden="true">'+(step.done?"✓":i+1)+'</span><div><b>'+esc(step.title)+(step.done?" · 已完成":"")+'</b><small>'+esc(step.detail)+'</small></div></li>').join("")+'</ol><div class="starter-actions">'+actions+'</div><p>自由选择先做什么；只读取当前存档的真实记录，不重复发放奖励或消耗模型额度。点击标题可收起。</p>';
+ if(body.renderedHTML!==markup){
+  body.renderedHTML=markup;body.innerHTML=markup;
+  body.querySelectorAll("[data-starter]").forEach(b=>b.onclick=()=>{
+   const a=b.dataset.starter;if(!W)return;
+   if(["explore","quests","farm","fish","bag","collection"].includes(a)){setTab(a);return;}
+   if(a==="book-profile"){trackQuest("book");openTrackedObjective();return;}
+   if(busy||playerTraveling())return;
+   const target=questTarget(W,"book");
+   if(a==="book-action"&&target&&isNear(target)){act("quest",{npc:target.id});return;}
+   if(a==="book-go"){trackQuest("book");const nav=navigation();if(nav?.path?.length){setView("follow");act("move",nav.destination)}return;}
+   if(a==="stamp"){act("explore",{place:"plaza"});return;}
+   if(a==="bread-buy"){act("economy",{operation:"buy",item:"honeyBread"});return;}
+   if(a==="plaza"||a==="bakery"){setView("follow");const p=sites[a];act("move",{x:p.x,y:p.y})}
+  });
+ }
+}
 function updateExplorationHUD(){
  const view=explorationView(W),visited=new Set(view.history.map(r=>r.id));$("exploreOpen").textContent="旅行图鉴 "+view.count+"/"+view.total;const box=mailView(W);$("mailOpen").textContent="游戏信箱"+(box.ready+box.unread?" "+(box.ready+box.unread):"");
  for(const label of mapLabels){const stamped=visited.has(label.id),name=(stamped?"✓ ":"")+label.name;if(label.el.textContent!==name)label.el.textContent=name;label.el.classList.toggle("visited",stamped)}
@@ -861,7 +898,7 @@ if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 ctx.restore();
 updateNavigation();layoutMapLabels(now);
-const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","house","coop","explore","mail","place"].includes(tab))renderPanel()}
+const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W){updateStarterHUD()}if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","house","coop","explore","mail","place"].includes(tab))renderPanel()}
 }
 canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(mapView==="resident"){const target=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(target)observeResident(target.id);else show("观察模式下不会移动旅行者；切换跟随或按方向键继续移动。");return}if(Math.floor(px/T)===FARM.x&&Math.floor(py/T)===FARM.y){setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectedVisitor=v.id;setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{const x=Math.floor(px/T),y=Math.floor(py/T),place=placeBuildingAt(x,y);if(place){openPlaceGuide(place);return}act("move",{x,y})}});
 // Held input predicts legal tiles immediately and sends a short, validated batch
