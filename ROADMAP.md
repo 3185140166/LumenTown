@@ -90,3 +90,5 @@
 - **v0.39.0 居民观察镜头**：参考 [AI Town 的移动与地图架构](https://github.com/a16z-infra/ai-town) 和 [CrowdSimulation 的选中角色路径可视化](https://github.com/ALI-P48/CrowdSimulation)，原创只读观察视角、实时真实路线、动作标签与旅人控制独立，避免与任务路线冲突。140 项测试、浏览器实际跟随绘溪及键盘恢复验证。下一步可改善手机触控/快捷接近或地图人物信息层。
 
 - **v0.40.0 触屏方向键**：参考 [Godot TouchScreenButton](https://docs.godotengine.org/en/latest/classes/class_touchscreenbutton.html) 的触控游戏按钮及 [MDN Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events)，复用连续玩家移动引擎，支持独立指针释放及取消；143 项测试，浏览器长按 8 格、点按 1 格、存档验证，真实手机待验证。下一步可改善地图标签密度和快速定位。
+
+- **v0.41.0 清晰地图标签与居民定位**：参考 [Mapbox 标签碰撞与优先级](https://docs.mapbox.com/help/dive-deeper/optimize-map-label-placement/) 与 [AI Town 权威地图状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创屏幕像素避让和当前居民地点列表；145 项测试，实测标签重叠 2→0 且一键观察不改变旅人位置。下一步优先玩法纵深，例如居民独立需求/购物或居民动态事件筛选。

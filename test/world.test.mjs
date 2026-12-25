@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -1875,4 +1875,18 @@ test("touch cancellation does not clear independently held keyboard key",()=>{
  a.doc.handlers.keydown({key:"w",target:{tagName:"BODY"},preventDefault(){}});
  a.send(3,"pointerdown",9);a.send(3,"pointerup",9);assert.deepEqual([...a.state().keys],["w"]);
  a.doc.handlers.keyup({key:"w"});assert.equal(a.state().keys.length,0);
+});
+
+test("smart map labels preserve higher-priority actors and avoid quest marker and viewport overlap",()=>{
+ const nav=navigationFixture(),r=(id,priority,left,top,right,bottom)=>({id,priority,left,top,right,bottom});
+ const labels=[r("cafe",20,20,20,90,40),r("player",95,30,21,80,39),r("observed",100,110,20,180,39),r("talking",80,115,24,175,42),r("plaza",20,100,70,160,90),r("unclipped",40,210,20,260,45),r("clipped",100,-5,20,20,45)];
+ const shown=nav.readableMapLabels(labels,300,200,[r("quest",0,100,65,170,100)]);
+ assert.deepEqual([...shown],["observed","player","unclipped"]);assert.equal(labels.length,7);
+});
+test("label sorting is deterministic and uses CSS-pixel gaps at narrow map sizes",()=>{
+ const nav=navigationFixture(),r=(id,l,t,rr,b)=>({id,priority:40,left:l,top:t,right:rr,bottom:b});
+ const labels=[r("b",10,10,100,28),r("a",20,10,90,28),r("c",92,10,160,28),r("d",94,35,160,53),r("x",NaN,10,20,30),r("outside",164,50,204,70)];
+ const first=nav.readableMapLabels(labels,170,80);
+ assert.deepEqual([...first],["a","d"]);assert.deepEqual([...nav.readableMapLabels(labels.slice().reverse(),170,80)],["a","d"]);
+ assert.ok(nav.readableMapLabels(labels,220,80).includes("outside"));
 });

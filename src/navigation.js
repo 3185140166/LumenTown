@@ -50,3 +50,16 @@ function residentObservation(w,id){
  const path=destination?mapRoute(n,destination):[];
  return {id:n.id,name:n.name,x:n.x,y:n.y,action:n.action,goal:n.goal,location:n.location,destination:destination?n.destination:null,path};
 }
+
+// Choose readable labels in screen-pixel space without altering actor or map coordinates.
+// Stable priority makes collision handling deterministic; reservations are never hidden.
+function readableMapLabels(candidates,width,height,reserved=[],gap=3){
+ const valid=r=>[r.left,r.top,r.right,r.bottom].every(Number.isFinite)&&r.right>r.left&&r.bottom>r.top;
+ const placed=reserved.filter(valid).slice(),shown=[];
+ const overlaps=(a,b)=>a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom+gap&&a.bottom+gap>b.top;
+ for(const r of [...candidates].sort((a,b)=>b.priority-a.priority||String(a.id).localeCompare(String(b.id)))){
+  if(!valid(r)||r.left<1||r.top<1||r.right>width-1||r.bottom>height-1||placed.some(p=>overlaps(r,p)))continue;
+  placed.push(r);shown.push(r.id);
+ }
+ return shown;
+}
