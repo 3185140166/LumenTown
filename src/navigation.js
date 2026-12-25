@@ -109,6 +109,17 @@ function actorMotion(previous,dx,dy,stride=32,reduced=false){
  return {facing,distance:progress,step,lift:step===0?0:1,moving:moved};
 }
 
+// Cosmetic seasonal accessories reflect only the authoritative weather and
+// actual current activity/visible gait. They do not mutate or shield actors.
+const WEATHER_OUTDOOR_PLACES=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest"]);
+function actorWeatherGear(weather,n,pose,activity=null){
+ if(!n||!["rain","snow"].includes(weather))return null;
+ const traveler=n.id==="player"||typeof n.id==="string"&&n.id.startsWith("remote-");
+ const moving=!!pose?.moving||!!n.destination||n.action==="walk",outdoor=WEATHER_OUTDOOR_PLACES.has(n.location);
+ const exposed=traveler||moving||outdoor&&["wander","socialize","read"].includes(n.action)||weather==="snow"&&outdoor&&n.action==="work";
+ if(!exposed||weather==="rain"&&activity)return null;
+ return weather==="rain"?{kind:"umbrella",label:"☂",labelHeight:36,splash:!!pose?.moving}:{kind:"scarf",label:"❄",labelHeight:21,splash:false};
+}
 // Advance one displayed segment without touching the authoritative tile or pathfinding.
 function advanceActorVisual(p,route,dst,speed,stride,reduced){
  const target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy);

@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -4723,4 +4723,31 @@ test("public star-link is private, actual NPC state is checked, duplicate player
  assert.ok(a.world.npcs.find(n=>n.id==="bai").memory.some(m=>m.type==="starLink"));assert.equal((await call("/api/state","owner")).j.world.player.starLink,undefined);assert.equal(a.model.globalUsed,0);
  const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);
  assert.equal(raw.player,undefined);assert.ok(!raw.events.some(e=>e.kind==="boardGame"));assert.equal(a.world.player.coins,30);
+});
+
+test("weather clothing only follows actual outdoor activity, preserves indoor professions and never mutates state",()=>{
+ const nav=navigationFixture(),w=initialWorld(),n=w.npcs.find(n=>n.id==="bai");
+ const pose={moving:false,step:0},moving={moving:true,step:2};
+ n.action="read";n.location="library";
+ assert.equal(nav.actorWeatherGear("rain",n,pose),null);assert.equal(nav.actorWeatherGear("snow",n,pose),null);
+ assert.equal(nav.actorWeatherGear("clear",n,moving),null);assert.equal(nav.actorWeatherGear("cloud",n,moving),null);
+ assert.equal(nav.actorWeatherGear("rain",n,moving).kind,"umbrella");assert.equal(nav.actorWeatherGear("rain",n,moving).splash,true);
+ assert.equal(nav.actorWeatherGear("snow",n,moving).kind,"scarf");
+ Object.assign(n,{action:"wander",location:"plaza"});const old=JSON.stringify(w),rain=nav.actorWeatherGear("rain",n,pose);
+ assert.equal(rain.kind,"umbrella");assert.equal(rain.splash,false);assert.ok(rain.labelHeight>nav.actorWeatherGear("snow",n,pose).labelHeight);
+ assert.equal(JSON.stringify(w),old);n.action="work";n.location="orchard";
+ assert.equal(nav.actorWeatherGear("rain",n,pose,{kind:"qing"}),null);assert.equal(nav.actorWeatherGear("snow",n,pose,{kind:"qing"}).kind,"scarf");
+ n.location="library";assert.equal(nav.actorWeatherGear("snow",n,pose,{kind:"bai"}),null);
+ assert.equal(nav.actorWeatherGear("rain",{id:"player"},pose).kind,"umbrella");assert.equal(nav.actorWeatherGear("snow",{id:"remote-test"},pose).kind,"scarf");
+ n.destination="cafe";assert.equal(nav.actorWeatherGear("rain",n,pose).kind,"umbrella");
+});
+
+test("original weather accessories draw independently from portraits and keep the face/hat silhouette",()=>{
+ const source=readFileSync("src/client.js","utf8"),start=source.indexOf("function rect("),end=source.indexOf("// Original small job props",start);
+ const ctx=vm.createContext({});vm.runInContext(source.slice(start,end)+";this.sprite=sprite",ctx);
+ const n={id:"bai",color:"#d5b6fa",accent:"#a28ae1"},pose={facing:"south",step:2,lift:1,moving:true};
+ const draw=gear=>{const ops=[],g={save(){},restore(){},translate(){},scale(){},fillRect(...a){ops.push([this.fillStyle,...a])}};ctx.sprite(g,100,100,n,1.75,pose,null,0,gear);return ops};
+ const plain=draw(null),rain=draw({kind:"umbrella",splash:true}),snow=draw({kind:"scarf",splash:false});
+ assert.deepEqual(rain.slice(3,3+plain.length),plain);assert.deepEqual(snow.slice(0,plain.length),plain);
+ assert.ok(rain.some(([,x,y])=>y<=-28&&x<0));assert.ok(snow.some(([color])=>color==="#b6e5f4"));assert.ok(!plain.some(([,x,y])=>y<=-28&&x<0));assert.ok(rain.length>plain.length&&snow.length>plain.length);
 });

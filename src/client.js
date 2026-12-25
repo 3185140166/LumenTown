@@ -1352,8 +1352,9 @@ syncTabSelection(tab);
 /* Pixel world, all art is drawn locally from original geometric primitives. */
 function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
 function rnd(x,y){let z=(x*92837111+y*689287499)>>>0;z=(z^(z>>>13))*1274126177;return ((z^(z>>>16))>>>0)%1000/1000}
-function sprite(g,x,y,n,scale=2,pose=null,activity=null,frame=0){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
+function sprite(g,x,y,n,scale=2,pose=null,activity=null,frame=0,gear=null){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
 const facing=pose?.facing||"south",side=facing==="east"||facing==="west",back=facing==="north",walking=pose?.step||0;
+if(gear?.splash){const side=walking>=0?1:-1;rect(g,side*9-2,10,5,1,"#8fc8dc");rect(g,-side*10,8,2,2,"#a9d9ed");rect(g,side*14,7,2,2,"#b9e7ea")}
 rect(g,-7,8,14,2,"#213c36");g.translate(0,-(pose?.lift||0));if(facing==="west")g.scale(-1,1);
 if(n.id==="bai"){rect(g,-10,-4,5,8,accent);rect(g,5,-4,5,8,accent);rect(g,-8,-7,4,4,color);rect(g,4,-7,4,4,color);rect(g,7,3,5,3,color);rect(g,10,1,2,3,accent)}
 if(n.id==="lan"){rect(g,6,4,6,3,accent);rect(g,10,2,3,5,color)}
@@ -1378,7 +1379,23 @@ if(n.id==="hui"){rect(g,-7,-17,13,4,"#96476e");rect(g,-3,-19,9,3,"#ba7195");rect
 if(n.id==="post"){rect(g,-6,-17,12,4,"#edc35d");rect(g,-9,-13,18,3,"#835738");rect(g,-2,-16,4,2,"#fbefd8");rect(g,4,0,3,8,"#8b5834");rect(g,7,1,5,6,"#a96142");rect(g,7,1,5,2,"#e1b16b");if(!back)rect(g,-5,1,7,2,"#faf0cf")}
 if(n.id==="ye"){rect(g,-8,-5,4,10,"#54467e");rect(g,4,-5,4,10,"#54467e");rect(g,-8,-16,16,3,"#574975");rect(g,-4,-19,9,3,"#7a68a4");rect(g,4,-18,3,3,"#f4d88b");rect(g,8,1,3,6,"#a8d5d9")}
 if(isPlayer){rect(g,-8,-13,16,3,accent);rect(g,-6,-16,12,3,color);rect(g,-4,-17,8,2,"#f8e2a3")}
+// Scarves preserve all face, hair and profession silhouettes. The canopy
+// sits above even tall hats and shares the character palette.
+if(gear?.kind==="scarf"){
+ rect(g,-6,-3,12,3,"#314d65");rect(g,-5,-3,10,2,"#b6e5f4");rect(g,back?-5:3,-1,3,6,"#6bb8d5");rect(g,back?-5:3,3,3,2,"#d7eff7");
+}
 if(activity)drawResidentProp(g,activity.kind,frame);
+if(gear?.kind==="umbrella"){
+ rect(g,9,-23,2,25,"#374351");rect(g,9,0,4,2,"#d1bb8d");
+ // Stepped dome, contrasting panels and scalloped rim.
+ rect(g,-3,-35,10,2,"#374856");rect(g,-7,-33,18,3,"#374856");
+ rect(g,-12,-30,28,4,"#374856");rect(g,-15,-26,34,5,"#374856");
+ rect(g,-2,-34,8,2,color);rect(g,-6,-32,16,3,color);
+ rect(g,-11,-29,26,4,color);rect(g,-14,-25,32,4,accent);
+ rect(g,-10,-27,7,5,accent);rect(g,1,-32,4,10,"#fff0cd");rect(g,10,-27,4,5,color);
+ rect(g,-13,-21,7,2,color);rect(g,-2,-21,8,2,color);rect(g,10,-21,7,2,color);
+ rect(g,1,-36,3,2,"#f2e3bd");
+}
 g.restore()}
 // Original small job props, drawn in the foreground at the hands. The
 // two-frame task motion is decorative and never marks a task as completed.
@@ -1680,11 +1697,11 @@ function currentGreetingIds(w){
  if(w!==greetingWorld){greetingWorld=w;greetingIds=new Set((w?.events||[]).filter(e=>e.at===w.minute&&e.eventType==="neighborGreeting").flatMap(e=>e.participants||[]))}
  return greetingIds;
 }
-function actorLabel(n,x,y,activity=null){
+function actorLabel(n,x,y,activity=null,gear=null){
  let el=actorLabels.get(n.id);
  if(!el){el=document.createElement("span");el.className="actor-name";$("mapLabels").append(el);actorLabels.set(n.id,el)}
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
- const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":activity?activity.icon+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
+ const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":activity?activity.icon+" ":gear?gear.label+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
@@ -1879,7 +1896,8 @@ const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length|
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y};
 const activity=camera.scale>=.65&&!route.length?residentActivityVisual(W,n,p,T):null,pose=activity?{facing:"south",step:0,lift:0}:p.pose;
-sprite(ctx,p.x+spread,p.y-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches));actorLabel(n,p.x+spread,p.y-size*21-6,activity);drawActorEmote(n,p.x+spread,p.y-size*21-6)}
+const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y-size*(gear?.labelHeight||21)-6;
+sprite(ctx,p.x+spread,p.y-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches),gear);actorLabel(n,p.x+spread,labelY,activity,gear);drawActorEmote(n,p.x+spread,labelY)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
