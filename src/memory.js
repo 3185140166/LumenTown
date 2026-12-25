@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -17,6 +17,7 @@ function bookStatus(m){
 }
 function memoryTier(m){
  if(bookStatus(m))return "quest";
+ if(m?.type==="story"&&m.storyId===STORY.id&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="daily"&&m.sourceSnapshot&&typeof m.requestId==="string")return "daily";
  if(m?.type==="chat"&&typeof m.sessionId==="string"&&m.sessionId.startsWith("social-"))return "session";
  return "routine";
@@ -24,7 +25,7 @@ function memoryTier(m){
 function memoryOrder(a,b){return Number(a.at||0)-Number(b.at||0)||a.eventId-b.eventId}
 function retainMemory(records){
  const uniq=new Map();for(const m of records||[])if(m&&Number.isInteger(m.eventId)&&typeof m.text==="string")uniq.set(m.eventId,m);
- const scopes=[{routine:[],quest:[],session:[],daily:[]},{routine:[],quest:[],session:[],daily:[]}];
+ const scopes=Array.from({length:2},()=>Object.fromEntries(Object.keys(MEMORY_LIMITS).map(k=>[k,[]])));
  for(const m of uniq.values())scopes[m.eventId>=MEMORY_PERSONAL_EVENT_BASE?1:0][memoryTier(m)].push(m);
  return scopes.flatMap(scope=>Object.keys(MEMORY_LIMITS).flatMap(t=>scope[t].sort(memoryOrder).slice(-MEMORY_LIMITS[t]))).sort(memoryOrder);
 }
@@ -34,6 +35,8 @@ function remember(n,e,summary){
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
  if(e.eventType==="questAccepted"||e.eventType==="questCompleted"){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
+ }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&e.storyId===STORY.id){
+  Object.assign(m,{type:"story",storyId:STORY.id,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
  }else if(e.eventType==="dailyCompleted"){
   Object.assign(m,{type:"daily",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e)});
  }else if(e.kind==="social"&&e.sessionId){
@@ -57,27 +60,28 @@ function isBookQuery(query){
  const q=normalizeMemoryText(query);
  return /星光故事集|故事集|送书|还书|借书|归还.{0,5}书|书.{0,8}(交|送|给|任务)|(?:交|送|还).{0,6}书/.test(q)||/^(?:我的|那个|这个|主线)?任务(?:进度|完成了吗|怎么样|是什么|呢|？|\?)?[？?。!！]*$/.test(q.trim());
 }
+function isStoryQuery(q){return /月光标本|月光花.{0,18}(?:标本|观星日记)|(?:标本|观星日记).{0,18}月光花|观星日记/.test(normalizeMemoryText(q))}
 function memorySearchText(m){
  return [m.text,m.sourceSnapshot?.text,...(m.evidenceSnapshots||[]).map(e=>e.text),PLACES[m.placeId]?.name].filter(Boolean).join(" ");
 }
 // Relevance gate first; importance and recency can only rank matching items.
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
- const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),memories=retainMemory(n.memory||[]);
- if(!terms.size&&!book)return [];
+ const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),memories=retainMemory(n.memory||[]);
+ if(!terms.size&&!book&&!story)return [];
  const corpus=memories.map(m=>({m,terms:memoryTokens(memorySearchText(m)),status:bookStatus(m)}));
  const df=new Map();for(const term of terms)df.set(term,corpus.filter(x=>x.terms.has(term)).length);
  const deliveryIntent=/交给了|送给了|交给谁|送给谁|完成|归还|上次|上一次|记得/.test(q);
  const acceptIntent=/接取|接受|委托|怎么领|借书/.test(q);
  const result=[];
  for(let i=0;i<corpus.length;i++){
-  const {m,terms:mt,status}=corpus[i],matched=[...terms].filter(t=>mt.has(t)),alias=book&&!!status;
+  const {m,terms:mt,status}=corpus[i],matched=[...terms].filter(t=>mt.has(t)),storyMatch=story&&m.type==="story"&&m.storyId===STORY.id,alias=book&&!!status||storyMatch;
   // A single common action in a multi-term unknown question is not enough evidence.
   const lexical=matched.length>0&&(terms.size===1||matched.length>=2&&matched.length/Math.max(terms.size,1)>=0.16);
   if(!alias&&!lexical)continue;
   const relevance=matched.reduce((sum,t)=>sum+Math.log(1+corpus.length/Math.max(df.get(t)||0,1)),0)+2*matched.length/Math.max(terms.size,1);
-  const aliasScore=alias?10+(deliveryIntent&&status==="complete"?4:acceptIntent&&status==="accepted"?4:status==="complete"?1:0):0;
-  const importance=memoryTier(m)==="quest"?.35:memoryTier(m)==="daily"?.3:memoryTier(m)==="session"?.2:0;
+  const aliasScore=storyMatch?(m.storyStatus==="complete"?15:10):alias?10+(deliveryIntent&&status==="complete"?4:acceptIntent&&status==="accepted"?4:status==="complete"?1:0):0;
+  const importance=["quest","story"].includes(memoryTier(m))?.35:memoryTier(m)==="daily"?.3:memoryTier(m)==="session"?.2:0;
   const recency=corpus.length>1?.24*i/(corpus.length-1):0;
   result.push({m,aliasPriority:alias?1:0,score:relevance+aliasScore+importance+recency});
  }
@@ -86,5 +90,5 @@ function retrieve(n,query,limit=8){
 function recentMemory(n,limit=3){return retainMemory(n.memory||[]).slice().sort(memoryOrder).reverse().slice(0,bound(limit,0,8))}
 function memoryProjection(m){
  const status=bookStatus(m);
- return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
+ return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
 }

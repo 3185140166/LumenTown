@@ -59,7 +59,7 @@ function renderPlayerPanel(){
  if(log.renderedHTML!==messages){log.renderedHTML=messages;const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<40;log.innerHTML=messages;if(nearBottom)log.scrollTop=log.scrollHeight}
 }
 
-function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","off"].includes(s)?s:"book"}catch{return "book"}}
+function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","off"].includes(s)?s:"book"}catch{return "book"}}
 let trackedQuest=loadQuestTracking(),navCache=null,navKey="",wasWalking=false;
 function playerTraveling(){return visualTravel(W?.player,renderPos.player,(walkRoutes.player||[]).length,!!keyPosition||keyboardSending,T)}
 function navigation(){if(!W)return null;const target=questTarget(W,trackedQuest);const k=target?[trackedQuest,W.player.x,W.player.y,target.x,target.y,target.label].join("|"):"none";if(k!==navKey){navKey=k;navCache=questRoute(W,trackedQuest)}return navCache}
@@ -95,7 +95,7 @@ function setControls(){
 }
 function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;model=j.model||model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);const next=route.map(v=>({x:v.x*T+16,y:v.y*T+16}));if(n.id==="player"&&(walkRoutes.player||[]).length)walkRoutes.player=[...walkRoutes.player,...next];else walkRoutes[n.id]=next}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
 async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
-async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
+async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"||type==="story"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute);
@@ -113,7 +113,7 @@ function chatEvidenceHTML(m){
  return "";
 }
 function memoryCard(m){
- const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":"";
+ const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":"";
  const snapshot=m.sourceSnapshot?'<details class="memory-source"><summary>保存的原始记录 #'+esc(m.sourceSnapshot.eventId)+'</summary>'+esc(m.sourceSnapshot.text)+'</details>':"";
  const supporting=m.evidenceSnapshots?.length?'<details class="memory-source"><summary>保存的关联事件 '+m.evidenceSnapshots.map(e=>"#"+esc(e.eventId)).join("、")+'</summary>'+m.evidenceSnapshots.map(e=>'<div>'+esc(e.text)+'</div>').join("")+'</details>':m.evidenceIds?.length?'<div class="evidence">关联事件 ID（旧日志可能已轮转）：'+m.evidenceIds.map(id=>"#"+esc(id)).join("、")+'</div>':"";
  return '<div class="event"><span class="stamp">'+tag+'事件 #'+esc(m.eventId)+' · '+esc(dt(m.at))+'</span>'+esc(m.text)+snapshot+supporting+'</div>';
@@ -127,7 +127,7 @@ function conversationHTML(w){
 }
 function eventHTML(e){
  const social=e.kind==="social"&&e.dialogue;
- const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",festival:"多人活动",weather:"天气日历",meeting:"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
+ const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",festival:"多人活动",weather:"天气日历",meeting:"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
  const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
 }
@@ -225,6 +225,17 @@ function lanternHTML(){
  const lights=Array.from({length:l.goal},(_,i)=>'<span class="lantern-light '+(i<l.count?"lit":"")+'" aria-label="'+(i<l.count?"已点亮":"未点亮")+'">✦</span>').join("");
  return '<section class="quest lantern-card"><div class="row"><span class="eyebrow">第 '+(l.day+1)+' 天 · 公共协作</span><span class="pill">'+(l.complete?"✓ 合作成功":"进行中")+'</span></div><h3 class="quest-title">星灯广场 · 一起点灯</h3><p>三位不同的旅人各点亮一盏星灯，让广场在夜色中发光。</p><div class="lantern-lights">'+lights+'</div><div class="progress"><span style="width:'+l.count/l.goal*100+'%"></span></div><p><b>'+l.count+' / '+l.goal+' 位旅人已贡献</b> · '+(l.joined?"今日已点灯":l.complete?"今日活动已结束":"尚未参与")+'</p><div class="actions"><button id="lanternGo" '+(busy||walking||near?"disabled":"")+'>前往星灯广场</button><button id="lanternLight" class="primary" '+(busy||walking||!near||l.joined||l.complete?"disabled":"")+'>点亮我的星灯</button></div><p class="tiny">'+(walking?"正在行走，请等待到达。":near?"已到广场附近。":"请走到广场 3 格以内。")+' 每人每天仅一次，午夜刷新；不需要星币、物品或 AI 额度。不同旅人不必同时在线。</p></section>';
 }
+function storyQuestHTML(){
+ const s=storyView(W);if(!s)return "";
+ const n=W.npcs.find(n=>n.id===s.npc),nearNPC=n&&isNear(n)&&!playerTraveling(),nearStation=economyNear(s.place),done=s.status==="complete",available=s.status==="available",pressed=s.status==="pressed",steps=["与夜铃谈谈观星日记","准备月光花 ×1，在观星台制作标本","找到夜铃，写下故事结尾"];
+ const at=["available","accepted","pressed","complete"].indexOf(s.status);
+ const buttons=done?'<span class="pill">✓ 已完成一次性章节</span>':questTrackButton("story")+'<button data-story-go '+(busy||playerTraveling()?"disabled":"")+'>前往故事目标</button>'+(available?'<button class="primary" data-story-action="accept" '+(busy||!nearNPC?"disabled":"")+'>接取夜铃的故事</button>':pressed?'<button class="primary" data-story-action="finish" '+(busy||!nearNPC?"disabled":"")+'>与夜铃完成故事</button>':'<button data-open-farm>准备月光花</button><button class="primary" data-story-action="press" '+(busy||!nearStation||s.held<1?"disabled":"")+'>制作月光花标本</button>');
+ return '<section class="quest story-card"><div class="row"><span class="eyebrow">居民专属故事 · 第一章</span><span class="pill">'+(done?"已归档":available?"待接取":pressed?"待回访":"进行中")+'</span></div><h3 class="quest-title">🌼 '+esc(s.title)+'</h3><p>'+esc(s.opening)+'</p><ol>'+steps.map((step,i)=>'<li class="'+(at>i?"done":"")+'">'+step+'</li>').join("")+'</ol><p>夜铃：'+esc(n?npcLocation(n):"未知")+'<br>背包月光花 ×'+s.held+' · 奖励 '+s.reward+' 星币、好感 +'+s.relation+'</p>'+(!available&&!done&&!pressed?'<p class="tiny">需要月光花 ×1；在观星台 3 格内制作标本。只在制作时消耗一朵。</p>':pressed?'<p>'+esc(s.pressed)+'</p>':"")+'<div class="actions">'+buttons+'</div>'+(done?'<div class="story-journal"><b>夜铃的观星日记'+(s.completedAt!==undefined?" · "+dt(s.completedAt):"")+'</b><p>'+esc(s.journal)+'</p><small>'+(s.completionEventId?"真实完成事件 #"+s.completionEventId+" · ":"")+'可向夜铃询问月光标本的故事。</small></div>':'<p class="tiny">不受游戏午夜限制，每个角色仅可完成一次。</p>')+'</section>';
+}
+function storyResidentHTML(n){
+ const s=storyView(W);if(!s||n.id!==s.npc)return "";
+ return '<div class="actions"><button data-open-quests>查看夜铃的月光标本</button>'+(s.status==="available"||s.status==="pressed"?'<button class="primary" data-story-action="'+(s.status==="available"?"accept":"finish")+'" '+(busy||!isNear(n)||playerTraveling()?"disabled":"")+'>'+(s.status==="available"?"接取夜铃的故事":"与夜铃完成故事")+'</button>':"")+'</div>';
+}
 let relationFocus="all",relationPair=null;
 const scoreText=v=>v>0?"+"+v:String(v);
 function relationGraph(net,focus){
@@ -274,11 +285,11 @@ if((W.player.inventory?.honeyBread||0)>0)html+='<button data-economy="gift" data
 
 if((W.player.inventory?.starberryTart||0)>0)html+='<button data-economy="gift" data-item="starberryTart" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送星莓挞 · +'+Math.min(giftPoints(n,"starberryTart"),100-(n.relationships.player||0))+' 好感</button>';
 if((W.player.inventory?.moonflower||0)>0)html+='<button data-economy="gift" data-item="moonflower" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送月光花 · +'+Math.min(giftPoints(n,"moonflower"),100-(n.relationships.player||0))+' 好感</button>';
-html+='</div>'+dailyResidentHTML(n)+'<p class="gift-preference">'+(ITEMS.starberryTart.favorites.includes(n.id)?"♥ 特别喜欢星莓挞，赠送可增加 10 点好感。":"星莓挞礼物可增加 7 点好感。")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
+html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+'<p class="gift-preference">'+(ITEMS.starberryTart.favorites.includes(n.id)?"♥ 特别喜欢星莓挞，赠送可增加 10 点好感。":"星莓挞礼物可增加 7 点好感。")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
 html=lanternHTML();
 }else if(tab==="quests"){
-let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+fruitQuestHTML()+dailyQuestHTML();
+let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+storyQuestHTML()+fruitQuestHTML()+dailyQuestHTML();
 }else if(tab==="bag"){
 html=bagHTML();
 }else if(tab==="farm"){
@@ -305,6 +316,8 @@ document.querySelectorAll("[data-open-farm]").forEach(b=>b.onclick=()=>setTab("f
 document.querySelectorAll("[data-farm-go]").forEach(b=>b.onclick=()=>goFarm(b.dataset.farmGo));
 document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:b.dataset.item}));
 document.querySelectorAll("[data-daily-action]").forEach(b=>b.onclick=()=>act("daily",{operation:b.dataset.dailyAction,day:Number(b.dataset.day),id:b.dataset.request}));
+document.querySelectorAll("[data-story-action]").forEach(b=>b.onclick=()=>act("story",{operation:b.dataset.storyAction,id:STORY.id}));
+document.querySelectorAll("[data-story-go]").forEach(b=>b.onclick=()=>{trackQuest("story");goTracked()});
 document.querySelectorAll("[data-daily-go]").forEach(b=>b.onclick=()=>{trackQuest("daily");goTracked()});
 document.querySelectorAll("[data-house-go]").forEach(b=>b.onclick=()=>goHouse(b.dataset.houseGo));
 document.querySelectorAll("[data-house-buy]").forEach(b=>b.onclick=()=>act("house",{operation:"buy",item:b.dataset.houseBuy}));
@@ -520,10 +533,10 @@ function updateNavigation(){
  go.disabled=!target||!nav.path||busy||walk;
  const goText=target&&!nav.path?.length?"查看任务":"前往目标";if(go.textContent!==goText)go.textContent=goText;
  $("navClear").disabled=trackedQuest==="off";
- for(const id of ["book","fruit","daily"]) {const b=$({book:"navBook",fruit:"navFruit",daily:"navDaily"}[id]);const pressed=String(trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}b.disabled=!questTarget(W,id)}
+ for(const id of ["book","fruit","daily","story"]) {const b=$({book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory"}[id]);const pressed=String(trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}b.disabled=!questTarget(W,id)}
  if(!target){marker.hidden=true;if(status.textContent!==desc)status.textContent=desc;return}
  // Actual moving NPC sprite is the visual anchor; route uses latest server tile.
- const p=["book","daily"].includes(target.kind)?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
+ const p=["book","daily","story"].includes(target.kind)?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
  const sx=camera.ox+(p.x-camera.x)*camera.scale,sy=camera.oy+(p.y-camera.y)*camera.scale;
  const visible=sx>10&&sx<canvas.width-10&&sy>10&&sy<canvas.height-10;
  marker.hidden=!visible;marker.disabled=busy||walk||!nav.path;
@@ -532,7 +545,7 @@ function updateNavigation(){
  if(marker.style.left!==left)marker.style.left=left;if(marker.style.top!==top)marker.style.top=top;
  const text="! "+target.label;if(marker.textContent!==text)marker.textContent=text;
 }
-$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navClear").onclick=()=>trackQuest("off");
+$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navStory").onclick=()=>trackQuest("story");$("navClear").onclick=()=>trackQuest("off");
 $("navGo").onclick=goTracked;$("questMarker").onclick=goTracked;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 function drawWeather(c){

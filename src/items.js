@@ -117,3 +117,19 @@ function dailyView(w){
  const npc=w.npcs?.find(n=>n.id===spec.npc),held=w.player.inventory?.[spec.item]||0;
  return {...spec,day,status,held,npcName:npc?.name||"",remaining:(day+1)*1440-w.minute};
 }
+
+// A permanent, one-time personal story chapter, not a rotating daily request.
+const STORY=Object.freeze({id:"moonflower-journal",npc:"ye",place:"observatory",item:"moonflower",title:"夜铃的月光标本",reward:16,relation:8,
+ opening:"夜铃想把一朵月光花压进观星日记，留下小镇的颜色与一份旅人的心意。",
+ pressed:"月光花的花瓣已经压平，观星日记留下了第一枚标本。请把消息告诉夜铃。",
+ journal:"今天，有一位旅人帮我把月光花压进观星日记。星光不必完全留住，但这份心意可以。"});
+function storyView(w){
+ if(!w?.player)return null;
+ const saved=w.player.story,status=saved?.id===STORY.id&&["accepted","pressed","complete"].includes(saved.status)?saved.status:"available";
+ return {...STORY,status,held:w.player.inventory?.[STORY.item]||0,npcName:w.npcs?.find(n=>n.id===STORY.npc)?.name||"夜铃",
+ ...(status==="complete"&&Number.isSafeInteger(saved.completedAt)?{completedAt:saved.completedAt}:{}),...(status==="complete"&&Number.isSafeInteger(saved.completionEventId)?{completionEventId:saved.completionEventId}:{})};
+}
+function storyContext(w,n){
+ if(n.id!==STORY.npc)return undefined;
+ const s=storyView(w);return s?{id:s.id,title:s.title,status:s.status,...(s.status==="complete"?{journal:s.journal}:{})}:undefined;
+}

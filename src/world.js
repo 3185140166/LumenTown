@@ -225,6 +225,38 @@ function dailyAction(w,data){
  }
  throw Error("未知委托操作。");
 }
+// A three-stage personal story. The flower is consumed only when pressed
+// at the observatory; the final reward and verified memory are granted once.
+function storyAction(w,data){
+ const p=w.player,s=storyView(w),n=w.npcs.find(n=>n.id===STORY.npc),op=data.operation;
+ if(data.id!==STORY.id||(data.quantity!==undefined&&data.quantity!==1))throw Error("故事委托或数量无效。");
+ if(!n)throw Error("夜铃不在小镇。");
+ const nearResident=()=>{if(!near(w,n))throw Error("请走到夜铃当前所在位置附近。")};
+ if(op==="accept"){
+  if(s.status!=="available")throw Error("故事已经接取。");nearResident();
+  p.story={id:STORY.id,status:"accepted",acceptedAt:w.minute};
+  const e=event(w,"story","接取故事委托「"+STORY.title+"」。"+STORY.opening);Object.assign(e,{eventType:"storyAccepted",storyId:STORY.id});
+  remember(n,e,"我请旅行者帮我准备一朵月光花，作为观星日记的标本。");return "夜铃讲述了观星日记的故事。去准备一朵月光花吧。";
+ }
+ if(op==="press"){
+  if(s.status!=="accepted")throw Error("请先接取故事，标本只能制作一次。");
+  if(distance(p,PLACES[STORY.place])>3)throw Error("请前往观星台附近制作标本。");
+  const bag=p.inventory||{},count=bag[STORY.item]||0;if(count<1)throw Error("背包中没有月光花。");
+  recordCollection(p);const next={...bag};if(count===1)delete next[STORY.item];else next[STORY.item]=count-1;p.inventory=next;
+  p.story={...p.story,status:"pressed",pressedAt:w.minute};
+  const e=event(w,"story","在观星台压制月光花标本 ×1，已记录在观星日记。");Object.assign(e,{eventType:"storyPressed",storyId:STORY.id});
+  return STORY.pressed;
+ }
+ if(op==="finish"){
+  if(s.status!=="pressed")throw Error("请先制作标本；故事奖励只可领取一次。");nearResident();
+  const before=n.relationships.player||0;p.coins+=STORY.reward;changeRelationship(n,"player",STORY.relation);
+  const e=event(w,"story","完成故事「"+STORY.title+"」：旅行者制作了月光花标本并告诉夜铃。"+STORY.journal);Object.assign(e,{eventType:"storyCompleted",storyId:STORY.id,reward:STORY.reward});
+  p.story={...p.story,status:"complete",completedAt:w.minute,completionEventId:e.id};
+  remember(n,e,"旅行者帮我把一朵月光花压进观星日记，完成了「"+STORY.title+"」。"+STORY.journal);
+  return "夜铃写下了日记！获得 "+STORY.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
+ }
+ throw Error("未知故事操作。");
+}
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.
@@ -554,6 +586,15 @@ function ruleReply(w,n,q){
  if(/明天.{0,8}(天气|下雨|下雪)|明天会不会(下雨|下雪)/.test(q)){const c=climateForecast(w.minute)[1];return {reply:"明天是"+c.seasonName+"第 "+c.seasonDay+" 天，天气预报是"+c.weatherName+"。"}}
  if(/今天.{0,8}(天气|下雨|下雪)|现在.{0,8}(天气|季节)|什么季节|今天会不会(下雨|下雪)/.test(q)){const c=climateAt(w.minute);return {reply:"现在是"+c.seasonName+"第 "+c.seasonDay+" 天，今天是"+c.weatherName+"。"}}
  const relevant=retrieve(n,q);
+ if(isStoryQuery(q)){
+  if(n.id!==STORY.npc)return {reply:"那是夜铃的观星日记，我没有亲历这个故事。你可以去问夜铃。"};
+  const st=storyView(w),m=relevant.find(m=>m.type==="story"&&m.storyId===STORY.id&&m.storyStatus===(st.status==="complete"?"complete":"accepted"));
+  const evidenceIds=m?[m.eventId]:[];
+  if(st.status==="complete")return {reply:"当然记得！你帮我把一朵月光花压进了观星日记，它还留在那里。这是我们的「夜铃的月光标本」故事。"+STORY.journal,evidenceIds};
+  if(st.status==="pressed")return {reply:"你已经在观星台制作了月光花标本，还没有来告诉我。等你回来，我们一起写完日记。",evidenceIds};
+  if(st.status==="accepted")return {reply:"我们约好了做月光花标本，但还没有完成。带一朵月光花去观星台压制吧。",evidenceIds};
+  return {reply:"我还没有请你制作过那枚月光花标本。如果你愿意，可以来接取我的观星日记故事。"};
+ }
  if(isBookQuery(q)){
   // This private player's authoritative quest state wins even if an old
   // memory has been rotated out. Never invent an event ID.

@@ -13,6 +13,15 @@ function questTarget(w,track){
   const n=w.npcs.find(n=>n.id===d.npc);if(!n||!mapPassable(n.x,n.y))return null;
   return {kind:"daily",id:n.id,x:n.x,y:n.y,label:"找"+n.name+"交付"+ITEMS[d.item].name,name:n.name,radius:3};
  }
+ if(track==="story"){
+  const s=storyView(w);if(!s||s.status==="complete")return null;
+  if(s.status==="accepted"){
+   const p=s.held?MAP_CONFIG.places[s.place]:FARM;
+   return {kind:"story",id:s.held?s.place:"farm",x:p.x,y:p.y,label:s.held?"去观星台制作标本":"去农田准备月光花",name:s.held?p.name:"我的田地",radius:3};
+  }
+  const n=w.npcs.find(n=>n.id===s.npc);if(!n||!mapPassable(n.x,n.y))return null;
+  return {kind:"story",id:n.id,x:n.x,y:n.y,label:s.status==="available"?"找"+n.name+"接取故事":"找"+n.name+"完成故事",name:n.name,radius:3};
+ }
  if(track==="fruit"){
   const stage=w.player.fruitErrand||"available";
   const place=stage==="accepted"?"orchard":["available","carrying"].includes(stage)?"bakery":null;if(!place)return null;
