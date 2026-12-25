@@ -120,6 +120,27 @@ function explorationView(w){
  return {areas,total,count,complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
 }
 
+// A fixed, one-time scenic route. Completing a stamp alone does not advance it.
+const SCENIC_TOUR=Object.freeze({title:"星灯漫游 · 水岸三站",reward:12,stops:Object.freeze([
+ Object.freeze({id:"plaza",note:"从星灯广场开启旅程，观察小镇的灯饰。"}),
+ Object.freeze({id:"pond",note:"沿街道走到星海池塘，记录水边风景。"}),
+ Object.freeze({id:"park",note:"穿过木桥，抵达南岸银杏公园。"})
+])});
+function tourHistory(player){
+ const rows=Array.isArray(player?.tour)?player.tour:[],history=[];
+ for(const [i,stop] of SCENIC_TOUR.stops.entries()){
+  const r=rows[i],prev=history.at(-1);
+  if(!r||r.id!==stop.id||!Number.isSafeInteger(r.at)||r.at<0||!Number.isSafeInteger(r.eventId)||r.eventId<1||prev&&(r.eventId<=prev.eventId||r.at<prev.at))break;
+  history.push({id:r.id,at:r.at,eventId:r.eventId});
+ }
+ return history;
+}
+function tourView(w){
+ const history=tourHistory(w?.player),count=history.length,total=SCENIC_TOUR.stops.length,next=SCENIC_TOUR.stops[count]||null;
+ return {title:SCENIC_TOUR.title,reward:SCENIC_TOUR.reward,history,count,total,complete:count===total,next:next?{...next,name:MAP_CONFIG.places[next.id].name,near:landmarkNear(w?.player,next.id)}:null,
+  stops:SCENIC_TOUR.stops.map((s,i)=>({...s,name:MAP_CONFIG.places[s.id].name,record:history[i]||null}))};
+}
+
 // In-game, fictional letters. Fixed original text and conditions grounded in
 // the current player's authenticated game save. No external mail or messages.
 const TOWN_LETTERS=Object.freeze([

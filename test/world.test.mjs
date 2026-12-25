@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2039,4 +2039,40 @@ test("location guide reports physically nearby versus distant en-route residents
 });
 test("building clicks resolve only actual blocked building footprint, never roads, pond, trees or river",()=>{
  const nav=navigationFixture();assert.equal(nav.placeBuildingAt(4,4),"library");assert.equal(nav.placeBuildingAt(43,12),"postoffice");assert.equal(nav.placeBuildingAt(9,31),"tea");assert.equal(nav.placeBuildingAt(5,7),null);assert.equal(nav.placeBuildingAt(12,15),null);assert.equal(nav.placeBuildingAt(20,21),null);assert.equal(nav.placeBuildingAt(3.5,4),null);
+});
+
+test("scenic tour requires ordered real visits, pays exactly once, and is independent of passport",()=>{
+ const w=initialWorld();assert.equal(tourView(w).count,0);
+ assert.throws(()=>tourAction(w,{place:"park"}),/顺序/);
+ assert.throws(()=>tourAction(w,{place:"__proto__"}),/未知/);
+ explorationAction(w,{place:"plaza"});assert.equal(tourView(w).count,0);
+ tourAction(w,{place:"plaza",reward:10000});assert.equal(tourView(w).count,1);assert.equal(w.player.coins,30);
+ const seq=w.seq;tourAction(w,{place:"plaza"});assert.equal(w.seq,seq);
+ assert.throws(()=>tourAction(w,{place:"pond"}),/3 格内/);
+ movePlayer(w,{x:12,y:16});tourAction(w,{place:"pond"});assert.equal(w.player.coins,30);
+ movePlayer(w,{x:6,y:25});tourAction(w,{place:"park"});assert.equal(w.player.coins,42);
+ const v=tourView(w),e=w.events.find(e=>e.eventType==="tourCompleted");
+ assert.equal(v.complete,true);assert.equal(e.reward,12);assert.deepEqual(e.evidenceIds,v.history.slice(0,2).map(s=>s.eventId));
+ assert.equal(explorationView(w).count,1);assert.equal(navigationFixture().classifyLifeEvent(e,false).scope,"mine");
+ tourAction(w,{place:"park"});assert.equal(w.player.coins,42);assert.equal(w.events.filter(e=>e.eventType==="tourCompleted").length,1);
+ assert.deepEqual(tourView(JSON.parse(JSON.stringify(w))),v);
+});
+test("scenic route rejects blocked coordinates and corrupted nonsequential progress",()=>{
+ const w=initialWorld();w.player.tour=[{id:"pond",at:480,eventId:1}];assert.equal(tourView(w).count,0);
+ tourAction(w,{place:"plaza"});Object.assign(w.player,{x:12,y:15});assert.equal(landmarkNear(w.player,"pond"),false);assert.throws(()=>tourAction(w,{place:"pond"}),/3 格内/);
+});
+test("public scenic reward is personal and atomic under repeated final-stop submissions",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const raw=await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first();
+ a=(await call("/api/action","owner",body(a,"tour",{place:"plaza"}))).j;
+ a=(await call("/api/action","owner",body(a,"move",{x:12,y:16}))).j;
+ a=(await call("/api/action","owner",body(a,"tour",{place:"pond"}))).j;
+ a=(await call("/api/action","owner",body(a,"move",{x:6,y:25}))).j;
+ const request=body(a,"tour",{place:"park"}),rs=await Promise.all([call("/api/action","owner",request),call("/api/action","owner",request)]);
+ assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(tourView(a.world).complete,true);assert.equal(a.world.player.coins,42);assert.equal(tourView(b.world).count,0);assert.equal(b.world.player.coins,30);
+ assert.equal(tourView((await call("/api/state","owner")).j.world).count,0);assert.ok(!b.world.events.some(e=>e.kind==="tour"));assert.ok(b.world.visitors.every(v=>!("tour" in v)));
+ assert.equal(a.model.globalUsed,0);assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),raw);
 });

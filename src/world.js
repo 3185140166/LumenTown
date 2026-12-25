@@ -188,6 +188,20 @@ function explorationAction(w,data){
  player.exploration=[...history,{id,at:w.minute,eventId:e.id}];
  return "已收集「"+PLACES[id].name+"」印章！"+player.exploration.length+"/"+Object.keys(PLACES).length;
 }
+// The ordered route records actual visits, not existing passport stamps.
+function tourAction(w,data){
+ const player=w.player,v=tourView(w),id=data.place;
+ if(typeof id!=="string"||!SCENIC_TOUR.stops.some(s=>s.id===id))throw Error("未知漫游站点。");
+ if(v.history.some(s=>s.id===id))return "该站已经记录，不会重复发放奖励。";
+ if(v.complete||v.next?.id!==id)throw Error("请按漫游路线顺序前往当前站点。");
+ if(!landmarkNear(player,id))throw Error("请先沿可通行路线走到"+v.next.name+" 3 格内。");
+ const completed=v.count+1===v.total;
+ const e=event(w,"tour","旅行者记录了水岸漫游第"+(v.count+1)+"站「"+v.next.name+"」。"+(completed?"漫游完成，获得 "+v.reward+" 星币！":""));
+ Object.assign(e,{eventType:completed?"tourCompleted":"tourStopRecorded",placeId:id,tourStage:v.count+1,...(completed?{reward:v.reward,evidenceIds:v.history.map(s=>s.eventId)}:{})});
+ player.tour=[...v.history,{id,at:w.minute,eventId:e.id}];
+ if(completed)player.coins+=v.reward;
+ return completed?"水岸漫游全部完成！获得 "+v.reward+" 星币。":"已记录第 "+(v.count+1)+" / "+v.total+" 站："+v.next.name;
+}
 // Collection is restricted to the fictional post office, reading travels
 // with the player. All records/events enter only that player's save.
 function townMailAction(w,data){
