@@ -1844,3 +1844,35 @@ test("observer follows real engine movement across steps and stops route at actu
  advance(w,[plan],"ai");const b=nav.residentObservation(w,n.id);assert.equal(b.path.length,4);
  advance(w,[plan],"ai");const c=nav.residentObservation(w,n.id);assert.equal(c.location,"bakery");assert.equal(c.destination,null);assert.equal(c.path.length,0);assert.deepEqual({x:w.player.x,y:w.player.y},{x:12,y:12});
 });
+
+function touchFixture(coarse=false){
+ const buttons=["arrowup","arrowleft","arrowdown","arrowright"].map(dir=>({dataset:{direction:dir},attrs:{},handlers:{},disabled:false,setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.handlers[k]=f},setPointerCapture(id){this.captured=id}}));
+ const controls={hidden:true,querySelectorAll:()=>buttons},toggle={classList:{toggle(){}},setAttribute(){}},doc={hidden:false,handlers:{},addEventListener(k,f){this.handlers[k]=f}},win={handlers:{},matchMedia:q=>({matches:coarse&&q.includes("coarse")}),addEventListener(k,f){this.handlers[k]=f}};
+ const context=vm.createContext({document:doc,window:win,$:id=>id==="touchControls"?controls:id==="touchToggle"?toggle:{open:false},setInterval(){},console});
+ const text=readFileSync("src/client.js","utf8"),start=text.indexOf("const DIRECTIONS="),end=text.indexOf("animate();getState()",start);
+ vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0;function setView(v){mapView=v};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes});`,context);
+ const send=(i,type,id=5,extra={})=>buttons[i].handlers[type]({pointerId:id,button:0,detail:1,preventDefault(){},...extra});
+ return {buttons,controls,toggle,doc,win,send,state:context.state};
+}
+test("touch controls default on coarse pointer, opt in on desktop; shared held input releases on cancel and hide",()=>{
+ const a=touchFixture(true),b=touchFixture();assert.equal(a.controls.hidden,false);assert.equal(b.controls.hidden,true);
+ b.toggle.onclick();assert.equal(b.controls.hidden,false);
+ a.send(0,"pointerdown",1);assert.equal(a.state().mapView,"follow");assert.deepEqual([...a.state().keys],["touch:1"]);assert.equal(a.buttons[0].captured,1);assert.equal(a.buttons[0].attrs["aria-pressed"],"true");
+ a.send(3,"pointerdown",2);assert.deepEqual([...a.state().keys],["touch:1","touch:2"]);
+ a.send(0,"pointercancel",1);assert.deepEqual([...a.state().keys],["touch:2"]);assert.equal(a.buttons[0].attrs["aria-pressed"],"false");
+ a.toggle.onclick();assert.equal(a.controls.hidden,true);assert.equal(a.state().keys.length,0);assert.equal(a.buttons[3].attrs["aria-pressed"],"false");assert.equal(a.state().flushes,1);
+});
+test("touch pointerup/lost capture and blur never leave directions held or duplicate pointer click",()=>{
+ const a=touchFixture(true);
+ a.send(0,"pointerdown",1);a.send(0,"pointerup",1);a.send(0,"click",1);assert.equal(a.state().ticks,1);assert.equal(a.state().keys.length,0);
+ a.send(1,"pointerdown",2);a.send(1,"lostpointercapture",2);assert.equal(a.state().keys.length,0);
+ a.send(0,"click",1,{detail:0});assert.equal(a.state().ticks,3);assert.equal(a.state().keys.length,0);
+ a.send(2,"pointerdown",3);a.win.handlers.blur();assert.equal(a.state().keys.length,0);assert.equal(a.buttons[2].attrs["aria-pressed"],"false");
+ a.send(3,"pointerdown",4);a.doc.hidden=true;a.doc.handlers.visibilitychange();assert.equal(a.state().keys.length,0);
+});
+test("touch cancellation does not clear independently held keyboard key",()=>{
+ const a=touchFixture(true);
+ a.doc.handlers.keydown({key:"w",target:{tagName:"BODY"},preventDefault(){}});
+ a.send(3,"pointerdown",9);a.send(3,"pointerup",9);assert.deepEqual([...a.state().keys],["w"]);
+ a.doc.handlers.keyup({key:"w"});assert.equal(a.state().keys.length,0);
+});

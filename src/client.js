@@ -87,6 +87,7 @@ function setFreePaused(v){freePaused=v;try{sessionStorage.setItem("lumen-free-pa
 function stopPlanTimer(){if(planTimer)clearInterval(planTimer);planTimer=null}
 function stopAuto(msg){if(auto)clearInterval(auto);auto=null;stopPlanTimer();autoGeneration++;if(msg)show(msg);setControls()}
 function setControls(){
+ for(const b of $("touchControls").querySelectorAll("[data-direction]"))b.disabled=!W;
  for(const id of ["step","sync","addNpc","modeAI","modeRule","worldPublic","worldPrivate"])$(id).disabled=busy||!W;
  $("play").disabled=busy||!W||!!auto;$("pause").disabled=!auto;
  $("play").textContent=auto?(mode==="ai"?"AI 自动生活中":"免费生活运行中"):mode==="ai"?"▶ AI 自动生活":"▶ 免费自动生活";
@@ -450,7 +451,7 @@ function startAuto({explicit=false}={}){
 $("sync").onclick=getState;
 async function switchWorld(next){
  if(next===worldMode||busy||keyPosition)return;
- stopAuto();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";setControls();
+ releaseKeys();stopAuto();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";setControls();
  await getState();startAuto();pollPresence();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -716,7 +717,7 @@ canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=ca
 // to the authoritative world. It does not require an LLM call.
 const DIRECTIONS={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
 function rollbackKeyboard(){
- keyQueue=[];keyPosition=null;heldKeys.clear();if(W){renderPos.player={x:W.player.x*T+16,y:W.player.y*T+16};walkRoutes.player=[]}
+ keyQueue=[];keyPosition=null;heldKeys.clear();updateTouchPressed();if(W){renderPos.player={x:W.player.x*T+16,y:W.player.y*T+16};walkRoutes.player=[]}
 }
 async function flushKeyboard(){
  if(keyboardSending||busy||!keyQueue.length||!W)return;
@@ -738,13 +739,41 @@ function keyboardTick(){
  }
  if(keyQueue.length>=2||performance.now()-lastFlush>=220)flushKeyboard();
 }
-function releaseKeys(){heldKeys.clear();flushKeyboard();if(!keyQueue.length&&!keyboardSending)keyPosition=null}
+function releaseKeys(){heldKeys.clear();updateTouchPressed();flushKeyboard();if(!keyQueue.length&&!keyboardSending)keyPosition=null}
+// Pointer controls share keyboard prediction, collision checks and authoritative movePath.
+const touchButtons=Array.from($("touchControls").querySelectorAll("[data-direction]"));
+const touchKey=id=>"touch:"+id;
+function updateTouchPressed(){
+ for(const b of touchButtons){const d=DIRECTIONS[b.dataset.direction];b.setAttribute("aria-pressed",String([...heldKeys].some(([k,v])=>k.startsWith("touch:")&&v===d)))}
+}
+function startDirection(key,d){
+ if(!W||document.hidden||$("newDialog").open||!d||heldKeys.has(key))return false;
+ if(mapView==="resident")setView("follow");
+ heldKeys.set(key,d);updateTouchPressed();keyboardTick();return true;
+}
+function stopDirection(key){if(!heldKeys.delete(key))return;updateTouchPressed();if(!heldKeys.size)releaseKeys()}
+function showTouchControls(show){
+ $("touchControls").hidden=!show;$("touchToggle").classList.toggle("active",show);$("touchToggle").setAttribute("aria-pressed",String(show));
+ if(!show){for(const k of [...heldKeys.keys()])if(k.startsWith("touch:"))stopDirection(k)}
+}
+for(const b of touchButtons){
+ b.addEventListener("pointerdown",e=>{
+  if(e.button!==0||b.disabled||$("touchControls").hidden)return;e.preventDefault();
+  if(startDirection(touchKey(e.pointerId),DIRECTIONS[b.dataset.direction])){
+   try{b.setPointerCapture(e.pointerId)}catch{stopDirection(touchKey(e.pointerId))}
+  }
+ });
+ for(const type of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(type,e=>stopDirection(touchKey(e.pointerId)));
+ b.addEventListener("contextmenu",e=>e.preventDefault());
+ b.addEventListener("click",e=>{if(e.detail!==0||b.disabled||$("touchControls").hidden)return;if(startDirection("touch:accessible",DIRECTIONS[b.dataset.direction]))stopDirection("touch:accessible")});
+}
+$("touchToggle").onclick=()=>showTouchControls($("touchControls").hidden);
+showTouchControls(window.matchMedia("(pointer: coarse)").matches||window.matchMedia("(max-width: 600px)").matches);
 document.addEventListener("keydown",e=>{
  const d=DIRECTIONS[e.key.toLowerCase()];if(!W||!d||$("newDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
- e.preventDefault();if(e.repeat||heldKeys.has(e.key.toLowerCase()))return;if(mapView==="resident")setView("follow");
- heldKeys.set(e.key.toLowerCase(),d);keyboardTick();
+ e.preventDefault();if(e.repeat)return;startDirection(e.key.toLowerCase(),d);
 });
-document.addEventListener("keyup",e=>{if(heldKeys.delete(e.key.toLowerCase())&&!heldKeys.size)releaseKeys()});
+document.addEventListener("keyup",e=>stopDirection(e.key.toLowerCase()));
 window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
 setInterval(keyboardTick,105);
 animate();getState().then(()=>{startAuto();pollPresence()});
