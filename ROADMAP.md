@@ -70,3 +70,5 @@
 - **v0.29.0 地标旅行图鉴**：参考 [Palworld Interactive Map 的地点发现标记](https://github.com/ARXII-13/Palworld-Interactive-Map) 与 [Luanti Game Extras](https://github.com/luanti-org/luanti/issues/7868) 的成就独立入口，原创实现 17 地标个人盖章（必须靠近真实地点）、三大区域、全镇漫游徽章、地图标记和持久化，旧档不伪造历史，公共/个人及玩家私人记录隔离。111 项测试，浏览器真实走到新区、盖章、刷新与切换存档。下一步让特色地点拥有可玩的互动活动。
 
 - **v0.30.0 游戏内星光邮局**：参考 [Mail Framework Mod 的条件信件](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/Letter.cs) 与 [Luanti 游戏内个人邮件存储](https://github.com/mt-mods/mail)，原创四封真实进度解锁的虚构居民信件、邮局实际领取/私人已读状态、事件依据与聊天状态，修复 AI 私聊后 quota 显示。115 项测试及浏览器完整两封信件流程。下一轮可扩展林间茶亭的独立互动与料理。
+
+- **v0.31.0 林间茶亭与星莓茶**：参考 [Custom Crafting Stations 的地点绑定配方](https://github.com/ChroniclerCherry/stardew-valley-mods/blob/master/CustomCraftingStations/docs/README.md)，复用现有权威原料/容量/库存、近距离工位和收藏；原创茶饮与角色偏好，南区图鉴入口，8 项生活物品与 8 项成就。117 项测试、浏览器种植→冲泡→赠礼→刷新成功，真实模型 0 次。后续优先让更多居民拥有可实际观察到的日常活动、任务和独立生活需求。

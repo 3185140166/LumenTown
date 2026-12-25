@@ -89,6 +89,7 @@ function economyAction(w,data){
  if(op==="craft"){
   if(typeof data.recipe!=="string"||!Object.hasOwn(RECIPES,data.recipe)||(data.quantity!==undefined&&data.quantity!==1))throw Error("配方或制作数量无效。");
   const recipe=RECIPES[data.recipe],item=ITEMS[recipe.output];at(recipe.place);
+  if(recipe.place==="tea"&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到林间茶亭附近。");
   const state=recipeStatus(bag,recipe);
   if(state.missing.length)throw Error("缺少制作原料："+state.missing.map(([id,count])=>ITEMS[id].name+" ×"+count).join("、"));
   if(state.full)throw Error(item.name+"已达背包上限。");
@@ -96,7 +97,7 @@ function economyAction(w,data){
    next[id]-=needed;if(next[id]===0)delete next[id];
   }
   next[recipe.output]=(next[recipe.output]||0)+recipe.quantity;
-  return write(stage,next,p.coins,"烘焙"+item.name+" ×"+recipe.quantity+"，消耗"+Object.entries(recipe.inputs).map(([id,count])=>ITEMS[id].name+" ×"+count).join("、")+"。");
+  return write(stage,next,p.coins,recipe.verb+item.name+" ×"+recipe.quantity+"，消耗"+Object.entries(recipe.inputs).map(([id,count])=>ITEMS[id].name+" ×"+count).join("、")+"。");
  }
  if(op==="gift"){
   if(typeof data.item!=="string"||!Object.hasOwn(ITEMS,data.item)||!ITEMS[data.item].gift||(data.quantity!==undefined&&data.quantity!==1))throw Error("赠送商品或数量无效。");

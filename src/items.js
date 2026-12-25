@@ -7,7 +7,8 @@ const ITEMS=Object.freeze({
  moonflower:Object.freeze({name:"月光花",icon:"🌼",description:"慢慢成熟的金色花朵，可出售或送给居民，夜铃、青禾和绘溪尤其喜爱。",sellPrice:10,max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["ye","qing","hui"])}),
  silverfish:Object.freeze({name:"星池银鱼",icon:"🐟",description:"星海池塘的银色小鱼，集市收购。",sellPrice:3,max:20}),
  moonbass:Object.freeze({name:"月湾鲈鱼",icon:"🐠",description:"月湾码头的河鱼，集市收购。",sellPrice:6,max:20}),
- starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])})
+ starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])}),
+ starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"林间茶亭以星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
@@ -26,7 +27,10 @@ function cropView(w){
 }
 
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.
-const RECIPES=Object.freeze({starberryTart:Object.freeze({name:"星莓挞",place:"bakery",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1})});
+const RECIPES=Object.freeze({
+ starberryTart:Object.freeze({name:"星莓挞",place:"bakery",station:"面包房",label:"烘焙制作",verb:"烘焙",story:"收获星莓，再购买蜜果面包，制作成更特别的礼物。制作仅消耗原料，不另收星币。",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1}),
+ starberryTea:Object.freeze({name:"星莓茶",place:"tea",station:"林间茶亭",label:"清泉冲泡",verb:"冲泡",story:"带一颗成熟星莓到南部林间茶亭，使用常驻茶具和免费的清泉水冲泡。无需等居民值班，不另收星币。",inputs:Object.freeze({starberry:1}),output:"starberryTea",quantity:1})
+});
 function recipeStatus(bag,recipe){
  const inventory=bag||{},missing=Object.entries(recipe.inputs).filter(([id,count])=>(inventory[id]||0)<count);
  return {missing,full:(inventory[recipe.output]||0)+recipe.quantity>ITEMS[recipe.output].max};
@@ -57,7 +61,8 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"silverfish",group:"鱼类",hint:"在星海池塘抛竿，等待 30 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"moonbass",group:"鱼类",hint:"在月湾码头抛竿，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
- Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"})
+ Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"}),
+ Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -78,7 +83,8 @@ function collectionView(w){
   badge("friend","暖心邻居","从本版起赠礼给 3 位不同居民","💝",history.gifted.length,3,"people"),
   badge("errand","热心旅人","完成送书和晨露果篮委托","📜",Number(w?.quest?.status==="complete")+Number(w?.player?.fruitErrand==="complete"),2,"quests"),
   badge("collector","生活收藏家","发现 5 种基础生活物品","🏅",["starberry","silverfish","moonbass","honeyBread","starberryTart"].filter(id=>n(id)>0).length,5,"collection"),
-  badge("gardener","丰收园艺师","发现三种不同农作物","🌼",Object.keys(CROPS).filter(id=>n(id)>0).length,3,"farm")
+  badge("gardener","丰收园艺师","发现三种不同农作物","🌼",Object.keys(CROPS).filter(id=>n(id)>0).length,3,"farm"),
+  badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag")
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }

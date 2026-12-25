@@ -894,7 +894,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,7);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,8);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -1511,4 +1511,33 @@ test("model chat receives only the current player's sender-specific fictional le
   b=await act("guest",b,"chat",{npc:"post",message:"你寄给我的来信呢",mode:"ai"});
   assert.deepEqual(hits.map(l=>l[0].status),["read","ready"]);assert.equal(a.model.used,1);assert.equal(b.model.used,1);assert.equal(b.model.globalUsed,2);assert.equal(b.model.globalCap,500);assert.equal(b.providerModel,"test");
  }finally{globalThis.fetch=orig}
+});
+
+test("tea pavilion uses a real single-berry recipe and rejects remote, missing and full-bag actions atomically",()=>{
+ const w=initialWorld(),brew=(extra={})=>economyAction(w,{operation:"craft",recipe:"starberryTea",...extra});
+ w.player.inventory={starberry:4,honeyBread:1};assert.throws(()=>brew(),/前往/);movePlayer(w,{x:11,y:34});
+ for(const data of [{quantity:2},{quantity:"1"},{recipe:"__proto__"}])assert.throws(()=>brew(data));
+ const saved=JSON.stringify(w.player);w.player.inventory.starberryTea=20;const full=JSON.stringify(w.player);assert.throws(()=>brew(),/上限/);assert.equal(JSON.stringify(w.player),full);delete w.player.inventory.starberryTea;
+ assert.equal(JSON.stringify(w.player),saved);assert.match(brew({fee:999,price:999,inputs:{},output:"fruitBasket"}),/冲泡星莓茶/);assert.deepEqual(w.player.inventory,{starberry:3,honeyBread:1,starberryTea:1});assert.equal(w.player.coins,30);
+ brew();brew();assert.ok(collectionView(w).badges.find(b=>b.id==="tea").earned);assert.equal(collectionView(w).badges.find(b=>b.id==="collector").value,2);assert.equal(collectionView(w).entries.find(e=>e.id==="starberryTea").count,3);
+ brew();const before=JSON.stringify(w.player);assert.throws(()=>brew(),/缺少/);assert.equal(JSON.stringify(w.player),before);
+ const cheng=w.npcs.find(n=>n.id==="cheng");movePlayer(w,cheng);economyAction(w,{operation:"gift",item:"starberryTea",npc:cheng.id});
+ assert.equal(cheng.relationships.player,9);assert.ok(cheng.memory.some(m=>m.text.includes("星莓茶")));assert.equal(w.player.inventory.starberryTea,3);
+ const bai=w.npcs.find(n=>n.id==="bai");movePlayer(w,bai);economyAction(w,{operation:"gift",item:"starberryTea",npc:bai.id});assert.equal(bai.relationships.player,6);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="starberryTea").count,4);assert.equal(w.player.coins,30);
+});
+
+test("public tea crafting and gift evidence stay personal and concurrent brews commit only once",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:34,y:18});a=await act("owner",a,"farm",{operation:"plant"});
+ for(let i=0;i<3;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep")}
+ a=(await call("/api/state?world=public","owner")).j;a=await act("owner",a,"farm",{operation:"harvest"});a=await act("owner",a,"move",{x:11,y:34});
+ const same=body(a,"economy",{operation:"craft",recipe:"starberryTea"});const results=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.deepEqual(a.world.player.inventory,{starberry:1,starberryTea:1});assert.equal(a.world.player.coins,26);
+ const post=a.world.npcs.find(n=>n.id==="post");a=await act("owner",a,"move",{x:post.x,y:post.y});a=await act("owner",a,"economy",{operation:"gift",item:"starberryTea",npc:post.id});
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(a.world.player.inventory.starberryTea,undefined);assert.equal(a.world.npcs.find(n=>n.id==="post").relationships.player,9);assert.ok(a.world.npcs.find(n=>n.id==="post").memory.some(m=>m.text.includes("星莓茶")));
+ assert.equal(b.world.player.inventory.starberryTea,undefined);assert.equal(b.world.player.coins,30);assert.equal(b.world.npcs.find(n=>n.id==="post").relationships.player,0);assert.ok(!b.world.events.some(e=>e.text.includes("星莓茶")));assert.equal(a.model.globalUsed,0);
+ assert.equal(collectionView(a.world).entries.find(e=>e.id==="starberryTea").count,1);assert.equal(collectionView(b.world).entries.find(e=>e.id==="starberryTea").count,0);
 });
