@@ -79,6 +79,7 @@ function classifyLifeEvent(e,publicWorld){
  const make=(category,label,highlight=false)=>({scope,category,label,highlight});
  if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social","会话结束",true);
  if(type==="professionComplete")return make("activity","职业完成",true);
+ if(type==="homeMeal")return make("activity","实际用餐",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);
  if(type==="recoveryStarted")return make("activity","开始休整");
  if(type==="npcTrade")return make("market","实际成交",true);

@@ -16,7 +16,7 @@ const LOCS=Object.keys(PLACES);
 const bound=(v,min,max)=>Math.max(min,Math.min(max,v));
 const sText=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
 function clockDisplay(t){return "第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor((t%1440)/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
-function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,memory:[],relationships:{player:0},chat:[]}}
+function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,satiety:SATIETY_INITIAL,memory:[],relationships:{player:0},chat:[]}}
 function initialWorld(){return {schema:3,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30,inventory:{},fruitErrand:"available"},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
 // Upgrade only older saves, preserving every existing resident and player-owned field.
 function migrateWorld(w){
@@ -660,6 +660,7 @@ function moveNPC(w,n,d,source){
   Object.assign(e,{eventType:"recoveryComplete",npcId:n.id,placeId:n.location,evidenceIds:[n.recovery.eventId],evidenceSnapshots:w.events.filter(x=>x.id===n.recovery.eventId&&x.eventType==="recoveryStarted"&&x.npcId===n.id).map(eventSnapshot)});
   remember(n,e);delete n.recovery;n.goal=PLACES[n.location].name+" · 休整完成，下一时段继续生活";
  }
+ n.satiety=bound(residentSatiety(n)-(n.action==="rest"?1:2),0,100);
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
 }
@@ -733,7 +734,7 @@ function shoppingStock(w){
 }
 function shoppingEligible(w,n,plan,traveling=false){
  const day=Math.floor(w.minute/1440),hour=w.minute%1440/60,account=residentMarketView(n);
- if(!shoppingStock(w)||!n||n.id==="mi"||n.energy<(traveling?25:35)||n.energy>75||account.coins<NPC_BREAD_PRICE||account.lastPurchaseDay===day||shoppingBlocked(w,n)||hour<8||hour>=20||!freePlan(plan))return null;
+ if(!shoppingStock(w)||!n||n.id==="mi"||n.energy<(traveling?25:35)||n.energy>75&&!residentHungry(n)||account.coins<NPC_BREAD_PRICE||account.lastPurchaseDay===day||shoppingBlocked(w,n)||hour<8||hour>=20||!freePlan(plan))return null;
  if(!traveling&&(n.destination||n.lastShoppingAttemptDay===day||plan.destination==="bakery"))return null;
  const routine=rulesDecisions(w).find(d=>d.id===n.id);
  if(!freePlan(routine))return null;
@@ -743,7 +744,7 @@ function shoppingEligible(w,n,plan,traveling=false){
 }
 function shoppingCandidates(w,plans){
  if(w.shoppingTrip)return [];
- return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
+ return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>Number(residentHungry(w.npcs.find(n=>n.id===b.id)))-Number(residentHungry(w.npcs.find(n=>n.id===a.id)))||a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
 }
 function shoppingPlans(w,plans,requestedId=null,allowRule=true){
  let trip=w.shoppingTrip;
@@ -758,12 +759,12 @@ function shoppingPlans(w,plans,requestedId=null,allowRule=true){
   }
  }
  if(!trip){
-  const candidates=shoppingCandidates(w,plans),choice=requestedId?candidates.find(c=>c.id===requestedId):allowRule?candidates[0]:null;
+  const candidates=shoppingCandidates(w,plans),choice=requestedId?candidates.find(c=>c.id===requestedId):allowRule?candidates[0]:candidates.find(c=>residentHungry(w.npcs.find(n=>n.id===c.id)));
   if(!choice)return plans;
   const n=w.npcs.find(n=>n.id===choice.id);
-  const e=event(w,"npcMarket",n.name+" 打算前往面包房采购一份面包补充体力（尚未成交）。");Object.assign(e,{eventType:"shoppingIntent",npcId:n.id,placeId:"bakery",origin:requestedId?"ai":"rule"});remember(n,e);
+  const hungry=residentHungry(n),e=event(w,"npcMarket",n.name+" 打算前往面包房采购一份面包"+(hungry?"缓解饥饿":"补充体力")+"（尚未成交）。");Object.assign(e,{eventType:"shoppingIntent",npcId:n.id,placeId:"bakery",origin:requestedId?"ai":"rule",shoppingReason:hungry?"hunger":"energy",satietyAtPlan:residentSatiety(n)});remember(n,e);
   n.lastShoppingAttemptDay=Math.floor(w.minute/1440);
-  trip=w.shoppingTrip={id:n.id,day:n.lastShoppingAttemptDay,origin:requestedId?"ai":"rule",eventId:e.id,expiresTurn:w.turn+SHOPPING_MAX_TURNS};
+  trip=w.shoppingTrip={id:n.id,day:n.lastShoppingAttemptDay,origin:requestedId?"ai":"rule",reason:hungry?"hunger":"energy",eventId:e.id,expiresTurn:w.turn+SHOPPING_MAX_TURNS};
  }
  return plans.map(d=>d.id===trip.id?{id:d.id,destination:"bakery",action:"socialize",goal:SHOPPING_GOAL,say:""}:d);
 }
@@ -776,18 +777,30 @@ function residentMarketTick(w){
  if(!seller)return;
  const shop=residentMarketView(seller);
  if(shop.bread<1||shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE)return;
- const buyer=w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&n.energy<=80&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
-  .sort((a,b)=>Number(b.id===w.shoppingTrip?.id)-Number(a.id===w.shoppingTrip?.id)||a.energy-b.energy||a.id.localeCompare(b.id))[0];
+ const buyer=w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&(n.energy<=80||residentHungry(n))&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
+  .sort((a,b)=>Number(b.id===w.shoppingTrip?.id)-Number(a.id===w.shoppingTrip?.id)||Number(residentHungry(b))-Number(residentHungry(a))||a.energy-b.energy||a.id.localeCompare(b.id))[0];
  if(!buyer)return;
- const purse=residentMarketView(buyer),before=buyer.energy;
+ const purse=residentMarketView(buyer),before=buyer.energy,beforeSatiety=residentSatiety(buyer);
  buyer.energy=bound(buyer.energy+NPC_BREAD_ENERGY,0,100);
- const e=event(w,"npcMarket",buyer.name+" 在面包房自助购买并食用蜜果面包 ×1，向蜜芽支付 "+NPC_BREAD_PRICE+" 星币，体力 +"+(buyer.energy-before)+"。");
+ buyer.satiety=bound(beforeSatiety+SATIETY_BREAD_MEAL,0,100);
+ const e=event(w,"npcMarket",buyer.name+" 在面包房自助购买并食用蜜果面包 ×1，向蜜芽支付 "+NPC_BREAD_PRICE+" 星币，体力 +"+(buyer.energy-before)+"，饱腹 +"+(buyer.satiety-beforeSatiety)+"。");
  const trip=w.shoppingTrip?.id===buyer.id?w.shoppingTrip:null;
- Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before,...(trip?{shoppingOrigin:trip.origin,evidenceIds:[trip.eventId],evidenceSnapshots:w.events.filter(x=>x.id===trip.eventId&&x.eventType==="shoppingIntent").map(eventSnapshot)}:{})});
+ Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before,satietyGained:buyer.satiety-beforeSatiety,...(trip?{shoppingOrigin:trip.origin,evidenceIds:[trip.eventId],evidenceSnapshots:w.events.filter(x=>x.id===trip.eventId&&x.eventType==="shoppingIntent").map(eventSnapshot)}:{})});
+ buyer.lastMeal={source:"bread",at:w.minute,eventId:e.id,gained:buyer.satiety-beforeSatiety};
  if(trip){delete w.shoppingTrip;buyer.goal="采购完成 · 已食用蜜果面包";}
  buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};
  seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,bread:shop.bread-1,lastTradeEventId:e.id};
  recordNPCMarket(w,e);remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
+}
+// One non-tradable household ration per game day; never contributes to market
+// stock, player inventory, or wages. Only an actual rest at the home tile eats it.
+function residentHomeMeal(w,n){
+ const home=PLACES[n.home],day=Math.floor(w.minute/1440),before=residentSatiety(n);
+ if(!home||n.destination||n.location!==n.home||n.x!==home.x||n.y!==home.y||n.action!=="rest"||!residentHungry(n)||n.lastHomeMealDay===day)return;
+ n.satiety=bound(before+SATIETY_HOME_MEAL,0,100);n.lastHomeMealDay=day;
+ const e=event(w,"meal",n.name+" 在"+home.name+"休息时食用每日家中简餐，饱腹 +"+(n.satiety-before)+"。");
+ Object.assign(e,{eventType:"homeMeal",npcId:n.id,placeId:n.home,satietyGained:n.satiety-before,mealDay:day});
+ n.lastMeal={source:"home",at:w.minute,eventId:e.id,gained:n.satiety-before};remember(n,e);
 }
 // Credit only a full uninterrupted, stationary 30-minute interval, once
 // daily at the resident's named workplace. An AI's claimed goal is not evidence.
@@ -822,7 +835,7 @@ function archiveResidentDiaries(w,day){
  }
 }
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute)}
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
 socialExchange(w,exchange,source);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
@@ -831,7 +844,7 @@ socialExchange(w,exchange,source);
   Object.assign(opened,{eventType:"aiCommissionOpened",requestId:offer.id,requestDay:today.day,npcId:offer.npc,evidenceIds:[offer.planningEventId]});remember(issuer,opened)}
  if(Array.isArray(w.aiDailyRequests))w.aiDailyRequests=w.aiDailyRequests.filter(r=>r.day>=today.day&&r.day<=today.day+1).slice(-2);
  }
- w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
+ w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息、体力和饱腹需求安排活动。"};return w}
 // A model result is a short-lived set of inputs, not a replacement world snapshot.
 // A free authoritative tick consumes those intents and revalidates the current roster.
 // Speech and optional exchange are one-shot; destinations may persist over 18 ticks; group intent is one-shot.
@@ -940,6 +953,9 @@ function ruleReply(w,n,q){
  if(/^(?:你)?(?:现在|目前)?(?:体力(?:怎么样|如何|多少)|累不累|累吗|在休整吗)[？?。!！]*$/.test(q))return {reply:"我现在的体力是 "+n.energy+"/100。"+(n.recovery?(n.destination?"正在前往":"正在")+" "+PLACES[n.recovery.place].name+" 休整，恢复到 "+RECOVERY_END+" 才继续今天的安排。":n.energy<RECOVERY_START?"有些累，接下来需要休息。":"目前没有紧急休整安排。")};
  if(/^(?:你)?(?:今天|今日)(?:的)?(?:工作(?:完成了吗|做完了吗|进展如何|怎么样)|职业活动(?:完成了吗|进展如何|怎么样))[？?。!！]*$/.test(q)){
   const v=professionView(w,n);return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
+ }
+ if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  const diaryQuery=q.match(/^(?:你)?(?:昨天(?:的)?(?:日记|做了什么|经历了什么)|第([1-9][0-9]{0,5})天(?:的)?日记)[？?。!！]*$/);
  if(diaryQuery){

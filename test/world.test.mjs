@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1931,4 +1931,38 @@ test("life journal excludes private records from town highlights, and can displa
  const privateEvents={events:[work,shared,{...one,id:100},{...two,id:101}]};
  assert.deepEqual([...nav.lifeEventFeed(privateEvents,false,"mine")].map(x=>x.event.id),[101,100]);
  assert.deepEqual([...nav.lifeEventFeed(privateEvents,false,"highlights")].map(x=>x.event.id),[98]);
+});
+
+test("hungry high-energy resident initiates a real shopping trip, does not eat until arrival and restores satiety once",()=>{
+ const {w,mi,hui}=shoppingFixture();hui.energy=95;hui.satiety=32;
+ assert.equal(shoppingCandidates(w,rulesDecisions(w))[0].id,hui.id);
+ const initial=residentMarketView(mi);advanceLife(w,1000);
+ assert.equal(w.shoppingTrip.reason,"hunger");assert.equal(hui.satiety,30);assert.equal(residentMarketView(mi).bread,initial.bread);
+ assert.equal(w.events.find(e=>e.eventType==="shoppingIntent").shoppingReason,"hunger");assert.equal(hui.lastMeal,undefined);
+ advanceLife(w,8000);assert.equal(hui.satiety,28);assert.equal(hui.lastMeal,undefined);
+ advanceLife(w,15000);assert.equal(hui.satiety,66);assert.equal(residentMarketView(mi).bread,initial.bread-1);assert.equal(residentMarketView(hui).coins,1);
+ const e=w.events.find(e=>e.eventType==="npcTrade");assert.equal(e.satietyGained,40);assert.equal(hui.lastMeal.eventId,e.id);assert.equal(residentNeedView(hui).hungry,false);assert.match(ruleReply(w,hui,"你饿吗").reply,/66\/100.*蜜果面包/);
+ advanceLife(w,22000);assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,1);assert.ok(npcLedgerView(w).days[0].balanced);assert.equal(w.player.coins,30);
+});
+test("legacy appetite initializes prospectively and household meals require actual rest at home without market goods or repeat credits",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="bai");w.npcs=[n];delete n.satiety;w.minute=21*60+30;
+ const step=(destination,action)=>advance(w,[{id:n.id,destination,action,goal:"测试"}],"rule");
+ assert.equal(residentSatiety(n),90);step(n.home,"rest");assert.equal(n.satiety,89);assert.equal(n.lastMeal,undefined);
+ n.satiety=35;step(n.home,"read");assert.equal(n.satiety,33);assert.equal(n.lastMeal,undefined);
+ step(n.home,"rest");assert.equal(n.satiety,92);const meal=w.events.find(e=>e.eventType==="homeMeal");assert.equal(meal.satietyGained,60);assert.equal(n.lastMeal.eventId,meal.id);assert.equal(n.memory.find(m=>m.eventId===meal.id).type,"meal");
+ n.satiety=35;step(n.home,"rest");assert.equal(n.satiety,34);assert.equal(w.events.filter(e=>e.eventType==="homeMeal").length,1);
+ assert.equal(residentMarketView(n).coins,0);assert.equal(w.player.coins,30);assert.ok(npcLedgerView(w).days[0].balanced);
+ assert.equal(residentNeedView(JSON.parse(JSON.stringify(n))).lastMeal.eventId,meal.id);assert.equal(ruleReply(w,n,"你饿不饿").evidenceIds[0],meal.id);
+ step(n.home,"rest");assert.equal(w.events.filter(e=>e.eventType==="homeMeal").length,2); // midnight, new ration
+});
+test("public hunger and meal are shared atomically with independent player wallets",async()=>{
+ const {db,call}=cadenceFixture();await call("/api/state?world=public","owner");
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1320,'$.npcs[0].satiety',35), last_step_ms=0 WHERE id=1").bind().run();
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});
+ const rr=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(rr.every(r=>r.status===200));
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const av=residentNeedView(a.world.npcs[0]);assert.deepEqual(av,residentNeedView(b.world.npcs[0]));assert.equal(av.satiety,94);
+ assert.equal(a.world.events.filter(e=>e.eventType==="homeMeal"&&e.npcId==="bai").length,1);assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);
+ assert.equal(residentSatiety((await call("/api/state","owner")).j.world.npcs[0]),90);
 });

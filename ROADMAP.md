@@ -94,3 +94,5 @@
 - **v0.41.0 清晰地图标签与居民定位**：参考 [Mapbox 标签碰撞与优先级](https://docs.mapbox.com/help/dive-deeper/optimize-map-label-placement/) 与 [AI Town 权威地图状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创屏幕像素避让和当前居民地点列表；145 项测试，实测标签重叠 2→0 且一键观察不改变旅人位置。下一步优先玩法纵深，例如居民独立需求/购物或居民动态事件筛选。
 
 - **v0.42.0 生活亮点与事件日志**：基于实际96步无玩家操作的规则仿真，发现100条事件窗口中普通出发/抵达占比高，容易淹没职业、交易与会话。参考 [W3C 状态消息](https://www.w3.org/WAI/WCAG21/Understanding/status-messages) 的不抢焦点原则，原创结构化事件过滤、真实参与者与证据 ID，保留全部时间顺序与私有记录隔离。148 项测试、浏览器自然模拟与日志到观察验证通过。下一步考虑更有变化的居民自主生活行为。
+
+- **v0.43.0 饱腹与自主用餐**：参考 [Agora 需求驱动贸易](https://github.com/nicolagheza/Agora) 与 [SimTale 个体需求](https://github.com/cookieukw/SimTale)，饱腹独立于体力，实际定时衰减，库存/余额/可达日程约束下的真实采购及每日独立家中简餐；151项测试，浏览器自然饥饿采购及真实用餐通过，无额外模型请求。下一步可观察长期饱腹、职业与物资供需的平衡，并丰富居民独特的自主行为。

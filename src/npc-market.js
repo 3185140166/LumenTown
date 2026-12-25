@@ -25,3 +25,14 @@ function npcLedgerView(w){
  });
  return {now,days,currentDay};
 }
+
+
+// A separate need, not an energy alias. Old records start prospectively with
+// a comfortable level, without fabricating meals or changing existing balances.
+const SATIETY_INITIAL=90,SATIETY_HUNGRY=45,SATIETY_HOME_MEAL=60,SATIETY_BREAD_MEAL=40;
+function residentSatiety(n){return Number.isSafeInteger(n?.satiety)?Math.max(0,Math.min(100,n.satiety)):SATIETY_INITIAL}
+function residentHungry(n){return residentSatiety(n)<=SATIETY_HUNGRY}
+function residentNeedView(n){
+ const satiety=residentSatiety(n),m=n?.lastMeal;
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread"].includes(m.source)?m:null};
+}
