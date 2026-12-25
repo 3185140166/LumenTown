@@ -6,7 +6,7 @@
     "build": "node scripts/assemble.mjs && node scripts/build.mjs",
     "validate": "node scripts/validate-artifact.mjs",
     "dev": "node scripts/dev.mjs",
-    "test": "node --test test/world.test.mjs test/preview.test.mjs",
+    "test": "node --test test/world.test.mjs test/preview.test.mjs test/client-recovery.test.mjs",
     "security:check": "node scripts/check-secrets.mjs"
   },
   "license": "MIT",
