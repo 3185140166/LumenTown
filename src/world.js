@@ -1440,11 +1440,41 @@ function fairResidentTick(w,before,previousMinute,traces){
   remember(n,e);
  }
 }
+// Observe only actual nearby tiles in an already-executed tick. Day/night
+// sightings are independent (three slots × two conditions), no schedule,
+// need, wallet, mood or relationship changes are introduced.
+function residentTrailTick(w,previousMinute,traces){
+ if(!Array.isArray(w.lanternTrail)||!w.lanternTrail.length||w.minute-previousMinute!==30)return;
+ const night=climateAt(w.minute).night;
+ if(night!==climateAt(previousMinute).night)return;
+ const phase=night?"night":"day",radius=trailSightRadius(phase),built=Object.entries(TRAIL_SLOTS).map(([id,slot])=>({id,slot,record:trailRecord(w,id)})).filter(x=>x.record&&x.record.at<=previousMinute);
+ if(!built.length)return;
+ for(const n of w.npcs){
+  if(n.action==="rest"||n.recovery)continue;
+  const trace=traces.get(n.id);
+  if(!trace?.length||trace.length>6||trace.at(-1).x!==n.x||trace.at(-1).y!==n.y||trace.some((p,i)=>!mapPassable(p.x,p.y)||i&&distance(p,trace[i-1])!==1))continue;
+  if(trace.length===1&&(n.destination||!["work","read","socialize","wander"].includes(n.action)))continue;
+  const points=trace.map((p,step)=>({x:p.x,y:p.y,step})).filter(p=>trace.length===1||p.step>0);
+  const candidates=built.filter(({slot})=>points.some(p=>distance(p,slot)<=radius));
+  if(!candidates.length)continue;
+  let history=residentTrailHistory(w,n);
+  for(const {id,slot,record} of candidates){
+   if(history.some(r=>r.slot===id&&r.phase===phase))continue;
+   const observed=points.map(p=>({...p,d:trailSightDistance(p,slot,phase)})).filter(p=>p.d!==null).sort((a,b)=>a.d-b.d||a.step-b.step)[0];
+   if(!observed)continue;
+   const e=event(w,"trailSight",n.name+" "+(night?"夜晚":"白天")+(observed.step?"途经":"在附近活动时")+"看见了月湾灯道「"+slot.name+"」的"+(night?"拾光灯蓝色光晕":"拾光灯")+"。");
+   const snapshot=w.events.find(x=>x.id===record.eventId&&x.at===record.at&&x.eventType==="lanternTrailBuilt"&&x.slotId===id);
+   Object.assign(e,{eventType:"residentTrailSighted",npcId:n.id,slotId:id,placeId:slot.place,phase,observedX:observed.x,observedY:observed.y,traceStep:observed.step,buildEventId:record.eventId,evidenceIds:[record.eventId],evidenceSnapshots:snapshot?[eventSnapshot(snapshot)]:[]});
+   history=[{slot:id,phase,at:e.at,eventId:e.id,buildEventId:record.eventId,x:observed.x,y:observed.y,step:observed.step},...history];n.trailSightings=history;
+   remember(n,e,(night?"夜晚":"白天")+(observed.step?"经过":"在附近活动时")+"月湾灯道「"+slot.name+"」，亲眼看见"+(night?"拾光灯发出的蓝色光晕":"新建的拾光灯")+"。");
+  }
+ }
+}
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -1555,6 +1585,13 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isTrailSightQuery(q)){
+  if(/怎么(?:做|制作|建|捐)|如何(?:制作|建|获得|捐)|在哪里制作|配方/.test(q))return {reply:"在银杏公园拾取落枝、月湾码头拾取圆石，带各1份到齿轮工坊制作拾光灯。可以在协作栏前往空灯位捐建，建成后永久保留。"};
+  if(/(?:建设进度|建了几盏|全部建成|建好了吗|完工了吗)/.test(q)){const count=Object.keys(TRAIL_SLOTS).filter(id=>trailRecord(w,id)).length;return {reply:"当前世界的月湾灯道已建成 "+count+"/3 个灯位。这个进度来自小镇建设记录，并不代表我亲眼看见了每一盏灯。"}}
+  const history=residentTrailHistory(w,n).filter(r=>trailQueryMatches(r.slot,r.phase,q)&&n.memory.some(m=>m.type==="trailSight"&&m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId&&m.evidenceIds?.includes(r.buildEventId)));
+  if(!history.length)return {reply:"我还没有这部分月湾灯道的亲眼见闻记录，不能把建成的灯说成自己亲历。"};
+  return {reply:history.slice(0,3).map(r=>clockDisplay(r.at)+(r.step?"经过":"在附近活动时")+"，我看见了"+TRAIL_SLOTS[r.slot].name+"的"+(r.phase==="night"?"拾光灯蓝色光晕":"拾光灯")+"。").join(" "),evidenceIds:history.slice(0,3).map(r=>r.eventId)};
+ }
  const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
  if(/^(?:你)?(?:现在|目前)?(?:体力(?:怎么样|如何|多少)|累不累|累吗|在休整吗)[？?。!！]*$/.test(q))return {reply:"我现在的体力是 "+n.energy+"/100。"+(n.recovery?(n.destination?"正在前往":"正在")+" "+PLACES[n.recovery.place].name+" 休整，恢复到 "+RECOVERY_END+" 才继续今天的安排。":n.energy<RECOVERY_START?"有些累，接下来需要休息。":"目前没有紧急休整安排。")};

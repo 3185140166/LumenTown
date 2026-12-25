@@ -168,3 +168,5 @@
 - **v0.77.0 进入及切换世界连接恢复**：参考 [MDN AbortSignal.timeout](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static) 的有界请求，沿用 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的服务端权威状态与代际保护思路。原创独立加载卡、有效世界校验、3次有界自动重试并支持手动重试与切换，隐藏未确认旧存档、保留暂停及免费默认。262项测试与隔离浏览器503/401实测。下一步回到可玩内容：为工坊自然材料加入多种实际制作配方和具真实用途的家具，或扩展地图中的可互动场景，避免连续只做可靠性修复。
 
 - **v0.78.0 月湾灯道共同建设**：参考 [AI Town](https://github.com/a16z-infra/ai-town) 的共享世界事务，以及 [Minitest](https://github.com/danil275487/minitest) 的从自然材料到实际建造循环，原创3个南岸永久拾光灯位、近距离真实捐建、个人家具所有权守恒、共享匿名进度、夜间蓝色光晕和真实事件定位。267项测试，隔离浏览器白天捐建与刷新、夜间独立访客视觉验证。下一步让居民在真实夜间到达已建灯道附近时留下可回忆的见闻；不要强制改道、伪造事件或消耗API。
+
+- **v0.79.0 居民真实灯道见闻**：参考 [Generative Agents 感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 的近距离观察去重和 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的基于记忆对话。原创由引擎真实移动格/驻留位置感知，昼夜不同范围、6条独立保留证据、动态协作见闻入口和规则/模型检索。一年自然仿真5条记录且原有行为指标相同；270项测试，浏览器实地问答证据。下一步优先改善桌面地图与长居民面板并行体验（独立滚动、移动屏保持原布局），避免聊天时地图滚出屏幕。

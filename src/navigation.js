@@ -131,6 +131,7 @@ function classifyLifeEvent(e,publicWorld){
  const type=e.eventType;
  const make=(category,label,highlight=false)=>({scope,category,label,highlight});
  if(type==="residentFairVisited")return make("activity","居民节庆见闻",true);
+ if(type==="residentTrailSighted")return make("activity",e.phase==="night"?"居民夜间灯道见闻":"居民灯道见闻",true);
  if(type==="lanternTrailBuilt")return make("activity",e.trailComplete?"月湾灯道建成":"灯道捐建完成",true);
  if(type==="aquariumExhibited")return make("activity","水族展品入驻",true);
  if(type==="travelerCompany")return make("social","旅人陪伴问候",true);
@@ -187,6 +188,7 @@ const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;
+ if(e.eventType==="residentTrailSighted"&&Object.hasOwn(TRAIL_SLOTS,e.slotId)){const s=TRAIL_SLOTS[e.slotId],p={x:e.observedX,y:e.observedY};if(e.placeId===s.place&&trailSightDistance(p,s,e.phase)!==null)return {eventId:e.id,at:e.at,x:p.x,y:p.y,placeId:s.place,name:s.name+"附近",precision:"居民实际观察坐标",step:e.traceStep};}
  if((e.eventType==="lanternTrailBuilt"||e.eventType==="lanternTrailContribution")&&Object.hasOwn(TRAIL_SLOTS,e.slotId)){const s=TRAIL_SLOTS[e.slotId];if(e.placeId===s.place&&e.itemId==="riverLantern")return {eventId:e.id,at:e.at,x:s.x,y:s.y,placeId:s.place,name:s.name+"灯位",precision:"实际建设坐标"};}
  if(e.eventType==="naturalMaterialGathered"&&Object.hasOwn(GATHER_NODES,e.nodeId)){const n=GATHER_NODES[e.nodeId];if(e.placeId===n.place&&e.itemId===n.item)return {eventId:e.id,at:e.at,x:n.x,y:n.y,placeId:n.place,name:ITEMS[n.item].name+"采集点",precision:"实际采集点"};}
  const placeId=social?e.location:EVENT_ACTUAL_PLACES.has(e.eventType)?e.placeId:null;

@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {trailView,trailInstall,gatherView,gatherAction,homeStoryView,fairSocialView,fairSocialHistory,residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentTrailHistory,residentTrailTick,trailView,trailInstall,gatherView,gatherAction,homeStoryView,fairSocialView,fairSocialHistory,residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -3181,4 +3181,66 @@ test("donating one of two owned lanterns preserves the already placed home lante
  assert.equal(trailView(w).available,1);trailInstall(w,{slot:"west"});const h=houseView(w);
  assert.equal(h.owned.riverLantern,1);assert.equal(h.available.riverLantern,0);assert.equal(h.placements["1,1"],"riverLantern");assert.equal(h.storage.sunroot,3);
  movePlayer(w,{x:14,y:24});assert.throws(()=>trailInstall(w,{slot:"bridge"}),/尚未摆放/);
+});
+
+test("natural 28-day residents observe built trail along actual path and night work without changing need or activity counts",()=>{
+ const w=initialWorld();w.player.house={owned:{riverLantern:3}};
+ for(const slot of trailView(w).entries){movePlayer(w,{x:slot.x,y:slot.y});trailInstall(w,{slot:slot.id})}
+ movePlayer(w,{x:12,y:12});const seen=new Set(),counts={},sights=[];let hunger=0,zero=0,low=0;
+ for(let i=0;i<1344;i++){
+  advanceLife(w,1000+i*7000);for(const n of w.npcs){hunger+=+(n.satiety<=45);zero+=+(n.socialLevel===0);low+=+(n.socialLevel<=35)}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);const k=e.eventType||e.kind;counts[k]=(counts[k]||0)+1;
+   if(k==="residentTrailSighted"){sights.push([e.npcId,e.slotId,e.phase,e.traceStep,e.observedX,e.observedY]);const r=w.lanternTrail.find(r=>r.slot===e.slotId);assert.deepEqual(e.evidenceIds,[r.eventId]);assert.ok(r.at<=e.at-30);const s=navigationFixture().lifeEventSite(e);assert.deepEqual([s.x,s.y],[e.observedX,e.observedY]);}
+  }
+ }
+ assert.deepEqual(sights,[["xi","bridge","day",3,14,25],["xi","west","day",4,8,25],["ye","east","day",4,21,25],["xi","bridge","night",0,17,25],["xi","east","night",0,17,25]]);
+ assert.equal(hunger,3890);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(counts.social,281);assert.equal(counts.neighborGreeting,99);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.residentFairVisited,11);
+ const xi=w.npcs.find(n=>n.id==="xi"),ye=w.npcs.find(n=>n.id==="ye");assert.equal(residentTrailHistory(w,xi).length,4);assert.equal(residentTrailHistory(w,ye).length,1);assert.equal(w.player.coins,30);
+ w.events=[];const restored=JSON.parse(JSON.stringify(w)),x=restored.npcs.find(n=>n.id==="xi"),y=restored.npcs.find(n=>n.id==="ye");
+ const reply=ruleReply(restored,x,"见过夜间拾光灯吗");assert.match(reply.reply,/月湾东岸.*蓝色光晕/);assert.match(reply.reply,/月湾桥畔.*蓝色光晕/);assert.equal(reply.evidenceIds.length,2);
+ const m=retrieve(x,"夜里月湾桥畔的拾光灯")[0];assert.equal(m.type,"trailSight");assert.equal(m.phase,"night");assert.equal(m.slotId,"bridge");assert.equal(m.sourceSnapshot.eventId,m.eventId);assert.ok(m.evidenceIds.includes(restored.lanternTrail.find(r=>r.slot==="bridge").eventId));assert.equal(retrieve(y,"见过夜间拾光灯吗").length,0);
+ assert.match(ruleReply(restored,y,"见过夜间拾光灯吗").reply,/没有.*亲眼见闻/);assert.equal(ruleReply(restored,y,"见过夜间拾光灯吗").evidenceIds,undefined);
+});
+test("trail sighting requires real built lamp before full phase tick, actual valid traversed tile or stationary active resident",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.npcs=[n];w.minute=20*60+30;
+ Object.assign(n,{x:10,y:24,action:"wander",location:"park"});delete n.destination;
+ const trace=()=>new Map([[n.id,[{x:n.x,y:n.y}]]]);residentTrailTick(w,w.minute-30,trace());assert.equal(residentTrailHistory(w,n).length,0);
+ w.player.house={owned:{riverLantern:1}};movePlayer(w,{x:8,y:24});trailInstall(w,{slot:"west"});
+ // Lamp was not yet built for this interval.
+ residentTrailTick(w,w.minute-30,trace());assert.equal(residentTrailHistory(w,n).length,0);
+ w.minute+=30;n.action="rest";residentTrailTick(w,w.minute-30,trace());assert.equal(residentTrailHistory(w,n).length,0);
+ n.action="wander";n.recovery={place:"cottage"};residentTrailTick(w,w.minute-30,trace());assert.equal(residentTrailHistory(w,n).length,0);delete n.recovery;
+ residentTrailTick(w,w.minute-30,new Map([[n.id,[{x:5,y:24},{x:10,y:24}]]]));assert.equal(residentTrailHistory(w,n).length,0);
+ residentTrailTick(w,w.minute-30,new Map([[n.id,[{x:10,y:22},{x:10,y:23},{x:10,y:24}]]]));assert.equal(residentTrailHistory(w,n).length,0);
+ residentTrailTick(w,w.minute-30,trace());const v=residentTrailHistory(w,n);assert.equal(v.length,1);assert.equal(v[0].step,0);assert.equal(v[0].phase,"night");
+ w.minute+=30;residentTrailTick(w,w.minute-30,trace());assert.equal(residentTrailHistory(w,n).length,1);
+ // Phase boundary cannot attribute an entire path to the new lighting.
+ w.minute=1440+360;residentTrailTick(w,w.minute-30,trace());assert.equal(residentTrailHistory(w,n).length,1);
+ w.minute+=30;residentTrailTick(w,w.minute-30,new Map([[n.id,[{x:11,y:24},{x:10,y:24}]]]));assert.equal(residentTrailHistory(w,n).length,2);assert.equal(residentTrailHistory(w,n)[0].step,1);
+ // A wrong build reference does not validate even though the location is near.
+ n.trailSightings[0].buildEventId=999999;assert.equal(residentTrailHistory(w,n).length,1);
+});
+test("public residents share grounded lantern observations; private chat evidence and personal world remain isolated",async()=>{
+ const {db,call}=cadenceFixture();for(const id of ["owner","guest"])await call("/api/state?world=public",id);
+ const w=initialWorld();w.player.house={owned:{riverLantern:3}};for(const slot of trailView(w).entries){movePlayer(w,{x:slot.x,y:slot.y});trailInstall(w,{slot:slot.id})}
+ w.events=w.events.filter(e=>e.eventType!=="lanternTrailContribution");delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ for(let i=0;i<23;i++)advanceLife(w,1000+i*7000);await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
+ const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const xi=s=>s.world.npcs.find(n=>n.id==="xi");assert.deepEqual(residentTrailHistory(a.world,xi(a)),residentTrailHistory(b.world,xi(b)));assert.equal(residentTrailHistory(a.world,xi(a)).length,4);
+ assert.equal(a.world.player.trailContributions,undefined);assert.equal(b.world.player.trailContributions,undefined);
+ const body=(x,type,extra)=>({world:"public",revision:x.revision,playerRevision:x.playerRevision,type,...extra});
+ const moved=await call("/api/action","owner",body(a,"move",{x:xi(a).x,y:xi(a).y}));assert.equal(moved.status,200);
+ const chatted=await call("/api/action","owner",body(moved.j,"chat",{npc:"xi",message:"月湾桥畔夜晚见过拾光灯吗",mode:"rule"}));assert.equal(chatted.status,200,JSON.stringify(chatted.j));assert.match(chatted.j.reply,/月湾桥畔.*光晕/);
+ const answer=xi(chatted.j).chat.at(-1);assert.deepEqual(answer.evidenceIds,[residentTrailHistory(chatted.j.world,xi(chatted.j)).find(r=>r.slot==="bridge"&&r.phase==="night").eventId]);
+ const after=(await call("/api/state?world=public","guest")).j;assert.equal(xi(after).chat.length,0);assert.equal(after.model.globalUsed,0);
+ const own=(await call("/api/state","owner")).j;assert.equal(residentTrailHistory(own.world,xi(own)).length,0);
+ // An actual paid-mode request goes through the original model adapter only
+ // with a fully mocked provider. The prompt receives the matching typed
+ // observation, not the owner's private chat or a false visit.
+ const guestMoved=await call("/api/action","guest",body(after,"move",{x:xi(after).x,y:xi(after).y}));assert.equal(guestMoved.status,200);
+ const original=globalThis.fetch;let captured;
+ try{globalThis.fetch=async(_url,options)=>{captured=JSON.parse(JSON.parse(options.body).messages[1].content);return new Response(JSON.stringify({model:"test",choices:[{message:{content:JSON.stringify({reply:"夜间在月湾东岸看见了灯光。"})}}],usage:{total_tokens:26}}),{status:200})};
+  const ai=await call("/api/action","guest",body(guestMoved.j,"chat",{npc:"xi",message:"月湾东岸夜晚见过拾光灯吗",mode:"ai"}));assert.equal(ai.status,200,JSON.stringify(ai.j));assert.equal(ai.j.model.globalUsed,1);
+  assert.equal(captured.relevantMemories.length,1);const m=captured.relevantMemories[0];assert.equal(m.type,"trailSight");assert.equal(m.slotId,"east");assert.equal(m.phase,"night");assert.deepEqual([m.observedX,m.observedY,m.traceStep],[17,25,0]);assert.ok(m.evidenceIds.length);assert.equal(captured.previousChat.length,0);assert.deepEqual(xi(ai.j).chat.at(-1).retrievedIds,[m.eventId]);
+ }finally{globalThis.fetch=original}
 });

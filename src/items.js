@@ -391,6 +391,27 @@ function trailRecord(w,id){
  const raw=history.find(r=>r?.slot===id&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute&&Number.isSafeInteger(r.eventId)&&r.eventId>0);
  return raw?{slot:id,at:raw.at,eventId:raw.eventId}:null;
 }
+// A nearby landmark can be perceived from a walked tile or a standing
+// working/leisure position. At night the light is visible farther away.
+function trailSightRadius(phase){return phase==="night"?5:phase==="day"?3:0}
+function trailSightDistance(point,slot,phase){
+ const radius=trailSightRadius(phase);
+ if(!radius||!point||!slot||!mapPassable(point.x,point.y)||Math.abs(point.x-slot.x)+Math.abs(point.y-slot.y)>radius)return null;
+ const path=mapRoute(point,slot);return path&&path.length<=radius?path.length:null;
+}
+function residentTrailHistory(w,n){
+ const seen=new Set(),out=[];
+ for(const r of Array.isArray(n?.trailSightings)?n.trailSightings:[]){
+  if(!r||typeof r.slot!=="string"||!Object.hasOwn(TRAIL_SLOTS,r.slot)||!["day","night"].includes(r.phase))continue;
+  const slot=TRAIL_SLOTS[r.slot],build=trailRecord(w,r.slot),key=r.slot+"|"+r.phase;
+  if(seen.has(key)||!build||build.eventId!==r.buildEventId||!Number.isSafeInteger(r.at)||r.at<30||r.at>w.minute||build.at>r.at-30||
+   !Number.isSafeInteger(r.eventId)||r.eventId<=build.eventId||!Number.isInteger(r.step)||r.step<0||r.step>5||
+   (climateAt(r.at).night?"night":"day")!==r.phase||climateAt(r.at).night!==climateAt(r.at-30).night||
+   trailSightDistance(r,slot,r.phase)===null)continue;
+  seen.add(key);out.push({slot:r.slot,phase:r.phase,at:r.at,eventId:r.eventId,buildEventId:r.buildEventId,x:r.x,y:r.y,step:r.step});
+ }
+ return out.sort((a,b)=>b.at-a.at||b.eventId-a.eventId);
+}
 function trailView(w){
  const p=w.player,house=houseView(w),receipts=Array.isArray(p.trailContributions)?p.trailContributions:[];
  const entries=Object.entries(TRAIL_SLOTS).map(([id,slot])=>{
