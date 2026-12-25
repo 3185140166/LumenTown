@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1626,4 +1626,55 @@ test("professional activity is shared across public views, counts only engine st
  }
  assert.equal(a.world.events.filter(e=>e.eventType==="professionComplete"&&e.npcId==="mi").length,1);assert.equal(a.model.globalUsed,0);assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);
  const own=(await call("/api/state","owner")).j;assert.equal(professionView(own.world,own.world.npcs[3]).minutes,0);
+});
+
+test("midnight resident diaries summarize actual profession, resident chat and arrival, never private player messages or AI claims",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="mi");w.npcs=[n];w.minute=540;
+ Object.assign(n,{x:28,y:15,location:"bakery",action:"work",energy:90});
+ const step=(action="work")=>advance(w,[{id:n.id,destination:"bakery",action,goal:"已完成未经验证的虚构事件"}],"rule");
+ step();step();const work=professionView(w,n);assert.ok(work.complete);
+ // Only a legitimate shared NPC conversation is an eligible chat memory.
+ const social={id:++w.seq,at:w.minute,kind:"social",sessionId:"social-actual",text:"蜜芽和蓝团的真实对话"};
+ remember(n,social,"我和蓝团聊了面包房：蓝团：今天早上好。");
+ remember(n,{id:++w.seq,at:w.minute,kind:"rule",eventType:"arrival",placeId:"bakery",text:"抵达真实面包坊"});
+ remember(n,{id:++w.seq,at:w.minute,kind:"rule",eventType:"playerChat",text:"PRIVATE diary poison"}, "玩家私聊 PRIVATE diary poison");
+ remember(n,{id:1000000001,at:w.minute,kind:"rule",eventType:"arrival",placeId:"tea",text:"其他玩家私人内容"});
+ assert.equal(diaryHistory(n).length,0);
+ w.minute=1410;step("rest");const d=diaryHistory(n)[0];assert.equal(d.day,0);assert.equal(d.archivedAt,1440);assert.deepEqual(d.facts.map(f=>f.kind),["profession","chat","arrival"]);assert.equal(d.facts[0].eventId,work.eventId);
+ assert.equal(d.facts[1].eventId,social.id);assert.match(d.facts[1].text,/蓝团/);assert.doesNotMatch(JSON.stringify(d),/PRIVATE|私人内容|未经验证|今天早上好/);
+ assert.match(ruleReply(w,n,"昨天做了什么").reply,/面包房烘焙/);assert.deepEqual(ruleReply(w,n,"第1天日记").evidenceIds,d.facts.map(f=>f.eventId));
+ assert.match(ruleReply(w,n,"第2天日记").reply,/没有这一天/);step("rest");assert.equal(diaryHistory(n).length,1);
+ const clone=JSON.parse(JSON.stringify(w));clone.npcs[0].memory=[];assert.deepEqual(diaryHistory(clone.npcs[0]),[d]);
+});
+
+test("only observed days are archived, diary retention is seven days and no player-only day creates a false diary",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.npcs=[n];
+ const tick=()=>advance(w,[{id:n.id,destination:"library",action:"rest",goal:"休息"}],"rule");
+ for(let d=0;d<9;d++){
+  w.minute=d*1440+1410;
+  remember(n,{id:++w.seq,at:w.minute,kind:"rule",eventType:"arrival",placeId:"library",text:"真实抵达图书馆"});
+  tick();
+ }
+ assert.deepEqual(diaryHistory(n).map(d=>d.day),[8,7,6,5,4,3,2]);
+ w.minute=9*1440+1410;remember(n,{id:++w.seq,at:w.minute,kind:"rule",eventType:"playerChat",text:"私聊不应记录"});tick();
+ assert.deepEqual(diaryHistory(n).map(d=>d.day),[8,7,6,5,4,3,2]);
+});
+
+test("shared midnight diaries are synchronized, coalesced under concurrent ticks and exclude private memory and other saves",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ // Player chat is real but not a shared resident-life observation.
+ const mi=a.world.npcs.find(n=>n.id==="mi");
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,{world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:mi.x,y:mi.y});a=await act("owner",a,"chat",{npc:mi.id,mode:"rule",message:"OWNER_PRIVATE_DIARY"});
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',540,'$.npcs[3].action','work'), last_step_ms=0 WHERE id=1").bind().run();
+ for(let i=0;i<2;i++){
+  await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();a=(await call("/api/state?world=public","owner")).j;a=await act("owner",a,"ruleStep",{});
+ }
+ const work=professionView(a.world,a.world.npcs[3]);assert.ok(work.complete);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1410), last_step_ms=0 WHERE id=1").bind().run();
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const da=diaryHistory(a.world.npcs[3]),dbb=diaryHistory(b.world.npcs[3]);assert.equal(da.length,1);assert.deepEqual(da,dbb);assert.equal(da[0].facts[0].eventId,work.eventId);assert.doesNotMatch(JSON.stringify(da),/OWNER_PRIVATE_DIARY/);
+ assert.equal(a.model.globalUsed,0);assert.equal(diaryHistory((await call("/api/state","owner")).j.world.npcs[3]).length,0);
 });

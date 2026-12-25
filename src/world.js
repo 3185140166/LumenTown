@@ -678,10 +678,27 @@ function professionTick(w,n,wasAt,previousMinute){
   Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});remember(n,e);
  }
 }
+// Seal one day only at the actual midnight boundary. The selected facts are
+// explicit, attributable observations; this is a digest, not invented reflection.
+function archiveResidentDiaries(w,day){
+ for(const n of w.npcs){
+  const history=diaryHistory(n);if(history.some(d=>d.day===day))continue;
+  const candidates=n.memory.filter(m=>Math.floor(m.at/1440)===day&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Object.hasOwn(DIARY_KINDS,m.type)).sort(memoryOrder).reverse();
+  const facts=[];
+  for(const kind of ["profession","chat","recovery","arrival"]){
+   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"?m.sourceSnapshot:PLACES[m.placeId]));
+   if(!m)continue;
+   const text=kind==="arrival"?"我实际抵达了"+PLACES[m.placeId].name+"。":kind==="chat"?sText(m.text.split("：")[0],90)+"。":sText(m.text,120);
+   if(text)facts.push({kind,eventId:m.eventId,at:m.at,text});
+   if(facts.length>=3)break;
+  }
+  if(facts.length)n.diaries=[{day,archivedAt:w.minute,facts},...history].slice(0,DIARY_LIMIT);
+ }
+}
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute)}
 socialExchange(w,exchange,source);
- const today=climateAt(w.minute);if(today.day!==previous.day){const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
+ const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
   Object.assign(opened,{eventType:"aiCommissionOpened",requestId:offer.id,requestDay:today.day,npcId:offer.npc,evidenceIds:[offer.planningEventId]});remember(issuer,opened)}
@@ -795,6 +812,12 @@ function ruleReply(w,n,q){
  if(/^(?:你)?(?:现在|目前)?(?:体力(?:怎么样|如何|多少)|累不累|累吗|在休整吗)[？?。!！]*$/.test(q))return {reply:"我现在的体力是 "+n.energy+"/100。"+(n.recovery?(n.destination?"正在前往":"正在")+" "+PLACES[n.recovery.place].name+" 休整，恢复到 "+RECOVERY_END+" 才继续今天的安排。":n.energy<RECOVERY_START?"有些累，接下来需要休息。":"目前没有紧急休整安排。")};
  if(/^(?:你)?(?:今天|今日)(?:的)?(?:工作(?:完成了吗|做完了吗|进展如何|怎么样)|职业活动(?:完成了吗|进展如何|怎么样))[？?。!！]*$/.test(q)){
   const v=professionView(w,n);return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
+ }
+ const diaryQuery=q.match(/^(?:你)?(?:昨天(?:的)?(?:日记|做了什么|经历了什么)|第([1-9][0-9]{0,5})天(?:的)?日记)[？?。!！]*$/);
+ if(diaryQuery){
+  const day=diaryQuery[1]?Number(diaryQuery[1])-1:Math.floor(w.minute/1440)-1,diary=diaryHistory(n).find(d=>d.day===day);
+  if(!diary)return {reply:"我没有这一天可核实的生活日记，不能补写没有记录的经历。"};
+  return {reply:"第 "+(day+1)+" 天的日记记录了："+diary.facts.map(f=>f.text).join(" "),evidenceIds:diary.facts.map(f=>f.eventId)};
  }
  if(/邮局.{0,6}(?:在哪|哪里|怎么走)/.test(q))return {reply:"星光邮局位于小镇东区，在探索地点选「星光邮局」前往即可。"};
  if(/来信|信箱|信件|感谢信|欢迎信|便笺|寄.{0,4}信/.test(q)){

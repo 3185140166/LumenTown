@@ -76,3 +76,5 @@
 - **v0.32.0 居民自主休整**：参考 [Agora 的需求驱动居民](https://github.com/nicolagheza/Agora) 与 [agent-city 的体力和房屋恢复](https://github.com/ErikBjare/agent-city)，原创就近休整、低阈值触发和高阈值恢复，权威位置、实际开始/完成记忆及进度卡；真实模型计划仍由引擎保护，120 项测试和自然一天浏览器验证通过。下一轮考虑更多天气、工作与居民需求之间的可观察联动。
 
 - **v0.33.0 每日职业生活**：参考 [Generative Agents 的实际执行闭环](https://github.com/joonspk-research/generative_agents) 与 [smallville-2 的有界日程执行](https://github.com/rhapsodic-legacy/smallville-2)，原创可验证职业活动与每天完整停留计时，不制造虚假收入和库存；全镇共有进度与个人档案、聊天证据、最近 7 条完成记忆。123 项测试及浏览器工作→记录→聊天→刷新验证。下一轮在实际职业活动基础上考虑居民生活日记/跨日反思或自主经济。
+
+- **v0.34.0 居民日记**：参考 [Generative Agents 记忆、反思与规划](https://arxiv.org/abs/2304.03442) 与其 [开源实现](https://github.com/joonspk-research/generative_agents)，以有界、零额外请求的真实事件摘要为第一步；每日最多三项事实、七份历史、事件依据、对话回忆和模型简短历史上下文，公共私聊严格隔离。126 项测试及午夜归档、询问、刷新浏览器验证通过。下一轮可让职业活动实际推动小镇生产或居民协作。
