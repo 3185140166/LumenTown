@@ -197,7 +197,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="residentForestVisited")return make("activity","东境居民见闻",true);
  if(type==="aspirationCompleted")return make("activity","三日生活目标完成",true);
  if(type==="homeMeal")return make("activity",e.mealOrigin==="homeLunch"?"主动提前用餐":"实际用餐",true);
- if(type==="travelerMeal")return make("activity","旅人分享餐食",true);
+ if(type==="travelerMeal")return make("activity",e.mealOrigin==="cafePantry"?"爱心餐架自主用餐":"旅人分享餐食",true);
+ if(type==="cafePantryStocked")return make("market","爱心餐架已补充",true);
  if(type==="bakerySelfMeal")return make("activity","面包师自家用餐",true);
  if(type==="neighborMeal")return make("activity","居民互助餐食",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);
@@ -244,7 +245,7 @@ function lifeEventSite(e){
  if(e.eventType==="residentTrailSighted"&&Object.hasOwn(TRAIL_SLOTS,e.slotId)){const s=TRAIL_SLOTS[e.slotId],p={x:e.observedX,y:e.observedY};if(e.placeId===s.place&&trailSightDistance(p,s,e.phase)!==null)return {eventId:e.id,at:e.at,x:p.x,y:p.y,placeId:s.place,name:s.name+"附近",precision:"居民实际观察坐标",step:e.traceStep};}
  if((e.eventType==="lanternTrailBuilt"||e.eventType==="lanternTrailContribution")&&Object.hasOwn(TRAIL_SLOTS,e.slotId)){const s=TRAIL_SLOTS[e.slotId];if(e.placeId===s.place&&e.itemId==="riverLantern")return {eventId:e.id,at:e.at,x:s.x,y:s.y,placeId:s.place,name:s.name+"灯位",precision:"实际建设坐标"};}
  if(e.eventType==="naturalMaterialGathered"&&Object.hasOwn(GATHER_NODES,e.nodeId)){const n=GATHER_NODES[e.nodeId];if(e.placeId===n.place&&e.itemId===n.item)return {eventId:e.id,at:e.at,x:n.x,y:n.y,placeId:n.place,name:ITEMS[n.item].name+"采集点",precision:"实际采集点"};}
- const placeId=social?e.location:EVENT_ACTUAL_PLACES.has(e.eventType)?e.placeId:null;
+ const placeId=social?e.location:EVENT_ACTUAL_PLACES.has(e.eventType)||e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"?e.placeId:null;
  const place=Object.hasOwn(MAP_CONFIG.places,placeId)?MAP_CONFIG.places[placeId]:null;
  const encounter=social&&(e.farewellEncounter||e.encounter);
  if(encounter){
@@ -281,7 +282,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
    const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",residentForestVisited:"东境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",bakeryIngredientDonation:"旅人原料援助",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
    if(Object.hasOwn(labels,type)){label=type==="homeMeal"&&e.mealOrigin==="homeLunch"?"主动提前用餐":type==="professionComplete"&&e.completionOrigin==="modelWorkContinuity"?"职业专注完成":labels[type];detail=place}
   }
-  if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}
+  if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label=e.mealOrigin==="cafePantry"?"爱心餐架自主用餐":"旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}
   if(type==="neighborMeal"&&(e.npcId===id||e.donorId===id)&&names.has(e.npcId)&&names.has(e.donorId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="邻里餐食互助";detail=names.get(e.donorId)+" → "+names.get(e.npcId)+" · 饱腹 +"+e.satietyGained}
   if(["npcTrade","npcSupply"].includes(type)&&(e.buyerId===id||e.sellerId===id)&&names.has(e.buyerId)&&names.has(e.sellerId)&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.price)&&e.price>=0){
    label=type==="npcTrade"?"实际成交":"实际原料供货";detail=(e.buyerId===id?"向 "+names.get(e.sellerId)+" 购买":"向 "+names.get(e.buyerId)+" 出售")+ITEMS[e.itemId].name+" · "+e.price+" 星币";

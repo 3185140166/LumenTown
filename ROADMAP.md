@@ -226,3 +226,5 @@
 - **v0.106.0 居民身边快捷互动**：参考 [Gift Taste Helper](https://github.com/catamari/GiftTasteHelper) 的角色礼物偏好信息及 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/tree/main/NPCMapLocations) 的真实位置交互便利性。原创单一地图互动窗接取/交付今日委托、递交当前密封信、按实际库存和偏好赠礼；使用已有权威服务端校验，不重复发奖、无额外模型开销。328项测试，真实浏览器赠礼、种植交付及志愿邮差流程验证。下一轮优先新的生活循环或NPC自主互动。
 
 - **v0.107.0 双田种植与永久扩建**：参考 [farm-idle-unity](https://github.com/funkMonkey4223/farm-idle-unity) 的独立地块与金币开垦、[Luanti crops](https://github.com/minetest-mods/crops) 的多作物生长阶段，原创2块个人田地、12星币一次开垦、独立真实计时/拾取、保留旧crop字段和新增私有crop2。330项测试与实际浏览器双作物错峰成熟、真实收获和刷新验证。下一轮可连接生产、居民实际职业与社区需求，避免过快扩大经济规模。
+
+- **v0.108.0 云朵咖啡馆爱心餐架**：参考 [Needs-based-AI](https://github.com/MaaikeHeyerick/Needs-Based-AI) 的需求驱动环境资源消费和 [Unknown Horizons](https://github.com/unknown-horizons/unknown-horizons) 的实体供应核算。原创单份匿名社区餐架，实际存入且有饥饿居民停下才消耗，和面对面援助共用日限、独立于付费代售、账本新输入项与双版本原子一致性、真实用餐证据。332项测试及自然浏览器跨日实际取用通过，0真实API。下一轮优先真实居民互动/可观察反馈，保持资源守恒。

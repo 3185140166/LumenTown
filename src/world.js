@@ -1241,12 +1241,44 @@ function bakeryDonate(w,data,shared=w){
  w.player.bakeryDonationReceipt={at:w.minute,eventId:own.id,worldEventId:e.id};
  return "已捐赠星莓 ×"+v.quantity+"，进入居民原料库存；等待蜜芽实际烘焙。";
 }
+function cafePantryDonate(w,data,shared=w){
+ const v=cafePantryView({...shared,player:w.player});
+ if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==1)throw Error("捐赠日期或数量已变化，请重新查看。");
+ if(v.reason)throw Error(v.reason);
+ if(!v.near)throw Error("请走到云朵咖啡馆3个可通行格内。");
+ if(v.held<1)throw Error("背包需要实际蜜果面包 ×1。");
+ const ledger=npcLedgerDay(shared),bag={...w.player.inventory};if(--bag.honeyBread===0)delete bag.honeyBread;
+ const e=event(shared,"npcMarket","一位旅人在云朵咖啡馆爱心餐架存放蜜果面包 ×1，尚未有人取用。");
+ Object.assign(e,{eventType:"cafePantryStocked",placeId:"cafe",itemId:"honeyBread",quantity:1});
+ shared.cafePantry={day:v.day,at:shared.minute,eventId:e.id};recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);
+ w.player.inventory=bag;
+ const own=event(w,"economy","你向云朵咖啡馆爱心餐架捐赠蜜果面包 ×1。");
+ Object.assign(own,{eventType:"cafePantryReceipt",placeId:"cafe",quantity:1,evidenceIds:[e.id]});
+ w.player.cafePantryReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id};
+ return "已存放爱心面包 ×1；实际饥饿居民到咖啡馆后可自主取用。";
+}
+// Only an already-present, awake and hungry resident can consume the one
+// donated loaf. No automatic invitation, paid sale, coins, or forced travel.
+function cafePantryTick(w){
+ const r=cafePantryRecord(w);if(!r||r.mealEventId)return;
+ const day=Math.floor(w.minute/1440),n=w.npcs.filter(n=>depotAt(n,"cafe")&&!n.recovery&&["socialize","wander","read"].includes(n.action)&&residentHungry(n)&&n.lastTravelerMealDay!==day&&n.lastMeal?.at!==w.minute)
+  .sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];if(!n)return;
+ const before=residentSatiety(n);n.satiety=Math.min(100,before+SATIETY_BREAD_MEAL);n.lastTravelerMealDay=day;
+ const e=event(w,"meal",n.name+" 在云朵咖啡馆从爱心餐架自主取用一份旅人捐赠的蜜果面包，实际用餐，饱腹 +"+(n.satiety-before)+"（免费）。");
+ Object.assign(e,{eventType:"travelerMeal",mealOrigin:"cafePantry",npcId:n.id,placeId:"cafe",itemId:"honeyBread",satietyGained:n.satiety-before,mealDay:day,evidenceIds:[r.eventId]});
+ n.lastMeal={source:"travelMeal",itemId:"honeyBread",pantry:true,at:w.minute,eventId:e.id,gained:e.satietyGained};
+ w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id};recordNPCMarket(w,e);remember(n,e);
+}
 function recordNPCMarket(w,e){
  const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
  if(e.eventType==="professionComplete"){
   s.wages+=e.npcWage||0;s.berriesHarvested+=e.npcBerriesProduced||0;s.breadBaked+=e.npcBreadProduced||0;
  }else if(e.eventType==="bakeryIngredientDonation"){
   s.berriesDonated=(s.berriesDonated||0)+e.quantity;
+ }else if(e.eventType==="cafePantryStocked"){
+  s.breadDonated=(s.breadDonated||0)+e.quantity;
+ }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"){
+  s.breadEaten++;s.pantryMealCount=(s.pantryMealCount||0)+1;
  }else if(e.eventType==="npcSupply"){
   s.berriesDelivered+=e.quantity;s.supplyPaid+=e.price;s.supplyCount++;
  }else if(e.eventType==="npcBatch"){
@@ -1700,7 +1732,7 @@ function residentTrailTick(w,previousMinute,traces){
 }
 function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
- residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
+ residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
@@ -1901,7 +1933,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的"+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:你)?(?:今年|这次|刚刚|最近)?(?:参加过|参加了|参加)?(?:什么|哪场|哪些)?(?:四季节庆|节庆|花会|水岸会|炉边会|节日)(?:了吗|吗|怎么样|见闻|有哪些|去了没)?[？?。!！]*$/.test(q)){
   const year=climateAt(w.minute).year,history=residentFairHistory(n).filter(r=>climateAt(r.at).year===year);

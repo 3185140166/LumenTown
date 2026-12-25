@@ -13,15 +13,15 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","breadBaked","breadEaten","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","breadBaked","breadDonated","breadEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
 function npcMarketTotals(w){
- const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w);total.bread+=branch.transit+branch.cafe;return total;
+ const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+(pantry&&!pantry.mealEventId?1:0);return total;
 }
 function npcLedgerView(w){
  const now=npcMarketTotals(w),currentDay=Math.floor(w.minute/1440),ledger=Array.isArray(w.npcLedger)?w.npcLedger:[];
  const days=ledger.filter(d=>d&&Number.isSafeInteger(d.day)&&d.day>=0&&d.day<=currentDay&&Number.isSafeInteger(d.from)&&d.from>=d.day*1440&&d.from<(d.day+1)*1440&&d.start&&d.end&&d.stats&&Array.isArray(d.records)).sort((a,b)=>b.day-a.day).slice(0,NPC_LEDGER_LIMIT).map(d=>{
   const stats=Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,Number.isSafeInteger(d.stats[k])&&d.stats[k]>=0?d.stats[k]:0])),end=d.day===currentDay?now:d.end;
-  return {...d,stats,end,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed&&end.bread===d.start.bread+stats.breadBaked-stats.breadEaten};
+  return {...d,stats,end,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten};
  });
  return {now,days,currentDay};
 }
@@ -40,6 +40,19 @@ function bakeryDonationView(w){
  const held=Number.isSafeInteger(w.player?.inventory?.starberry)?w.player.inventory.starberry:0,near=landmarkNear(w.player,"bakery");
  const reason=!m?"面包师暂不可用":r&&!r.batchEventId?"上次援助原料尚待实际制作":r?.day===day?"今日小镇已领取一批旅人原料":stock.lastBatchDay===day?"蜜芽今日已完成加料烘焙":stock.berries>=NPC_SUPPLY_QTY?"原料充足，今暂不需要援助":stock.berries>NPC_BERRY_CAP-NPC_SUPPLY_QTY?"原料库存已满":"";
  return {day,quantity:NPC_SUPPLY_QTY,held,near,stock:stock.berries,record:r,reason,eligible:!reason&&held>=NPC_SUPPLY_QTY&&near,personal:w.player?.bakeryDonationReceipt||null};
+}
+// Anonymous café meal shelf, separate from paid consignment stock.
+function cafePantryRecord(w){
+ const r=w?.cafePantry,validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ if(!r||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!validId(r.eventId))return null;
+ const eaten=Number.isSafeInteger(r.mealAt)&&r.mealAt>=r.at&&r.mealAt<=w.minute&&validId(r.mealEventId)&&r.mealEventId>r.eventId&&typeof r.npcId==="string"&&r.npcId.length>0;
+ return {day:r.day,at:r.at,eventId:r.eventId,...(eaten?{mealAt:r.mealAt,mealEventId:r.mealEventId,npcId:r.npcId}:{})};
+}
+function cafePantryView(w){
+ const record=cafePantryRecord(w),day=Math.floor((w?.minute||0)/1440),stock=record&&!record.mealEventId?1:0;
+ const near=landmarkNear(w?.player,"cafe"),held=Number.isSafeInteger(w?.player?.inventory?.honeyBread)?w.player.inventory.honeyBread:0;
+ const reason=stock?"餐架已有一份爱心面包，等待居民实际取用":record?.day===day?"今日已补充爱心餐架":"";
+ return {day,stock,near,held,record,reason,eligible:!!w?.player&&!reason&&near&&held>=1,personal:w?.player?.cafePantryReceipt||null};
 }
 // A separate need, not an energy alias. Old records start prospectively with
 // a comfortable level, without fabricating meals or changing existing balances.
