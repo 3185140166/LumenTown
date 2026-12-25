@@ -238,6 +238,7 @@ async function publicAction(env,uid,body){
  }
  else if(type==="quest")questAction(w,body.npc);
  else if(type==="economy")extra.receipt=economyAction(w,body);
+ else if(type==="marketOrder"){if(body.revision!==row.revision)throw Object.assign(Error("今日料理订单刚刚变化，请重新同步。"),{status:409});extra.receipt=marketOrderAction(w,body)}
  else if(type==="farm")extra.receipt=farmAction(w,body);
  else if(type==="fish")extra.receipt=fishAction(w,body);
  else if(type==="gather"){if(seasonalGatherNode(body.node)&&body.revision!==row.revision)throw Object.assign(Error("小镇季节和天气已同步，请重新确认采集时机。"),{status:409});extra.receipt=gatherAction(w,body)}
@@ -265,6 +266,6 @@ async function publicAction(env,uid,body){
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const selection=chatMemorySelection(w,n,q),candidates=selection.candidates,m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:selection.relevantMemories,todayActivity:selection.todayActivity,previousChat:selection.todayActivity?[]:n.chat.slice(-6),quest:w.quest,story:storyContext(w,n),daily:dailyContext(w,n),letters:mailContext(w,n),chronicle:chronicleContext(w,n,q),world:selection.todayActivity?[]:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
- await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(["friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness"].includes(type)||type==="gather"&&seasonalGatherNode(body.node))?row.revision:undefined);
+ await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(["friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder"].includes(type)||type==="gather"&&seasonalGatherNode(body.node))?row.revision:undefined);
  return publicResponse(env,uid,extra);
 }

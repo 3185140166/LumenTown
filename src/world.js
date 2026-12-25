@@ -57,6 +57,21 @@ function recordCollection(p,id,count=0,giftedId=null){
  if(giftedId&&!h.gifted.includes(giftedId)&&h.gifted.length<13)h.gifted.push(giftedId);
  p.collection=h;
 }
+// A completed order consumes the actual crafted item once. This is the
+// personal market counter, wholly separate from the resident economy.
+function marketOrderAction(w,data){
+ const v=marketOrderView(w),p=w.player;
+ if(data.day!==v.day||data.item!==v.item||data.quantity!==undefined&&data.quantity!==1)throw Error("今日料理订单已经变化，请重新查看。");
+ if(v.receipt)throw Error("今日料理订单已完成。");
+ if(!v.near)throw Error("请先走到晨曦集市3个可通行格内。");
+ if(!v.held||!Number.isSafeInteger(p.coins)||p.coins<0||p.coins>Number.MAX_SAFE_INTEGER-v.price)throw Error("背包没有今日料理或钱包状态无效。");
+ const next={...p.inventory};if(next[v.item]===1)delete next[v.item];else next[v.item]--;
+ const text="向晨曦集市交付"+ITEMS[v.item].name+" ×1，获得 "+v.price+" 星币。";
+ p.inventory=next;p.coins+=v.price;
+ const e=event(w,"economy",text);Object.assign(e,{eventType:"marketOrderDelivered",placeId:"market",itemId:v.item,quantity:1,price:v.price});
+ p.marketOrders=[{day:v.day,item:v.item,price:v.price,at:e.at,eventId:e.id},...v.history].slice(0,7);
+ return text;
+}
 // A one-time delivery and shop loop. The legacy book quest is untouched.
 function economyAction(w,data){
  const p=w.player,stage=p.fruitErrand||"available",bag=p.inventory||{},op=data.operation;

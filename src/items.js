@@ -51,6 +51,28 @@ const RECIPES=Object.freeze({
  mushroomSoup:Object.freeze({name:"雨露菇汤",place:"cafe",station:"云朵咖啡馆",label:"雨日暖汤",verb:"熬制",story:"春秋雨天白天到银杏公园南侧采集雨露菇，再收获一根日光萝卜，在咖啡馆熬汤。仅消耗原料，给饥饿居民分享可恢复55饱腹。",inputs:Object.freeze({rainMushroom:1,sunroot:1}),output:"mushroomSoup",quantity:1}),
  herbFishStew:Object.freeze({name:"月湾香草鱼煲",place:"cafe",station:"云朵咖啡馆",label:"东境水岸料理",verb:"熬制",story:"在月湾码头钓一条鲈鱼，再到松语泉采集一份松泉薄荷。携带原料到咖啡馆或已布置暖炉的小屋熬煲；收集后的原料不受天气和季节限制。实际分享给饥饿居民最多恢复75饱腹。",inputs:Object.freeze({moonbass:1,pineMint:1}),output:"herbFishStew",quantity:1})
 });
+// A rotating, personal market counter order. These fixed prices reward
+// processing (+2 over raw sale/purchase values), not imaginary NPC demand.
+const MARKET_ORDERS=Object.freeze([
+ Object.freeze({item:"starberryTart",price:9}),
+ Object.freeze({item:"riverSoup",price:8}),
+ Object.freeze({item:"starberryTea",price:6})
+]);
+function marketOrderSpec(day){return Number.isSafeInteger(day)&&day>=0?MARKET_ORDERS[day%MARKET_ORDERS.length]:null}
+function marketOrderHistory(w){
+ const out=[],seen=new Set(),ids=new Set(),day=Math.floor(w.minute/1440);
+ for(const r of Array.isArray(w.player?.marketOrders)?w.player.marketOrders:[]){
+  const spec=marketOrderSpec(r?.day);
+  if(!spec||r.day>day||seen.has(r.day)||ids.has(r.eventId)||r.item!==spec.item||r.price!==spec.price||!Number.isSafeInteger(r.at)||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.eventId)||r.eventId<1)continue;
+  seen.add(r.day);ids.add(r.eventId);out.push({day:r.day,item:r.item,price:r.price,at:r.at,eventId:r.eventId});
+ }
+ return out.sort((a,b)=>b.day-a.day).slice(0,7);
+}
+function marketOrderView(w){
+ const day=Math.floor(w.minute/1440),spec=marketOrderSpec(day),tomorrow=marketOrderSpec(day+1),history=marketOrderHistory(w),receipt=history.find(r=>r.day===day)||null;
+ const held=collectionCount(w.player?.inventory?.[spec.item]),near=landmarkNear(w.player,"market");
+ return {day,...spec,tomorrow,history,receipt,held,near,eligible:!receipt&&near&&held>0};
+}
 function recipeStatus(bag,recipe){
  const inventory=bag||{},missing=Object.entries(recipe.inputs).filter(([id,count])=>(inventory[id]||0)<count);
  return {missing,full:(inventory[recipe.output]||0)+recipe.quantity>ITEMS[recipe.output].max};
