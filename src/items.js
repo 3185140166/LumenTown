@@ -425,6 +425,18 @@ function courierView(w){
  });
  return {records,active,letters,count:records.length,total:COURIER_LETTERS.length,nearOffice:landmarkNear(w?.player,"postoffice")};
 }
+// Read-only context for the map interaction dialog. Live saves determine every
+// offer; the existing economy, daily and courier handlers still authorize writes.
+function quickResidentActions(w,id){
+ const n=w?.npcs?.find(n=>n.id===id),nearby=!!n&&nearbyResidentView(w).some(n=>n.id===id);
+ if(!nearby)return {gifts:[],daily:null,courier:null};
+ const gifts=Object.entries(ITEMS).filter(([id,item])=>item.gift&&Number.isSafeInteger(w.player.inventory?.[id])&&w.player.inventory[id]>0).map(([id,item])=>({
+  id,name:item.name,icon:item.icon,held:w.player.inventory[id],favorite:!!item.favorites?.includes(n.id),gain:Math.max(0,Math.min(giftPoints(n,id),100-(n.relationships?.player||0)))
+ })).sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.gain-a.gain||a.id.localeCompare(b.id));
+ const d=dailyView(w),daily=d?.npc===id&&d.status!=="complete"?{id:d.id,day:d.day,name:d.name,status:d.status,item:ITEMS[d.item].name,held:d.held,reward:d.reward}:null;
+ const c=courierView(w).letters.find(l=>l.active&&l.npc===id),courier=c?{id:c.id,title:c.title,ready:c.ready,wait:c.wait||(!c.near?"请沿可通行路径靠近收件居民":"")}:null;
+ return {gifts,daily,courier};
+}
 function mailContext(w,n){
  return mailView(w).letters.filter(l=>l.sender===n.id).map(l=>({title:l.title,status:l.status,sourceEventId:l.sourceEventId||null}));
 }

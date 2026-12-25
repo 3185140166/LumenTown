@@ -482,7 +482,7 @@ function updateNearbyHUD(){
 }
 function openQuickResident(id){
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===id))return false;
- quickNPC=id;$("quickInput").value="";$("quickStatus").textContent="";$("quickLog").renderedHTML=null;
+ quickNPC=id;$("quickInput").value="";$("quickStatus").textContent="";$("quickLog").renderedHTML=null;$("quickContext").renderedHTML=null;$("quickContext").innerHTML="";
  $("quickDialog").showModal();renderQuickResident();$("quickInput").focus();return true;
 }
 function renderQuickResident(){
@@ -499,6 +499,37 @@ function renderQuickResident(){
  const mushroom=shareMealView(W,n,"mushroomSoup");$("quickMushroom").hidden=!n||mushroom.served||mushroom.satiety>SATIETY_HUNGRY;$("quickMushroom").disabled=!can||!mushroom.eligible;$("quickMushroom").textContent=mushroom.held?"分享雨露菇汤 ×1 · 饱腹 +"+mushroom.gain:"需要雨露菇汤 · 背包为空";
  const soup=shareMealView(W,n,"riverSoup");$("quickSoup").hidden=!n||soup.served||soup.satiety>SATIETY_HUNGRY;$("quickSoup").disabled=!can||!soup.eligible;$("quickSoup").textContent=soup.held?"分享鱼汤 ×1 · 饱腹 +"+soup.gain:"需要暖湾鱼汤 · 背包为空";
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
+ renderQuickContext(n,can);
+}
+function renderQuickContext(n,can){
+ const host=$("quickContext"),v=quickResidentActions(W,n?.id),d=v.daily,c=v.courier;
+ const markup=(d?'<section class="quick-context-card"><b>📋 今日委托 · '+esc(d.name)+'</b><p>奖励 '+d.reward+' 星币 · 需要 '+esc(d.item)+' ×1 · 背包 '+d.held+'</p><button class="primary" data-quick-daily="'+(d.status==="available"?"accept":"deliver")+'" '+(!can||d.status==="accepted"&&d.held<1?"disabled":"")+'>'+(d.status==="available"?"接取今日委托":"交付"+esc(d.item)+" ×1")+'</button></section>':'')+
+ (c?'<section class="quick-context-card"><b>✉ 携带信件 · '+esc(c.title)+'</b><p>'+esc(c.ready?"收件居民已停下，可以亲手交接。":c.wait)+'</p><button class="primary" data-quick-courier '+(!can||!c.ready?"disabled":"")+'>交付密封信</button></section>':'')+
+ (v.gifts.length?'<details class="quick-context-card" id="quickGiftDetails"><summary>🎁 赠送礼物 · '+v.gifts.length+' 种背包物品</summary><p>每次明确选择一份，实际消耗背包物品并记录好感与记忆。</p><div class="quick-gift-list">'+v.gifts.map(g=>'<button data-quick-gift="'+esc(g.id)+'" '+(!can||g.gain===0?"disabled":"")+'>'+esc(g.icon)+' 赠送'+esc(g.name)+' ×1 · '+(g.favorite?"♥ 喜欢 · ":"")+'+'+g.gain+' 好感 · 余 '+g.held+'</button>').join("")+'</div></details>':'');
+ if(host.renderedHTML===markup)return;
+ const opened=$("quickGiftDetails")?.open,prior=document.activeElement?.dataset?.quickGift;
+ host.renderedHTML=markup;host.innerHTML=markup;
+ if(opened&&$("quickGiftDetails"))$("quickGiftDetails").open=true;
+ if(prior)[...host.querySelectorAll('[data-quick-gift]')].find(b=>b.dataset.quickGift===prior&&!b.disabled)?.focus({preventScroll:true});
+ host.querySelectorAll('[data-quick-gift],[data-quick-daily],[data-quick-courier]').forEach(b=>b.onclick=()=>quickContextAction(b));
+}
+async function quickContextAction(b){
+ const id=quickNPC,v=quickResidentActions(W,id);
+ if(nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||b.disabled)return;
+ let type,data,success;
+ if(b.dataset.quickGift!==undefined){
+  const g=v.gifts.find(g=>g.id===b.dataset.quickGift&&g.gain>0);if(!g)return;
+  type="economy";data={operation:"gift",npc:id,item:g.id};success="礼物已送达，背包和好感已更新。";
+ }else if(b.dataset.quickDaily!==undefined){
+  const d=v.daily,op=b.dataset.quickDaily;
+  if(!d||op!==(d.status==="available"?"accept":"deliver")||op==="deliver"&&d.held<1)return;
+  type="daily";data={operation:op,id:d.id,day:d.day};success=op==="accept"?"今日委托已接取。":"委托已交付，奖励已到账。";
+ }else if(b.hasAttribute("data-quick-courier")){
+  if(!v.courier?.ready)return;
+  type="courier";data={operation:"deliver",id:v.courier.id};success="密封信已亲手交付，个人送达凭证已保存。";
+ }else return;
+ const ok=await act(type,data);
+ if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?success:"未执行，请检查最新居民状态与背包。";renderQuickResident()}
 }
 $("quickClose").onclick=()=>$("quickDialog").close();
 $("quickDialog").addEventListener("close",()=>{quickNPC=null;$("quickInput").value="";$("quickStatus").textContent=""});

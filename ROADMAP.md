@@ -222,3 +222,5 @@
 - **v0.104.0 AI 职业连续性保护**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的意图输入与权威状态执行分离，以及 [Generative Agents](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 的规划执行循环。保留已经真实完成前半小时且仍在正确工作时段的职业，仅保护剩余30分钟，随后恢复原有效AI计划；不跨日、不强制额外职业，不打断已有会话及紧急需要。325项测试与隔离本地模拟模型浏览器实际完成职业和继续原路径，0真实API。模型行为质量仍需真实供应商验证，不宣称实测生成质量。
 
 - **v0.105.0 AI闲聊连续性和实际移动状态**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的会话内移动约束、[Needs-based utility AI](https://github.com/Portponky/ponky-needs-ai) 的需求与行动分离。仅双方实地闲暇且原会话未到期时暂缓可选AI离开意图，最多2节拍，结束后继续原计划；兼容旧 walk 意图并在真实抵达后归为散步。327项测试及本地模拟模型浏览器真实会话收尾和抵达验证，0真实API。
+
+- **v0.106.0 居民身边快捷互动**：参考 [Gift Taste Helper](https://github.com/catamari/GiftTasteHelper) 的角色礼物偏好信息及 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/tree/main/NPCMapLocations) 的真实位置交互便利性。原创单一地图互动窗接取/交付今日委托、递交当前密封信、按实际库存和偏好赠礼；使用已有权威服务端校验，不重复发奖、无额外模型开销。328项测试，真实浏览器赠礼、种植交付及志愿邮差流程验证。下一轮优先新的生活循环或NPC自主互动。
