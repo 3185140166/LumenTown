@@ -58,3 +58,5 @@
 版本号为路线规划，未完成的内容不会被描述为已实现功能。维护时根据玩家反馈调整优先级。
 
 - **v0.24.0 低成本真实大模型世界驱动**：批量规划自动间隔两分钟、引擎每 7 秒推进；模型可安排陌生居民的自主会面和主题，由引擎验证实际抵达并记录真实记忆。公共服务器节拍、个人 50/全站 500 API 次数上限不变；后续可逐步实现其他有状态、可验证的 NPC 协作目标。90 项测试，本地模拟浏览器确认模式与持续执行。参考 AI Town 的世界与 agent 执行分离、Generative Agents 的计划和记忆连接。
+
+- **v0.25.0 AI 连续生活计划**：参考 [Generative Agents 的 persona scratch 日程状态](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py) 与 [AI Town 引擎/Agent 分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，模型同批可给最多两个居民两站行动，先真实抵达、停留，再实际前往后继地点；记录真实里程碑及记忆而不是伪造目标完成。94 项测试和模拟浏览器验证；后续尝试模型提出经服务器模板验证的可玩生活委托。

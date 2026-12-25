@@ -1135,3 +1135,62 @@ test("joining client aligns automatic retries with the server's remaining two-mi
  now+=119999;await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,2);
  now++;await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,3);
 });
+
+function itineraryFixture(){
+ const w=initialWorld(),n=w.npcs[0];w.npcs=[n];w.minute=720;
+ Object.assign(n,{x:5,y:7,location:"library",action:"read",energy:80});
+ const d={id:n.id,destination:"library",action:"read",goal:"查阅故事",say:"先准备资料",next:{destination:"cafe",action:"socialize",goal:"分享阅读心得"}};
+ return {w,n,d};
+}
+test("AI two-stop itinerary waits one real activity tick, moves legally, records only actual arrivals and stops repeating",()=>{
+ const {w,n,d}=itineraryFixture(),now=Date.now();
+ installLifePlan(w,{decisions:[d]},"mock",now);let a=w.lifePlan.agendas[0];assert.equal(a.stage,"first");
+ assert.equal(w.events.filter(e=>e.eventType==="aiAgendaMilestone").length,0);
+ advanceLife(w,now);assert.equal(a.stage,"stay");assert.ok(a.firstEventId);assert.equal(n.location,"library");assert.equal(n.action,"read");
+ const first=w.events.find(e=>e.id===a.firstEventId);assert.equal(first.placeId,"library");assert.equal(first.agendaStage,"first");
+ advanceLife(w,now+7000);assert.equal(a.stage,"second");assert.equal(n.location,"library");assert.equal(a.secondEventId,undefined);
+ const pos={x:n.x,y:n.y};advanceLife(w,now+14000);assert.equal(n.destination,"cafe");assert.ok(pathTo(pos,n).length<=5);assert.equal(a.secondEventId,undefined);
+ w.lifePlan=JSON.parse(JSON.stringify(w.lifePlan));a=w.lifePlan.agendas[0];
+ for(let i=3;i<14&&a.stage!=="done";i++){const start={x:n.x,y:n.y};advanceLife(w,now+i*7000);assert.ok(pathTo(start,n).length<=5)}
+ assert.equal(a.stage,"done");assert.equal(n.location,"cafe");assert.equal(n.action,"socialize");
+ const second=w.events.find(e=>e.id===a.secondEventId);assert.equal(second.placeId,"cafe");assert.deepEqual(second.evidenceIds,[first.id]);assert.equal(second.agendaStage,"second");
+ assert.ok(n.memory.some(m=>m.eventId===first.id));assert.ok(n.memory.some(m=>m.eventId===second.id&&m.type==="agenda"&&m.evidenceIds.includes(first.id)&&m.evidenceSnapshots[0].eventId===first.id));
+ for(let i=14;i<18;i++)advanceLife(w,now+i*7000);
+ assert.equal(w.events.filter(e=>e.eventType==="aiAgendaMilestone").length,2);
+ assert.equal(w.events.filter(e=>e.text.includes("先准备资料")).length,1);assert.equal(w.lastDecision.source,"rule");
+});
+test("AI itinerary rejects invalid or implausible next stops and respects expiry, weather and low energy",()=>{
+ const bad=[
+  d=>{d.next.destination="external"},d=>{d.next.destination="library"},d=>{d.next.action="teleport"},
+  d=>{d.next.action="rest"},d=>{d.next.goal=""},d=>{d.next.id="cheng"},d=>{d.next.destination="observatory"}
+ ];
+ for(const change of bad){const {w,d}=itineraryFixture();change(d);installLifePlan(w,{decisions:[d]},"mock");assert.equal(w.lifePlan.agendas.length,0,change.toString());}
+ const now=Date.now(),f=itineraryFixture();installLifePlan(f.w,{decisions:[f.d]},"mock",now);advanceLife(f.w,now);f.n.energy=20;advanceLife(f.w,now+7000);
+ assert.equal(f.w.lifePlan.agendas[0].stage,"cancelled");assert.equal(f.n.action,"rest");assert.equal(f.w.events.filter(e=>e.eventType==="aiAgendaMilestone").length,1);
+ const wet=itineraryFixture();wet.d.next={destination:"plaza",action:"wander",goal:"散步"};installLifePlan(wet.w,{decisions:[wet.d]},"mock",now);advanceLife(wet.w,now);advanceLife(wet.w,now+7000);wet.w.minute+=1440;advanceLife(wet.w,now+14000);
+ assert.equal(wet.w.lifePlan.agendas[0].stage,"cancelled");assert.equal(wet.w.events.filter(e=>e.eventType==="aiAgendaMilestone").length,1);
+ const expired=itineraryFixture();installLifePlan(expired.w,{decisions:[expired.d]},"mock",now);advanceLife(expired.w,now+135001);assert.equal(expired.w.events.filter(e=>e.eventType==="aiAgendaMilestone").length,0);
+});
+test("AI optional itineraries are capped at two per batch, preserve legacy single steps and are replaced safely by new plans",()=>{
+ const w=initialWorld();w.minute=720;
+ const decisions=w.npcs.map(n=>({id:n.id,destination:n.home,action:"read",goal:"读资料",next:{destination:n.home==="library"?"cafe":"library",action:"wander",goal:"休闲"}}));
+ installLifePlan(w,{decisions},"mock");assert.equal(w.lifePlan.decisions.length,8);assert.equal(w.lifePlan.agendas.length,2);
+ const f=itineraryFixture(),now=Date.now();installLifePlan(f.w,{decisions:[f.d]},"mock",now);advanceLife(f.w,now);
+ installLifePlan(f.w,{decisions:[{id:f.n.id,destination:"library",action:"read",goal:"新计划"}]},"mock-new",now+7000);
+ assert.equal(f.w.lifePlan.agendas.length,0);advanceLife(f.w,now+7000);
+ assert.equal(f.w.events.filter(e=>e.eventType==="aiAgendaMilestone").length,1);assert.equal(f.n.goal,"新计划");
+});
+test("public AI two-stop itinerary uses existing single call, shared state and no personal changes",async()=>{
+ const {db,call}=cadenceFixture(),orig=globalThis.fetch;let calls=0;
+ try {
+  const s=(await call("/api/state?world=public","owner")).j;const guest=(await call("/api/state?world=public","guest")).j;
+  const {w,d}=itineraryFixture();delete w.player;delete w.quest;for(const n of w.npcs)delete n.relationships.player;
+  await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+  globalThis.fetch=async(_,options)=>{calls++;const request=JSON.parse(options.body);assert.equal(request.max_tokens,1000);assert.equal(request.enable_thinking,false);
+   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:[d]})}}],usage:{total_tokens:1200}}),{status:200})};
+  const plan=await call("/api/action","owner",{world:"public",type:"aiPlan",revision:s.revision});assert.equal(plan.status,200);assert.equal(plan.j.planReady,true);assert.equal(calls,1);
+  const tick=await call("/api/action","guest",{world:"public",type:"ruleStep",revision:plan.j.revision});assert.equal(tick.status,200);
+  const p=(await call("/api/state?world=public","owner")).j;assert.deepEqual(p.world.lifePlan.agendas,tick.j.world.lifePlan.agendas);assert.equal(p.world.lifePlan.agendas[0].stage,"stay");
+  assert.equal(p.world.player.coins,s.world.player.coins);assert.equal(tick.j.world.player.coins,guest.world.player.coins);assert.equal(tick.j.model.globalUsed,1);assert.equal(calls,1);
+ }finally{globalThis.fetch=orig}
+});

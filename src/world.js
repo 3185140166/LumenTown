@@ -581,12 +581,71 @@ socialExchange(w,exchange,source);
 // A free authoritative tick consumes those intents and revalidates the current roster.
 // Speech and optional exchange are one-shot; destinations may persist over 18 ticks; group intent is one-shot.
 const PLAN_TURNS=18, PLAN_LIFETIME_MS=135000;
+// A short two-stop agenda is an optional refinement of a validated model
+// decision. The engine, not the model, determines whether each stop occurred.
+const AGENDA_ACTIONS=new Set(["read","work","socialize","wander"]),AGENDA_LIMIT=2,AGENDA_ROUTE_MAX=20;
+const agendaLabel={read:"阅读",work:"工作",socialize:"社交",wander:"散步"};
+function cleanAgenda(w,d,first){
+ const next=d?.next&&{id:first.id,...d.next};
+ if(!next||next.id!==first.id||!validPlan(w,next)||!AGENDA_ACTIONS.has(first.action)||!AGENDA_ACTIONS.has(next.action)||first.destination===next.destination||
+  typeof next.goal!=="string"||!sText(next.goal,24))return null;
+ const n=w.npcs.find(n=>n.id===first.id),paths=[pathTo(n,PLACES[first.destination]),pathTo(PLACES[first.destination],PLACES[next.destination])];
+ if(paths.some(p=>!p||p.length>AGENDA_ROUTE_MAX))return null;
+ return {id:first.id,first:{...first,say:""},next:{...cleanPlan(next),goal:sText(next.goal,24),say:""},stage:"first"};
+}
+function agendaOccupied(w,id){return !!(w.conversation?.participants.some(p=>p.id===id)||w.friendMeeting?.ids.includes(id))}
+function agendaAt(n,d){return !n.destination&&n.location===d.destination&&distance(n,PLACES[d.destination])===0&&n.action===d.action}
+function agendaDecisions(w,plan,decisions,fallbackIds){
+ const routine=new Map(rulesDecisions(w).map(d=>[d.id,d])),wet=["rain","snow"].includes(climateAt(w.minute).weather);
+ return decisions.map(d=>{
+  const a=plan.agendas?.find(a=>a.id===d.id);if(!a)return d;
+  const n=w.npcs.find(n=>n.id===d.id),rule=routine.get(d.id),target=a.stage==="second"?a.next:a.first;
+  // A completed/invalid optional itinerary no longer pins this resident to a stale model stop.
+  if(a.stage==="done"||a.stage==="cancelled"||n.energy<25||rule.action==="rest"||
+    wet&&OUTDOOR_LEISURE.has(target.destination)&&freePlan(target)){
+   if(a.stage!=="done")a.stage="cancelled";
+   if(!fallbackIds.includes(d.id))fallbackIds.push(d.id);
+   return rule;
+  }
+  if(agendaOccupied(w,d.id)){
+   // Meeting requests still use the original validated free plan; ordinary
+   // conversations at a location finish before a resident starts the next leg.
+   if(!w.friendMeeting?.ids.includes(d.id)&&!n.destination&&canTalk(n))return {id:n.id,destination:n.location,action:n.action,goal:n.goal,say:""};
+   return d;
+  }
+  if(a.stage==="second")return a.next;
+  return {...a.first,say:d.say};
+ });
+}
+function updateAgendas(w,plan){
+ for(const a of plan.agendas||[]){
+  if(a.stage==="done"||a.stage==="cancelled"||agendaOccupied(w,a.id))continue;
+  const n=w.npcs.find(n=>n.id===a.id);if(!n)continue;
+  const target=a.stage==="second"?a.next:a.first;
+  if(!agendaAt(n,target))continue;
+  if(a.stage==="first"){
+   const e=event(w,"ai",n.name+" 在"+PLACES[target.destination].name+"开始"+agendaLabel[target.action]+"，下一站计划去"+PLACES[a.next.destination].name+"。");
+   Object.assign(e,{eventType:"aiAgendaMilestone",npcId:n.id,placeId:target.destination,agendaStage:"first"});
+   remember(n,e);a.firstEventId=e.id;a.arrivedTurn=w.turn;a.stage="stay";
+  }else if(a.stage==="stay"&&w.turn>a.arrivedTurn){
+   // Exactly one additional confirmed activity tick before setting out.
+   a.stage="second";
+  }else if(a.stage==="second"){
+   const e=event(w,"ai",n.name+" 抵达第二站"+PLACES[target.destination].name+"，开始"+agendaLabel[target.action]+"。两段行程已实际抵达。");
+   Object.assign(e,{eventType:"aiAgendaMilestone",npcId:n.id,placeId:target.destination,agendaStage:"second",evidenceIds:a.firstEventId?[a.firstEventId]:[],evidenceSnapshots:w.events.filter(x=>x.id===a.firstEventId&&x.eventType==="aiAgendaMilestone"&&x.npcId===n.id).map(eventSnapshot)});
+   remember(n,e);a.secondEventId=e.id;a.stage="done";
+  }
+ }
+}
 function installLifePlan(w,result,model,now=Date.now()){
- const seen=new Map();
- if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
+ const seen=new Map(),agendas=[];
+ if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id)){
+  const first=cleanPlan(d);seen.set(d.id,first);
+  if(agendas.length<AGENDA_LIMIT){const a=cleanAgenda(w,d,first);if(a)agendas.push(a)}
+ }
  const exchange=validExchange(w,result?.exchange);
  const fallbackCount=w.npcs.length-seen.size;
- w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting)};
+ w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting),agendas};
  return fallbackCount;
 }
 function advanceLife(w,now=Date.now()){
@@ -596,14 +655,16 @@ function advanceLife(w,now=Date.now()){
  }
  if(w.friendMeeting?.phase!=="talking"&&w.friendMeeting?.origin!=="ai")delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
- const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  installAIMeeting(w,plan.meeting,plan.decisions);
- const activePlans=w.friendMeeting?.origin==="ai"?friendMeetingPlans(w,decisions,false):decisions;
+ const planned=agendaDecisions(w,plan,decisions,fallbackIds);
+ const source=fallbackIds.length===w.npcs.length?"rule":"ai";
+ const activePlans=w.friendMeeting?.origin==="ai"?friendMeetingPlans(w,planned,false):planned;
  advance(w,activePlans,source,plan.exchange,fallbackIds);
+ updateAgendas(w,plan);
  // Never replay old speech even if the original plan spans several movement ticks.
  plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;
  w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;
- w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型计划不完整，规则引擎继续生活。";
+ w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
  return w;
 }
 function recordChat(w,n,result,question,source,candidates=[]){

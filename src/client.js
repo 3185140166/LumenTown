@@ -113,7 +113,7 @@ function chatEvidenceHTML(m){
  return "";
 }
 function memoryCard(m){
- const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":"";
+ const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="agenda"?"AI 行程记忆 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":"";
  const snapshot=m.sourceSnapshot?'<details class="memory-source"><summary>保存的原始记录 #'+esc(m.sourceSnapshot.eventId)+'</summary>'+esc(m.sourceSnapshot.text)+'</details>':"";
  const supporting=m.evidenceSnapshots?.length?'<details class="memory-source"><summary>保存的关联事件 '+m.evidenceSnapshots.map(e=>"#"+esc(e.eventId)).join("、")+'</summary>'+m.evidenceSnapshots.map(e=>'<div>'+esc(e.text)+'</div>').join("")+'</details>':m.evidenceIds?.length?'<div class="evidence">关联事件 ID（旧日志可能已轮转）：'+m.evidenceIds.map(id=>"#"+esc(id)).join("、")+'</div>':"";
  return '<div class="event"><span class="stamp">'+tag+'事件 #'+esc(m.eventId)+' · '+esc(dt(m.at))+'</span>'+esc(m.text)+snapshot+supporting+'</div>';
@@ -275,10 +275,16 @@ function renderRelationsPanel(){
  host.querySelectorAll("[data-rel-profile]").forEach(b=>b.onclick=()=>{selected=b.dataset.relProfile;draft="";setTab("people")});
  if(focusAttr)Array.from(host.querySelectorAll("button")).find(b=>b.dataset[focusAttr]===focusValue)?.focus({preventScroll:true});
 }
+function agendaHTML(w,n){
+ const plan=w.lifePlan,a=plan?.agendas?.find(a=>a.id===n.id);
+ if(!a||w.turn>=plan.untilTurn||Date.now()>=plan.untilMs)return "";
+ const labels={first:"前往第一站",stay:"已抵达 · 停留中",second:"前往第二站",done:"两站均已抵达",cancelled:"已停止，按日程生活"};
+ return '<div class="event"><span class="stamp">AI 连续行程 · '+esc(labels[a.stage]||"待执行")+'</span><b>① '+esc(sites[a.first.destination]?.name||"小镇")+'</b> · '+esc(a.first.goal)+'<br><b>② '+esc(sites[a.next.destination]?.name||"小镇")+'</b> · '+esc(a.next.goal)+(a.firstEventId?'<div class="tiny">实际第一站 #'+esc(a.firstEventId)+(a.secondEventId?' ｜ 第二站 #'+esc(a.secondEventId):"")+'</div>':"")+'</div>';
+}
 function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
 if(tab==="people"){
 html='<div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+(/(?:雨天|雪天) ·/.test(a.goal||"")?' · 天气调整':'')+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
-html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div><p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p><div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button>';
+html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div><p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p>'+agendaHTML(W,n)+'<div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button>';
 if(W.quest.status==="available"&&n.id===W.quest.from)html+='<button class="primary" id="questAction" '+(!isNear(n)||playerTraveling()||busy?'disabled':'')+'>接受送书任务</button>';
 if(W.quest.status==="accepted"&&n.id===W.quest.to)html+='<button class="primary" id="questAction" '+(!isNear(n)||playerTraveling()||busy?'disabled':'')+'>交付故事集</button>';
 if((W.player.inventory?.honeyBread||0)>0)html+='<button data-economy="gift" data-item="honeyBread" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送蜜果面包 · 余 '+W.player.inventory.honeyBread+'</button>';

@@ -18,7 +18,7 @@ if(mockAI){
   if(String(url)!==mockConfig.LLM_ENDPOINT)throw Error("Local preview does not make network requests");
   const request=JSON.parse(options.body);
   const data=JSON.parse(request.messages[1].content);
-  const result=Array.isArray(data.residents)?{decisions:data.residents.map(n=>({id:n.id,destination:["bai","cheng"].includes(n.id)?"library":(n.destination||(n.location==="street"?"cottage":n.location)),action:["bai","cheng"].includes(n.id)?"socialize":"rest",goal:"本地模拟行动"})),meeting:{ids:["bai","cheng"],destination:"library",topic:"ideas"}}:{reply:"这是本地模拟回复，不调用真实 API。"};
+  const result=Array.isArray(data.residents)?{decisions:data.residents.map(n=>({id:n.id,destination:["bai","cheng"].includes(n.id)?"library":(n.destination||(n.location==="street"?"cottage":n.location)),action:n.id==="bai"?"read":n.id==="cheng"?"socialize":"rest",goal:n.id==="bai"?"查阅故事":"本地模拟行动",...(n.id==="bai"?{next:{destination:"cafe",action:"socialize",goal:"分享阅读心得"}}:{})})),meeting:{ids:["bai","cheng"],destination:"library",topic:"ideas"}}:{reply:"这是本地模拟回复，不调用真实 API。"};
   return new Response(JSON.stringify({model:mockConfig.LLM_MODEL,choices:[{message:{content:JSON.stringify(result)}}],usage:{prompt_tokens:2000,completion_tokens:500,total_tokens:2500}}),{status:200});
  };
 }
