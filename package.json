@@ -3,11 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/assemble.mjs && bash scripts/build.sh",
+    "build": "node scripts/assemble.mjs && node scripts/build.mjs",
     "validate": "node scripts/validate-artifact.mjs",
     "dev": "node scripts/dev.mjs",
-    "test": "node --test test/world.test.mjs",
+    "test": "node --test test/world.test.mjs test/preview.test.mjs",
     "security:check": "node scripts/check-secrets.mjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  }
 }

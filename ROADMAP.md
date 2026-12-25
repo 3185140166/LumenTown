@@ -104,3 +104,5 @@
 - **v0.46.0 地标地点指南**：参考 [FLARE 地图热点](https://github.com/flareteam/flare-engine/wiki/Map-Files) 与 [AI Town 移动及真实状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创17个地标服务目录、可点击建筑主体、局部地图预览、真实在场与在途居民、合法路径及盖章。160项测试与实际浏览器浏览、到访及商店/邮局入口验证；保留原交互规则。下一步增加玩家新的探索目标或场景内实际互动。
 
 - **v0.47.0 水岸漫游三站**：参考 [Flare 任务状态及探索奖励](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)，原创有序实际到访、事件时间进度与一次性奖励；与地标图鉴独立，公共角色并发及私人记录隔离。163项测试与真实浏览器三站跨桥、刷新验证。下一步丰富景点的可玩小活动或居民专属故事。
+
+- **v0.47.1 开源贡献者验证**：参考 [AI Town 本地运行说明](https://github.com/a16z-infra/ai-town/blob/main/README.md)，明确本地免费预览与真实生产认证的差异，去除构建 Bash 依赖、默认安全回环监听、全新无密钥 HTTP smoke 和公开仓库只读离线 CI。164项本地测试。下一轮继续玩家可见玩法，例如居民故事或景点活动。

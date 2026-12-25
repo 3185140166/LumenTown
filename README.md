@@ -15,7 +15,7 @@ An open-source AI-powered pixel town where residents live, work, socialise, reme
 | 系统 | 你可以体验什么 |
 | --- | --- |
 | 自主居民 | 十位原创居民拥有职业、日程、体力、饱腹和社交需求；会行走、工作、购物、交友与休息 |
-| 大模型驱动 | 可选 SiliconFlow / DeepSeek 等 OpenAI-compatible 模型规划行动、聊天及行程；免费规则模式也能运行 |
+| 大模型驱动 | 可选硅基流动（SiliconFlow）DeepSeek 模型规划行动、聊天及行程；免费规则模式也能运行 |
 | 真实记忆 | 居民记录实际会话、工作、交易和抵达事件，并可回忆既有经历 |
 | 多人小镇 | 每人拥有独立旅行者、昵称和外观；共享 NPC、世界时钟、玩家位置及公共聊天 |
 | 自由生活 | 种植、钓鱼、烘焙、送礼、家具装饰、委托、探索图鉴与季节天气 |
@@ -32,7 +32,7 @@ An open-source AI-powered pixel town where residents live, work, socialise, reme
 
 ## 🚀 本地运行
 
-需要 **Node.js 24+** 和 Git。无需 GPU，也无需 API Key。
+需要 **Node.js 24+** 和 Git。无第三方 npm 依赖，无需 GPU，也无需 API Key；构建脚本仅用 Node，兼容常见桌面系统。
 
 ```bash
 git clone https://github.com/3185140166/LumenTown.git
@@ -42,13 +42,15 @@ npm test
 npm run dev
 ```
 
-按终端提示打开本地预览地址。开发环境使用内存 SQLite 与模拟身份，默认免费规则模式，不是线上生产存档。
+打开 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。开发环境使用内存 SQLite 与模拟身份，默认免费规则模式；进程重启会丢失本地存档。默认只监听本机，切勿把此开发服务器暴露到互联网。
 
 如需体验 AI 界面而不发起真实请求：
 
 ```bash
 PREVIEW_MOCK_AI=1 npm run dev
 ```
+
+Windows PowerShell 的模拟 AI 模式：`$env:PREVIEW_MOCK_AI='1'; npm run dev`。可用 `npm run dev -- --port 5174` 更换端口。
 
 ## 🧠 技术架构
 
@@ -59,7 +61,7 @@ flowchart TD
     W --> M["记忆与关系<br/>真实事件证据"]
     W --> D["D1 · 共享与个人存档"]
     W --> Q["模型配额与动作校验"]
-    Q --> L["可选 OpenAI-compatible LLM"]
+    Q --> L["可选 SiliconFlow LLM"]
     L --> Q
     Q --> E
 ```
@@ -76,7 +78,7 @@ flowchart TD
 
 ## 🔐 AI 配置与隐私
 
-线上使用 ChatGPT Sites 的用户认证与 D1 数据库。生产部署需要自行配置独立的数据绑定与身份校验；本地预览不依赖线上账户。
+线上使用 ChatGPT Sites 的用户认证与 D1 数据库。生产部署需要独立数据库绑定与可信认证网关；本地预览使用模拟身份，不能作为公网服务器。规则模式不需要模型密钥。真实 AI 目前仅允许硅基流动的 `https://api.siliconflow.cn/v1/chat/completions`，尚未支持其他兼容服务商。
 
 | 配置项 | 用途 |
 | --- | --- |
@@ -85,7 +87,7 @@ flowchart TD
 | `LLM_PUBLIC_AI` | 是否允许公共世界使用真实 AI |
 | `LLM_PER_USER_CAP` · `LLM_GLOBAL_CAP` | 每用户与全站 UTC 日预算 |
 
-开源代码不包含线上 API 密钥、账户凭据或实际玩家存档。若自行部署，请使用自己的 API Key；不要把密钥放进代码、前端或 Git 历史。当前试玩站的真实 AI 调用有每人每日 50 次、全站每日 500 次的服务端上限，默认免费模式。
+开源代码不包含线上 API 密钥、账户凭据或实际玩家存档。若自行启用真实 AI，请使用自己的 API Key；不要把密钥放进代码、前端或 Git 历史。当前试玩站的真实 AI 调用有每人每日 50 次、全站每日 500 次的服务端上限，默认免费模式。
 
 ## 🤖 项目发起与自动维护
 
