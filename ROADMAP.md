@@ -122,3 +122,5 @@
 - **v0.54.0 新手旅行指南**：参考 [Greens](https://github.com/fernforge-arcade/greens) 的目标提示与教程导引，独立原创四个真实存档里程碑、下一步快捷操作、自由顺序及跨存档隔离，184测试与浏览器完整旅程验证。下一步优先减少操作繁琐、提升玩家与居民的直接互动。
 
 - **v0.55.0 附近居民快捷交互**：参考 [Desa Pulang](https://github.com/Gna68/Desa_pulang) 的靠近NPC交互提示和 [Greens](https://github.com/fernforge-arcade/greens) 的情境行动指引；原创距3格按近远排序及 E 快捷窗，保留真正的私人聊天、任务与服务端校验。187项测试，真实浏览器完成白曦交谈与送书主线。
+
+- **v0.56.0 玩家参与真实需求**：参考 [Agora](https://github.com/nicolagheza/Agora) 的独立需求与生存动作，原创玩家餐食互助；D1 单事务双版本检查同步个人库存和公共饱腹，匿名共享事实与个人回忆隔离，无新币或请求；190项测试及自然仿真浏览器验证通过。

@@ -112,6 +112,33 @@ function economyAction(w,data){
  }
  throw Error("未知商店操作。");
 }
+// For a public town, shared is the authoritative world and w is only the
+// contributor's personal view. No player identity or personal chat is written
+// into shared state; public and private receipts occupy distinct event namespaces.
+function shareMealAction(w,data,shared=w){
+ const own=w.npcs.find(n=>n.id===data.npc),n=shared.npcs.find(n=>n.id===data.npc);
+ if(!n||!own||data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("分享餐食或居民无效。");
+ const v=shareMealView(w,n);
+ if(!v.nearby)throw Error("请走到需要帮助的居民附近。");
+ if(!v.stationary)throw Error("请等居民实际停下再分享餐食。");
+ if(v.served)throw Error("这位居民今日已收到旅人餐食。");
+ if(v.satiety>SATIETY_HUNGRY)throw Error("居民目前不需要餐食。");
+ if(!v.held)throw Error("背包中没有蜜果面包。");
+ const day=Math.floor(shared.minute/1440),bag={...w.player.inventory};
+ if(--bag.honeyBread===0)delete bag.honeyBread;
+ n.satiety=v.satiety+v.gain;n.lastTravelerMealDay=day;
+ const meal=event(shared,"meal",n.name+" 收到一位旅人分享的蜜果面包 ×1 并实际用餐，饱腹 +"+v.gain+"。");
+ Object.assign(meal,{eventType:"travelerMeal",npcId:n.id,itemId:"honeyBread",satietyGained:v.gain,mealDay:day});
+ n.lastMeal={source:"travelMeal",at:shared.minute,eventId:meal.id,gained:v.gain};remember(n,meal);
+ progressResidentAspirations(shared,[meal]);
+ w.player.inventory=bag;
+ const before=own.relationships.player||0;changeRelationship(own,"player",2);
+ const affinity=own.relationships.player-before;
+ const text="你给"+own.name+"分享了蜜果面包 ×1，饱腹 +"+v.gain+"，好感 +"+affinity+"。";
+ const contribution=event(w,"economy",text);Object.assign(contribution,{eventType:"mealContribution",npcId:own.id,itemId:"honeyBread",satietyGained:v.gain,evidenceIds:[meal.id]});
+ remember(own,contribution,"旅行者给我分享了一份蜜果面包，我实际吃了，饱腹 +"+v.gain+"。");
+ return text;
+}
 // All money, timing, capacity and range decisions are authoritative.
 function farmAction(w,data){
  const p=w.player,bag=p.inventory||{},crop=cropView(w),op=data.operation;
@@ -974,7 +1001,7 @@ function progressResidentAspirations(w,events){
    const speakers=new Set((e.dialogue||[]).map(l=>l.id));
    const label=g.kind==="craft"&&e.eventType==="professionComplete"&&e.npcId===n.id?professionSpec(n).label:
     g.kind==="social"&&e.kind==="social"&&e.sessionId&&speakers.size===2&&speakers.has(n.id)?"与邻居完成真实双向会话":
-    g.kind==="wellness"&&((e.eventType==="homeMeal"&&e.npcId===n.id)||(e.eventType==="npcTrade"&&e.buyerId===n.id&&e.satietyGained>0))?"实际用餐":null;
+    g.kind==="wellness"&&((["homeMeal","travelerMeal"].includes(e.eventType)&&e.npcId===n.id)||(e.eventType==="npcTrade"&&e.buyerId===n.id&&e.satietyGained>0))?"实际用餐":null;
    if(!label)continue;
    g.progress.push({eventId:e.id,at:e.at,label});n.aspiration={...g};
    if(g.progress.length===ASPIRATION_TARGET){
@@ -1173,7 +1200,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
   const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};

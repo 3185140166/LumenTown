@@ -34,5 +34,16 @@ function residentSatiety(n){return Number.isSafeInteger(n?.satiety)?Math.max(0,M
 function residentHungry(n){return residentSatiety(n)<=SATIETY_HUNGRY}
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
- return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread"].includes(m.source)?m:null};
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal"].includes(m.source)?m:null};
+}
+
+
+// A real player-owned meal may address actual hunger, at most once per day
+// per resident per world. Player money, resident market stock and wages stay independent.
+function shareMealView(w,n){
+ const satiety=residentSatiety(n),held=Number.isSafeInteger(w?.player?.inventory?.honeyBread)?Math.max(0,w.player.inventory.honeyBread):0;
+ const day=Math.floor((w?.minute||0)/1440),served=n?.lastTravelerMealDay===day;
+ const nearby=!!(w?.player&&n&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3);
+ const stationary=!!n&&!n.destination&&n.action!=="walk";
+ return {satiety,held,served,nearby,stationary,gain:Math.min(100-satiety,SATIETY_BREAD_MEAL),eligible:!!n&&satiety<=SATIETY_HUNGRY&&!served&&nearby&&stationary&&held>0};
 }

@@ -86,6 +86,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="hobbyCompleted")return make("activity","休闲爱好完成",true);
  if(type==="aspirationCompleted")return make("activity","三日生活目标完成",true);
  if(type==="homeMeal")return make("activity","实际用餐",true);
+ if(type==="travelerMeal")return make("activity","旅人分享餐食",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);
  if(type==="recoveryStarted")return make("activity","开始休整");
  if(type==="npcTrade")return make("market","实际成交",true);

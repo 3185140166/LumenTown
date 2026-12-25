@@ -3,8 +3,8 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
-const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
+import {shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
@@ -2340,4 +2340,53 @@ test("E only opens nearby interaction in player view, not while moving, typing, 
  send("w");send("e");assert.equal(a.state().quickOpened.length,0);a.doc.handlers.keyup({key:"w"});
  send("e",{target:{tagName:"INPUT"}});send("e",{repeat:true});send("e",{ctrlKey:true});assert.equal(a.state().quickOpened.length,0);
  send("e");assert.deepEqual([...a.state().quickOpened],["bai"]);
+});
+
+
+test("sharing a player-owned meal requires actual hunger, stationary proximity and inventory, counts only once daily",()=>{
+ const w=initialWorld(),n=w.npcs[0];movePlayer(w,{x:5,y:7});w.player.inventory={honeyBread:2};
+ const action={npc:n.id,item:"honeyBread"};
+ assert.throws(()=>shareMealAction(w,action),/不需要/);n.satiety=20;n.destination="plaza";
+ assert.throws(()=>shareMealAction(w,action),/停下/);delete n.destination;movePlayer(w,{x:12,y:12});
+ assert.throws(()=>shareMealAction(w,action),/附近/);movePlayer(w,{x:5,y:7});
+ assert.throws(()=>shareMealAction(w,{...action,quantity:2}));assert.equal(w.player.inventory.honeyBread,2);
+ const market=npcLedgerView(w);assert.equal(shareMealView(w,n).eligible,true);
+ shareMealAction(w,action);assert.equal(n.satiety,60);assert.equal(w.player.inventory.honeyBread,1);assert.equal(w.player.coins,30);
+ assert.equal(n.relationships.player,2);assert.equal(npcLedgerView(w).now.coins,market.now.coins);assert.equal(npcLedgerView(w).now.bread,market.now.bread);
+ const e=w.events.find(e=>e.eventType==="travelerMeal");assert.equal(n.lastMeal.eventId,e.id);assert.equal(ruleReply(w,n,"你饿不饿").evidenceIds[0],e.id);
+ n.satiety=0;assert.throws(()=>shareMealAction(w,action),/今日/);assert.equal(w.player.inventory.honeyBread,1);
+ w.minute+=1440;shareMealAction(w,action);assert.equal(n.satiety,40);assert.equal(w.player.inventory.honeyBread,undefined);
+});
+
+test("public shared meal debits exactly one simultaneous contributor, hides personal memory and preserves the private world",async()=>{
+ const {db,call}=cadenceFixture();
+ const ids=["owner","guest"];for(const id of ids)await call("/api/state?world=public",id);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].satiety',20) WHERE id=1").bind().run();
+ for(const id of ids)await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7,'$.player.inventory.honeyBread',1) WHERE user_id=?").bind(id).run();
+ const states=await Promise.all(ids.map(async id=>(await call("/api/state?world=public",id)).j));
+ const body=s=>({type:"shareMeal",world:"public",revision:s.revision,playerRevision:s.playerRevision,npc:"bai",item:"honeyBread"});
+ const results=await Promise.all(ids.map((id,i)=>call("/api/action",id,body(states[i]))));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const winner=results[0].status===200?0:1,loser=1-winner;
+ const views=await Promise.all(ids.map(async id=>(await call("/api/state?world=public",id)).j));
+ for(const s of views){assert.equal(s.world.npcs[0].satiety,60);assert.equal(s.world.events.filter(e=>e.eventType==="travelerMeal").length,1);assert.equal(s.model.globalUsed,0);assert.equal(s.world.player.coins,30);assert.ok(!("mealCommit" in s.world));}
+ assert.equal(views[winner].world.player.inventory.honeyBread,undefined);
+ assert.equal(views[loser].world.player.inventory.honeyBread,1);
+ assert.equal(views[winner].world.npcs[0].relationships.player,2);assert.equal(views[loser].world.npcs[0].relationships.player,0);
+ assert.equal(views[winner].world.events.filter(e=>e.eventType==="mealContribution").length,1);
+ assert.equal(views[loser].world.events.filter(e=>e.eventType==="mealContribution").length,0);
+ assert.ok(!views[loser].world.npcs[0].memory.some(m=>m.eventId>=1000000000));
+ assert.equal((await call("/api/action",ids[loser],body(views[loser]))).status,400);
+ assert.equal((await call("/api/state?world=public",ids[loser])).j.world.player.inventory.honeyBread,1);
+ assert.equal((await call("/api/state",ids[winner])).j.world.npcs[0].satiety,90);
+});
+
+test("failed D1 batch rolls back private debit and avoids partial shared meal",async()=>{
+ const {db,call}=cadenceFixture();await call("/api/state?world=public","owner");
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].satiety',20) WHERE id=1").bind().run();
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7,'$.player.inventory.honeyBread',1) WHERE user_id='owner'").bind().run();
+ const s=(await call("/api/state?world=public","owner")).j;
+ const orig=db.batch;db.batch=async stmts=>orig([stmts[0],db.prepare("SELECT * FROM non_existent_transaction_fixture").bind()]);
+ const r=await call("/api/action","owner",{world:"public",type:"shareMeal",revision:s.revision,playerRevision:s.playerRevision,npc:"bai",item:"honeyBread"});assert.notEqual(r.status,200);
+ db.batch=orig;const after=(await call("/api/state?world=public","owner")).j;assert.equal(after.world.player.inventory.honeyBread,1);assert.equal(after.world.npcs[0].satiety,20);assert.equal(after.playerRevision,s.playerRevision);assert.equal(after.revision,s.revision);
 });

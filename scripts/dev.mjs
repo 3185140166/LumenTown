@@ -4,7 +4,7 @@ import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {route,initialWorld} from '../worker/index.js';
 const db=new DatabaseSync(':memory:');
 db.exec(readdirSync('drizzle').filter(p=>p.endsWith('.sql')).sort().map(p=>readFileSync('drizzle/'+p,'utf8')).join('\n').replaceAll('--> statement-breakpoint',''));
-const DB={prepare(q){return {bind(...vals){return {async run(){return {meta:{changes:Number(db.prepare(q).run(...vals).changes)}}},async first(){return db.prepare(q).get(...vals)||null},async all(){return {results:db.prepare(q).all(...vals)}}}}}}};
+const DB={prepare(q){return {bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(q).run(...vals).changes)}});return {execute,async run(){return execute()},async first(){return db.prepare(q).get(...vals)||null},async all(){return {results:db.prepare(q).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}};
 // Explicit local-only fixture; no provider credentials or external inference.
 const mockAI=process.env.PREVIEW_MOCK_AI==="1"||existsSync(".local-preview-ai");
 const mockConfig=mockAI?{LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"local-fake-only",LLM_MODEL:"本地模拟模型"}:{};
