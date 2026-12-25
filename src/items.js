@@ -72,6 +72,20 @@ function fishingView(w){
  return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/spec.minutes*100)))};
 }
 
+// One actual exhibit per species per world. A personal receipt is counted
+// only when it matches that world's immutable exhibit evidence.
+function aquariumView(w){
+ const records=Array.isArray(w?.aquarium)?w.aquarium:[],personal=Array.isArray(w?.player?.aquariumDonations)?w.player.aquariumDonations:[];
+ const entries=Object.keys(FISH_SPECIES).map(id=>{
+  const raw=records.find(r=>r?.item===id&&Number.isSafeInteger(r.eventId)&&r.eventId>0&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute);
+  const record=raw?{item:id,at:raw.at,eventId:raw.eventId}:null;
+  const mine=!!record&&personal.some(r=>r?.item===id&&r.exhibitEventId===record.eventId&&r.at===record.at&&Number.isSafeInteger(r.eventId)&&r.eventId>0);
+  return {id,record,mine,held:collectionCount(w?.player?.inventory?.[id])};
+ });
+ const route=mapRoute(w?.player,MAP_CONFIG.places.harbor);
+ return {entries,count:entries.filter(e=>e.record).length,total:entries.length,contributed:entries.filter(e=>e.mine).length,near:route!==null&&route.length<=3};
+}
+
 // Collection history is a conservative lower bound, not invented lifetime stats.
 // Legacy held items prove discovery; consumed or sold historic items are unknown.
 const COLLECTION=Object.freeze([

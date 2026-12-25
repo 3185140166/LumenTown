@@ -229,6 +229,25 @@ function fishAction(w,data){
  }
  throw Error("未知钓鱼操作。");
 }
+// An exhibit commits one player's real fish and one world record together;
+// contributed ownership is private even for the shared aquarium.
+function aquariumDonate(w,data,shared=w){
+ const id=data.item,p=w.player;
+ if(typeof id!=="string"||!Object.hasOwn(FISH_SPECIES,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("水族展品或数量无效。");
+ const view=aquariumView({...shared,player:p}),entry=view.entries.find(e=>e.id===id);
+ if(!view.near)throw Error("请沿可通行路线走到月湾码头展柜3格内。");
+ if(entry.record)throw Error("这种鱼已经入驻当前小镇的展柜。");
+ if(!entry.held)throw Error("背包中没有可捐赠的"+ITEMS[id].name+"。");
+ const next={...p.inventory};if(--next[id]===0)delete next[id];
+ const e=event(shared,"aquarium",ITEMS[id].name+" 已由一位旅人捐赠，正式入驻月湾水族展柜。");
+ Object.assign(e,{eventType:"aquariumExhibited",placeId:"harbor",itemId:id,quantity:1});
+ shared.aquarium=[...view.entries.filter(a=>a.record).map(a=>a.record),{item:id,at:shared.minute,eventId:e.id}];
+ const own=event(w,"fish","你捐赠了"+ITEMS[id].name+" ×1，水族展柜永久新增一份展品。");
+ Object.assign(own,{eventType:"aquariumContribution",placeId:"harbor",itemId:id,quantity:1,evidenceIds:[e.id]});
+ p.aquariumDonations=[...(Array.isArray(p.aquariumDonations)?p.aquariumDonations.filter(r=>r?.item!==id&&Object.hasOwn(FISH_SPECIES,r?.item)):[]).slice(0,3),{item:id,at:shared.minute,eventId:own.id,exhibitEventId:e.id}];
+ recordCollection(p);p.inventory=next;
+ return own.text;
+}
 // A landmark stamp is a private, one-time record of a verified visit. The
 // request cannot select an arbitrary coordinate, event ID, reward or time.
 function explorationAction(w,data){
@@ -1353,6 +1372,7 @@ function ruleReply(w,n,q){
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
+ if(/^(?:月湾)?水族(?:馆|展柜)(?:进度|怎么样|有几种鱼|完成了吗)?[？?。!！]*$/.test(q)){const v=aquariumView(w);return {reply:"当前小镇的月湾水族展柜已入驻 "+v.count+"/"+v.total+" 种鱼。"+(v.count?v.entries.filter(e=>e.record).map(e=>ITEMS[e.id].name).join("、")+"。":"还没有展品。")+"旅人可以自愿捐赠实际背包中的鱼获，每种仅需一条，不发额外星币。"};}
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
   const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(v.lastSocial?.kind==="traveler"?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"与一位旅人互相问候。":other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
  }
