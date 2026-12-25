@@ -1,6 +1,7 @@
 // NPC-only simulation account and bakery stock. These never alias a player's
 // wallet or the legacy player-facing shop/crafting inventory.
 const NPC_WAGE=4,NPC_WALLET_MAX=500,NPC_BREAD_CAP=12,NPC_BREAD_BATCH=3,NPC_BREAD_PRICE=3,NPC_BREAD_ENERGY=8,NPC_SELF_RESERVE=1,NPC_COMMUNITY_RESERVE=3,NPC_BERRY_CAP=12,NPC_BERRY_HARVEST=4,NPC_SUPPLY_QTY=2,NPC_SUPPLY_PRICE=2,NPC_SUPPLY_BREAD=2;
+const NPC_ORCHARD_RETAIL_PRICE=4;
 function residentMarketView(n){
  const m=n?.residentMarket||{},count=(v,max)=>Number.isSafeInteger(v)?Math.max(0,Math.min(max,v)):0;
  return {coins:count(m.coins,NPC_WALLET_MAX),bread:n?.id==="mi"?count(m.bread,NPC_BREAD_CAP):0,berries:["mi","qing"].includes(n?.id)?count(m.berries,NPC_BERRY_CAP):0,
@@ -13,7 +14,7 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
 function npcMarketTotals(w){
  const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
 }
@@ -22,12 +23,25 @@ function npcLedgerView(w){
  const days=ledger.filter(d=>d&&Number.isSafeInteger(d.day)&&d.day>=0&&d.day<=currentDay&&Number.isSafeInteger(d.from)&&d.from>=d.day*1440&&d.from<(d.day+1)*1440&&d.start&&d.end&&d.stats&&Array.isArray(d.records)).sort((a,b)=>b.day-a.day).slice(0,NPC_LEDGER_LIMIT).map(d=>{
   const stats=Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,Number.isSafeInteger(d.stats[k])&&d.stats[k]>=0?d.stats[k]:0])),end=d.day===currentDay?now:d.end;
   const cookedStart=d.cookedStart??0,cookedEnd=d.day===currentDay?cafePantryCookedStock(w):d.cookedEnd??0;
-  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
+  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed-stats.berriesRetailSold&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
  });
  return {now,days,currentDay};
 }
 
 
+// The fruit stall is backed by actual resident stock, not the unlimited
+// personal shop. Reserve two berries and the future bakery payment capacity.
+function orchardRetailRecord(w){
+ const r=w?.orchardRetail;
+ return r&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute&&Math.floor(r.at/1440)===r.day&&Number.isSafeInteger(r.eventId)&&r.eventId>0&&r.eventId<1000000000?{day:r.day,at:r.at,eventId:r.eventId}:null;
+}
+function orchardRetailView(w){
+ const day=Math.floor(w.minute/1440),n=w.npcs?.find(n=>n.id==="qing"),m=residentMarketView(n),v=n&&professionView(w,n),record=orchardRetailRecord(w),p=w.player,held=collectionCount(p?.inventory?.starberry),near=landmarkNear(p,"orchard"),point=MAP_CONFIG.places.orchard;
+ const staffed=!!n&&!n.destination&&!n.recovery&&n.action==="work"&&n.location==="orchard"&&n.x===point.x&&n.y===point.y&&n.energy>=25&&!w.conversation?.participants?.some(p=>p.id===n.id);
+ const reason=record?.day===day?"今日果园直售已成交":!staffed?"青禾尚未在果园实际停驻工作":!v?.complete||m.lastWageDay!==day?"等待青禾实际完成今日果园工作":m.berries<=NPC_SUPPLY_QTY?"果园原料须至少预留2份给面包坊":m.coins>NPC_WALLET_MAX-NPC_ORCHARD_RETAIL_PRICE-NPC_SUPPLY_PRICE?"居民钱包需预留供货款空间":"";
+ return {day,price:NPC_ORCHARD_RETAIL_PRICE,stock:m.berries,reserve:NPC_SUPPLY_QTY,near,held,staffed,reason,record,personal:p?.orchardRetailReceipt||null,
+  eligible:!!p&&!reason&&near&&held<ITEMS.starberry.max&&Number.isSafeInteger(p.coins)&&p.coins>=NPC_ORCHARD_RETAIL_PRICE};
+}
 // One actual community batch can be waiting at a time. A donation enters
 // the same bounded NPC ingredient stock, but does not generate wages/items.
 function bakeryDonationRecord(w){

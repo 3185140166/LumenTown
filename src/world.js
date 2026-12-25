@@ -1363,6 +1363,25 @@ function npcLedgerDay(w,previousMinute=w.minute){
  const total=npcMarketTotals(w),d={day,from:Math.max(day*1440,previousMinute),start:total,end:{...total},cookedStart:cafePantryCookedStock(w),cookedEnd:cafePantryCookedStock(w),stats:Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,0])),records:[],lastEventId:0};
  w.npcLedger=[d,...history.filter(x=>x.day<day).sort((a,b)=>b.day-a.day)].slice(0,NPC_LEDGER_LIMIT);return d;
 }
+// Actual player-to-NPC retail sale. A paid berry leaves the resident orchard
+// stock and the exact price enters the resident wallet; no minting or promise.
+function orchardRetailAction(w,data,shared=w){
+ const p=w.player,v=orchardRetailView({...shared,player:p}),n=shared.npcs.find(n=>n.id==="qing");
+ if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==1)throw Error("果园直售日期或数量已变化。");
+ if(v.reason)throw Error(v.reason);
+ if(!v.near)throw Error("请走到晨露果园3个可通行格内。");
+ if(!v.eligible)throw Error("星币不足或星莓背包已满。");
+ const ledger=npcLedgerDay(shared),m=residentMarketView(n),profession=professionView(shared,n);
+ const e=event(shared,"npcMarket","青禾在晨露果园向一位旅人出售实际果园库存中的星莓 ×1，实际收入 "+v.price+" 星币；预留面包坊原料。");
+ Object.assign(e,{eventType:"orchardRetailSale",npcId:"qing",placeId:"orchard",itemId:"starberry",quantity:1,price:v.price,evidenceIds:[profession.eventId]});
+ recordCollection(p,"starberry",1);p.coins-=v.price;p.inventory={...p.inventory,starberry:v.held+1};
+ n.residentMarket={...m,coins:m.coins+v.price,berries:m.berries-1};
+ shared.orchardRetail={day:v.day,at:shared.minute,eventId:e.id};recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);remember(n,e,"我在晨露果园实际向一位旅人出售星莓 ×1，收到 "+v.price+" 星币，保留了面包坊的供货原料。");
+ const own=event(w,"economy","你向青禾支付 "+v.price+" 星币，购得果园实际星莓 ×1。");
+ Object.assign(own,{eventType:"orchardRetailReceipt",placeId:"orchard",itemId:"starberry",quantity:1,price:v.price,evidenceIds:[e.id]});
+ p.orchardRetailReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id};
+ return own.text;
+}
 function bakeryDonate(w,data,shared=w){
  const v=bakeryDonationView({...shared,player:w.player}),m=shared.npcs.find(n=>n.id==="mi");
  if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==v.quantity)throw Error("供货日期或数量已变化，请重新查看。");
@@ -1416,6 +1435,8 @@ function recordNPCMarket(w,e){
  const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
  if(e.eventType==="professionComplete"){
   s.wages+=e.npcWage||0;s.berriesHarvested+=e.npcBerriesProduced||0;s.breadBaked+=e.npcBreadProduced||0;
+ }else if(e.eventType==="orchardRetailSale"){
+  s.berriesRetailSold=(s.berriesRetailSold||0)+e.quantity;s.orchardRetailRevenue=(s.orchardRetailRevenue||0)+e.price;
  }else if(e.eventType==="bakeryIngredientDonation"){
   s.berriesDonated=(s.berriesDonated||0)+e.quantity;
  }else if(e.eventType==="cafePantryStocked"){
@@ -2101,6 +2122,11 @@ function ruleReply(w,n,q){
  if(isForestExperienceQuery(q)){
   const history=residentForestHistory(n).filter(r=>forestQueryMatches(r.place,q)&&n.memory.some(m=>m.type==="forestVisit"&&m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
   return history.length?{reply:history.map(r=>clockDisplay(r.at)+"，我在"+PLACES[r.place].name+"实际休闲了半小时，记录了"+(r.place==="spring"?"松泉与树影":"林间风铃")+"。").join(" "),evidenceIds:history.map(r=>r.eventId)}:{reply:"我还没有这部分东境森林的实际休闲见闻记录，不会把计划当成亲历。",evidenceIds:[]};
+ }
+ if(/果园直售|果园星莓摊/.test(q)&&/怎么|如何|哪里|在哪/.test(q))return {reply:"青禾完成当天果园工作、实际停驻果园且库存有余时，到晨露果园3格内可支付4星币购买1份，每镇每日一次，保留2份供货原料。"};
+ if(isOrchardRetailQuery(q)){
+  const m=orchardRetailMemories(n)[0];
+  return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我没有亲自完成果园直售的真实记录，不能把采收或送货当作旅人购买。",evidenceIds:[]};
  }
  if(isGardenSightQuery(q)){
   const rows=gardenSightMemories(n,q).slice(0,3);

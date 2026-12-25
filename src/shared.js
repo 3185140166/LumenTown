@@ -176,7 +176,7 @@ async function savePublicPlayer(db,uid,rev,p,worldRevision){
 async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
- const receipt=body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):aquariumDonate(w,body,row.world);
+ const receipt=body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):aquariumDonate(w,body,row.world);
  const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
@@ -199,7 +199,7 @@ async function publicAction(env,uid,body){
   if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   return publicResponse(env,uid,{receipt});
  }
- if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden")return sharePublicSupport(env,uid,body,row,p);
+ if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){

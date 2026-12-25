@@ -260,3 +260,5 @@
 - **v0.123.0 公共花圃亲眼见闻**：参考 [Generative Agents 感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 的附近实际观察及去重，以及 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的记忆检索。原创准确阶段/真实脚步/采收时刻、私密身份隔离、独立有界见闻及两世界模型上下文保护。362项测试及双模拟浏览器实际播种→自然目击→浇水→自然目击→查询与刷新。下一轮优先新区域探索、原有任务体验或可见NPC生活行为，不连续堆叠见闻模板。
 
 - **v0.124.0 星轨寻谜**：参考 [Minetest Quest Chest](https://github.com/yquemener/quest_chest) 的每人独立一次性探险奖励与 [ZenonSeth Treasure Chest](https://github.com/ZenonSeth/treasure_chest) 的挑战完成机制，原创三段地标谜语、实际近距调查、最终符文排序和私人永久证书12星币奖励，错误答案无状态变化。364项测试，浏览器实际跨区探索、错误拒绝、解码及刷新。下一轮优先实际新的居民生活行为或新区域用途，避免重复寻谜。
+
+- **v0.125.0 青禾果园真实直售**：参考 [Exchange Shop](https://github.com/SmallJoker/exchange_shop) 的实际库存和资金交换，以及 [Merchant](https://github.com/Mushymato/Merchant) 的有限商店供给。原创真实驻留、工作完成及2份原料保护、4币双向转移、每世界每日限量与原子结算，居民账本外来收入、实际记忆和匿名/私人事件分离。366项测试；实际浏览器购买、问答、后续面包坊供货与刷新全流程。下一轮优先不同型的生活反馈或可玩互动，而非继续增加相同商店。

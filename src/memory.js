@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,forest:2,gift:4,giftTart:2,giftTea:2,giftOther:4,friendship:1,courier:3};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,retail:4,forest:2,gift:4,giftTart:2,giftTea:2,giftOther:4,friendship:1,courier:3};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -25,6 +25,7 @@ function memoryTier(m){
  if(m?.type==="aspiration"&&m.sourceSnapshot)return "aspiration";
  if(m?.type==="residentFair"&&m.sourceSnapshot)return "fair";
  if(m?.type==="forestVisit"&&m.sourceSnapshot&&forestHobbyPlace(m.placeId))return "forest";
+ if(m?.type==="orchardRetail"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<1000000000)return "retail";
  if(m?.type==="gardenSight"&&m.eventId<1000000000&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(GARDEN_SIGHT_LABELS,m.phase))return "garden";
  if(m?.type==="trailSight"&&m.sourceSnapshot&&Object.hasOwn(TRAIL_SLOTS,m.slotId)&&["day","night"].includes(m.phase))return "trail";
  if(m?.type==="profession"&&m.sourceSnapshot&&Number.isInteger(m.professionDay))return "profession";
@@ -73,6 +74,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(["homeMeal","travelerMeal","mealContribution","bakerySelfMeal","neighborMeal"].includes(e.eventType)){
   Object.assign(m,{type:"meal",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
+ }else if(e.eventType==="orchardRetailSale"){
+  Object.assign(m,{type:"orchardRetail",placeId:e.placeId,itemId:e.itemId,quantity:e.quantity,price:e.price,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,1)});
  }else if(e.eventType==="residentGardenSighted"){
   Object.assign(m,{type:"gardenSight",phase:e.phase,placeId:e.placeId,plantEventId:e.plantEventId,observedX:e.observedX,observedY:e.observedY,traceStep:e.traceStep,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,3),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
  }else if(e.eventType==="residentTrailSighted"){
@@ -127,6 +130,8 @@ function windflowerGiftMemories(n){return (n.memory||[]).filter(m=>m.type==="gif
 function isForestStoryQuery(q){return /林间育种|东境育种|风铃花种子|青禾.{0,8}育种/.test(normalizeMemoryText(q))}
 function isForestExperienceQuery(q){return /松语泉|风铃林地|东境森林/.test(q)&&/去过|到过|见过|记得|写生|见闻|观察|游览|玩过|经历/.test(q)}
 function forestQueryMatches(place,q){const spring=/松语泉/.test(q),forest=/风铃林地/.test(q);return (!spring&&!forest)||spring&&place==="spring"||forest&&place==="forest"}
+function isOrchardRetailQuery(q){return /果园直售|果园星莓摊/.test(q)&&/记得|卖|购买|收入|成交|见闻|交易/.test(q)&&!/怎么|如何|哪里|在哪/.test(q)}
+function orchardRetailMemories(n){return (n.memory||[]).filter(m=>m.type==="orchardRetail"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<1000000000&&m.itemId==="starberry"&&m.quantity===1&&m.price===NPC_ORCHARD_RETAIL_PRICE).sort(memoryOrder).reverse()}
 function isGardenSightQuery(q){return /公共(?:星莓)?花圃|共耕花圃/.test(q)&&/见过|看见|看过|亲眼|记得|见闻|目睹|观察|经历|见到|看到|有没有/.test(q)}
 function gardenSightMemories(n,q){
  const phase=/收获|采收/.test(q)?"harvested":/成熟/.test(q)?"ready":/播种|待浇水/.test(q)?"waiting":/生长|浇水/.test(q)?"growing":null;
@@ -145,6 +150,7 @@ function memorySearchText(m){
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
  const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),trail=isTrailSightQuery(q),memories=retainMemory(n.memory||[]);
+ if(isOrchardRetailQuery(q))return orchardRetailMemories(n).slice(0,bound(limit,0,8));
  if(isGardenSightQuery(q))return gardenSightMemories(n,q).slice(0,bound(limit,0,8));
  if(isFriendshipMomentQuery(q))return friendshipMomentMemories(n,q).slice(0,bound(limit,0,8));
  if(isWindflowerGiftQuery(q))return windflowerGiftMemories(n).slice(0,bound(limit,0,8));
@@ -173,7 +179,7 @@ function retrieve(n,query,limit=8){
 function recentMemory(n,limit=3){return retainMemory(n.memory||[]).slice().sort(memoryOrder).reverse().slice(0,bound(limit,0,8))}
 function memoryProjection(m){
  const status=bookStatus(m);
- return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="friendshipMoment"?{placeId:m.placeId,choice:m.choice}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(m.type==="forestVisit"?{placeId:m.placeId,weather:m.weather}:{}),...(m.type==="gardenSight"?{phase:m.phase,placeId:m.placeId,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
+ return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="friendshipMoment"?{placeId:m.placeId,choice:m.choice}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(m.type==="forestVisit"?{placeId:m.placeId,weather:m.weather}:{}),...(m.type==="orchardRetail"?{placeId:m.placeId,itemId:m.itemId,quantity:m.quantity,price:m.price}:{}),...(m.type==="gardenSight"?{phase:m.phase,placeId:m.placeId,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
 }
 
 
@@ -196,6 +202,7 @@ function todayRecallContext(w,n,q){
   let kind="",text="";
   if(m.type==="arrival"&&place){kind="places";text="实际抵达"+place}
   if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成今日职业活动"}
+  if(m.type==="orchardRetail"&&n.id==="qing"&&place&&snapshot&&m.quantity===1&&m.price===NPC_ORCHARD_RETAIL_PRICE){kind="trade";text="在果园实际出售一份星莓给旅人，收入 "+m.price+" 星币"}
   if(m.type==="hobby"&&place&&snapshot){kind="leisure";text="在"+place+"实际完成休闲爱好"}
   if(m.type==="forestVisit"&&place&&snapshot){kind="leisure";text="在"+place+"实际休闲半小时"}
   if(m.type==="residentFair"&&place&&snapshot){kind="leisure";text="在"+place+"实际参加节庆活动"}
