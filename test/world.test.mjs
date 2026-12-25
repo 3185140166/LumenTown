@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1580,4 +1580,50 @@ test("shared recovery state and real completion are synchronized across public p
  }
  assert.equal(a.world.npcs[0].energy,62);assert.ok(!a.world.npcs[0].recovery);assert.equal(a.world.events.filter(e=>e.eventType==="recoveryComplete").length,1);assert.equal(b.world.events.filter(e=>e.eventType==="recoveryComplete").length,1);
  assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal((await call("/api/state","owner")).j.world.npcs[0].energy,85);
+});
+
+test("profession progress requires two complete stationary intervals at the actual workplace and resets if interrupted",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="mi");w.npcs=[n];w.minute=540;
+ Object.assign(n,{x:28,y:15,location:"bakery",action:"rest",energy:90});
+ const tick=(action="work",destination="bakery")=>advance(w,[{id:n.id,destination,action,goal:"模型目标声称完成烘焙"}],"rule");
+ assert.equal(professionView(w,n).minutes,0);
+ tick();assert.equal(professionView(w,n).minutes,0); // starting work itself is not a full interval
+ tick();assert.equal(professionView(w,n).minutes,30);assert.equal(professionView(w,n).complete,false);
+ assert.match(ruleReply(w,n,"今天工作完成了吗").reply,/30\/60.*还没有完成/);
+ tick("rest");assert.equal(professionView(w,n).minutes,0);
+ tick();tick();assert.equal(professionView(w,n).minutes,30);tick();
+ const done=professionView(w,n);assert.equal(done.minutes,60);assert.ok(done.complete);assert.ok(done.eventId);
+ assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});assert.ok(n.memory.some(m=>m.eventId===done.eventId&&m.type==="profession"));
+ assert.deepEqual(ruleReply(w,n,"今天工作完成了吗").evidenceIds,[done.eventId]);
+ tick();assert.equal(w.events.filter(e=>e.eventType==="professionComplete").length,1);
+ w.minute=1410;tick();assert.equal(professionView(w,n).minutes,0);assert.equal(professionView(w,n).complete,false);
+ assert.ok(n.memory.some(m=>m.eventId===done.eventId));
+});
+
+test("wrong workplace, travelling, AI claims, and urgent recovery cannot manufacture profession completion",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="hui");w.npcs=[n];w.minute=540;Object.assign(n,{x:36,y:8,location:"workshop",action:"work",energy:90});
+ const tick=place=>advance(w,[{id:n.id,destination:place,action:"work",goal:"我完成了画室创作"}],"ai");
+ tick("workshop");tick("workshop");assert.equal(professionView(w,n).minutes,0);
+ tick("atelier");assert.equal(n.destination,"atelier");assert.equal(professionView(w,n).minutes,0);
+ tick("atelier");assert.equal(n.location,"atelier");assert.equal(professionView(w,n).minutes,0);
+ tick("atelier");assert.equal(professionView(w,n).minutes,30);
+ n.energy=20;tick("atelier");assert.equal(professionView(w,n).minutes,0);assert.equal(professionView(w,n).complete,false);
+ assert.ok(!w.events.some(e=>e.eventType==="professionComplete"));
+});
+
+test("professional activity is shared across public views, counts only engine steps, survives reload and leaves private save unchanged",async()=>{
+ const {db,call}=cadenceFixture();
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',540,'$.npcs[3].action','work'), last_step_ms=0 WHERE id=1").bind().run();
+ for(let i=0;i<2;i++){
+  await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();
+  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});
+  const attempts=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(attempts.every(r=>r.status===200));
+  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  assert.deepEqual(professionView(a.world,a.world.npcs[3]),professionView(b.world,b.world.npcs[3]));
+  assert.equal(professionView(a.world,a.world.npcs[3]).minutes,(i+1)*30);
+ }
+ assert.equal(a.world.events.filter(e=>e.eventType==="professionComplete"&&e.npcId==="mi").length,1);assert.equal(a.model.globalUsed,0);assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);
+ const own=(await call("/api/state","owner")).j;assert.equal(professionView(own.world,own.world.npcs[3]).minutes,0);
 });

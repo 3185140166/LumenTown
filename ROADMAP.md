@@ -74,3 +74,5 @@
 - **v0.31.0 林间茶亭与星莓茶**：参考 [Custom Crafting Stations 的地点绑定配方](https://github.com/ChroniclerCherry/stardew-valley-mods/blob/master/CustomCraftingStations/docs/README.md)，复用现有权威原料/容量/库存、近距离工位和收藏；原创茶饮与角色偏好，南区图鉴入口，8 项生活物品与 8 项成就。117 项测试、浏览器种植→冲泡→赠礼→刷新成功，真实模型 0 次。后续优先让更多居民拥有可实际观察到的日常活动、任务和独立生活需求。
 
 - **v0.32.0 居民自主休整**：参考 [Agora 的需求驱动居民](https://github.com/nicolagheza/Agora) 与 [agent-city 的体力和房屋恢复](https://github.com/ErikBjare/agent-city)，原创就近休整、低阈值触发和高阈值恢复，权威位置、实际开始/完成记忆及进度卡；真实模型计划仍由引擎保护，120 项测试和自然一天浏览器验证通过。下一轮考虑更多天气、工作与居民需求之间的可观察联动。
+
+- **v0.33.0 每日职业生活**：参考 [Generative Agents 的实际执行闭环](https://github.com/joonspk-research/generative_agents) 与 [smallville-2 的有界日程执行](https://github.com/rhapsodic-legacy/smallville-2)，原创可验证职业活动与每天完整停留计时，不制造虚假收入和库存；全镇共有进度与个人档案、聊天证据、最近 7 条完成记忆。123 项测试及浏览器工作→记录→聊天→刷新验证。下一轮在实际职业活动基础上考虑居民生活日记/跨日反思或自主经济。
