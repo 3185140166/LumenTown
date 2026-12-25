@@ -56,12 +56,32 @@ async function lightLantern(env,uid,body){
 // Unlike the asynchronous plaza lamps, this daily outing requires two
 // distinct live travelers to consent while actually standing together.
 const SCENIC_PAIR_PLACES=Object.freeze(["pond","park","forest"]),SCENIC_PAIR_TTL=60000;
+// Keep the last 28 completed town outings, with participant IDs server-only.
+// A legacy current record can be recovered only from its exact retained event.
+function scenicAlbumHistory(shared){
+ const out=[],days=new Set(),events=new Set(),current=shared.scenicPairRecord,day=Math.floor(shared.minute/1440);
+ const oldEvent=shared.events?.find(e=>e.id===current?.eventId&&e.eventType==="scenicPairCompleted"&&e.day===current.day&&e.placeId===current.placeId&&e.participantsCount===2);
+ const currentComplete=current&&Array.isArray(current.completedIds)?{...current,at:current.at??oldEvent?.at}:null;
+ for(const r of [currentComplete,...(Array.isArray(shared.scenicAlbumRecords)?shared.scenicAlbumRecords:[])].filter(Boolean).sort((a,b)=>b.day-a.day||b.eventId-a.eventId)){
+  if(!Number.isSafeInteger(r.day)||r.day<0||r.day>day||r.placeId!==SCENIC_PAIR_PLACES[r.day%SCENIC_PAIR_PLACES.length]||
+   !Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute||Math.floor(r.at/1440)!==r.day||
+   !Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>shared.seq||r.eventId>=PERSONAL_EVENT_BASE||
+   !Array.isArray(r.completedIds)||r.completedIds.length!==2||new Set(r.completedIds).size!==2||r.completedIds.some(id=>typeof id!=="string"||!id.trim())||
+   days.has(r.day)||events.has(r.eventId))continue;
+  days.add(r.day);events.add(r.eventId);out.push({day:r.day,placeId:r.placeId,at:r.at,eventId:r.eventId,completedIds:r.completedIds.slice()});if(out.length===28)break;
+ }
+ return out;
+}
+function scenicAlbumView(shared,publicId){
+ const history=scenicAlbumHistory(shared).filter(r=>r.completedIds.includes(publicId)).map(({day,placeId,at,eventId})=>({day,placeId,at,eventId}));
+ return {history,stamps:SCENIC_PAIR_PLACES.map(placeId=>({placeId,count:history.filter(r=>r.placeId===placeId).length})),count:history.length,limit:28};
+}
 function scenicPairView(shared,publicId,now=Date.now()){
  const day=Math.floor(shared.minute/1440),placeId=SCENIC_PAIR_PLACES[day%SCENIC_PAIR_PLACES.length],r=shared.scenicPairRecord;
  const valid=r?.day===day&&r.placeId===placeId;
  const complete=valid&&Array.isArray(r.completedIds)&&r.completedIds.length===2&&new Set(r.completedIds).size===2&&Number.isSafeInteger(r.eventId)&&r.eventId>0;
  const pending=valid&&!complete&&typeof r.waitingId==="string"&&typeof r.token==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now;
- return {day,placeId,count:complete?2:pending?1:0,complete:!!complete,joined:!!complete&&r.completedIds.includes(publicId),waitingMine:!!pending&&r.waitingId===publicId,...(pending?{token:r.token}:{}),...(complete?{eventId:r.eventId}:{})};
+ return {day,placeId,album:scenicAlbumView(shared,publicId),count:complete?2:pending?1:0,complete:!!complete,joined:!!complete&&r.completedIds.includes(publicId),waitingMine:!!pending&&r.waitingId===publicId,...(pending?{token:r.token}:{}),...(complete?{eventId:r.eventId}:{})};
 }
 function scenicPairNear(p,placeId){return landmarkNear(p,placeId)}
 async function scenicPairAction(env,uid,body){
@@ -78,6 +98,7 @@ async function scenicPairAction(env,uid,body){
   if(!scenicPairNear(me,v.placeId))throw Error("请实际走到今日观景点3个可通行格内。");
   if(op==="start"){
    if(v.count)throw conflict("已有等待中的旅人，请同步后选择确认。");
+   w.scenicAlbumRecords=scenicAlbumHistory(w);
    w.scenicPairRecord={day:v.day,placeId:v.placeId,waitingId:me.publicId,token:crypto.randomUUID(),expiresAt:now+SCENIC_PAIR_TTL};
    receipt="已登记同行意愿，等待另一位在线旅人实际走近并确认（60秒）。";
   }else{
@@ -89,7 +110,7 @@ async function scenicPairAction(env,uid,body){
    if(!path||path.length>3)throw Error("请实际走近等待旅人，双方相距不超过3个可通行格。");
    const e=event(w,"festival","两位旅人共同在"+PLACES[v.placeId].name+"实地观景，留下今日同行纪念。");
    Object.assign(e,{eventType:"scenicPairCompleted",placeId:v.placeId,day:v.day,participantsCount:2});
-   w.scenicPairRecord={day:v.day,placeId:v.placeId,completedIds:[waitingId,me.publicId],eventId:e.id};receipt="双人观景成功！两位旅行者已共同留下今日同行纪念。";
+   w.scenicPairRecord={day:v.day,placeId:v.placeId,completedIds:[waitingId,me.publicId],eventId:e.id,at:e.at};w.scenicAlbumRecords=scenicAlbumHistory(w);receipt="双人观景成功！两位旅行者已共同留下今日同行纪念。";
   }
  }
  const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
@@ -101,7 +122,7 @@ async function scenicPairAction(env,uid,body){
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
- w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;
+ w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
  w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});

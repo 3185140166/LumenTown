@@ -849,13 +849,19 @@ function lanternHTML(){
  const lights=Array.from({length:l.goal},(_,i)=>'<span class="lantern-light '+(i<l.count?"lit":"")+'" aria-label="'+(i<l.count?"已点亮":"未点亮")+'">✦</span>').join("");
  return '<section class="quest lantern-card"><div class="row"><span class="eyebrow">第 '+(l.day+1)+' 天 · 公共协作</span><span class="pill">'+(l.complete?"✓ 合作成功":"进行中")+'</span></div><h3 class="quest-title">星灯广场 · 一起点灯</h3><p>三位不同的旅人各点亮一盏星灯，让广场在夜色中发光。</p><div class="lantern-lights">'+lights+'</div><div class="progress"><span style="width:'+l.count/l.goal*100+'%"></span></div><p><b>'+l.count+' / '+l.goal+' 位旅人已贡献</b> · '+(l.joined?"今日已点灯":l.complete?"今日活动已结束":"尚未参与")+'</p><div class="actions"><button id="lanternGo" '+(busy||walking||near?"disabled":"")+'>前往星灯广场</button><button id="lanternLight" class="primary" '+(busy||walking||!near||l.joined||l.complete?"disabled":"")+'>点亮我的星灯</button></div><p class="tiny">'+(walking?"正在行走，请等待到达。":near?"已到广场附近。":"请走到广场 3 格以内。")+' 每人每天仅一次，午夜刷新；不需要星币、物品或 AI 额度。不同旅人不必同时在线。</p></section>';
 }
+function scenicAlbumHTML(v){
+ const album=v?.album;if(!album)return "";const expanded=!!$("scenicAlbumDetails")?.open;
+ const stamps=album.stamps.map(r=>'<div class="badge-card '+(r.count?"earned":"")+'"><b>'+(r.count?"✓ ":"◇ ")+esc(sites[r.placeId].name)+'</b><small>'+r.count+' 次同行</small></div>').join("");
+ const history=album.history.map(r=>'<div class="row"><span>'+esc(sites[r.placeId].name)+' · '+esc(dt(r.at))+'</span><small> #'+r.eventId+'</small></div>').join("");
+ return '<div class="collection-overview" aria-label="我的同行纪念册"><div class="row"><b>📒 我的同行纪念册</b><span class="pill">'+album.stamps.filter(r=>r.count).length+'/3 景点</span></div><div class="badge-grid">'+stamps+'</div><p>最近'+album.limit+'次全镇完成的同行中，你参与了 '+album.count+' 次。跨日保留，仅自己可见，不记录同行者姓名。</p>'+(history?'<details id="scenicAlbumDetails" '+(expanded?'open':'')+'><summary>展开个人同行记录（'+album.count+'）</summary>'+history+'</details>':'<small>完成一次实地双人观景，即可获得对应景点印章。</small>')+'</div>';
+}
 function scenicPairHTML(){
  if(worldMode!=="public")return '<section class="quest story-card"><h3>🌿 双人同行观景</h3><small>仅共享小镇开放，需要两位旅行者在同一地点并各自确认。</small></section>';
  const v=W.scenicPair;if(!v)return "";
  const place=sites[v.placeId],near=landmarkNear(W.player,v.placeId),locked=busy||playerTraveling()||heldKeys.size>0;
  const status=v.complete?(v.joined?"✓ 我的同行纪念已完成":"✓ 今日已有两位旅人完成"):v.waitingMine?"你的等待登记已开放 · 60秒内有效":v.count===1?"另一位旅人已登记 · 请走近并确认":"尚未有人登记";
  const op=v.waitingMine?"cancel":v.count===1?"confirm":"start",name=op==="cancel"?"取消同行等待":op==="confirm"?"确认共同观景":"登记同行意愿";
- return '<section class="quest story-card" aria-label="双人同行观景"><div class="row"><h3>🌿 双人同行观景</h3><span class="pill">'+v.count+'/2 位旅人</span></div><p>今日景点：<b>'+esc(place.name)+'</b> · 两位在线旅人都实际到达3格内、彼此相距不超过3个可通行格，并分别同意才能完成。</p><p>'+esc(status)+(v.eventId?' · 事件 #'+v.eventId:'')+'</p><p class="tiny">'+(near?"已在今日景点附近":"需要实际前往景点")+'。每镇每日一组，三处景点轮换，无金币、物品或AI开销。</p><div class="actions"><button data-scenic-go '+(locked||near||v.complete?"disabled":"")+'>前往今日观景点</button><button class="primary" data-scenic-op="'+op+'" '+(locked||v.complete||!near&&op!=="cancel"?"disabled":"")+'>'+name+'</button></div><small>等待登记60秒到期或本人取消后可重新开始；不公开参与者名单，也不自动移动任何角色。</small></section>';
+ return '<section class="quest story-card" aria-label="双人同行观景"><div class="row"><h3>🌿 双人同行观景</h3><span class="pill">'+v.count+'/2 位旅人</span></div><p>今日景点：<b>'+esc(place.name)+'</b> · 两位在线旅人都实际到达3格内、彼此相距不超过3个可通行格，并分别同意才能完成。</p><p>'+esc(status)+(v.eventId?' · 事件 #'+v.eventId:'')+'</p><p class="tiny">'+(near?"已在今日景点附近":"需要实际前往景点")+'。每镇每日一组，三处景点轮换，无金币、物品或AI开销。</p><div class="actions"><button data-scenic-go '+(locked||near||v.complete?"disabled":"")+'>前往今日观景点</button><button class="primary" data-scenic-op="'+op+'" '+(locked||v.complete||!near&&op!=="cancel"?"disabled":"")+'>'+name+'</button></div><small>等待登记60秒到期或本人取消后可重新开始；不公开参与者名单，也不自动移动任何角色。</small>'+scenicAlbumHTML(v)+'</section>';
 }
 function coastMosaicHTML(){
  if(worldMode!=="public"||!W.coastMosaic)return "";

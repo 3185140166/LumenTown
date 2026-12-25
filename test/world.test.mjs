@@ -4998,3 +4998,48 @@ test("aspiration dialogue refuses missing, mismatched, private, already shared a
  const f=make();advanceLife(f.w,1000+245*7000);assert.equal(f.w.conversation?.aspirationExchange?.snapshot.eventId,621);
  const saved=JSON.parse(JSON.stringify(f.w));advanceLife(saved,1000+246*7000);assert.equal(saved.events.find(e=>e.id===698).aspirationExchange.completedEventId,621);
 });
+
+test("scenic album preserves actual two-day outings after the daily record and log rotate, without exposing fellow traveler IDs",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
+ const send=(uid,s,operation)=>call("/api/action",uid,{world:"public",type:"scenicPair",day:s.world.scenicPair.day,playerRevision:s.playerRevision,operation,token:s.world.scenicPair.token});
+ const move=async(uid,x,y)=>{const s=await state(uid),r=await call("/api/action",uid,{world:"public",type:"move",playerRevision:s.playerRevision,x,y});assert.equal(r.status,200);return r.j};
+ let a=await move("owner",12,16),b=await move("guest",12,16),c=await state("other");
+ assert.equal(a.world.scenicPair.album.count,0);assert.equal((await send("owner",a,"start")).status,200);
+ b=await state("guest");assert.equal((await send("guest",b,"confirm")).status,200);a=await state("owner");b=await state("guest");c=await state("other");
+ const first=a.world.scenicPair.album.history[0];assert.deepEqual(first,{day:0,placeId:"pond",at:480,eventId:a.world.scenicPair.eventId});
+ assert.deepEqual(a.world.scenicPair.album.history,b.world.scenicPair.album.history);assert.equal(c.world.scenicPair.album.count,0);
+ for(const x of [a,b,c]){assert.equal(x.world.scenicAlbumRecords,undefined);assert.equal(x.world.scenicPairRecord,undefined);assert.ok(!JSON.stringify(x.world.scenicPair.album).includes(a.world.player.publicId));assert.ok(!JSON.stringify(x.world.scenicPair.album).includes(b.world.player.publicId));}
+ // Advance the clock and rotate the event window; the stored proof remains.
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',1440,'$.events',json('[]')) WHERE id=1").bind().run();
+ a=await move("owner",6,26);c=await move("other",6,26);assert.equal(a.world.scenicPair.placeId,"park");assert.equal(a.world.scenicPair.count,0);assert.equal(a.world.scenicPair.album.count,1);
+ assert.equal((await send("owner",a,"start")).status,200);c=await state("other");assert.equal((await send("other",c,"confirm")).status,200);
+ a=await state("owner");b=await state("guest");c=await state("other");
+ assert.deepEqual(a.world.scenicPair.album.stamps.map(s=>s.count),[1,1,0]);assert.equal(a.world.scenicPair.album.count,2);
+ assert.deepEqual(b.world.scenicPair.album.history,[first]);assert.equal(c.world.scenicPair.album.count,1);assert.equal(c.world.scenicPair.album.history[0].placeId,"park");
+ assert.equal(a.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal((await call("/api/state","owner")).j.world.scenicPair,undefined);
+});
+test("scenic album only restores an exact legacy completion, rejects malformed private receipts and bounds history to 28 completed outings",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
+ const a=await state("owner"),b=await state("guest"),ids=[a.world.player.publicId,b.world.player.publicId];
+ const old={day:0,placeId:"pond",completedIds:ids,eventId:2};
+ const legacy={id:2,at:480,day:0,eventType:"scenicPairCompleted",kind:"festival",placeId:"pond",participantsCount:2,text:"两位旅人实地同行"};
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.seq',2,'$.scenicPairRecord',json(?),'$.events',json(?)) WHERE id=1").bind(JSON.stringify(old),JSON.stringify([legacy])).run();
+ assert.equal((await state("owner")).world.scenicPair.album.count,1);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.events',json('[]')) WHERE id=1").bind().run();
+ assert.equal((await state("owner")).world.scenicPair.album.count,0);
+ const records=Array.from({length:35},(_,day)=>({day,placeId:["pond","park","forest"][day%3],at:day*1440+480,eventId:10+day,completedIds:ids}));
+ records.push({...records.at(-1),eventId:1000000001},{...records.at(-1),completedIds:[ids[0],ids[0]],eventId:90},{...records.at(-1),placeId:"library",eventId:91});
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',51000,'$.seq',100,'$.scenicAlbumRecords',json(?)) WHERE id=1").bind(JSON.stringify(records)).run();
+ const album=(await state("owner")).world.scenicPair.album;assert.equal(album.count,28);assert.equal(album.history[0].day,34);assert.equal(album.history.at(-1).day,7);assert.ok(album.history.every(r=>r.eventId<100&&r.placeId!=="library"));
+ assert.equal((await state("other")).world.scenicPair.album.count,0);
+});
+
+test("scenic album retains the expanded history panel during ordinary world rerenders",()=>{
+ const src=readFileSync("src/client.js","utf8"),start=src.indexOf("function scenicAlbumHTML("),end=src.indexOf("function scenicPairHTML(",start);
+ let open=false;const context=vm.createContext({$:id=>id==="scenicAlbumDetails"?{open}:null,sites:{pond:{name:"星海池塘"}},esc:s=>String(s),dt:m=>String(m)});
+ vm.runInContext(src.slice(start,end)+";this.render=scenicAlbumHTML",context);
+ const v={album:{stamps:[{placeId:"pond",count:1}],history:[{placeId:"pond",at:480,eventId:2}],count:1,limit:28}};
+ assert.match(context.render(v),/<details id="scenicAlbumDetails" ><summary>/);
+ open=true;assert.match(context.render(v),/<details id="scenicAlbumDetails" open><summary>/);
+ assert.match(context.render(v),/星海池塘 · 480/);
+});
