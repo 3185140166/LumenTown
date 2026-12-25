@@ -677,7 +677,7 @@ function closeConversation(w,reason){
  if(w.friendMeeting?.key===key)delete w.friendMeeting;
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
- Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.farewellEncounter?{farewellEncounter:session.farewellEncounter}:{}),...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -708,14 +708,25 @@ function startConversation(w,pair,lines=null){
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
  return true;
 }
-function socialExchange(w,proposal,source){
+function socialExchange(w,proposal,source,traces){
  if(w.focusDeferred&&w.focusDeferred.untilTurn<w.turn)delete w.focusDeferred;
  const active=w.conversation;
  const invite=w.socialInvitation;
  if(invite&&(invite.expiresTurn<w.turn||invite.expiresAt<=Date.now()||!invite.ids.every(id=>canTalk(w.npcs.find(n=>n.id===id)))))delete w.socialInvitation;
  if(active){
   const [a,b]=active.participants.map(p=>w.npcs.find(n=>n.id===p.id));
-  if(!eligiblePair(a,b)){closeConversation(w,!canTalk(a)||!canTalk(b)?"居民准备休息或离开":"居民渐渐走远");return}
+  if(!eligiblePair(a,b)){
+   // A started exchange may finish with a real brief farewell while the
+   // residents are still within conversational distance on the way out.
+   // Never extend their route or reopen a closed/expired conversation.
+   const encounter=active.phase==="participating"&&active.dialogue.length===2&&w.turn<active.expiresTurn&&canTalk(a)&&canTalk(b)&&residentSocialNeed(a)&&residentSocialNeed(b)?actualPathEncounter(a,b,traces):null;
+   if(encounter){
+    const first=traces.get(a.id).length>1?a:b,second=first===a?b:a;
+    appendDialogue(active,[{id:first.id,text:"谢谢你刚才的分享！我要继续赶路了，回头见。"},{id:second.id,text:"好呀，路上顺利！我们改天再聊。"}],"rule",w);
+    active.farewellEncounter=encounter;closeConversation(w,"途中道别");return;
+   }
+   closeConversation(w,!canTalk(a)||!canTalk(b)?"居民准备休息或离开":"居民渐渐走远");return;
+  }
   if(w.turn>=active.expiresTurn){closeConversation(w,"话题聊完");return}
   if(active.phase==="participating"){
    appendDialogue(active,followUp(active,a,b),"rule",w);active.phase="continuing";
@@ -1219,7 +1230,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalize
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");

@@ -2621,3 +2621,41 @@ test("fourteen-day natural path encounters relieve isolation without sacrificing
  }
  assert.ok(zero<=815&&low<=2057);assert.equal(hungry,1673);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(postal,13);assert.equal(hobby,4);assert.equal(cafe,12);assert.equal(goals,40);assert.ok(greet>=46&&cross>=23);
 });
+
+function farewellFixture(levels=[10,10]){
+ const w=initialWorld(),[a,b]=w.npcs;w.npcs=[a,b];w.minute=12*60;
+ for(const [i,n] of [a,b].entries())Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",socialLevel:levels[i],satiety:80,energy:90});
+ const open=w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"午间闲聊",say:""}));
+ advance(w,open,"rule");assert.equal(w.conversation?.phase,"participating");assert.equal(w.conversation.dialogue.length,2);
+ return {w,a,b,leave:[{id:a.id,destination:"library",action:"read",goal:"前往图书馆阅读",say:""},{id:b.id,destination:"cafe",action:"work",goal:"原有工作",say:""}]};
+}
+test("two low-social residents can finish an actual two-sided farewell on the departure step without changing route",()=>{
+ const {w,a,b,leave}=farewellFixture(),session=w.conversation.id,seq=w.seq;
+ advance(w,leave,"rule");const e=w.events.find(e=>e.id>seq&&e.sessionId===session);
+ assert.ok(e);assert.equal(e.closeReason,"途中道别");assert.deepEqual(e.farewellEncounter,{step:1,a:{x:18,y:7},b:{x:19,y:7}});
+ assert.equal(e.dialogue.length,4);assert.equal(e.dialogue[2].id,a.id);assert.match(e.dialogue[2].text,/继续赶路/);assert.equal(e.dialogue[3].id,b.id);assert.equal(e.socialGains[0].gained,35);assert.equal(e.socialGains[1].gained,35);
+ assert.equal(a.x,14);assert.equal(a.destination,"library");assert.equal(b.action,"work");assert.equal(b.x,19);assert.equal(w.conversation,undefined);assert.equal(a.relationships[b.id],2);assert.equal(b.relationships[a.id],2);assert.equal(a.memory.filter(m=>m.eventId===e.id).length,1);
+ assert.equal(navigationFixture().classifyLifeEvent(e,false).label,"途中道别");
+});
+test("no extra farewell when only one resident needs company, proximity lost, sleeping, or expired",()=>{
+ for(const change of [
+  f=>{f.b.socialLevel=90},
+  f=>{Object.assign(f.a,{x:5,y:7,location:"library"})},
+  f=>{f.leave[0].action="rest"},
+  f=>{f.w.conversation.expiresTurn=f.w.turn+1}
+ ]){
+  const f=farewellFixture(),id=f.w.conversation.id;change(f);advance(f.w,f.leave,"rule");
+  const e=f.w.events.find(x=>x.sessionId===id);assert.ok(e);assert.equal(e.dialogue.length,2);assert.equal(e.farewellEncounter,undefined);assert.equal(e.socialGains[0].gained,18);
+ }
+});
+test("fourteen-day natural farewell helps isolated harbor pair without changing trade, work or chat totals",()=>{
+ const w=initialWorld(),seen=new Set(),zeros={xi:0,ye:0};let zero=0,low=0,hunger=0,work=0,chat=0,meal=0,farewell=0,trade=0,goals=0;
+ for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);
+  for(const n of w.npcs){const l=residentSocialLevel(n);zero+=+(l===0);low+=+(l<=35);hunger+=+(residentSatiety(n)<=45);if(Object.hasOwn(zeros,n.id))zeros[n.id]+=+(l===0)}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);
+   if(e.kind==="social"&&e.sessionId){chat++;if(e.farewellEncounter){farewell++;assert.equal(e.dialogue.length,4);assert.ok(pathTo(e.farewellEncounter.a,e.farewellEncounter.b)?.length<=2);assert.equal(e.closeReason,"途中道别")}}
+   if(e.eventType==="professionComplete")work++;if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;if(e.eventType==="npcTrade")trade++;if(e.eventType==="aspirationCompleted")goals++;
+  }
+ }
+ assert.ok(zero<=645&&low<=2040);assert.deepEqual(zeros,{xi:275,ye:328});assert.equal(farewell,5);assert.equal(hunger,1673);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(trade,57);assert.equal(goals,40);
+});
