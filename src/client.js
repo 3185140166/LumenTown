@@ -182,7 +182,7 @@ async function getState(){
  }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
  finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}
 }
-async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
+async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute),fair=fairView(W);
@@ -529,7 +529,7 @@ function gatheringHTML(){
  return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找落枝、圆石。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱，也可在齿轮工坊制作月湾拾光灯。</p>'+gatherView(W).map(v=>{
   const item=ITEMS[v.item],status=v.record?"今日已采集 · 明天恢复":v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
   return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
- }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'</section>';
+ }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'<div class="actions"><button data-collection-tab="coop">查看月湾灯道共建</button></div></section>';
 }
 async function goGather(id){
  if(!W||busy||playerTraveling()||!Object.hasOwn(GATHER_NODES,id))return;
@@ -562,6 +562,17 @@ function dailyQuestHTML(){
 function dailyResidentHTML(n){
  const d=dailyView(W);if(!d||d.npc!==n.id||d.status==="complete")return "";
  return '<p class="tiny">今日委托：'+esc(d.name)+'</p><div class="actions"><button data-open-quests>查看日常委托</button>'+(d.status==="accepted"?'<button class="primary" data-daily-action="deliver" data-day="'+d.day+'" data-request="'+d.id+'" '+(busy||!isNear(n)||playerTraveling()||d.held<1?"disabled":"")+' >交付'+ITEMS[d.item].name+' ×1</button>':"")+'</div>';
+}
+function trailHTML(){
+ const v=trailView(W),locked=busy||playerTraveling()||heldKeys.size>0;
+ const cards=v.entries.map(e=>'<article class="trail-slot '+(e.record?"built":"")+'"><span class="trail-post-icon" aria-hidden="true">'+(e.record?"✦":"◇")+'</span><div><b>'+e.name+'</b><p>'+(e.record?'已建成 · #'+e.record.eventId+' · '+dt(e.record.at)+(e.mine?' · 我的贡献':''):e.near?"已到灯位附近":"待建设 · 南部河岸")+'</p><div class="actions"><button data-trail-go="'+e.id+'" '+(locked||e.near?"disabled":"")+'>前往'+e.name+'灯位</button><button class="primary" data-trail-install="'+e.id+'" '+(locked||!e.near||!!e.record||!v.available?"disabled":"")+'>'+ (e.record?"已建成":"捐建"+e.name+"拾光灯")+'</button></div></div></article>').join("");
+ return '<section class="quest trail-card"><div class="row"><span class="eyebrow">'+(worldMode==="public"?"全镇共同建设":"个人小镇建设")+' · 永久地标</span><span class="pill">'+(v.count===v.total?"✓ 全部建成":v.count+"/"+v.total+" 灯位")+'</span></div><h3 class="quest-title">✧ 月湾灯道</h3><p>把亲手制作的拾光灯捐建在南部河岸，一盏一盏点亮小镇。建成的灯位永久显示在当前世界，夜间发出柔蓝光晕。</p><div class="farm-progress" role="progressbar" aria-label="月湾灯道建设进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+v.count/v.total*100+'%"></i></div><p><b>'+v.count+' / '+v.total+' 已建成</b> · 我的贡献 '+v.contributed+' · 可捐灯 '+v.available+'（拥有 '+v.owned+'）</p><p class="tiny">捐建会永久消耗1件未摆放的月湾拾光灯，不可取回，不奖励星币或消耗API。'+(worldMode==="public"?"所有旅人共享灯位，匿名显示贡献。":"个人小镇进度独立。")+'</p>'+cards+'<div class="actions"><button data-collection-tab="house">去采集材料与制作</button></div></section>';
+}
+async function goTrail(id){
+ if(!W||busy||playerTraveling()||heldKeys.size||!Object.hasOwn(TRAIL_SLOTS,id))return;
+ const path=mapLegalRadiusRoute(W.player,TRAIL_SLOTS[id],3);
+ if(!path){show("暂无可通行路线");return}if(!path.length){show("已在灯位附近");return}
+ const d=path.at(-1);setView("follow");await act("move",d);
 }
 function lanternHTML(){
  if(worldMode!=="public")return '<div class="empty">星灯协作仅在公共小镇开放。切换到公共小镇，与其他旅人一起点灯。</div>';
@@ -740,7 +751,7 @@ if((W.player.inventory?.starberryTea||0)>0)html+='<button data-economy="gift" da
 if((W.player.inventory?.moonflower||0)>0)html+='<button data-economy="gift" data-item="moonflower" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+'>赠送月光花 · +'+Math.min(giftPoints(n,"moonflower"),100-(n.relationships.player||0))+' 好感</button>';
 html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+'<p class="gift-preference">'+(ITEMS.starberryTart.favorites.includes(n.id)?"♥ 特别喜欢星莓挞，赠送可增加 10 点好感。":"星莓挞礼物可增加 7 点好感。")+(ITEMS.moonflower.favorites.includes(n.id)?" 尤其喜欢月光花，可增加 9 点好感。":"")+(ITEMS.starberryTea.favorites.includes(n.id)?" 尤其喜欢星莓茶，可增加 9 点好感。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
-html=lanternHTML();
+html=trailHTML()+lanternHTML();
 }else if(tab==="quests"){
 let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+fruitQuestHTML()+dailyQuestHTML();
 }else if(tab==="market"){
@@ -824,6 +835,8 @@ document.querySelectorAll("[data-mail-collect]").forEach(b=>b.onclick=()=>{if(!p
 document.querySelectorAll("[data-mail-read]").forEach(b=>b.onclick=()=>act("mail",{operation:"read",id:b.dataset.mailRead}));
 document.querySelectorAll("[data-open-fish]").forEach(b=>b.onclick=()=>setTab("fish"));
 if($("aquariumGo"))$("aquariumGo").onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;setView("follow");act("move",{x:sites.harbor.x,y:sites.harbor.y})};
+document.querySelectorAll("[data-trail-go]").forEach(b=>b.onclick=()=>goTrail(b.dataset.trailGo));
+document.querySelectorAll("[data-trail-install]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const v=trailView(W),slot=v.entries.find(e=>e.id===b.dataset.trailInstall);if(slot?.near&&!slot.record&&v.available)act("trailInstall",{slot:slot.id})});
 document.querySelectorAll("[data-aquarium-donate]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const view=aquariumView(W),entry=view.entries.find(e=>e.id===b.dataset.aquariumDonate);if(view.near&&entry&&!entry.record&&entry.held)act("aquariumDonate",{item:entry.id})});
 document.querySelectorAll("[data-fish-go]").forEach(b=>b.onclick=()=>goFishing(b.dataset.fishGo));
 document.querySelectorAll("[data-fish-action]").forEach(b=>b.onclick=()=>act("fish",{operation:b.dataset.fishAction,spot:b.dataset.spot,item:b.dataset.item}));
@@ -1137,7 +1150,7 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
- const reserve=[$("questMarker"),farmLabel,...Object.values(gatherLabels)].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),farmLabel,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
  const msg=smartLabels?"标签 "+shown.size+"/"+labels.length+" · 自动避让":"标签 "+labels.length+" · 全部显示";
@@ -1173,6 +1186,19 @@ function drawGatherNodes(){
   if(id==="wood"){rect(ctx,x+8,y+12,5,12,"#9c6843");rect(ctx,x+12,y+9,6,15,"#c8985a");rect(ctx,x+17,y+13,5,9,"#846148")}
   else{rect(ctx,x+5,y+15,19,9,"#667d9a");rect(ctx,x+9,y+11,12,12,"#aac4d8");rect(ctx,x+12,y+13,5,3,"#eef7fa")}
   rect(ctx,x+14,y+3,4,6,"#fff0a8");rect(ctx,x+12,y+5,8,2,"#fff0a8");
+ }
+}
+const trailLabels=Object.fromEntries(Object.keys(TRAIL_SLOTS).map(id=>{const el=document.createElement("span");el.className="farm-map-label";el.hidden=true;$("mapLabels").append(el);return [id,el]}));
+function drawTrail(c){
+ for(const [id,node] of Object.entries(TRAIL_SLOTS)){
+  const x=node.x*T+16,y=node.y*T+16,built=!!trailRecord(W,id);
+  if(built&&c.night){ctx.fillStyle="rgba(140,225,244,.17)";ctx.beginPath();ctx.arc(x,y-5,27,0,Math.PI*2);ctx.fill();ctx.fillStyle="rgba(131,223,244,.25)";ctx.beginPath();ctx.arc(x,y-5,15,0,Math.PI*2);ctx.fill()}
+  rect(ctx,x-9,y+10,18,5,built?"#708e97":"#756e65");rect(ctx,x-3,y+1,6,11,built?"#516d85":"#756e65");
+  if(built){rect(ctx,x-9,y-13,18,18,"#314e66");rect(ctx,x-6,y-10,12,12,c.night?"#c1f9ff":"#8ec8dc");rect(ctx,x-3,y-7,6,6,"#e4fcff");rect(ctx,x-3,y-18,6,5,"#b8c89a")}
+  else{rect(ctx,x-8,y-10,16,12,"#526d78");rect(ctx,x-5,y-7,10,6,"#a99a7e");rect(ctx,x-2,y-13,4,3,"#cebd8f")}
+  const el=trailLabels[id],sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y+14-camera.y)*camera.scale;
+  el.hidden=tab!=="coop"||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
+  if(!el.hidden){el.style.left=(sx/canvas.width*100).toFixed(2)+"%";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=node.name+" · "+(built?"已建":"待建");if(el.textContent!==name)el.textContent=name}
  }
 }
 function drawFishingSpots(){
@@ -1250,7 +1276,7 @@ function drawWeather(c){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;for(const el of Object.values(gatherLabels))el.hidden=true;ctx.restore();layoutMapLabels(now);return}drawFarmPlot();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
+if(!W){farmLabel.hidden=true;for(const el of [...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();layoutMapLabels(now);return}drawFarmPlot();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}drawTrail(climate);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];

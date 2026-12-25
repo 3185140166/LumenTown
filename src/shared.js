@@ -114,7 +114,7 @@ async function savePublicPlayer(db,uid,rev,p){
 async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
- const receipt=body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):aquariumDonate(w,body,row.world);
+ const receipt=body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):aquariumDonate(w,body,row.world);
  const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
@@ -129,7 +129,7 @@ async function publicAction(env,uid,body){
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
- if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate")return sharePublicSupport(env,uid,body,row,p);
+ if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){

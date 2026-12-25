@@ -256,6 +256,33 @@ function aquariumDonate(w,data,shared=w){
  recordCollection(p);p.inventory=next;
  return own.text;
 }
+// Exactly one unplaced, actually owned lantern becomes one permanent
+// anonymous world fixture. Shared and personal records commit atomically.
+function trailInstall(w,data,shared=w){
+ const id=data.slot,p=w.player;
+ if(typeof id!=="string"||!Object.hasOwn(TRAIL_SLOTS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("灯位或数量无效。");
+ const view=trailView({...shared,player:p}),slot=view.entries.find(e=>e.id===id);
+ if(!slot.near)throw Error("请沿可通行路线走到灯位3格内。");
+ if(slot.record)throw Error("这个灯位已经建成。");
+ if(!view.available)throw Error("需要一件尚未摆放的月湾拾光灯，请在工坊制作或收回小屋中的灯。");
+ const h=houseView(w);h.owned.riverLantern--;
+ p.house={owned:h.owned,placements:h.placements,storage:h.storage};
+ const complete=view.count+1===view.total;
+ const e=event(shared,"festival","一位旅人为"+slot.name+"捐建了月湾拾光灯。"+(complete?"月湾灯道全部建成！":""));
+ Object.assign(e,{eventType:"lanternTrailBuilt",placeId:slot.place,slotId:id,quantity:1,itemId:"riverLantern",trailComplete:complete});
+ shared.lanternTrail=[...view.entries.filter(r=>r.record).map(r=>r.record),{slot:id,at:shared.minute,eventId:e.id}];
+ const own=event(w,"house","你捐建了"+slot.name+"的月湾拾光灯 ×1，永久照亮灯道。");
+ Object.assign(own,{eventType:"lanternTrailContribution",placeId:slot.place,slotId:id,quantity:1,itemId:"riverLantern",evidenceIds:[e.id]});
+ p.trailContributions=[...receiptsForTrail(p,view),{slot:id,at:shared.minute,eventId:own.id,buildEventId:e.id}];
+ return own.text+(complete?"月湾灯道全部建成！":"");
+}
+function receiptsForTrail(p,view){
+ const records=Array.isArray(p.trailContributions)?p.trailContributions:[];
+ return view.entries.filter(r=>r.mine).flatMap(r=>{
+  const a=records.find(x=>x?.slot===r.id&&x.buildEventId===r.record.eventId&&x.at===r.record.at&&Number.isSafeInteger(x.eventId)&&x.eventId>0);
+  return a?[{slot:r.id,at:a.at,eventId:a.eventId,buildEventId:a.buildEventId}]:[];
+ });
+}
 // A landmark stamp is a private, one-time record of a verified visit. The
 // request cannot select an arbitrary coordinate, event ID, reward or time.
 function explorationAction(w,data){

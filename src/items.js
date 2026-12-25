@@ -379,6 +379,28 @@ const FURNITURE=Object.freeze({
  stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙星莓挞、冲泡星莓茶和熬制暖湾鱼汤，原料配方不变。"}),
  riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"})
 });
+// Finite permanent construction slots, separate for each world. No public
+// contributor identity; personal receipts reference the actual world event.
+const TRAIL_SLOTS=Object.freeze({
+ west:Object.freeze({x:8,y:24,place:"park",name:"银杏路口"}),
+ bridge:Object.freeze({x:14,y:24,place:"harbor",name:"月湾桥畔"}),
+ east:Object.freeze({x:21,y:24,place:"harbor",name:"月湾东岸"})
+});
+function trailRecord(w,id){
+ const history=Array.isArray(w?.lanternTrail)?w.lanternTrail:[];
+ const raw=history.find(r=>r?.slot===id&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute&&Number.isSafeInteger(r.eventId)&&r.eventId>0);
+ return raw?{slot:id,at:raw.at,eventId:raw.eventId}:null;
+}
+function trailView(w){
+ const p=w.player,house=houseView(w),receipts=Array.isArray(p.trailContributions)?p.trailContributions:[];
+ const entries=Object.entries(TRAIL_SLOTS).map(([id,slot])=>{
+  const record=trailRecord(w,id);
+  const mine=!!record&&receipts.some(r=>r?.slot===id&&r.buildEventId===record.eventId&&r.at===record.at&&Number.isSafeInteger(r.eventId)&&r.eventId>0);
+  const near=Math.abs(p.x-slot.x)+Math.abs(p.y-slot.y)<=3&&mapRoute(p,slot)?.length<=3;
+  return {id,...slot,record,mine,near};
+ });
+ return {entries,count:entries.filter(e=>e.record).length,total:entries.length,contributed:entries.filter(e=>e.mine).length,available:house.available.riverLantern,owned:house.owned.riverLantern};
+}
 const CHEST_CAPACITY=40;
 const CHEST_ITEMS=Object.freeze(COLLECTION.map(e=>e.id));
 function houseCell(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<HOUSE.width&&y>=0&&y<HOUSE.height?x+","+y:null}

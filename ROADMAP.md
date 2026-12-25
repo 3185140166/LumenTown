@@ -166,3 +166,5 @@
 - **v0.76.0 免费生活断网恢复**：参考 [AI Town 的代际失效保护](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [MDN online 事件说明](https://developer.mozilla.org/en-US/docs/Web/API/Window/online_event)，不把浏览器联网提示当作可访问证明。主动暂停与短暂连接失败分离，指数有界退避，丢失响应后先读权威状态再推进，世界/可见性代际隔离及付费规划停机。255项测试，隔离浏览器实际503断点恢复、暂停刷新、v0.75采集制作放置视觉复验。下一步改善首次进入连接失败时的显式重试入口，或增加新可玩地图功能。
 
 - **v0.77.0 进入及切换世界连接恢复**：参考 [MDN AbortSignal.timeout](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static) 的有界请求，沿用 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的服务端权威状态与代际保护思路。原创独立加载卡、有效世界校验、3次有界自动重试并支持手动重试与切换，隐藏未确认旧存档、保留暂停及免费默认。262项测试与隔离浏览器503/401实测。下一步回到可玩内容：为工坊自然材料加入多种实际制作配方和具真实用途的家具，或扩展地图中的可互动场景，避免连续只做可靠性修复。
+
+- **v0.78.0 月湾灯道共同建设**：参考 [AI Town](https://github.com/a16z-infra/ai-town) 的共享世界事务，以及 [Minitest](https://github.com/danil275487/minitest) 的从自然材料到实际建造循环，原创3个南岸永久拾光灯位、近距离真实捐建、个人家具所有权守恒、共享匿名进度、夜间蓝色光晕和真实事件定位。267项测试，隔离浏览器白天捐建与刷新、夜间独立访客视觉验证。下一步让居民在真实夜间到达已建灯道附近时留下可回忆的见闻；不要强制改道、伪造事件或消耗API。
