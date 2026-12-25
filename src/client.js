@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
 let farmPlot="first",guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let riddleGuessPlace="plaza";
-let scheduleOffset=0,scheduleHour="now";
+let scheduleOffset=0,scheduleHour="now",bookmarkDraft="";
 let quickNPC=null,eventPin=null,eventPinKey="",eventPinRoute=null;
 let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
@@ -265,7 +265,7 @@ async function getState(){
  }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
  finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}
 }
-async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="localHobbyInvite"||type==="economy"||type==="marketOrder"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="starRiddle"||type==="nature"||type==="seasonFair"||type==="mail"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="courier"||type==="courierApproach"||type==="professionWitness"||type==="scenicPair"||type==="coastMosaic"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
+async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="localHobbyInvite"||type==="economy"||type==="marketOrder"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="starRiddle"||type==="nature"||type==="seasonFair"||type==="mail"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="courier"||type==="courierApproach"||type==="professionWitness"||type==="scenicPair"||type==="coastMosaic"||type==="travelBookmark"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
 const DESKTOP_LAYOUT_QUERY="(min-width: 911px) and (min-height: 560px)";
 let desktopFlow=false,feedCollapsed=false;try{desktopFlow=sessionStorage.getItem("lumen-desktop-flow")==="1";feedCollapsed=sessionStorage.getItem("lumen-feed-collapsed")==="1"}catch{}
 function desktopSplitLayout(){return !desktopFlow&&!!W&&window.matchMedia(DESKTOP_LAYOUT_QUERY).matches}
@@ -685,6 +685,10 @@ function locateChronicleEvent(id){
  if(!W||busy||playerTraveling())return;
  const p=chronicleSite(W,id);if(!p){show("请到图书馆附近阅读可核实的镇志页面。");return}
  eventPin=p;eventPinKey="";eventPinRoute=null;setView("overview");updateEventLocationHUD();$("map").scrollIntoView({block:"start"});
+}
+function travelBookmarksHTML(){
+ const v=travelBookmarkView(W),locked=busy||playerTraveling()||heldKeys.size>0;
+ return '<section class="place-card" id="travelBookmarks" aria-label="个人旅行书签"><div class="row"><h3>📍 旅行书签</h3><span class="pill">'+v.count+'/'+v.cap+'</span></div><p>收藏真正走到的位置，给常去的采集点、钓点或风景取个名字。返回时按现有道路实际步行，不瞬移。</p><div class="actions"><input id="bookmarkName" aria-label="书签名称" maxlength="16" placeholder="书签名称（可选）" value="'+esc(bookmarkDraft)+'" '+(locked||!v.canSave?"disabled":"")+'><button class="primary" data-bookmark-save '+(locked||!v.canSave?"disabled":"")+'>收藏当前位置</button></div><small>当前位置 ('+W.player.x+', '+W.player.y+') · '+(v.here?"已收藏":v.count>=v.cap?"书签已满，移除一个再添加":"可收藏")+'</small>'+v.entries.map((r,i)=>'<div class="place-service"><div><b>📍 '+esc(r.name)+'</b><small>('+r.x+', '+r.y+') · '+(r.steps===null?"暂无合法路线":r.steps===0?"已在此处":"步行 "+r.steps+" 格")+'</small></div><div class="actions"><button data-bookmark-go="'+esc(r.id)+'" '+(locked||r.steps===null||r.steps===0?"disabled":"")+' aria-label="返回'+esc(r.name)+'">返回</button><button data-bookmark-remove="'+esc(r.id)+'" '+(locked?"disabled":"")+' aria-label="移除'+esc(r.name)+'">移除</button></div></div>').join("")+'<p class="tiny">最多4处；个人和共享小镇分别保存，其他旅人不可见。</p></section>';
 }
 function placeGuideHTML(){
  const g=placeGuide(W,guidePlace);if(!g)return '<div class="empty">暂无有效地标</div>';
@@ -1144,7 +1148,7 @@ html=fairHTML();
 }else if(tab==="nature"){
 html=natureHTML();
 }else if(tab==="place"){
-html=placeGuideHTML();
+html=travelBookmarksHTML()+placeGuideHTML();
 }else if(tab==="mail"){
 html=mailboxHTML();
 }else if(tab==="house"){
@@ -1165,6 +1169,10 @@ document.querySelectorAll("[data-starlink-cell]").forEach(b=>b.onclick=()=>act("
 document.querySelectorAll("[data-starlink-cancel]").forEach(b=>b.onclick=()=>act("starLink",{operation:"cancel",game:Number(b.dataset.starlinkCancel)}));
 document.querySelectorAll("[data-starlink-select]").forEach(b=>b.onclick=()=>{selected=b.dataset.starlinkSelect;draft="";setTab("people")});
 document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour",{place:b.dataset.tourStop}));
+if($("bookmarkName"))$("bookmarkName").oninput=e=>{bookmarkDraft=e.target.value};
+document.querySelectorAll("[data-bookmark-save]").forEach(b=>b.onclick=async()=>{if(!W||busy||playerTraveling())return;if(await act("travelBookmark",{operation:"save",name:bookmarkDraft})){bookmarkDraft="";renderPanel()}});
+document.querySelectorAll("[data-bookmark-remove]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling())act("travelBookmark",{operation:"remove",id:b.dataset.bookmarkRemove})});
+document.querySelectorAll("[data-bookmark-go]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling())return;const mark=travelBookmarkHistory(W).find(r=>r.id===b.dataset.bookmarkGo);if(mark){setView("follow");act("move",{x:mark.x,y:mark.y})}});
 document.querySelectorAll("[data-guide-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.guideGo];if(W&&p&&!busy&&!playerTraveling()){setView("follow");act("move",{x:p.x,y:p.y})}});
 document.querySelectorAll("[data-local-hobby]").forEach(b=>b.onclick=()=>act("localHobbyInvite",{npc:selected,place:b.dataset.localHobby}));
 document.querySelectorAll("[data-forest-invite]").forEach(b=>b.onclick=()=>act("forestInvite",{npc:selected,place:b.dataset.forestInvite}));
@@ -1335,7 +1343,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;clearEmoteEffects();model={};draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -1672,6 +1680,7 @@ function drawMiniMap(now){
 }
 setView("overview");
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
+$("bookmarkOpen").onclick=()=>{setTab("place");$("travelBookmarks")?.scrollIntoView({block:"start"})};
 $("placeDetail").onclick=()=>openPlaceGuide($("placeSelect").value);
 $("placeSelect").addEventListener("change",()=>{if(tab==="place")openPlaceGuide($("placeSelect").value)});
 $("exploreOpen").onclick=()=>setTab("explore");$("mailOpen").onclick=()=>setTab("mail");$("needsOpen").onclick=()=>{setTab("needs");if(window.matchMedia("(max-width: 910px)").matches)$("content").scrollIntoView({block:"start"})};
@@ -1758,7 +1767,7 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
- const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,basketLabel,gardenLabel,mosaicLabel,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,basketLabel,gardenLabel,mosaicLabel,...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
@@ -1771,6 +1780,17 @@ const farmLabel=document.createElement("span");farmLabel.className="farm-map-lab
 const basketLabel=document.createElement("span");basketLabel.className="farm-map-label";basketLabel.hidden=true;$("mapLabels").append(basketLabel);
 const gardenLabel=document.createElement("span");gardenLabel.className="farm-map-label";gardenLabel.hidden=true;$("mapLabels").append(gardenLabel);
 const mosaicLabel=document.createElement("span");mosaicLabel.className="farm-map-label";mosaicLabel.hidden=true;$("mapLabels").append(mosaicLabel);
+const bookmarkLabels=Array.from({length:TRAVEL_BOOKMARK_CAP},()=>{const el=document.createElement("span");el.className="farm-map-label";el.hidden=true;$("mapLabels").append(el);return el});
+function drawTravelBookmarks(){
+ const records=tab==="place"&&W?travelBookmarkHistory(W):[];
+ for(let i=0;i<bookmarkLabels.length;i++){const el=bookmarkLabels[i],r=records[i];if(!r){el.hidden=true;continue}
+  const x=r.x*T,y=r.y*T;
+  rect(ctx,x+10,y+6,12,11,"#244753");rect(ctx,x+12,y+8,8,7,"#75d8d6");rect(ctx,x+14,y+17,4,10,"#244753");rect(ctx,x+15,y+17,2,6,"#d7ffeb");rect(ctx,x+14,y+10,4,3,"#e7ffeb");
+  const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+28-camera.y)*camera.scale;
+  el.hidden=sx<8||sx>canvas.width-8||sy<8||sy>canvas.height-12;
+  if(!el.hidden){const title="📍 "+r.name;if(el.textContent!==title)el.textContent=title;el.style.left="clamp(70px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 70px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+ }
+}
 function drawCoastMosaic(){
  const v=W?.coastMosaic;if(!v||worldMode!=="public"){mosaicLabel.hidden=true;return}
  const x=COAST_MOSAIC.x*T,y=COAST_MOSAIC.y*T;
@@ -1931,7 +1951,7 @@ function drawWeather(c){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;for(const el of [...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawCommunityGarden();drawCoastMosaic();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);
+if(!W){farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];

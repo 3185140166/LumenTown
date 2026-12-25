@@ -894,3 +894,19 @@ function coastMosaicView(shared,p){
  const held=collectionCount(p?.inventory?.tideShell),near=!!p&&Math.abs(p.x-COAST_MOSAIC.x)+Math.abs(p.y-COAST_MOSAIC.y)<=3&&(mapRoute(p,COAST_MOSAIC)?.length??Infinity)<=3;
  return {count,goal:COAST_MOSAIC.goal,joined,complete,held,near,canDonate:near&&!joined&&!complete&&held>0,completedAt:complete?records.at(-1).at:null};
 }
+
+
+// A private bookmark is a remembered legal grid cell, not a teleport target.
+const TRAVEL_BOOKMARK_CAP=4;
+function travelBookmarkHistory(w){
+ const seen=new Set(),out=[];
+ for(const r of Array.isArray(w?.player?.travelBookmarks)?w.player.travelBookmarks:[]){
+  if(!r||!mapPassable(r.x,r.y)||r.id!==r.x+","+r.y||seen.has(r.id)||typeof r.name!=="string"||!r.name.trim()||r.name.length>16||/[\u0000-\u001f]/.test(r.name)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute)continue;
+  seen.add(r.id);out.push({id:r.id,x:r.x,y:r.y,name:r.name,at:r.at});if(out.length>=TRAVEL_BOOKMARK_CAP)break;
+ }
+ return out;
+}
+function travelBookmarkView(w){
+ const saved=travelBookmarkHistory(w),p=w.player,here=saved.some(r=>r.x===p.x&&r.y===p.y);
+ return {count:saved.length,cap:TRAVEL_BOOKMARK_CAP,here,canSave:!here&&saved.length<TRAVEL_BOOKMARK_CAP&&mapPassable(p.x,p.y),entries:saved.map(r=>({...r,steps:mapRoute(p,r)?.length??null}))};
+}

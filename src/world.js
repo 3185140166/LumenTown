@@ -64,6 +64,21 @@ function travelerArrivalGreeting(w,from,path){
  n.chat.push({at:w.minute,from:n.id,text:line,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
  return receipt;
 }
+function travelBookmarkAction(w,data){
+ const p=w.player,v=travelBookmarkView(w),records=travelBookmarkHistory(w);
+ if(data.operation==="save"){
+  if(data.x!==undefined||data.y!==undefined||data.id!==undefined)throw Error("只能收藏旅行者实际当前位置。");
+  if(!v.canSave)throw Error(v.here?"这个位置已收藏。":"旅行书签已满或当前位置不可通行。");
+  if(data.name!==undefined&&(typeof data.name!=="string"||data.name.length>16||/[\u0000-\u001f]/.test(data.name)))throw Error("书签名称最多16字。");
+  const name=sText(data.name,16)||"坐标 "+p.x+","+p.y;
+  p.travelBookmarks=[...records,{id:p.x+","+p.y,x:p.x,y:p.y,name,at:w.minute}];return "已收藏当前位置："+name;
+ }
+ if(data.operation==="remove"){
+  const row=records.find(r=>r.id===data.id);if(!row)throw Error("未找到该旅行书签。");
+  p.travelBookmarks=records.filter(r=>r.id!==row.id);return "已移除旅行书签："+row.name;
+ }
+ throw Error("未知旅行书签操作。");
+}
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");e.eventType="questAccepted";remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");e.eventType="questCompleted";for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
 // Commit discovery only after the action is validated and before inventory changes.

@@ -237,6 +237,7 @@ async function publicAction(env,uid,body){
   if(!name||name!==String(body.name||"").trim()||!Number.isInteger(body.style)||body.style<0||body.style>=PLAYER_STYLES.length)throw Error("请填写 1–12 字的昵称并选择外观。");
   w.player.name=name;w.player.style=body.style;
  }
+ else if(type==="travelBookmark")extra.receipt=travelBookmarkAction(w,body);
  else if(type==="quest")questAction(w,body.npc);
  else if(type==="economy")extra.receipt=economyAction(w,body);
  else if(type==="marketOrder"){if(body.revision!==row.revision)throw Object.assign(Error("今日料理订单刚刚变化，请重新同步。"),{status:409});extra.receipt=marketOrderAction(w,body)}
