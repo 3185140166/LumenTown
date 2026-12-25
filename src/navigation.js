@@ -199,6 +199,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="homeMeal")return make("activity",e.mealOrigin==="homeLunch"?"主动提前用餐":"实际用餐",true);
  if(type==="travelerMeal")return make("activity",e.mealOrigin==="cafePantry"?"爱心餐架自主用餐":"旅人分享餐食",true);
  if(type==="cafePantryStocked")return make("market","爱心餐架已补充",true);
+ if(type==="travelerBasketTransfer")return make("activity",e.operation==="deposit"?"互助篮存入":"互助篮领取",true);
  if(type==="bakerySelfMeal")return make("activity","面包师自家用餐",true);
  if(type==="neighborMeal")return make("activity","居民互助餐食",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);

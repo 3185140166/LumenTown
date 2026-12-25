@@ -232,3 +232,5 @@
 - **v0.109.0 实时小地图与自由视野**：参考 [ACSIM](https://github.com/ahakkar/ACSIM) 的点击缩略图移动镜头和视野矩形、[MiniMap Godot](https://github.com/Fusion-Developer-OG/MiniMap-1.0) 的实时缩略图理念。原创同一季节像素底图、实际角色可见点、白框、四档自由镜头、键盘焦点安全与世界边界，不影响权威寻路或NPC行动。333项测试及实际浏览器点击、放大、平移、普通移动复验，0真实API。下一轮优先更完整的NPC行为可观察性或新的生活玩法。
 
 - **v0.110.0 实际居民职业像素动作**：参考 [AI Town](https://github.com/a16z-infra/ai-town) 角色动画与模拟状态分离，[Godot demo projects](https://github.com/godotengine/godot-demo-projects) 的角色动画演示理念。原创10类角色工作道具和市场/阅读表现，实际工位、实际视觉抵达与会话/休整门控，两帧动作和减少动态适配，观察标签显示具体工作。334项测试及浏览器工作起始、真实完成、离岗和不同职业图样验证。下一轮优先可实际执行的NPC行为或玩家生活交互。
+
+- **v0.111.0 多人旅人互助篮**：参考 [simple_protection](https://github.com/SmallJoker/simple_protection) 的共享箱交换机制与 [Valheim DvergerAutomation](https://github.com/MidnightsFX/Valheim_DvergerAutomation) 的多人单一库存协调，原创星灯广场3种实际物品、6份有限库存、每日每人存取各一次、双存档原子转移，匿名世界事件独立于个人凭证，地图与协作栏同步。336项测试及隔离本地双模拟身份实际赠与/领取通过，0真实API。后续可扩展社区协作及NPC真实社会行为，不添加可复制物品或交易套利。

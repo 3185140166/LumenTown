@@ -277,6 +277,30 @@ function aquariumDonate(w,data,shared=w){
  recordCollection(p);p.inventory=next;
  return own.text;
 }
+// A public town transfers the actual player's inventory and the single
+// world basket together using the dual-revision support transaction.
+function travelerBasketAction(w,data,shared){
+ if(!shared||shared===w||shared.player||!w.player?.publicId)throw Error("互助篮仅在共享小镇开放。");
+ const view=travelerBasketView({...shared,player:w.player}),op=data.operation,id=data.item,p=w.player;
+ if(data.day!==view.day||!["deposit","take"].includes(op)||!TRAVELER_BASKET.items.includes(id)||data.quantity!==undefined&&data.quantity!==1)throw Error("互助篮日期、物品或数量无效，请重新查看。");
+ if(!view.near)throw Error("请沿可通行道路走到星灯广场互助篮3格内。");
+ const entry=view.entries.find(e=>e.id===id),deposit=op==="deposit";
+ if(deposit&&view.deposit||!deposit&&view.take)throw Error(deposit?"今日已经存入过一份物品。":"今日已经领取过一份物品。");
+ if(deposit&&entry.held<1)throw Error("背包中没有"+ITEMS[id].name+"。");
+ if(deposit&&entry.count>=entry.cap)throw Error("该格互助篮已满。");
+ if(!deposit&&entry.count<1)throw Error("该物品目前没有库存。");
+ if(!deposit&&entry.held>=ITEMS[id].max)throw Error("背包容量不足。");
+ const bag={...p.inventory};recordCollection(p); // Preserve prior discovery; moving goods is not another cumulative harvest.
+ bag[id]=entry.held+(deposit?-1:1);if(bag[id]===0)delete bag[id];
+ shared.travelerBasket={...view.stock,[id]:entry.count+(deposit?1:-1)};
+ const verb=deposit?"存入":"领取",e=event(shared,"basket","一位旅人在星灯广场互助篮"+verb+ITEMS[id].name+" ×1。");
+ Object.assign(e,{eventType:"travelerBasketTransfer",operation:op,itemId:id,quantity:1,placeId:"plaza"});
+ p.inventory=bag;
+ const own=event(w,"economy","你在星灯广场互助篮"+verb+ITEMS[id].name+" ×1。");
+ Object.assign(own,{eventType:"travelerBasketReceipt",operation:op,itemId:id,quantity:1,placeId:"plaza",evidenceIds:[e.id]});
+ p.basketActivity={day:view.day,...(view.deposit?{deposit:view.deposit}:{}),...(view.take?{take:view.take}:{}),[op]:{item:id,at:shared.minute,eventId:own.id,worldEventId:e.id}};
+ return own.text;
+}
 // Exactly one unplaced, actually owned lantern becomes one permanent
 // anonymous world fixture. Shared and personal records commit atomically.
 function trailInstall(w,data,shared=w){

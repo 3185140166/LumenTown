@@ -102,6 +102,20 @@ function aquariumView(w){
  return {entries,count:entries.filter(e=>e.record).length,total:entries.length,contributed:entries.filter(e=>e.mine).length,near:route!==null&&route.length<=3};
 }
 
+// Small public exchange basket: only actual held goods, no generated stock or
+// participant IDs. Daily action history lives in the individual player save.
+const TRAVELER_BASKET=Object.freeze({x:14,y:10,cap:2,items:Object.freeze(["starberry","sunroot","honeyBread"])});
+function travelerBasketStock(w){
+ return Object.fromEntries(TRAVELER_BASKET.items.map(id=>[id,Math.min(TRAVELER_BASKET.cap,collectionCount(w?.travelerBasket?.[id]))]));
+}
+function travelerBasketView(w){
+ const day=Math.floor((w?.minute||0)/1440),raw=w?.player?.basketActivity,stock=travelerBasketStock(w),p=w?.player;
+ const valid=r=>r&&TRAVELER_BASKET.items.includes(r.item)&&Number.isSafeInteger(r.at)&&Math.floor(r.at/1440)===day&&r.at<=w.minute&&Number.isSafeInteger(r.eventId)&&r.eventId>0;
+ const deposit=raw?.day===day&&valid(raw.deposit)?raw.deposit:null,take=raw?.day===day&&valid(raw.take)?raw.take:null;
+ const near=!!p&&Math.abs(p.x-TRAVELER_BASKET.x)+Math.abs(p.y-TRAVELER_BASKET.y)<=3&&(mapRoute(p,TRAVELER_BASKET)?.length??Infinity)<=3;
+ const entries=TRAVELER_BASKET.items.map(id=>{const held=collectionCount(p?.inventory?.[id]),count=stock[id];return {id,held,count,cap:TRAVELER_BASKET.cap,canDeposit:near&&!deposit&&held>0&&count<TRAVELER_BASKET.cap,canTake:near&&!take&&count>0&&held<ITEMS[id].max}});
+ return {day,near,stock,entries,deposit,take,total:Object.values(stock).reduce((a,b)=>a+b,0),capacity:TRAVELER_BASKET.items.length*TRAVELER_BASKET.cap};
+}
 // Collection history is a conservative lower bound, not invented lifetime stats.
 // Legacy held items prove discovery; consumed or sold historic items are unknown.
 const COLLECTION=Object.freeze([
