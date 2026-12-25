@@ -990,12 +990,39 @@ function recordFairExchange(w,e,f,kind,lines){
  if(!f||fairSocialHistory(w).some(r=>r.id===f.id&&climateAt(r.at).year===climateAt(f.at).year)||lines.length!==2)return;
  w.fairSocial=[{id:f.id,at:f.at,eventId:e.id,kind,evidenceIds:f.evidenceIds.slice(),lines:lines.map(l=>({id:l.id,name:l.name,text:l.text}))},...fairSocialHistory(w).filter(r=>r.id!==f.id)];
 }
+// A real completed work interval is a shareable experience, not a planned
+// occupation. Enrich the second half of a spontaneous conversation only.
+function workExchangeCandidate(w,session,a,b){
+ const day=Math.floor(w.minute/1440),key=pairKey(a.id,b.id);
+ if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||
+   session.dialogue.some(l=>l.source!=="rule")||Math.floor(session.openedAt/1440)!==day||
+   w.socialHistory?.[key]?.workDay===day)return null;
+ const records=[a,b].flatMap(n=>{
+  const v=professionView(w,n);
+  if(!v.complete||v.completedAt>session.openedAt||v.eventId>=MEMORY_PERSONAL_EVENT_BASE)return [];
+  const e=w.events.find(e=>e.id===v.eventId&&e.eventType==="professionComplete"&&e.npcId===n.id&&
+    e.professionDay===day&&e.at===v.completedAt&&e.minutes===60&&PLACES[e.placeId]&&
+    (n.id==="post"?POSTAL_STATIONS.includes(e.placeId):e.placeId===v.place));
+  return e?[{id:n.id,eventId:e.id,snapshot:eventSnapshot(e),label:n.id==="post"?"两站邮路":v.label}]:[];
+ });
+ if(!records.length)return null;
+ const first=records[0],other=first.id===a.id?b:a,second=records.find(r=>r.id===other.id);
+ return {day,records,lines:[{id:first.id,text:"说到今天，我已经完成了"+first.label+"，想和你分享一下。"},
+  {id:other.id,text:second?"我也完成了今天的"+second.label+"！辛苦啦。":"辛苦啦！忙完工作也记得好好休息。"}]};
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
  if(!session.meetingOrigin&&!topic.meetingTopic&&!topic.weather&&session.dialogue.every(l=>l.source==="rule")&&(!topic.placeId||topic.placeId===session.location)){
   const f=fairExchangeCandidate(w,a,b,session.location);
   if(f){session.fairExchange=f;topic.label="聊聊"+SEASON_FAIRS.find(s=>s.id===f.id).name;topic.evidenceIds=[...new Set([...f.evidenceIds,...topic.evidenceIds])].slice(0,3);return fairExchangeLines(a,b,f);}
+ }
+ const work=workExchangeCandidate(w,session,a,b);
+ if(work){
+  session.workExchange={day:work.day,evidenceSnapshots:work.records.map(r=>r.snapshot)};
+  topic.label=topic.key==="daily"?"聊聊今日工作":topic.label+" · 今日工作";
+  topic.evidenceIds=[...new Set([...work.records.map(r=>r.eventId),...topic.evidenceIds])].slice(0,3);
+  return work.lines;
  }
  if(topic.weather==="rain"||topic.weather==="snow"){
   const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
@@ -1031,11 +1058,17 @@ function closeConversation(w,reason){
    recordFairExchange(w,e,f,"conversation",lines);
   }
  }
+ if(session.workExchange){
+  const snapshots=session.workExchange.evidenceSnapshots;
+  e.workExchange={day:session.workExchange.day};
+  e.evidenceSnapshots=[...snapshots,...e.evidenceSnapshots.filter(x=>!snapshots.some(r=>r.eventId===x.eventId))].slice(0,3);
+ }
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
  const weatherDay=Number.isSafeInteger(session.topic.weatherDay)?session.topic.weatherDay:w.socialHistory?.[key]?.weatherDay;
- w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics,...(Number.isSafeInteger(weatherDay)?{weatherDay}:{})}};
+ const workDay=session.workExchange?.day??w.socialHistory?.[key]?.workDay;
+ w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics,...(Number.isSafeInteger(weatherDay)?{weatherDay}:{}),...(Number.isSafeInteger(workDay)?{workDay}:{})}};
  for(const p of session.participants){
   const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);
   if(!n||!other)continue;

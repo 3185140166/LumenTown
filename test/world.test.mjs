@@ -4140,3 +4140,34 @@ test("basket daily caps reset without clearing real shared stock and full bags n
  assert.throws(()=>op("take","sunroot"),/容量/);assert.equal(shared.travelerBasket.sunroot,1);
  op("take","starberry");assert.equal(a.player.inventory.starberry,2);assert.equal(shared.travelerBasket.starberry,1);
 });
+
+test("spontaneous rule conversations share only same-day completed work, retaining original evidence and unchanged schedules",()=>{
+ const w=initialWorld(),seen=new Map(),pairs=new Set(),counts={};let seq=0,work=0;
+ for(let i=0;i<48*28;i++){
+  advanceLife(w,1000+i*7000);
+  for(const e of w.events.filter(e=>e.id>seq)){
+   seen.set(e.id,e);const kind=e.eventType||e.kind;counts[kind]=(counts[kind]||0)+1;
+   if(!e.workExchange)continue;
+   work++;assert.equal(e.kind,"social");assert.equal(e.source,"rule");assert.equal(e.dialogue.length,4);
+   const day=e.workExchange.day,ids=[...new Set(e.dialogue.map(l=>l.id))].sort(),key=day+":"+ids.join("|");
+   assert.ok(!pairs.has(key));pairs.add(key);assert.match(e.topicLabel,/今日工作/);assert.ok(!e.meetingEventId&&!e.meetingOrigin&&!e.fairExchange);
+   const actual=e.evidenceIds.map(id=>seen.get(id)).filter(r=>r?.eventType==="professionComplete");
+   assert.ok(actual.length>=1&&actual.length<=2);
+   for(const r of actual){assert.ok(ids.includes(r.npcId));assert.equal(r.professionDay,day);assert.equal(r.minutes,60);assert.ok(r.at<=e.openedAt);assert.ok(e.evidenceSnapshots.some(s=>s.eventId===r.id&&s.at===r.at));}
+   for(const id of ids){const n=w.npcs.find(n=>n.id===id),m=n.memory.find(m=>m.eventId===e.id);assert.ok(m?.evidenceIds.some(id=>actual.some(r=>r.id===id)));}
+  }
+  seq=w.seq;
+ }
+ assert.ok(work>=40);assert.deepEqual([counts.professionComplete,counts.npcTrade,counts.homeMeal,counts.social,counts.residentFairVisited],[264,116,251,281,11]);
+});
+test("work conversation refuses uncompleted, mismatched, previous-day and private evidence; keeps regular dialogue",()=>{
+ const make=()=>{const w=initialWorld(),a=w.npcs.find(n=>n.id==="bai"),b=w.npcs.find(n=>n.id==="cheng");
+  for(const n of [a,b]){Object.assign(n,{x:12,y:12,location:"plaza",action:"socialize",energy:90});}
+  w.conversation={id:"social-work-test",participants:[a,b].map(n=>({id:n.id,name:n.name})),topic:{key:"daily",label:"聊聊今天的生活",evidenceIds:[]},phase:"participating",openedTurn:0,openedAt:w.minute,expiresTurn:2,location:"plaza",locationLabel:"星灯广场",dialogue:[a,b].map(n=>({id:n.id,name:n.name,text:"你好",source:"rule",at:w.minute}))};
+  const e={id:2,eventType:"professionComplete",npcId:a.id,placeId:"library",professionDay:0,at:450,minutes:60,kind:"profession",text:"实际研读故事集"};w.events.push(e);w.seq=2;a.professionDay={day:0,minutes:60,eventId:2,completedAt:450};
+  const plans=w.npcs.map(n=>({id:n.id,destination:n.location,action:"socialize",goal:"聊天"}));return {w,a,b,e,plans};};
+ for(const change of [f=>f.a.professionDay.minutes=30,f=>f.e.npcId="qing",f=>f.e.professionDay=-1,f=>{f.e.id=1000000001;f.a.professionDay.eventId=f.e.id},f=>f.e.at=510,f=>f.w.conversation.dialogue[0].source="ai",f=>f.w.conversation.meetingEventId=1]){
+  const f=make();change(f);advance(f.w,f.plans,"rule");assert.equal(f.w.conversation?.workExchange,undefined);assert.ok(!f.w.events.some(e=>e.workExchange));
+ }
+ const f=make();advance(f.w,f.plans,"rule");assert.equal(f.w.conversation?.workExchange?.day,0);assert.deepEqual(f.w.conversation.topic.evidenceIds,[2]);assert.match(f.w.conversation.dialogue[2].text,/研读故事集/);
+});
