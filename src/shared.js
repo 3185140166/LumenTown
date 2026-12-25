@@ -116,8 +116,9 @@ async function publicResponse(env,uid,extra={}){
  const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
-async function savePublicPlayer(db,uid,rev,p){
- const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=?").bind(JSON.stringify(p),Date.now(),uid,rev).run();
+async function savePublicPlayer(db,uid,rev,p,worldRevision){
+ const guard=worldRevision===undefined?"":" AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?)";
+ const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=?"+guard).bind(JSON.stringify(p),Date.now(),uid,rev,...(worldRevision===undefined?[]:[worldRevision])).run();
  if(result.meta.changes!==1)throw Object.assign(Error("你的存档刚在另一个窗口变化，请重新同步。"),{status:409});
 }
 // The two save rows must change together. D1 batch executes in a single
@@ -199,6 +200,10 @@ async function publicAction(env,uid,body){
  else if(type==="nature")extra.receipt=natureAction(w,body);
  else if(type==="seasonFair")extra.receipt=fairAction(w,body);
  else if(type==="mail")extra.receipt=townMailAction(w,body);
+ else if(type==="friendshipMoment"){
+  if(body.revision!==row.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
+  extra.receipt=friendshipMomentAction(w,body);
+ }
  else if(type==="story")extra.receipt=storyAction(w,body);
  else if(type==="daily")extra.receipt=dailyAction(w,body);
  else if(type==="chat"){
@@ -207,6 +212,6 @@ async function publicAction(env,uid,body){
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const candidates=retrieve(n,q),m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:candidates.map(memoryProjection),previousChat:n.chat.slice(-6),quest:w.quest,story:storyContext(w,n),daily:dailyContext(w,n),letters:mailContext(w,n),world:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
- await savePublicPlayer(db,uid,p.revision,extractPersonal(w));
+ await savePublicPlayer(db,uid,p.revision,extractPersonal(w),type==="friendshipMoment"?row.revision:undefined);
  return publicResponse(env,uid,extra);
 }

@@ -127,7 +127,7 @@ const LIFE_FILTERS=Object.freeze({highlights:"生活亮点",all:"全部",social:
 const LIFE_PERSONAL_KINDS=new Set(["quest","economy","farm","fish","house","daily","story","explore","mail","tour","nature","seasonFair"]);
 function lifeEventScope(e,publicWorld){
  if(publicWorld)return Number.isSafeInteger(e.id)&&e.id>=1000000000?"mine":"town";
- if(e.eventType==="playerChat"||e.eventType==="companyContribution"||LIFE_PERSONAL_KINDS.has(e.kind)&&e.eventType!=="aiCommissionOpened")return "mine";
+ if(e.eventType==="playerChat"||e.eventType==="friendshipMoment"||e.eventType==="companyContribution"||LIFE_PERSONAL_KINDS.has(e.kind)&&e.eventType!=="aiCommissionOpened")return "mine";
  return "town";
 }
 function classifyLifeEvent(e,publicWorld){
@@ -190,7 +190,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted"]);
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;

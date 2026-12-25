@@ -312,7 +312,7 @@ function chatEvidenceHTML(m){
  return "";
 }
 function memoryCard(m){
- const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="commission"?"AI 委托计划 · ":m.type==="agenda"?"AI 行程记忆 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":m.type==="trailSight"?"灯道亲眼见闻 · ":m.type==="company"?"陪伴问候 · ":"";
+ const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="commission"?"AI 委托计划 · ":m.type==="agenda"?"AI 行程记忆 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":m.type==="trailSight"?"灯道亲眼见闻 · ":m.type==="company"?"陪伴问候 · ":m.type==="gift"?"真实赠礼 · ":m.type==="friendshipMoment"?"友谊小聚 · ":"";
  const snapshot=m.sourceSnapshot?'<details class="memory-source"><summary>保存的原始记录 #'+esc(m.sourceSnapshot.eventId)+'</summary>'+esc(m.sourceSnapshot.text)+'</details>':"";
  const supporting=m.evidenceSnapshots?.length?'<details class="memory-source"><summary>保存的关联事件 '+m.evidenceSnapshots.map(e=>"#"+esc(e.eventId)).join("、")+'</summary>'+m.evidenceSnapshots.map(e=>'<div>'+esc(e.text)+'</div>').join("")+'</details>':m.evidenceIds?.length?'<div class="evidence">关联事件 ID（旧日志可能已轮转）：'+m.evidenceIds.map(id=>"#"+esc(id)).join("、")+'</div>':"";
  return '<div class="event"><span class="stamp">'+tag+'事件 #'+esc(m.eventId)+' · '+esc(dt(m.at))+'</span>'+esc(m.text)+snapshot+supporting+'</div>';
@@ -609,6 +609,11 @@ function friendshipProgressHTML(l){
  const f=l.friendship;if(!f)return "";
  return '<div class="gift-preference"><b>友谊来信</b> · 好感 '+Math.min(f.score,f.threshold)+'/'+f.threshold+' · '+(f.gifted?'✓ 已赠送':'待赠送')+esc(ITEMS[f.item].name)+'</div>';
 }
+function friendshipMomentHTML(n){
+ const v=friendshipMomentView(W,n);if(!v||!v.unlocked)return "";
+ const r=v.record,c=r&&v.choices[r.choice],disabled=busy||playerTraveling()||!v.ready;
+ return '<section class="quest story-card friendship-moment"><div class="row"><b>☕ '+esc(v.title)+'</b><span class="pill">'+(r?"已纪念":v.ready?"可小聚":v.free?"请靠近居民":"等待空闲")+'</span></div>'+(r?'<p>'+esc(sites[r.place].name)+' · '+esc(dt(r.at))+' · 真实事件 #'+esc(r.eventId)+'</p><div class="letter-paper"><b>你：'+esc(c.question)+'</b><p>'+esc(n.name)+'：'+esc(c.reply)+'</p></div>':'<p class="tiny">读过友谊来信即可在居民完成职业活动、白天实际停下休闲且状态良好时靠近，任选一个话题完成一次小聚（好感 +5）。不打断居民行程，无需物品或API。</p><div class="actions">'+Object.entries(v.choices).map(([id,c])=>'<button data-friendship-moment="'+id+'" '+(disabled?"disabled":"")+'>'+esc(c.question)+'</button>').join("")+'</div>')+'</section>';
+}
 function residentFriendshipHTML(n){
  const l=mailView(W).letters.find(l=>l.sender===n.id&&l.friendship);if(!l)return "";
  const status={locked:"积累友谊",ready:"可领取",unread:"待阅读",read:"已阅读"}[l.status];
@@ -894,7 +899,7 @@ for(const [id,item] of Object.entries(ITEMS).filter(([id,item])=>item.gift&&(W.p
  const gain=Math.max(0,Math.min(giftPoints(n,id),100-(n.relationships.player||0)));
  html+='<button data-economy="gift" data-item="'+id+'" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+' title="背包余 '+W.player.inventory[id]+' 份">赠送'+esc(item.name)+' · +'+gain+' 好感 · 余 '+W.player.inventory[id]+'</button>';
 }
-html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
+html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+friendshipMomentHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
 html=trailHTML()+lanternHTML();
 }else if(tab==="quests"){
@@ -978,6 +983,7 @@ document.querySelectorAll("[data-collection-tab]").forEach(b=>b.onclick=()=>setT
 document.querySelectorAll("[data-explore-filter]").forEach(b=>b.onclick=()=>{exploreFilter=b.dataset.exploreFilter;renderPanel()});
 document.querySelectorAll("[data-explore-go]").forEach(b=>b.onclick=()=>goExplore(b.dataset.exploreGo));
 document.querySelectorAll("[data-explore-stamp]").forEach(b=>b.onclick=()=>{if(!playerTraveling())act("explore",{place:b.dataset.exploreStamp})});
+document.querySelectorAll("[data-friendship-moment]").forEach(b=>b.onclick=()=>{if(!busy&&!playerTraveling())act("friendshipMoment",{npc:selected,choice:b.dataset.friendshipMoment})});
 document.querySelectorAll("[data-open-friendship-mail]").forEach(b=>b.onclick=()=>setTab("mail"));
 document.querySelectorAll("[data-mail-go]").forEach(b=>b.onclick=goMailOffice);
 document.querySelectorAll("[data-mail-collect]").forEach(b=>b.onclick=()=>{if(!playerTraveling())act("mail",{operation:"collect",id:b.dataset.mailCollect})});

@@ -188,3 +188,5 @@
 - **v0.87.0 风铃花赠礼及情感记忆**：参考 [Better Friendship](https://github.com/urbanyeti/stardew-better-friendship) 的库存礼物提示及 [Gift Taste Helper](https://github.com/catamari/GiftTasteHelper) 的居民偏好可见性，原创统一礼物元数据、库存和好感提示，实际消耗后才写入风铃花证据，青禾基于真实育种完成记录回应，规则检索不接受虚构聊天记忆。291项测试及实际隔离浏览器完整育种、赠礼、回忆、刷新验证。下一步改善居民互动导航或新建可玩个人探索活动。
 
 - **v0.88.0 居民友谊来信**：参考 [Mail Framework Mod](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/ContentPackTemplate/mail.json) 的友谊条件与一次性来信，以及 [Heart Event Tracker](https://github.com/MRobbins3/HeartEventTracker) 的关系进度提示，原创三位居民专属来信、真实个人好感和实际特定赠礼双门槛、证据 ID、消息提醒、邮局阅读，赠礼事件分项有界保留来源，模型仅获得当前角色的寄信状态、不向其他玩家泄漏来信。292项测试及隔离浏览器完整烘焙送礼领信。下一轮可向居民友谊解锁实际共同活动延伸，或改善频繁操作时的个人任务导航。
+
+- **v0.89.0 友谊小聚**：参考 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的状态/地点/事件条件与 [Event Repeater](https://github.com/MissCoriel/Event-Repeater) 的一次性事件及话题选择。原创读信、可通行近距离、职业完成、地点休闲及状态门槛，三种小聚各两话题，实际地点/日期/发言/个人好感保留；双版本提交验证，不打断共享 NPC 日程，293项测试及隔离浏览器真实小聚与刷新。下一轮可考虑探索拓展或地图任务提示优化。

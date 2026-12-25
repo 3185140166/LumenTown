@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,forest:2,gift:4,giftTart:2,giftTea:2,giftOther:4};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,forest:2,gift:4,giftTart:2,giftTea:2,giftOther:4,friendship:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -18,6 +18,7 @@ function bookStatus(m){
 function memoryTier(m){
  if(bookStatus(m))return "quest";
  if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
+ if(m?.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId)return "friendship";
  if(m?.type==="gift"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(ITEMS,m.itemId)&&ITEMS[m.itemId].gift)return m.itemId==="windflower"?"gift":m.itemId==="starberryTart"?"giftTart":m.itemId==="starberryTea"?"giftTea":"giftOther";
  if(m?.type==="daily"&&m.sourceSnapshot&&typeof m.requestId==="string")return "daily";
  if(m?.type==="aspiration"&&m.sourceSnapshot)return "aspiration";
@@ -43,6 +44,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
  }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id].includes(e.storyId)){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
+ }else if(e.eventType==="friendshipMoment"){
+  Object.assign(m,{type:"friendshipMoment",placeId:e.placeId,choice:e.choice,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,1)});
  }else if(e.eventType==="playerGift"&&Object.hasOwn(ITEMS,e.itemId)&&ITEMS[e.itemId].gift){
   Object.assign(m,{type:"gift",itemId:e.itemId,quantity:1,affinityGained:e.affinityGained,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
  }else if(e.eventType==="dailyCompleted"){
@@ -99,6 +102,8 @@ function isBookQuery(query){
 function isStoryQuery(q){return /月光标本|月光花.{0,18}(?:标本|观星日记)|(?:标本|观星日记).{0,18}月光花|观星日记/.test(normalizeMemoryText(q))}
 function isPostcardQuery(q){return /风景明信片|明信片|绘溪.{0,8}故事/.test(normalizeMemoryText(q))}
 function isHomeStoryQuery(q){return /暖心小屋|家园认证|砾石.{0,8}(?:故事|家园委托)/.test(normalizeMemoryText(q))}
+function isFriendshipMomentQuery(q){return /友谊小聚|花草小聚|甜点小聚|茶话小聚/.test(q)&&/记得|记不记得|上次|聊过|见过|经历|回忆/.test(q)}
+function friendshipMomentMemories(n,q=""){const named=[["花草小聚","qing"],["甜点小聚","mi"],["茶话小聚","cheng"]].filter(([label])=>q.includes(label));if(named.length&&!named.some(([,id])=>id===n.id))return [];return (n.memory||[]).filter(m=>m.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
 function isWindflowerGiftQuery(q){return /风铃花/.test(q)&&/送|赠|礼物|收过|收到|收下/.test(q)&&/记得|记不记得|曾经|以前|上次|收过|收到|我送|我赠|收下|送过/.test(q)&&!/怎么|如何|哪里|在哪|能不能|可以|想送|送什么|种子/.test(q)}
 function windflowerGiftMemories(n){return (n.memory||[]).filter(m=>m.type==="gift"&&m.itemId==="windflower"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
 function isForestStoryQuery(q){return /林间育种|东境育种|风铃花种子|青禾.{0,8}育种/.test(normalizeMemoryText(q))}
@@ -117,6 +122,7 @@ function memorySearchText(m){
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
  const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),trail=isTrailSightQuery(q),memories=retainMemory(n.memory||[]);
+ if(isFriendshipMomentQuery(q))return friendshipMomentMemories(n,q).slice(0,bound(limit,0,8));
  if(isWindflowerGiftQuery(q))return windflowerGiftMemories(n).slice(0,bound(limit,0,8));
  if(isForestStoryQuery(q))return memories.filter(m=>m.type==="story"&&m.storyId===FOREST_STORY.id&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(isForestExperienceQuery(q))return memories.filter(m=>m.type==="forestVisit"&&m.sourceSnapshot?.eventId===m.eventId&&forestQueryMatches(m.placeId,q)).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
@@ -143,5 +149,5 @@ function retrieve(n,query,limit=8){
 function recentMemory(n,limit=3){return retainMemory(n.memory||[]).slice().sort(memoryOrder).reverse().slice(0,bound(limit,0,8))}
 function memoryProjection(m){
  const status=bookStatus(m);
- return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(m.type==="forestVisit"?{placeId:m.placeId,weather:m.weather}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
+ return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="friendshipMoment"?{placeId:m.placeId,choice:m.choice}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(m.type==="forestVisit"?{placeId:m.placeId,weather:m.weather}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
 }

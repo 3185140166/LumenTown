@@ -371,6 +371,22 @@ function townMailAction(w,data){
  }
  throw Error("未知信件操作。");
 }
+function friendshipMomentAction(w,data){
+ const n=w.npcs.find(n=>n.id===data.npc),v=n&&friendshipMomentView(w,n);
+ if(!v||typeof data.choice!=="string"||!Object.hasOwn(v.choices,data.choice))throw Error("未知友谊小聚话题。");
+ if(!v.unlocked)throw Error("请先在邮局领取并阅读对应的友谊来信。");
+ if(v.record)throw Error("这次友谊小聚已经记录，可在居民档案重温。");
+ if(!v.nearby)throw Error("请沿可通行路线走到居民身边3格内。");
+ if(!v.free)throw Error("居民暂时没有空闲小聚窗口，请等待职业活动结束且实际停下休闲。");
+ const c=v.choices[data.choice],before=n.relationships.player||0;changeRelationship(n,"player",5);
+ const e=event(w,"social",n.name+" 与旅行者在"+PLACES[n.location].name+"进行「"+v.title+"」：聊了"+c.question);
+ Object.assign(e,{eventType:"friendshipMoment",npcId:n.id,placeId:n.location,choice:data.choice,affinityGained:n.relationships.player-before,evidenceIds:[v.letterReadEventId]});
+ const rec={choice:data.choice,place:n.location,at:w.minute,eventId:e.id,letterReadEventId:v.letterReadEventId};
+ w.player.friendshipMoments={...Object.fromEntries(Object.keys(FRIENDSHIP_MOMENTS).flatMap(id=>{const r=friendshipMomentRecord(w,id);return r?[[id,r]]:[]})),[n.id]:rec};
+ remember(n,e,"我和旅行者在"+PLACES[n.location].name+"进行友谊小聚，旅行者问我："+c.question+"；我回答："+c.reply);
+ n.chat.push({at:w.minute,from:"player",text:c.question},{at:w.minute,from:n.id,text:c.reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+ return "完成"+v.title+"，好感 +"+(n.relationships.player-before)+"。";
+}
 // Each validated note is saved only in the authenticated personal state.
 function gatherAction(w,data){
  const p=w.player;
@@ -1647,6 +1663,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isFriendshipMomentQuery(q)){
+  const v=friendshipMomentView(w,n),m=friendshipMomentMemories(n,q)[0];
+  return v?.record&&m?.eventId===v.record.eventId?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我们还没有可核实的友谊小聚记录。读过对应的友谊来信后，可以在我实际停下休闲时见面。",evidenceIds:[]};
+ }
  if(isWindflowerGiftQuery(q)){
   const m=windflowerGiftMemories(n)[0];
   return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有收到你赠送风铃花的实际记录。你可以把成熟的风铃花带到居民附近赠送。",evidenceIds:[]};

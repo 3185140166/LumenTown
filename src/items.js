@@ -371,6 +371,27 @@ function mailContext(w,n){
  return mailView(w).letters.filter(l=>l.sender===n.id).map(l=>({title:l.title,status:l.status,sourceEventId:l.sourceEventId||null}));
 }
 
+// One short, actual leisure conversation after each friendship letter.
+// No scheduled diversion or shared NPC state mutation; record the actual place.
+const FRIENDSHIP_MOMENTS=Object.freeze({
+ qing:Object.freeze({letter:"qing-friend",title:"青禾的花草小聚",choices:Object.freeze({seed:Object.freeze({question:"你最期待什么样的新芽？",reply:"我喜欢那些慢慢冒出来的小芽。种植不一定要急着看成果，照顾它们的过程也值得珍惜。"}),color:Object.freeze({question:"你喜欢怎样搭配花朵的颜色？",reply:"淡紫和浅黄放在一起总让我想到春日的风。你也可以按自己的喜好尝试，不必只追求最贵的花。"})})}),
+ mi:Object.freeze({letter:"mi-friend",title:"蜜芽的甜点小聚",choices:Object.freeze({taste:Object.freeze({question:"你想试试什么样的新口味？",reply:"我想试试清甜的莓果和一点点香草。甜味不必太重，能让人想起果园就很好。"}),color:Object.freeze({question:"你会从花朵得到甜点装饰灵感吗？",reply:"当然！柔和的粉色和淡紫色适合小小的花形点缀。我喜欢把季节的颜色放进点心里。"})})}),
+ cheng:Object.freeze({letter:"cheng-friend",title:"橙璃的茶话小聚",choices:Object.freeze({notes:Object.freeze({question:"你平时怎样整理自己的笔记？",reply:"我会先记下观察到的事实，再把猜想放在单独一页。这样回头看时，不容易把推测当成已经知道的东西。"}),tea:Object.freeze({question:"你觉得喝茶时适合聊什么？",reply:"我喜欢聊一天中令人好奇的小事情。不必急着得出结论，认真听对方说完就已经很好。"})})})
+});
+function friendshipMomentRecord(w,id){
+ const spec=Object.hasOwn(FRIENDSHIP_MOMENTS,id)?FRIENDSHIP_MOMENTS[id]:null,r=w?.player?.friendshipMoments?.[id],letter=mailHistory(w?.player).find(l=>l.id===spec?.letter);
+ if(!r||!spec||!letter?.readEventId||!Object.hasOwn(spec.choices,r.choice)||!Object.hasOwn(MAP_CONFIG.places,r.place)||!Number.isSafeInteger(r.at)||r.at<letter.readAt||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<=letter.readEventId||r.letterReadEventId!==letter.readEventId)return null;
+ return {choice:r.choice,place:r.place,at:r.at,eventId:r.eventId,letterReadEventId:r.letterReadEventId};
+}
+function friendshipMomentView(w,n){
+ const spec=Object.hasOwn(FRIENDSHIP_MOMENTS,n?.id)?FRIENDSHIP_MOMENTS[n.id]:null;if(!spec)return null;
+ const letter=mailHistory(w?.player).find(l=>l.id===spec.letter),record=friendshipMomentRecord(w,n.id),unlocked=!!letter?.readEventId;
+ const atPlace=!!n.location&&Object.hasOwn(MAP_CONFIG.places,n.location)&&landmarkNear(n,n.location);
+ const path=w?.player&&mapRoute(w.player,n),nearby=!!path&&path.length<=3;
+ const free=!climateAt(w.minute).night&&!n.destination&&!hobbyBlocked(w,n)&&["wander","read","socialize"].includes(n.action)&&atPlace&&professionView(w,n).complete&&n.energy>=40&&residentSatiety(n)>=45;
+ return {title:spec.title,choices:spec.choices,unlocked,record,nearby,free,ready:unlocked&&!record&&nearby&&free,letterReadEventId:letter?.readEventId||null};
+}
+
 // Personal cottage: a 5×4 room with an immutable bed and doorway.
 // Owned furniture count includes both stored and placed objects.
 const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",reserved:Object.freeze({"0,0":"bed","2,3":"door"})});
