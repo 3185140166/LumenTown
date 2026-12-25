@@ -13,6 +13,7 @@ const ITEMS=Object.freeze({
  starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"用星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])}),
  fallenwood:Object.freeze({name:"银杏落枝",icon:"🪵",description:"银杏公园地面自然落下的小枝，可用于工坊制作，不砍伐树木。",max:20}),
  riverstone:Object.freeze({name:"月湾圆石",icon:"🪨",description:"码头岸边的光滑鹅卵石，可用于工坊制作。",max:20}),
+ windfiber:Object.freeze({name:"风铃藤丝",icon:"🌿",description:"风铃林地中自然脱落的柔韧藤丝，用于制作林语风铃，不伤害植株。",max:20}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
@@ -105,7 +106,8 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"riverSoup",group:"料理",hint:"带 1 星池银鱼和 1 日光萝卜到咖啡馆熬制。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"fallenwood",group:"自然材料",hint:"在银杏公园捡拾自然落枝。",tab:"house",action:"打开采集"}),
- Object.freeze({id:"riverstone",group:"自然材料",hint:"在月湾码头拾取圆石。",tab:"house",action:"打开采集"})
+ Object.freeze({id:"riverstone",group:"自然材料",hint:"在月湾码头拾取圆石。",tab:"house",action:"打开采集"}),
+ Object.freeze({id:"windfiber",group:"自然材料",hint:"到东境风铃林地东南侧采集自然脱落的藤丝。",tab:"house",action:"打开采集"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -128,7 +130,8 @@ function collectionView(w){
   badge("collector","生活收藏家","发现 5 种基础生活物品","🏅",["starberry","silverfish","moonbass","honeyBread","starberryTart"].filter(id=>n(id)>0).length,5,"collection"),
   badge("gardener","丰收园艺师","发现三种不同农作物","🌼",Object.keys(CROPS).filter(id=>n(id)>0).length,3,"farm"),
   badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag"),
-  badge("specialFishing","逐雨追星","收集雨纹鲤与星夜鳗","🌙",Number(n("raincarp")>0)+Number(n("stareel")>0),2,"fish")
+  badge("specialFishing","逐雨追星","收集雨纹鲤与星夜鳗","🌙",Number(n("raincarp")>0)+Number(n("stareel")>0),2,"fish"),
+  badge("windArtisan","林间工匠","亲手制作第一件林语风铃","🎐",houseView(w).owned.windChime,1,"house")
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
@@ -360,7 +363,8 @@ const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",r
 // survives consumption and there is no shared depletion or random yield.
 const GATHER_NODES=Object.freeze({
  wood:Object.freeze({x:6,y:27,place:"park",item:"fallenwood"}),
- stone:Object.freeze({x:19,y:27,place:"harbor",item:"riverstone"})
+ stone:Object.freeze({x:19,y:27,place:"harbor",item:"riverstone"}),
+ fiber:Object.freeze({x:57,y:31,place:"forest",item:"windfiber"})
 });
 function gatherRecord(p,id,minute){
  const day=Math.floor(minute/1440),raw=p.gathered?.[id];
@@ -380,7 +384,8 @@ const FURNITURE=Object.freeze({
  plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"}),
  chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"}),
  stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙星莓挞、冲泡星莓茶和熬制暖湾鱼汤，原料配方不变。"}),
- riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"})
+ riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"}),
+ windChime:Object.freeze({name:"林语风铃",max:3,style:"windChime",inputs:Object.freeze({fallenwood:1,windfiber:1}),description:"东境藤丝与银杏落枝编成木架上的风铃，摆放在私人小屋中轻轻摇曳，不出售。"})
 });
 // Finite permanent construction slots, separate for each world. No public
 // contributor identity; personal receipts reference the actual world event.

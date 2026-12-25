@@ -554,9 +554,13 @@ function kitchenHTML(h){
  return '<section class="house-card kitchen-card" id="homeKitchen"><div class="row"><h3>'+furnitureArt("stove")+' 暖炉料理台</h3><span class="pill">'+(h.stovePlaced?"已摆放":"未摆放")+'</span></div><p>'+(!h.stovePlaced?(h.owned.stove?"请先在小屋摆放料理台。":"在齿轮工坊花12星币购买并摆放。"):walk?"正在行走，抵达后可制作。":!near?"请回到小屋附近。":"在家即可制作，原料齐全时直接操作。")+'</p>'+rows+'<p class="tiny">原有面包坊、茶亭和咖啡馆仍免费开放；在家制作消耗完全相同的背包原料，无额外星币或API。箱内原料需先取出。</p></section>';
 }
 function gatheringHTML(){
- const allow=!busy&&!playerTraveling(),h=houseView(W),item=FURNITURE.riverLantern,bag=W.player.inventory||{},atShop=landmarkNear(W.player,HOUSE.shop),hasMaterials=Object.entries(item.inputs).every(([id,n])=>(bag[id]||0)>=n);
- const craft='<div class="furniture-shop-item">'+furnitureArt("riverLantern")+'<div><b>'+item.name+'</b><p>落枝 '+(bag.fallenwood||0)+'/1 · 圆石 '+(bag.riverstone||0)+'/1<br>储物 '+h.available.riverLantern+' · 已拥有 '+h.owned.riverLantern+'/'+item.max+' · 无星币费用</p></div><button class="primary" data-house-craft="riverLantern" '+(allow&&atShop&&hasMaterials&&h.owned.riverLantern<item.max?"":"disabled")+'>制作'+item.name+'</button></div><div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往工坊制作拾光灯</button></div><p class="tiny">'+(h.owned.riverLantern>=item.max?"已经拥有最多3件拾光灯。":!hasMaterials?"请先收齐两种材料。":atShop?"材料齐全，已到工坊附近。":"材料齐全，前往工坊3格内即可制作。")+'</p>';
- return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找落枝、圆石。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱，也可在齿轮工坊制作月湾拾光灯。</p>'+gatherView(W).map(v=>{
+ const allow=!busy&&!playerTraveling(),h=houseView(W),bag=W.player.inventory||{},atShop=landmarkNear(W.player,HOUSE.shop);
+ const craft=Object.entries(FURNITURE).filter(([,item])=>item.inputs).map(([id,item])=>{
+  const hasMaterials=Object.entries(item.inputs).every(([id,n])=>(bag[id]||0)>=n);
+  const ingredientText=Object.entries(item.inputs).map(([material,n])=>ITEMS[material].icon+" "+ITEMS[material].name+" "+(bag[material]||0)+"/"+n).join(" · ");
+  return '<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>'+ingredientText+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+' · 无星币费用</p></div><button class="primary" data-house-craft="'+id+'" '+(allow&&atShop&&hasMaterials&&h.owned[id]<item.max?"":"disabled")+'>制作'+item.name+'</button></div><p class="tiny">'+(h.owned[id]>=item.max?"已经拥有最多"+item.max+"件"+item.name+"。":!hasMaterials?"请先收齐材料。":atShop?"材料齐全，已到工坊附近。":"材料齐全，前往工坊3格内即可制作。")+'</p>';
+ }).join("")+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊制作</button></div>';
+ return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱，在齿轮工坊制作拾光灯和林语风铃。</p>'+gatherView(W).map(v=>{
   const item=ITEMS[v.item],status=v.record?"今日已采集 · 明天恢复":v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
   return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
  }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'<div class="actions"><button data-collection-tab="coop">查看月湾灯道共建</button></div></section>';
@@ -1247,10 +1251,11 @@ function drawGatherNodes(){
   const x=node.x*T,y=node.y*T,collected=!!gatherRecord(W.player,id,W.minute);
   const el=gatherLabels[id],sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
   el.hidden=tab!=="house"||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
-  if(!el.hidden){el.style.left=(sx/canvas.width*100).toFixed(2)+"%";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"明日恢复":"可采集");if(el.textContent!==name)el.textContent=name}
+  if(!el.hidden){el.style.left="clamp(80px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 80px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"明日恢复":"可采集");if(el.textContent!==name)el.textContent=name}
   rect(ctx,x+2,y+22,28,8,collected?"#78836b":"#516246");rect(ctx,x+4,y+24,24,4,collected?"#88917a":"#a5cea0");
   if(collected)continue;
   if(id==="wood"){rect(ctx,x+8,y+12,5,12,"#9c6843");rect(ctx,x+12,y+9,6,15,"#c8985a");rect(ctx,x+17,y+13,5,9,"#846148")}
+  else if(id==="fiber"){rect(ctx,x+6,y+17,20,5,"#7c6544");rect(ctx,x+8,y+8,4,12,"#b4c47b");rect(ctx,x+14,y+6,4,14,"#7cc4a1");rect(ctx,x+20,y+10,4,11,"#b8db95");rect(ctx,x+5,y+6,10,4,"#d7ddb0");rect(ctx,x+18,y+7,9,4,"#d7ddb0");rect(ctx,x+7,y+15,18,3,"#d9bb83")}
   else{rect(ctx,x+5,y+15,19,9,"#667d9a");rect(ctx,x+9,y+11,12,12,"#aac4d8");rect(ctx,x+12,y+13,5,3,"#eef7fa")}
   rect(ctx,x+14,y+3,4,6,"#fff0a8");rect(ctx,x+12,y+5,8,2,"#fff0a8");
  }

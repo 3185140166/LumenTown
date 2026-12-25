@@ -793,9 +793,9 @@ test("free cottage works with old saves; furniture purchase, placement, storage 
  const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),view=()=>houseView(w);
  assert.equal(w.player.house,undefined);assert.equal(view().count,0);assert.throws(()=>act("buy",{item:"lamp"}),/前往/);
  movePlayer(w,{x:36,y:8});act("buy",{item:"lamp",price:0});act("buy",{item:"table"});act("buy",{item:"plant"});assert.equal(w.player.coins,13);
- assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
+ assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0,windChime:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
  movePlayer(w,{x:5,y:15});act("place",{item:"lamp",x:1,y:1});act("place",{item:"table",x:2,y:1});act("place",{item:"plant",x:4,y:2});assert.equal(view().count,3);
- assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0,riverLantern:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0});
+ assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0,riverLantern:0,windChime:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0,windChime:0});
  act("remove",{x:1,y:1});assert.equal(view().available.lamp,1);act("place",{item:"lamp",x:3,y:2});assert.equal(view().placements["3,2"],"lamp");assert.equal(view().placements["1,1"],undefined);assert.equal(view().count,3);assert.equal(w.player.coins,13);
 });
 test("housing rejects illegal position, occupied cells, insufficient inventory, unknown product and forged pricing",()=>{
@@ -894,7 +894,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,13);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,14);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -3068,7 +3068,7 @@ test("advanced waypoint stops at legal interaction radius, not a Manhattan-near 
 
 test("natural material nodes require an actual reachable interaction; daily renewal and discovery persist",()=>{
  const w=initialWorld(),g=node=>gatherAction(w,{node}),nav=navigationFixture();
- assert.equal(gatherView(w).length,2);assert.throws(()=>g("wood"),/3格/);assert.throws(()=>g("__proto__"),/无效/);
+ assert.equal(gatherView(w).length,3);assert.throws(()=>g("wood"),/3格/);assert.throws(()=>g("__proto__"),/无效/);
  for(const v of gatherView(w)){
   assert.ok(nav.mapPassable(v.x,v.y));const path=nav.mapLegalRadiusRoute(w.player,v,3);assert.ok(path.length);
   movePlayer(w,path.at(-1));assert.ok(gatherView(w).find(r=>r.id===v.id).near);
@@ -3076,7 +3076,7 @@ test("natural material nodes require an actual reachable interaction; daily rene
   const e=w.events.at(-1),site=nav.lifeEventSite(e);assert.equal(e.eventType,"naturalMaterialGathered");assert.equal(site.x,v.x);assert.equal(site.y,v.y);
   const snapshot=structuredClone(w);assert.throws(()=>g(v.id),/今天已经/);assert.deepEqual(w,snapshot);
  }
- assert.equal(collectionView(w).discovered,2);
+ assert.equal(collectionView(w).discovered,3);
  const reloaded=JSON.parse(JSON.stringify(w));assert.ok(gatherView(reloaded).every(r=>r.record));
  reloaded.minute=1440;assert.ok(gatherView(reloaded).every(r=>!r.record));
  movePlayer(reloaded,{x:6,y:27});reloaded.player.inventory.fallenwood=20;const before=structuredClone(reloaded);assert.throws(()=>gatherAction(reloaded,{node:"wood"}),/背包/);assert.deepEqual(reloaded,before);
@@ -3111,6 +3111,10 @@ test("actual gather panel renders state-specific controls for arrival, daily dep
  movePlayer(w,{x:6,y:27});assert.match(ctx.render(),/data-gather="wood" >/);gatherAction(w,{node:"wood"});assert.match(ctx.render(),/今日已采集/);assert.match(ctx.render(),/data-gather="wood" disabled/);
  movePlayer(w,{x:19,y:27});assert.match(ctx.render(),/data-gather="stone" >/);gatherAction(w,{node:"stone"});assert.match(ctx.render(),/材料齐全，前往工坊/);
  movePlayer(w,{x:36,y:8});assert.match(ctx.render(),/data-house-craft="riverLantern" >/);houseAction(w,{operation:"craft",item:"riverLantern"});assert.match(ctx.render(),/data-house-craft="riverLantern" disabled/);assert.match(ctx.render(),/储物 1 · 已拥有 1\/3/);
+ assert.match(ctx.render(),/data-house-craft="windChime" disabled/);w.minute=1440;
+ movePlayer(w,{x:6,y:27});gatherAction(w,{node:"wood"});movePlayer(w,{x:57,y:31});assert.match(ctx.render(),/data-gather="fiber" >/);gatherAction(w,{node:"fiber"});assert.match(ctx.render(),/data-gather="fiber" disabled/);
+ movePlayer(w,{x:36,y:8});assert.match(ctx.render(),/data-house-craft="windChime" >/);assert.match(ctx.render(),/data-house-craft="riverLantern" disabled/);
+ houseAction(w,{operation:"craft",item:"windChime"});assert.match(ctx.render(),/data-house-craft="windChime" disabled/);
 });
 
 test("moonbay trail uses actual unplaced lanterns at three legal slots, permanent evidence and exact ownership",()=>{
@@ -3312,4 +3316,45 @@ test("shared forest suggestion checks both player and world revisions, anonymous
  const request=body(a,"forestInvite",{npc:"hui",place:"spring",name:"private-name",at:999});
  const responses=await Promise.all([call("/api/action","owner",request),call("/api/action","owner",request)]);assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
  const b=(await call("/api/state?world=public","guest")).j;assert.equal(b.world.hobbyTrip.id,"hui");assert.equal(b.world.hobbyTrip.place,"spring");assert.equal(b.world.events.filter(e=>e.travelerSuggested).length,1);assert.ok(!JSON.stringify(b.world.events).includes("private-name"));assert.equal(b.model.globalUsed,0);assert.equal(natureView(b.world).count,0);assert.equal(explorationView(b.world).count,0);
+});
+
+test("eastern fiber is a real renewable personal material; wind chime crafting preserves all existing inventory and achievement rules",()=>{
+ const w=initialWorld(),nav=navigationFixture(),g=()=>gatherAction(w,{node:"fiber"}),craft=()=>houseAction(w,{operation:"craft",item:"windChime"});
+ assert.throws(g,/3格/);assert.throws(craft,/工坊/);assert.equal(collectionView(w).badges.find(b=>b.id==="windArtisan").earned,false);
+ const point={x:57,y:31};assert.ok(nav.mapPassable(point.x,point.y));movePlayer(w,point);g();
+ const e=w.events.at(-1);assert.equal(e.placeId,"forest");assert.equal(e.itemId,"windfiber");assert.deepEqual({x:nav.lifeEventSite(e).x,y:nav.lifeEventSite(e).y},point);
+ assert.equal(w.player.inventory.windfiber,1);assert.equal(collectionView(w).entries.find(x=>x.id==="windfiber").count,1);assert.throws(g,/今天已经/);
+ movePlayer(w,{x:6,y:27});gatherAction(w,{node:"wood"});movePlayer(w,{x:36,y:8});
+ assert.throws(()=>houseAction(w,{operation:"buy",item:"windChime"}),/只能/);assert.throws(()=>houseAction(w,{operation:"craft",item:"riverLantern"}),/原料/);
+ assert.equal(w.player.coins,30);craft();assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});assert.equal(houseView(w).owned.windChime,1);assert.equal(houseView(w).owned.riverLantern,0);assert.ok(collectionView(w).badges.find(b=>b.id==="windArtisan").earned);
+ assert.equal(collectionView(w).entries.find(x=>x.id==="windfiber").count,1);assert.deepEqual(w.events.at(-1).inputs,{fallenwood:1,windfiber:1});
+ assert.throws(craft,/原料/);assert.throws(()=>houseAction(w,{operation:"place",item:"windChime",x:1,y:1}),/小屋/);
+ movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"windChime",x:1,y:1});assert.equal(houseView(w).placements["1,1"],"windChime");
+ const persisted=JSON.parse(JSON.stringify(w));assert.equal(houseView(persisted).available.windChime,0);assert.ok(collectionView(persisted).badges.find(b=>b.id==="windArtisan").earned);
+ houseAction(persisted,{operation:"remove",x:1,y:1});assert.equal(houseView(persisted).available.windChime,1);assert.ok(collectionView(persisted).badges.find(b=>b.id==="windArtisan").earned);
+ persisted.minute=1440;movePlayer(persisted,point);gatherAction(persisted,{node:"fiber"});assert.equal(collectionView(persisted).entries.find(x=>x.id==="windfiber").count,2);
+ movePlayer(persisted,{x:36,y:8});persisted.player.house.owned.windChime=3;persisted.player.inventory.fallenwood=1;const before=structuredClone(persisted);
+ assert.throws(()=>houseAction(persisted,{operation:"craft",item:"windChime"}),/拥有上限/);assert.deepEqual(persisted,before);
+});
+test("forest fiber concurrent gathering and craft are isolated; other traveler and world never receive furniture or reward",async()=>{
+ const {call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const act=async(type,extra)=>{const r=await call("/api/action","owner",body(a,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:57,y:31});const req=body(a,"gather",{node:"fiber"}),race=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);a=(await call("/api/state?world=public","owner")).j;
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(b.world.player.inventory.windfiber,undefined);
+ let own=(await call("/api/action","guest",body(b,"move",{x:57,y:31}))).j;own=(await call("/api/action","guest",body(own,"gather",{node:"fiber"}))).j;assert.equal(own.world.player.inventory.windfiber,1);
+ await act("move",{x:6,y:27});await act("gather",{node:"wood"});await act("move",{x:36,y:8});
+ const crafting=body(a,"house",{operation:"craft",item:"windChime"}),rs=await Promise.all([call("/api/action","owner",crafting),call("/api/action","owner",crafting)]);assert.deepEqual(rs.map(x=>x.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(houseView(a.world).owned.windChime,1);assert.equal(houseView(b.world).owned.windChime,0);assert.equal(b.world.player.inventory.windfiber,1);assert.ok(!b.world.events.some(e=>e.itemId==="windChime"));
+ assert.equal(a.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal(trailView(a.world).count,0);assert.equal(houseView((await call("/api/state","owner")).j.world).owned.windChime,0);
+});
+
+test("forest fiber may be stored but only actual backpack materials can craft the wind chime",()=>{
+ const w=initialWorld();movePlayer(w,{x:57,y:31});gatherAction(w,{node:"fiber"});movePlayer(w,{x:6,y:27});gatherAction(w,{node:"wood"});
+ movePlayer(w,{x:36,y:8});houseAction(w,{operation:"buy",item:"chest"});movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"chest",x:1,y:1});
+ houseAction(w,{operation:"deposit",item:"windfiber",quantity:1});assert.equal(houseView(w).storage.windfiber,1);assert.equal(w.player.inventory.windfiber,undefined);assert.equal(collectionView(w).entries.find(e=>e.id==="windfiber").count,1);
+ movePlayer(w,{x:36,y:8});const before=structuredClone(w);assert.throws(()=>houseAction(w,{operation:"craft",item:"windChime"}),/原料/);assert.deepEqual(w,before);
+ movePlayer(w,{x:5,y:15});houseAction(w,{operation:"withdraw",item:"windfiber",quantity:1});movePlayer(w,{x:36,y:8});houseAction(w,{operation:"craft",item:"windChime"});
+ assert.equal(w.player.coins,20);assert.equal(houseView(w).stored,0);assert.equal(houseView(w).owned.windChime,1);assert.equal(collectionView(w).entries.find(e=>e.id==="windfiber").count,1);
 });
