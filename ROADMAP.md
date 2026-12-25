@@ -190,3 +190,5 @@
 - **v0.88.0 居民友谊来信**：参考 [Mail Framework Mod](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/ContentPackTemplate/mail.json) 的友谊条件与一次性来信，以及 [Heart Event Tracker](https://github.com/MRobbins3/HeartEventTracker) 的关系进度提示，原创三位居民专属来信、真实个人好感和实际特定赠礼双门槛、证据 ID、消息提醒、邮局阅读，赠礼事件分项有界保留来源，模型仅获得当前角色的寄信状态、不向其他玩家泄漏来信。292项测试及隔离浏览器完整烘焙送礼领信。下一轮可向居民友谊解锁实际共同活动延伸，或改善频繁操作时的个人任务导航。
 
 - **v0.89.0 友谊小聚**：参考 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的状态/地点/事件条件与 [Event Repeater](https://github.com/MissCoriel/Event-Repeater) 的一次性事件及话题选择。原创读信、可通行近距离、职业完成、地点休闲及状态门槛，三种小聚各两话题，实际地点/日期/发言/个人好感保留；双版本提交验证，不打断共享 NPC 日程，293项测试及隔离浏览器真实小聚与刷新。下一轮可考虑探索拓展或地图任务提示优化。
+
+- **v0.90.0 友谊机会导航**：参考 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的真实居民位置提示与 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的当前状态可见性，原创地图顶部紧凑机会卡、明确等待原因、实时合法步行距离、服务端双版本验证及手动前往；查看不移动，不干扰原任务及居民日程。294项测试、隔离浏览器从等待→实际空闲→主动前往→完成和隐藏。下一轮优先考虑地图探索及生活系统深度，而非重复增加相同类型的界面。

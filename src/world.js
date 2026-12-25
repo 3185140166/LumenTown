@@ -371,6 +371,14 @@ function townMailAction(w,data){
  }
  throw Error("未知信件操作。");
 }
+function friendshipApproach(w,data){
+ const row=friendshipOpportunityView(w).find(r=>r.npc===data.npc);
+ if(!row)throw Error("这位居民没有尚未完成的友谊小聚。");
+ if(!row.available||!row.destination)throw Error(row.waitReason||"暂时没有空闲小聚机会。");
+ // Discard any caller coordinates; move to a legal radius around the
+ // authoritative current resident, not the last client-side prediction.
+ return movePlayer(w,row.destination);
+}
 function friendshipMomentAction(w,data){
  const n=w.npcs.find(n=>n.id===data.npc),v=n&&friendshipMomentView(w,n);
  if(!v||typeof data.choice!=="string"||!Object.hasOwn(v.choices,data.choice))throw Error("未知友谊小聚话题。");

@@ -263,7 +263,7 @@ async function getState(){
  }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
  finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}
 }
-async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
+async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup"||type==="friendshipApproach")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup"||type==="friendshipApproach")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
 const DESKTOP_LAYOUT_QUERY="(min-width: 911px) and (min-height: 560px)";
 let desktopFlow=false,feedCollapsed=false;try{desktopFlow=sessionStorage.getItem("lumen-desktop-flow")==="1";feedCollapsed=sessionStorage.getItem("lumen-feed-collapsed")==="1"}catch{}
 function desktopSplitLayout(){return !desktopFlow&&!!W&&window.matchMedia(DESKTOP_LAYOUT_QUERY).matches}
@@ -444,7 +444,36 @@ function collectionHTML(){
 let houseTool=null;
 let exploreFilter="all";
 function nearbyLocked(){return !W||busy||playerTraveling()||heldKeys.size>0||mapView==="resident"}
+function openFriendshipProfile(id,scroll=true){
+ if(!W?.npcs.some(n=>n.id===id))return false;selected=id;draft="";setTab("people");
+ if(scroll)$("content").querySelector(".friendship-moment")?.scrollIntoView({block:"nearest"});
+ return true;
+}
+function updateFriendshipHUD(){
+ const host=$("friendshipGuide");if(!host)return;
+ const locked=busy||playerTraveling()||heldKeys.size>0||!W;
+ if(host.snapshot===W&&host.lastLocked===locked)return;
+ host.snapshot=W;host.lastLocked=locked;
+ const rows=friendshipOpportunityView(W),summary=$("friendshipGuideSummary"),body=$("friendshipGuideBody");
+ host.hidden=!rows.length;if(!rows.length){host.open=false;body.innerHTML="";body.renderedHTML=null;host.classList.remove("has-ready");return}
+ const count=rows.filter(r=>r.available).length;host.classList.toggle("has-ready",count>0);
+ const title='☕ 友谊小聚机会 · <span class="'+(count?"ready-count":"")+'">'+count+'/'+rows.length+' 可小聚</span>';
+ if(summary.innerHTML!==title)summary.innerHTML=title;
+ const markup=rows.map(r=>'<div class="friendship-opportunity-row"><div><b>'+esc(r.name)+' · '+esc(r.title)+'</b><small>'+esc(r.location)+' · <span class="'+(r.available?"available":"")+'">'+esc(r.available?(r.nearby?"已在身边":"现在空闲 · 步行 "+r.steps+" 格"):r.waitReason)+'</span></small></div><div class="actions"><button data-friendship-profile="'+esc(r.npc)+'" aria-label="查看'+esc(r.name)+'小聚">查看</button>'+(r.available&&!r.nearby?'<button class="primary" data-friendship-approach="'+esc(r.npc)+'" '+(locked?"disabled":"")+' aria-label="前往'+esc(r.name)+'小聚">前往</button>':"")+'</div></div>').join("")+'<p class="tiny">仅显示已读友谊来信、尚未完成的小聚。按当前真实居民状态刷新；到达后再选话题，不会自动打断居民生活。</p>';
+ if(body.renderedHTML===markup)return;
+ const active=document.activeElement,attr=active?.dataset?.friendshipApproach!==undefined?"friendshipApproach":active?.dataset?.friendshipProfile!==undefined?"friendshipProfile":null,prior=attr?active.dataset[attr]:null;
+ body.renderedHTML=markup;body.innerHTML=markup;
+ body.querySelectorAll("[data-friendship-profile]").forEach(b=>b.onclick=()=>openFriendshipProfile(b.dataset.friendshipProfile));
+ body.querySelectorAll("[data-friendship-approach]").forEach(b=>b.onclick=()=>{
+  if(!W||busy||playerTraveling()||heldKeys.size)return;
+  const r=friendshipOpportunityView(W).find(r=>r.npc===b.dataset.friendshipApproach);
+  if(!r?.available)return;if(r.nearby){openFriendshipProfile(r.npc);return}
+  openFriendshipProfile(r.npc,false);setView("follow");act("friendshipApproach",{npc:r.npc});
+ });
+ if(prior&&attr){const target=[...body.querySelectorAll("button")].find(b=>b.dataset[attr]===prior&&!b.disabled);target?.focus({preventScroll:true})}
+}
 function updateNearbyHUD(){
+ updateFriendshipHUD();
  const host=$("nearbyChips");if(!host)return;
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
  const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>'<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'">'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span></button>').join("");
@@ -612,7 +641,7 @@ function friendshipProgressHTML(l){
 function friendshipMomentHTML(n){
  const v=friendshipMomentView(W,n);if(!v||!v.unlocked)return "";
  const r=v.record,c=r&&v.choices[r.choice],disabled=busy||playerTraveling()||!v.ready;
- return '<section class="quest story-card friendship-moment"><div class="row"><b>☕ '+esc(v.title)+'</b><span class="pill">'+(r?"已纪念":v.ready?"可小聚":v.free?"请靠近居民":"等待空闲")+'</span></div>'+(r?'<p>'+esc(sites[r.place].name)+' · '+esc(dt(r.at))+' · 真实事件 #'+esc(r.eventId)+'</p><div class="letter-paper"><b>你：'+esc(c.question)+'</b><p>'+esc(n.name)+'：'+esc(c.reply)+'</p></div>':'<p class="tiny">读过友谊来信即可在居民完成职业活动、白天实际停下休闲且状态良好时靠近，任选一个话题完成一次小聚（好感 +5）。不打断居民行程，无需物品或API。</p><div class="actions">'+Object.entries(v.choices).map(([id,c])=>'<button data-friendship-moment="'+id+'" '+(disabled?"disabled":"")+'>'+esc(c.question)+'</button>').join("")+'</div>')+'</section>';
+ return '<section class="quest story-card friendship-moment"><div class="row"><b>☕ '+esc(v.title)+'</b><span class="pill">'+(r?"已纪念":v.ready?"可小聚":v.free?"请靠近居民":"等待空闲")+'</span></div>'+(r?'<p>'+esc(sites[r.place].name)+' · '+esc(dt(r.at))+' · 真实事件 #'+esc(r.eventId)+'</p><div class="letter-paper"><b>你：'+esc(c.question)+'</b><p>'+esc(n.name)+'：'+esc(c.reply)+'</p></div>':'<p class="tiny">读过友谊来信即可在居民完成职业活动、白天实际停下休闲且状态良好时靠近，任选一个话题完成一次小聚（好感 +5）。不打断居民行程，无需物品或API。'+(!v.free?' 当前：'+esc(v.waitReason)+'。':'')+'</p><div class="actions">'+Object.entries(v.choices).map(([id,c])=>'<button data-friendship-moment="'+id+'" '+(disabled?"disabled":"")+'>'+esc(c.question)+'</button>').join("")+'</div>')+'</section>';
 }
 function residentFriendshipHTML(n){
  const l=mailView(W).letters.find(l=>l.sender===n.id&&l.friendship);if(!l)return "";

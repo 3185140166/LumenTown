@@ -387,9 +387,23 @@ function friendshipMomentView(w,n){
  const spec=Object.hasOwn(FRIENDSHIP_MOMENTS,n?.id)?FRIENDSHIP_MOMENTS[n.id]:null;if(!spec)return null;
  const letter=mailHistory(w?.player).find(l=>l.id===spec.letter),record=friendshipMomentRecord(w,n.id),unlocked=!!letter?.readEventId;
  const atPlace=!!n.location&&Object.hasOwn(MAP_CONFIG.places,n.location)&&landmarkNear(n,n.location);
- const path=w?.player&&mapRoute(w.player,n),nearby=!!path&&path.length<=3;
- const free=!climateAt(w.minute).night&&!n.destination&&!hobbyBlocked(w,n)&&["wander","read","socialize"].includes(n.action)&&atPlace&&professionView(w,n).complete&&n.energy>=40&&residentSatiety(n)>=45;
- return {title:spec.title,choices:spec.choices,unlocked,record,nearby,free,ready:unlocked&&!record&&nearby&&free,letterReadEventId:letter?.readEventId||null};
+ const path=w?.player&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3&&mapRoute(w.player,n),nearby=!!path&&path.length<=3;
+ const waitReason=climateAt(w.minute).night?"夜间休息时段":n.destination?"正在行走":n.recovery?"正在自主休整":hobbyBlocked(w,n)?"正在交谈或已有行程":!professionView(w,n).complete?"今日职业尚未完成":!(n.energy>=40)||residentSatiety(n)<45?"需要恢复体力或饱腹":!["wander","read","socialize"].includes(n.action)?"尚未进入休闲":!atPlace?"尚未实际抵达地点":"";
+ const free=!waitReason;
+ return {title:spec.title,choices:spec.choices,unlocked,record,nearby,free,waitReason,ready:unlocked&&!record&&nearby&&free,letterReadEventId:letter?.readEventId||null};
+}
+// A live, private guide derived from actual world state and read letters.
+// Only routed, currently eligible moments appear as opportunities.
+function friendshipOpportunityView(w){
+ if(!w?.player)return [];
+ const read=new Set(mailHistory(w.player).filter(r=>r.readEventId).map(r=>r.id));
+ return (w.npcs||[]).flatMap(n=>{
+  if(!Object.hasOwn(FRIENDSHIP_MOMENTS,n.id)||!read.has(FRIENDSHIP_MOMENTS[n.id].letter))return [];
+  const v=friendshipMomentView(w,n);if(!v.unlocked||v.record)return [];
+  const path=v.free?mapLegalRadiusRoute(w.player,n,3):null,place=n.destination||n.location;
+  const placeName=Object.hasOwn(MAP_CONFIG.places,place)?MAP_CONFIG.places[place].name:"小镇街道";
+  return [{npc:n.id,name:n.name,title:v.title,location:(n.destination?"前往 ":"")+placeName,available:v.free&&path!==null,nearby:v.ready&&path?.length===0,steps:path?.length??null,waitReason:v.waitReason||(!path?"暂无合法路线":""),destination:path?.length?path.at(-1):path?{x:w.player.x,y:w.player.y}:null}];
+ }).sort((a,b)=>Number(b.available)-Number(a.available)||(a.steps??Infinity)-(b.steps??Infinity)||a.npc.localeCompare(b.npc));
 }
 
 // Personal cottage: a 5×4 room with an immutable bed and doorway.
