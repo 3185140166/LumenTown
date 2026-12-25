@@ -184,3 +184,5 @@
 - **v0.85.0 多人实时会合导航**：参考 [AI Town 权威路径执行](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Colyseus 服务器权威多人同步](https://github.com/colyseus/colyseus)，复用现有位置轮询，共享合法半径查找，定位只预览且点击才实际前往，服务端取最新目标位置、过期与切换世界保护、地图绿线及独立任务路线。287项通过，双模拟旅人实际跨区定位和会合。下一步提升多人公共世界社交体验，例如附近公开表情、双方自愿共游或地图公共设施，不扩大隐私暴露或API消耗。
 
 - **v0.86.0 多人即时地图表情**：参考 [Luanti Emote](https://github.com/minetest-mods/emote) 的玩家快捷动作与 [Colyseus 聊天广播示例](https://github.com/colyseus/colyseus-examples/blob/master/src/rooms/01-chat-room.ts) 的轻量共享互动，原创固定三种表情、6秒有效期、现有3秒原子限频、位置同步携带的公共轻量投影。不修改历史聊天、NPC状态和模型使用。289项测试与双隔离模拟旅人实际联调。下一步让青禾培育的风铃花进入礼物和真实记忆循环。
+
+- **v0.87.0 风铃花赠礼及情感记忆**：参考 [Better Friendship](https://github.com/urbanyeti/stardew-better-friendship) 的库存礼物提示及 [Gift Taste Helper](https://github.com/catamari/GiftTasteHelper) 的居民偏好可见性，原创统一礼物元数据、库存和好感提示，实际消耗后才写入风铃花证据，青禾基于真实育种完成记录回应，规则检索不接受虚构聊天记忆。291项测试及实际隔离浏览器完整育种、赠礼、回忆、刷新验证。下一步改善居民互动导航或新建可玩个人探索活动。

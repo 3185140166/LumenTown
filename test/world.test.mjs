@@ -3374,6 +3374,24 @@ test("forest breeding requires two exact actual observations and one fiber; unlo
  assert.equal(collectionView(reloaded).entries.find(e=>e.id==="windflower").count,2);assert.equal(cropUnlocked(reloaded,"windflower"),true);
  const malformed=structuredClone(reloaded);malformed.player.forestStory.noteEventIds=[999,1000];assert.equal(cropUnlocked(malformed,"windflower"),false);
 });
+test("windflower harvest becomes an actual private gift and Qing remembers the breeding story",()=>{
+ const w=initialWorld(),qing=w.npcs.find(n=>n.id==="qing"),bai=w.npcs.find(n=>n.id==="bai"),q="你还记得我送的风铃花吗？",give=(npc,extra={})=>economyAction(w,{operation:"gift",item:"windflower",npc:npc.id,...extra});
+ assert.match(ruleReply(w,qing,q).reply,/没有收到/);assert.deepEqual(retrieve(qing,q),[]);
+ movePlayer(w,qing);storyAction(w,{id:"forest-breeding",operation:"accept"});movePlayer(w,{x:54,y:10});natureAction(w,{id:"spring-mist"});movePlayer(w,{x:54,y:29});natureAction(w,{id:"forest-chimes"});movePlayer(w,{x:57,y:31});gatherAction(w,{node:"fiber"});movePlayer(w,qing);storyAction(w,{id:"forest-breeding",operation:"finish"});
+ const storyId=forestStoryView(w).completionEventId;assert.throws(()=>give(qing),/背包/);
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant",item:"windflower"});for(let i=0;i<4;i++)advanceLife(w,1000+i*7000);farmAction(w,{operation:"harvest"});assert.equal(w.player.inventory.windflower,2);
+ movePlayer(w,{x:5,y:7});const before=structuredClone(w);assert.throws(()=>give(qing),/附近/);assert.deepEqual(w,before);
+ movePlayer(w,qing);assert.throws(()=>give(qing,{quantity:2}),/无效/);assert.match(give(qing,{points:999}),/育种调查/);assert.equal(qing.relationships.player,14);assert.equal(w.player.coins,32);assert.equal(w.player.inventory.windflower,1);
+ const event=w.events.at(-1);assert.equal(event.eventType,"playerGift");assert.equal(event.affinityGained,8);assert.deepEqual(event.evidenceIds,[storyId]);assert.deepEqual(qing.chat.at(-1).evidenceIds,[event.id]);assert.equal(retrieve(qing,q)[0].eventId,event.id);assert.deepEqual(ruleReply(w,qing,q).evidenceIds,[event.id]);assert.deepEqual(retrieve(bai,q),[]);assert.match(ruleReply(w,bai,q).reply,/没有收到/);
+ for(let i=0;i<60;i++)remember(qing,{id:10000+i,at:w.minute+i,kind:"rule",text:"日常活动"});assert.equal(retrieve(qing,q)[0].eventId,event.id);
+ assert.deepEqual(ruleReply(w,JSON.parse(JSON.stringify(qing)),q).evidenceIds,[event.id]);movePlayer(w,{x:29,y:8});farmAction(w,{operation:"sell",item:"windflower"});assert.equal(w.player.coins,37);assert.equal(collectionView(w).entries.find(e=>e.id==="windflower").count,2);
+});
+test("windflower gift points are fixed, bounded, and no fictional receipt is inferred from chat",()=>{
+ const w=initialWorld(),bai=w.npcs.find(n=>n.id==="bai"),qing=w.npcs.find(n=>n.id==="qing"),q="我送的风铃花你还记得吗？";
+ recordChat(w,bai,{reply:"当然收到了风铃花！"},"我送你的风铃花","rule");assert.deepEqual(retrieve(bai,q),[]);assert.match(ruleReply(w,bai,q).reply,/没有收到/);
+ w.player.inventory.windflower=2;movePlayer(w,bai);const before=bai.relationships.player;economyAction(w,{operation:"gift",npc:bai.id,item:"windflower"});assert.equal(bai.relationships.player,before+4);
+ movePlayer(w,qing);qing.relationships.player=98;const receipt=economyAction(w,{operation:"gift",npc:qing.id,item:"windflower"});assert.equal(qing.relationships.player,100);assert.equal(w.events.at(-1).affinityGained,2);assert.doesNotMatch(receipt,/育种调查/);assert.equal(w.player.inventory.windflower,undefined);assert.equal(w.player.coins,30);
+});
 test("forest quest navigation selects currently possible missing notes, actual fiber or Qing, and waits when conditions fail",()=>{
  const w=initialWorld(),n=w.npcs.find(n=>n.id==="qing"),nav=navigationFixture(),target=()=>nav.questTarget(w,"forest"),go=()=>movePlayer(w,nav.questRoute(w,"forest").destination);
  assert.equal(target().id,"qing");go();storyAction(w,{id:"forest-breeding",operation:"accept"});assert.ok(["spring","forest"].includes(target().id));
@@ -3384,7 +3402,7 @@ test("forest quest navigation selects currently possible missing notes, actual f
  assert.equal(nav.questTarget(wet,"forest"),null);assert.match(nav.advancedStoryGuide(wet,"forest").wait.detail,/0\/2/);
 });
 test("public breeding completion is personal, idempotent under concurrent submissions, and does not unlock other players' crop",async()=>{
- const {call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
  let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
  const act=async(type,extra)=>{const r=await call("/api/action","owner",body(a,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
  const story=operation=>({id:"forest-breeding",operation});
@@ -3396,6 +3414,12 @@ test("public breeding completion is personal, idempotent under concurrent submis
  assert.equal(a.model.globalUsed,0);assert.equal(cropUnlocked((await call("/api/state","owner")).j.world,"windflower"),false);
  await act("move",{x:34,y:18});await act("farm",{operation:"plant",item:"windflower"});assert.equal(a.world.player.coins,32);assert.equal(a.world.player.crop.kind,"windflower");
  b=(await call("/api/action","guest",body(b,"move",{x:34,y:18}))).j;assert.equal((await call("/api/action","guest",body(b,"farm",{operation:"plant",item:"windflower"}))).status,400);
+ for(let i=0;i<4;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();await act("ruleStep",{automatic:true})}
+ await act("farm",{operation:"harvest"});const qing=a.world.npcs.find(n=>n.id==="qing");await act("move",{x:qing.x,y:qing.y});
+ const gift=body(a,"economy",{operation:"gift",npc:"qing",item:"windflower"}),gifts=await Promise.all([call("/api/action","owner",gift),call("/api/action","owner",gift)]);assert.deepEqual(gifts.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;assert.equal(a.world.player.inventory.windflower,1);assert.equal(a.world.player.coins,32);assert.equal(a.world.npcs.find(n=>n.id==="qing").relationships.player,14);assert.equal(b.world.npcs.find(n=>n.id==="qing").relationships.player,0);
+ const q="还记得我送的风铃花吗？";assert.equal(retrieve(a.world.npcs.find(n=>n.id==="qing"),q)[0].type,"gift");assert.deepEqual(retrieve(b.world.npcs.find(n=>n.id==="qing"),q),[]);assert.ok(!b.world.events.some(e=>e.eventType==="playerGift"));assert.equal(a.model.globalUsed,0);
+
 });
 
 test("visitor rendezvous uses legal radius and latest coordinate without mutating the player",()=>{

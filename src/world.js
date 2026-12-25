@@ -116,7 +116,16 @@ function economyAction(w,data){
   const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);
   const text="赠送"+n.name+item.name+" ×1"+(favorite?"（喜欢的礼物）":"")+"，好感 +"+(n.relationships.player-before)+"。";
   recordCollection(p,null,0,n.id);p.fruitErrand=stage;p.inventory=next;
-  const e=event(w,"economy",text);remember(n,e,"旅行者给我送了一份"+item.name+"。"+(favorite?"这是我喜欢的礼物。":""));return text;
+  const e=event(w,"economy",text);
+  if(data.item==="windflower"){
+   const story=n.id==="qing"?forestStoryView(w):null,completed=story?.status==="complete"&&n.memory.some(m=>m.type==="story"&&m.storyId===story.id&&m.storyStatus==="complete"&&m.eventId===story.completionEventId);
+   const reaction=completed?"谢谢你带来风铃花！我们一起完成的育种调查终于开花了。":favorite?"谢谢你带来风铃花！我特别喜欢这个品种。":"谢谢你送来的风铃花，我很喜欢这份心意。";
+   Object.assign(e,{eventType:"playerGift",npcId:n.id,itemId:data.item,quantity:1,affinityGained:n.relationships.player-before,...(completed?{evidenceIds:[story.completionEventId]}:{})});
+   remember(n,e,"旅行者实际赠送我一份风铃花。"+reaction);
+   n.chat.push({at:w.minute,from:n.id,text:reaction,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+   return text+" "+n.name+"："+reaction;
+  }
+  remember(n,e,"旅行者给我送了一份"+item.name+"。"+(favorite?"这是我喜欢的礼物。":""));return text;
  }
  throw Error("未知商店操作。");
 }
@@ -1638,6 +1647,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isWindflowerGiftQuery(q)){
+  const m=windflowerGiftMemories(n)[0];
+  return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有收到你赠送风铃花的实际记录。你可以把成熟的风铃花带到居民附近赠送。",evidenceIds:[]};
+ }
  if(isForestStoryQuery(q)){
   if(n.id!==FOREST_STORY.npc)return {reply:"那是青禾的林间育种计划，我没有参与调查，可以去问青禾。"};
   const v=forestStoryView(w),m=retrieve(n,q).find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted")),ids=m?[m.eventId]:[];

@@ -14,7 +14,7 @@ const ITEMS=Object.freeze({
  fallenwood:Object.freeze({name:"银杏落枝",icon:"🪵",description:"银杏公园地面自然落下的小枝，可用于工坊制作，不砍伐树木。",max:20}),
  riverstone:Object.freeze({name:"月湾圆石",icon:"🪨",description:"码头岸边的光滑鹅卵石，可用于工坊制作。",max:20}),
  windfiber:Object.freeze({name:"风铃藤丝",icon:"🌿",description:"风铃林地中自然脱落的柔韧藤丝，用于制作林语风铃，不伤害植株。",max:20}),
- windflower:Object.freeze({name:"风铃花",icon:"🪻",description:"青禾在东境育种计划中培育的观赏花卉，成熟后集市收购。",sellPrice:5,max:20}),
+ windflower:Object.freeze({name:"风铃花",icon:"🪻",description:"青禾在东境育种计划中培育的观赏花卉，可出售或赠礼，青禾尤其喜爱。",sellPrice:5,max:20,gift:4,favoriteGift:8,favorites:Object.freeze(["qing"])}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
@@ -25,7 +25,7 @@ const CROPS=Object.freeze({
  starberry:Object.freeze({seedCost:FARM.seedCost,growMinutes:FARM.growMinutes,yield:FARM.yield,color:"#7987d5",highlight:"#c6d7fa",hint:"适合烘焙"}),
  sunroot:Object.freeze({seedCost:3,growMinutes:60,yield:2,color:"#ef9e49",highlight:"#ffd093",hint:"快速周转"}),
  moonflower:Object.freeze({seedCost:8,growMinutes:180,yield:2,color:"#e9c568",highlight:"#fff4b3",hint:"高价值花礼"}),
- windflower:Object.freeze({seedCost:6,growMinutes:120,yield:2,color:"#a5b8e3",highlight:"#eee3ff",hint:"东境培育品种"})
+ windflower:Object.freeze({seedCost:6,growMinutes:120,yield:2,color:"#a5b8e3",highlight:"#eee3ff",hint:"青禾喜爱的花礼"})
 });
 function cropView(w){
  const planted=w?.player?.crop;
