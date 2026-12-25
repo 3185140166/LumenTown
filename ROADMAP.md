@@ -224,3 +224,5 @@
 - **v0.105.0 AI闲聊连续性和实际移动状态**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的会话内移动约束、[Needs-based utility AI](https://github.com/Portponky/ponky-needs-ai) 的需求与行动分离。仅双方实地闲暇且原会话未到期时暂缓可选AI离开意图，最多2节拍，结束后继续原计划；兼容旧 walk 意图并在真实抵达后归为散步。327项测试及本地模拟模型浏览器真实会话收尾和抵达验证，0真实API。
 
 - **v0.106.0 居民身边快捷互动**：参考 [Gift Taste Helper](https://github.com/catamari/GiftTasteHelper) 的角色礼物偏好信息及 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/tree/main/NPCMapLocations) 的真实位置交互便利性。原创单一地图互动窗接取/交付今日委托、递交当前密封信、按实际库存和偏好赠礼；使用已有权威服务端校验，不重复发奖、无额外模型开销。328项测试，真实浏览器赠礼、种植交付及志愿邮差流程验证。下一轮优先新的生活循环或NPC自主互动。
+
+- **v0.107.0 双田种植与永久扩建**：参考 [farm-idle-unity](https://github.com/funkMonkey4223/farm-idle-unity) 的独立地块与金币开垦、[Luanti crops](https://github.com/minetest-mods/crops) 的多作物生长阶段，原创2块个人田地、12星币一次开垦、独立真实计时/拾取、保留旧crop字段和新增私有crop2。330项测试与实际浏览器双作物错峰成熟、真实收获和刷新验证。下一轮可连接生产、居民实际职业与社区需求，避免过快扩大经济规模。

@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
-let guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
+let farmPlot="first",guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let quickNPC=null,eventPin=null,eventPinKey="",eventPinRoute=null;
 let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
@@ -395,16 +395,16 @@ function bagHTML(){
 }
 function farmNear(point){return W&&!playerTraveling()&&Math.abs(W.player.x-point.x)+Math.abs(W.player.y-point.y)<=3}
 function farmHTML(){
- const c=cropView(W),bag=W.player.inventory||{},atPlot=farmNear(FARM),atMarket=farmNear(sites[FARM.market]),walk=playerTraveling(),empty=c.stage==="empty";
- const cropName=empty?"空地":ITEMS[c.kind].name,ready=c.stage==="ready";
- const status=empty?"选择种子":ready?"已成熟 · 可以收获":"生长中 · "+c.remaining+" 游戏分钟后成熟";
- const seeds=Object.entries(CROPS).map(([id,s])=>{const i=ITEMS[id],locked=!cropUnlocked(W,id);return '<div class="inventory-item seed-option"><span class="item-icon">'+i.icon+'</span><div><b>'+i.name+' · '+s.hint+'</b><p>'+s.seedCost+' 星币种子 · '+s.growMinutes+' 分钟 · 产量 '+s.yield+'<br>出售 '+i.sellPrice+' 星币/份 · 一轮净收益 '+(s.yield*i.sellPrice-s.seedCost)+'</p>'+(locked?'<small class="pill">未解锁 · 完成青禾育种计划</small><button data-open-forest>查看育种计划</button>':"")+'</div><button class="primary" data-farm-action="plant" data-item="'+id+'" '+(busy||!atPlot||!empty||locked||W.player.coins<s.seedCost?"disabled":"")+' aria-label="播种'+i.name+'">播种</button></div>'}).join("");
+ const plot=FARM_PLOTS[farmPlot],unlocked=farmPlotUnlocked(W,farmPlot),c=cropView(W,farmPlot),bag=W.player.inventory||{},atPlot=!playerTraveling()&&farmPlotNear(W,farmPlot),atMarket=farmNear(sites[FARM.market]),walk=playerTraveling(),empty=c.stage==="empty";
+ const cropName=!unlocked?"待开垦":empty?"空地":ITEMS[c.kind].name,ready=c.stage==="ready";
+ const status=!unlocked?"永久开垦后可独立种植":empty?"选择种子":ready?"已成熟 · 可以收获":"生长中 · "+c.remaining+" 游戏分钟后成熟";
+ const seeds=unlocked?Object.entries(CROPS).map(([id,s])=>{const i=ITEMS[id],locked=!cropUnlocked(W,id);return '<div class="inventory-item seed-option"><span class="item-icon">'+i.icon+'</span><div><b>'+i.name+' · '+s.hint+'</b><p>'+s.seedCost+' 星币种子 · '+s.growMinutes+' 分钟 · 产量 '+s.yield+'<br>出售 '+i.sellPrice+' 星币/份 · 一轮净收益 '+(s.yield*i.sellPrice-s.seedCost)+'</p>'+(locked?'<small class="pill">未解锁 · 完成青禾育种计划</small><button data-open-forest>查看育种计划</button>':"")+'</div><button class="primary" data-farm-action="plant" data-item="'+id+'" '+(busy||!atPlot||!empty||locked||W.player.coins<s.seedCost?"disabled":"")+' aria-label="播种'+i.name+'">播种</button></div>'}).join(""):'<p>花费 '+plot.cost+' 星币永久开垦第二块田。可与第一块田同时种植，独立成熟和收获。</p><button class="primary" data-farm-action="expand" '+(busy||!atPlot||W.player.coins<plot.cost?"disabled":"")+'>开垦第二块田 · '+plot.cost+' 星币</button>';
  const active=empty?"":'<p>成熟时间：'+dt(c.readyAt)+' · 收获 '+CROPS[c.kind].yield+' 份</p><div class="farm-progress" role="progressbar" aria-label="作物成熟度" aria-valuenow="'+c.progress+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+c.progress+'%"></i></div><div class="actions"><button class="primary" data-farm-action="harvest" data-item="'+c.kind+'" '+(busy||!atPlot||!ready||(bag[c.kind]||0)+CROPS[c.kind].yield>ITEMS[c.kind].max?"disabled":"")+'>收获'+cropName+' ×'+CROPS[c.kind].yield+'</button></div>'+((bag[c.kind]||0)+CROPS[c.kind].yield>ITEMS[c.kind].max?'<p>背包容量不足，请先出售。</p>':"");
  const market=Object.entries(CROPS).map(([id,s])=>{const i=ITEMS[id],count=bag[id]||0;return '<div class="inventory-item"><span class="item-icon">'+i.icon+'</span><div><b>'+i.name+'</b><p>每份 '+i.sellPrice+' 星币 · 背包 '+count+'/'+i.max+'</p></div><button data-farm-action="sell" data-item="'+id+'" '+(busy||!atMarket||count<1?"disabled":"")+' aria-label="出售'+i.name+' ×1">出售 +'+i.sellPrice+'</button></div>'}).join("");
- return '<div class="row"><h3>我的农田</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">晨露果园的个人田地。三种基础作物及育种计划解锁的风铃花，每次种一种，生长按小镇时钟计算。</p><section class="farm-card"><div class="farm-header"><div class="farm-plot '+c.stage+'" aria-hidden="true">'+(empty?"🟫":ready?ITEMS[c.kind].icon:"🌱")+'</div><div><h3 class="farm-title">'+cropName+'</h3><div class="farm-status">'+status+'</div><p>'+(empty?"选择合适的种子开启收获。":"成熟后可随时收获。")+'</p></div></div>'+active+'<div class="actions"><button data-farm-go="plot" '+(busy||walk?"disabled":"")+'>前往我的田地</button></div><p>'+(walk?"正在行走，抵达后即可操作":atPlot?"已到田地附近":"抵达田地 3 格内即可操作")+'</p></section><section class="farm-card"><h3 class="farm-title">种子选择</h3>'+seeds+'<p class="tiny">星莓可制作甜点；日光萝卜适合快速收获；月光花和风铃花可赠送居民，青禾尤其喜欢风铃花。</p></section><section class="farm-card farm-market"><div class="row"><h3 class="farm-title">晨曦集市</h3><span class="pill">'+(atMarket?"已到集市附近":"需要前往集市")+'</span></div>'+market+'<div class="actions"><button data-farm-go="market" '+(busy||walk?"disabled":"")+'>前往晨曦集市</button></div></section><div class="actions"><button data-open-bag>打开背包与制作</button></div>';
+ return '<div class="row"><h3>我的农田</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">晨露果园的个人田地 · '+(farmPlotUnlocked(W,"second")?"2/2 块已开垦":"1/2 块已开垦")+'。每块田可选择独立作物，生长按小镇时钟计算。</p><div class="farm-plot-tabs">'+Object.entries(FARM_PLOTS).map(([id,p])=>{const v=cropView(W,id),state=!farmPlotUnlocked(W,id)?"可开垦":v.stage==="empty"?"空地":ITEMS[v.kind].name+" · "+(v.stage==="ready"?"成熟":v.remaining+"分钟");return '<button data-farm-plot="'+id+'" aria-pressed="'+String(farmPlot===id)+'" class="'+(farmPlot===id?"active":"")+'"><b>'+p.name+'</b><small>'+state+'</small></button>'}).join("")+'</div><section class="farm-card"><div class="farm-header"><div class="farm-plot '+c.stage+'" aria-hidden="true">'+(empty?"🟫":ready?ITEMS[c.kind].icon:"🌱")+'</div><div><h3 class="farm-title">'+cropName+'</h3><div class="farm-status">'+status+'</div><p>'+(!unlocked?"需一次性开垦才能播种。":empty?"选择合适的种子开启收获。":"成熟后可随时收获。")+'</p></div></div>'+active+'<div class="actions"><button data-farm-go="plot" '+(busy||walk?"disabled":"")+'>前往'+(farmPlot==="first"?"我的田地":"第二块田")+'</button></div><p>'+(walk?"正在行走，抵达后即可操作":atPlot?"已到田地附近":"抵达田地 3 格内即可操作")+'</p></section><section class="farm-card"><h3 class="farm-title">种子选择</h3>'+seeds+'<p class="tiny">星莓可制作甜点；日光萝卜适合快速收获；月光花和风铃花可赠送居民，青禾尤其喜欢风铃花。</p></section><section class="farm-card farm-market"><div class="row"><h3 class="farm-title">晨曦集市</h3><span class="pill">'+(atMarket?"已到集市附近":"需要前往集市")+'</span></div>'+market+'<div class="actions"><button data-farm-go="market" '+(busy||walk?"disabled":"")+'>前往晨曦集市</button></div></section><div class="actions"><button data-open-bag>打开背包与制作</button></div>';
 }
 async function goFarm(id){
- if(!W||busy||playerTraveling())return;const point=id==="plot"?FARM:sites[FARM.market],path=mapRoute(W.player,point,3);
+ if(!W||busy||playerTraveling())return;const point=id==="plot"?FARM_PLOTS[farmPlot]:sites[FARM.market],path=id==="plot"&&farmPlot==="second"?mapLegalRadiusRoute(W.player,point,3):mapRoute(W.player,point,3);
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}
  const d=path.at(-1);setView("follow");await act("move",{x:d.x,y:d.y});
 }
@@ -1077,7 +1077,8 @@ document.querySelectorAll("[data-economy]").forEach(b=>b.onclick=()=>act("econom
 document.querySelectorAll("[data-track-quest]").forEach(b=>b.onclick=()=>trackQuest(trackedQuest===b.dataset.trackQuest?"off":b.dataset.trackQuest));
 document.querySelectorAll("[data-open-farm]").forEach(b=>b.onclick=()=>setTab("farm"));
 document.querySelectorAll("[data-farm-go]").forEach(b=>b.onclick=()=>goFarm(b.dataset.farmGo));
-document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:b.dataset.item}));
+document.querySelectorAll("[data-farm-plot]").forEach(b=>b.onclick=()=>{if(busy||!Object.hasOwn(FARM_PLOTS,b.dataset.farmPlot))return;farmPlot=b.dataset.farmPlot;renderPanel()});
+document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:b.dataset.item,plot:farmPlot}));
 document.querySelectorAll("[data-daily-action]").forEach(b=>b.onclick=()=>act("daily",{operation:b.dataset.dailyAction,day:Number(b.dataset.day),id:b.dataset.request}));
 document.querySelectorAll("[data-postcard-note]").forEach(b=>b.onclick=()=>{const id=b.dataset.postcardNote,ids=postcardSelections[worldMode];if(ids.includes(id))postcardSelections[worldMode]=ids.filter(x=>x!==id);else if(ids.length<2)postcardSelections[worldMode]=[...ids,id];renderPanel()});
 document.querySelectorAll("[data-advanced-go]").forEach(b=>b.onclick=()=>{trackQuest(b.dataset.advancedGo);goTracked()});
@@ -1480,7 +1481,10 @@ function layoutMapLabels(now){
 const farmLabel=document.createElement("span");farmLabel.className="farm-map-label";farmLabel.hidden=true;$("mapLabels").append(farmLabel);
 function drawFarmPlot(){
  if(!W){farmLabel.hidden=true;return}
- const x=FARM.x*T,y=FARM.y*T,c=cropView(W),stage=c.stage,spec=CROPS[c.kind];
+ farmLabel.hidden=true;
+ for(const [id,plot] of Object.entries(FARM_PLOTS)){
+ if(!farmPlotUnlocked(W,id))continue;
+ const x=plot.x*T,y=plot.y*T,c=cropView(W,id),stage=c.stage,spec=CROPS[c.kind];
  rect(ctx,x+1,y+1,30,30,"#505335");rect(ctx,x+4,y+3,24,26,"#735237");
  for(let j=5;j<29;j+=7)rect(ctx,x+5,y+j,22,3,"#a1784d");
  if(stage!=="empty"){
@@ -1490,8 +1494,10 @@ function drawFarmPlot(){
   }
  }
  const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
+ if(farmPlot!==id)continue;
  const visible=tab==="farm"&&sx>=10&&sx<=canvas.width-10&&sy>=8&&sy<=canvas.height-20;farmLabel.hidden=!visible;
- if(visible){const t="我的田地 · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+(stage==="ready"?"成熟":"生长"));if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+ if(visible){const t=plot.name+" · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+(stage==="ready"?"成熟":"生长"));if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+ }
 }
 const gatherLabels=Object.fromEntries(Object.keys(GATHER_NODES).map(id=>{const el=document.createElement("span");el.className="farm-map-label";el.hidden=true;$("mapLabels").append(el);return [id,el]}));
 function drawGatherNodes(){
@@ -1621,7 +1627,7 @@ ctx.restore();
 updateNavigation();updateEventMarker();layoutMapLabels(now);
 const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W){updateStarterHUD();updateNearbyHUD();updateEventLocationHUD()}if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","aquarium","house","coop","explore","nature","fair","mail","place","needs","market"].includes(tab))renderPanel()}
 }
-canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(mapView==="resident"){const target=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(target)observeResident(target.id);else show("观察模式下不会移动旅行者；切换跟随或按方向键继续移动。");return}if(Math.floor(px/T)===FARM.x&&Math.floor(py/T)===FARM.y){setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectVisitorMeetup(v.id);setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{const x=Math.floor(px/T),y=Math.floor(py/T),place=placeBuildingAt(x,y);if(place){openPlaceGuide(place);return}act("move",{x,y})}});
+canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(mapView==="resident"){const target=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(target)observeResident(target.id);else show("观察模式下不会移动旅行者；切换跟随或按方向键继续移动。");return}const farmHit=Object.entries(FARM_PLOTS).find(([id,p])=>farmPlotUnlocked(W,id)&&Math.floor(px/T)===p.x&&Math.floor(py/T)===p.y);if(farmHit){farmPlot=farmHit[0];setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectVisitorMeetup(v.id);setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{const x=Math.floor(px/T),y=Math.floor(py/T),place=placeBuildingAt(x,y);if(place){openPlaceGuide(place);return}act("move",{x,y})}});
 // Held input predicts legal tiles immediately and sends a short, validated batch
 // to the authoritative world. It does not require an LLM call.
 const DIRECTIONS={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};

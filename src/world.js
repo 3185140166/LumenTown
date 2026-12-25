@@ -182,7 +182,18 @@ function shareMealAction(w,data,shared=w){
 }
 // All money, timing, capacity and range decisions are authoritative.
 function farmAction(w,data){
- const p=w.player,bag=p.inventory||{},crop=cropView(w),op=data.operation;
+ const p=w.player,bag=p.inventory||{},op=data.operation,plotId=data.plot===undefined?"first":data.plot;
+ if(typeof plotId!=="string"||!Object.hasOwn(FARM_PLOTS,plotId))throw Error("田地无效。");
+ const plot=FARM_PLOTS[plotId],crop=cropView(w,plotId),label=plotId==="second"?"第二块田：":"";
+ if(op==="expand"){
+  if(plotId!=="second"||data.quantity!==undefined&&data.quantity!==1)throw Error("开垦目标或数量无效。");
+  if(farmPlotUnlocked(w,plotId))throw Error("第二块田已开垦。");
+  if(!farmPlotNear(w,plotId))throw Error("请沿可通行路径走到第二块田3格内。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<plot.cost)throw Error("星币不足，无法开垦第二块田。");
+  p.coins-=plot.cost;p.secondPlot=true;
+  const e=event(w,"farm","永久开垦第二块田，花费 "+plot.cost+" 星币。现在可同时种植两块田。");e.eventType="farmExpanded";e.plotId=plotId;return e.text;
+ }
+ if((op==="plant"||op==="harvest")&&!farmPlotUnlocked(w,plotId))throw Error("请先开垦第二块田。");
  const id=data.item===undefined?(op==="harvest"?crop.kind||"starberry":"starberry"):data.item;
  if(typeof id!=="string"||!Object.hasOwn(CROPS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("种植或售卖数量无效。");
  const spec=CROPS[id],item=ITEMS[id];
@@ -190,18 +201,18 @@ function farmAction(w,data){
  const receipt=text=>{event(w,"farm",text);return text};
  if(op==="plant"){
   if(!cropUnlocked(w,id))throw Error("请先完成青禾的林间育种计划，解锁风铃花种子。");
-  at(FARM,"我的田地");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
+  if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
   if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");
-  p.coins-=spec.seedCost;p.crop={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
-  return receipt("播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
+  p.coins-=spec.seedCost;p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
+  return receipt(label+"播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
  }
  if(op==="harvest"){
-  at(FARM,"我的田地");if(crop.stage==="empty")throw Error("田地没有待收获作物。");
+  if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage==="empty")throw Error("田地没有待收获作物。");
   if(crop.kind!==id)throw Error("实际种植的作物不同。");
   if(crop.stage!=="ready")throw Error(item.name+"尚未成熟。");
   const count=bag[id]||0;if(count+spec.yield>item.max)throw Error("背包"+item.name+"容量不足，请先出售。");
-  recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p.crop;
-  return receipt("收获"+item.name+" ×"+spec.yield+"，已放入背包。");
+  recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p[plot.key];
+  return receipt(label+"收获"+item.name+" ×"+spec.yield+"，已放入背包。");
  }
  if(op==="sell"){
   at(PLACES[FARM.market],"晨曦集市");const count=bag[id]||0;

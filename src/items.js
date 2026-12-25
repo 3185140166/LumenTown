@@ -23,16 +23,19 @@ const ITEMS=Object.freeze({
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
-// One personal orchard plot per saved character. Growth uses the world clock.
+// Legacy first orchard plot and optional personal expansion. Growth uses the world clock.
 const FARM=Object.freeze({x:34,y:18,seedCost:4,growMinutes:90,yield:2,market:"market"});
+const FARM_PLOTS=Object.freeze({first:Object.freeze({x:FARM.x,y:FARM.y,key:"crop",name:"第一块田",cost:0}),second:Object.freeze({x:32,y:18,key:"crop2",name:"第二块田",cost:12})});
+function farmPlotUnlocked(w,id){return id==="first"||id==="second"&&w?.player?.secondPlot===true}
+function farmPlotNear(w,id){const point=FARM_PLOTS[id];if(!point||!w?.player)return false;const p=w.player;if(Math.abs(p.x-point.x)+Math.abs(p.y-point.y)>3)return false;return id==="first"||(mapRoute(p,point)?.length??Infinity)<=3}
 const CROPS=Object.freeze({
  starberry:Object.freeze({seedCost:FARM.seedCost,growMinutes:FARM.growMinutes,yield:FARM.yield,color:"#7987d5",highlight:"#c6d7fa",hint:"适合烘焙"}),
  sunroot:Object.freeze({seedCost:3,growMinutes:60,yield:2,color:"#ef9e49",highlight:"#ffd093",hint:"快速周转"}),
  moonflower:Object.freeze({seedCost:8,growMinutes:180,yield:2,color:"#e9c568",highlight:"#fff4b3",hint:"高价值花礼"}),
  windflower:Object.freeze({seedCost:6,growMinutes:120,yield:2,color:"#a5b8e3",highlight:"#eee3ff",hint:"青禾喜爱的花礼"})
 });
-function cropView(w){
- const planted=w?.player?.crop;
+function cropView(w,plot="first"){
+ const planted=farmPlotUnlocked(w,plot)?w?.player?.[FARM_PLOTS[plot].key]:null;
  if(!planted||!Object.hasOwn(CROPS,planted.kind)||!Number.isSafeInteger(planted.readyAt)||!Number.isSafeInteger(planted.plantedAt))return {stage:"empty",remaining:0,progress:0};
  const remaining=Math.max(0,planted.readyAt-w.minute),spec=CROPS[planted.kind];
  return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/spec.growMinutes*100))),readyAt:planted.readyAt};
