@@ -7,6 +7,8 @@ const ITEMS=Object.freeze({
  moonflower:Object.freeze({name:"月光花",icon:"🌼",description:"慢慢成熟的金色花朵，可出售或送给居民，夜铃、青禾和绘溪尤其喜爱。",sellPrice:10,max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["ye","qing","hui"])}),
  silverfish:Object.freeze({name:"星池银鱼",icon:"🐟",description:"星海池塘的银色小鱼，集市收购。",sellPrice:3,max:20}),
  moonbass:Object.freeze({name:"月湾鲈鱼",icon:"🐠",description:"月湾码头的河鱼，集市收购。",sellPrice:6,max:20}),
+ raincarp:Object.freeze({name:"雨纹鲤",icon:"🐟",description:"雨天才在星海池塘活跃，可在集市出售。",sellPrice:6,max:20}),
+ stareel:Object.freeze({name:"星夜鳗",icon:"🌙",description:"夜晚在月湾码头出没，可在集市出售。",sellPrice:9,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])}),
  starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"林间茶亭以星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])})
 });
@@ -45,11 +47,29 @@ const FISHING=Object.freeze({
  pond:Object.freeze({x:12,y:17,name:"星海池塘",item:"silverfish",minutes:30}),
  harbor:Object.freeze({x:17,y:25,name:"月湾码头",item:"moonbass",minutes:60})
 });
+// The two ordinary catches never change with the calendar. Special catches
+// are selected explicitly and lock to cast-time conditions, not reel-time.
+const FISH_SPECIES=Object.freeze({
+ silverfish:Object.freeze({spot:"pond",minutes:FISHING.pond.minutes,window:"all",hint:"全天可钓"}),
+ moonbass:Object.freeze({spot:"harbor",minutes:FISHING.harbor.minutes,window:"all",hint:"全天可钓"}),
+ raincarp:Object.freeze({spot:"pond",minutes:60,window:"rain",hint:"雨天可抛竿"}),
+ stareel:Object.freeze({spot:"harbor",minutes:90,window:"night",hint:"19:00–次日06:00前可抛竿"})
+});
+function fishAvailableAt(id,minute){
+ if(!Object.hasOwn(FISH_SPECIES,id)||!Number.isSafeInteger(minute)||minute<0)return false;
+ const condition=FISH_SPECIES[id].window,c=climateAt(minute);
+ return condition==="all"||condition==="rain"&&c.weather==="rain"||condition==="night"&&c.night;
+}
+function fishOfferView(w,spot){
+ return Object.entries(FISH_SPECIES).filter(([,s])=>s.spot===spot).map(([id,s])=>({id,...s,available:fishAvailableAt(id,w?.minute)}));
+}
 function fishingView(w){
- const line=w?.player?.fishing;
- if(!line||!Object.hasOwn(FISHING,line.spot)||!Number.isSafeInteger(line.startedAt)||!Number.isSafeInteger(line.readyAt))return {stage:"idle",remaining:0,progress:0};
- const spot=FISHING[line.spot],remaining=Math.max(0,line.readyAt-w.minute);
- return {stage:remaining?"waiting":"ready",spot:line.spot,remaining,readyAt:line.readyAt,progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/spot.minutes*100)))};
+ const line=w?.player?.fishing,id=line?.item??FISHING[line?.spot]?.item;
+ if(!line||!Object.hasOwn(FISHING,line.spot)||!Object.hasOwn(FISH_SPECIES,id)||!Number.isSafeInteger(line.startedAt)||!Number.isSafeInteger(line.readyAt))return {stage:"idle",remaining:0,progress:0};
+ const spec=FISH_SPECIES[id];
+ if(spec.spot!==line.spot||line.readyAt!==line.startedAt+spec.minutes||!fishAvailableAt(id,line.startedAt))return {stage:"idle",remaining:0,progress:0};
+ const remaining=Math.max(0,line.readyAt-w.minute);
+ return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/spec.minutes*100)))};
 }
 
 // Collection history is a conservative lower bound, not invented lifetime stats.
@@ -60,6 +80,8 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"moonflower",group:"农作物",hint:"在晨露果园播种月光花，180 游戏分钟成熟。",tab:"farm",action:"前往农田"}),
  Object.freeze({id:"silverfish",group:"鱼类",hint:"在星海池塘抛竿，等待 30 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"moonbass",group:"鱼类",hint:"在月湾码头抛竿，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
+ Object.freeze({id:"raincarp",group:"鱼类",hint:"雨天到星海池塘选择雨纹鲤，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
+ Object.freeze({id:"stareel",group:"鱼类",hint:"夜间到月湾码头选择星夜鳗，等待 90 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
  Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"})
@@ -84,7 +106,8 @@ function collectionView(w){
   badge("errand","热心旅人","完成送书和晨露果篮委托","📜",Number(w?.quest?.status==="complete")+Number(w?.player?.fruitErrand==="complete"),2,"quests"),
   badge("collector","生活收藏家","发现 5 种基础生活物品","🏅",["starberry","silverfish","moonbass","honeyBread","starberryTart"].filter(id=>n(id)>0).length,5,"collection"),
   badge("gardener","丰收园艺师","发现三种不同农作物","🌼",Object.keys(CROPS).filter(id=>n(id)>0).length,3,"farm"),
-  badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag")
+  badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag"),
+  badge("specialFishing","逐雨追星","收集雨纹鲤与星夜鳗","🌙",Number(n("raincarp")>0)+Number(n("stareel")>0),2,"fish")
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }

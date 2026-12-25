@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -894,7 +894,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,8);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,10);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -2680,4 +2680,44 @@ test("world event map navigation resolves actual natural farewell, marks locatio
  assert.equal(w.npcs.find(n=>n.id==="xi").x,12);const route=nav.eventSiteRoute(w,site);assert.ok(route.path.length>0);
  assert.equal(nav.lifeEventSite({...event,farewellEncounter:undefined}).x,17);
  const planned=w.events.find(e=>e.eventType==="departure");assert.equal(nav.lifeEventSite(planned),null);
+});
+
+test("weather and night fish lock cast-time availability, target, wait and sale price across changing conditions",()=>{
+ const w=initialWorld();movePlayer(w,{x:12,y:17});
+ const act=(operation,extra={})=>fishAction(w,{operation,...extra});
+ assert.equal(fishOfferView(w,"pond").find(o=>o.id==="raincarp").available,false);
+ assert.throws(()=>act("cast",{spot:"pond",item:"raincarp"}),/条件/);assert.throws(()=>act("cast",{spot:"pond",item:"stareel"}),/鱼种/);
+ w.minute=2*1440-30;assert.equal(fishAvailableAt("raincarp",w.minute),true);
+ act("cast",{spot:"pond",item:"raincarp",readyAt:0,price:999});
+ assert.equal(fishingView(w).item,"raincarp");assert.equal(fishingView(w).remaining,60);
+ w.minute+=30;assert.equal(fishingView(w).progress,50);assert.equal(fishAvailableAt("raincarp",w.minute),false);assert.throws(()=>act("reel",{spot:"pond"}),/等待/);
+ w.minute+=30;assert.throws(()=>act("reel",{spot:"pond",item:"silverfish"}),/鱼种/);
+ act("reel",{spot:"pond",item:"raincarp"});assert.equal(w.player.inventory.raincarp,1);assert.throws(()=>act("reel",{spot:"pond"}));
+ movePlayer(w,{x:17,y:25});w.minute=2*1440+5*60+30;
+ assert.equal(fishAvailableAt("stareel",w.minute),true);act("cast",{spot:"harbor",item:"stareel"});
+ w.minute+=90;assert.equal(fishAvailableAt("stareel",w.minute),false);assert.equal(fishingView(w).stage,"ready");act("reel",{spot:"harbor"});assert.equal(w.player.inventory.stareel,1);
+ assert.ok(collectionView(w).badges.find(b=>b.id==="specialFishing").earned);
+ movePlayer(w,{x:29,y:8});act("sell",{item:"raincarp",price:999});act("sell",{item:"stareel",price:999});assert.equal(w.player.coins,45);assert.ok(collectionView(w).badges.find(b=>b.id==="specialFishing").earned);
+ assert.equal(w.events.filter(e=>e.eventType==="fishCaught").length,2);
+});
+test("legacy fishing line remains compatible, special targets refuse full inventory and impossible persisted eligibility",()=>{
+ const w=initialWorld();movePlayer(w,{x:12,y:17});w.player.fishing={spot:"pond",startedAt:480,readyAt:510};w.minute=510;
+ assert.equal(fishingView(w).item,"silverfish");fishAction(w,{operation:"reel",spot:"pond"});assert.equal(w.player.inventory.silverfish,1);
+ w.minute=1440+720;w.player.inventory.raincarp=20;assert.throws(()=>fishAction(w,{operation:"cast",spot:"pond",item:"raincarp"}),/上限/);
+ w.player.fishing={spot:"pond",item:"raincarp",startedAt:480,readyAt:540};assert.equal(fishingView(w).stage,"idle");
+ w.player.fishing={spot:"pond",item:"stareel",startedAt:0,readyAt:90};assert.equal(fishingView(w).stage,"idle");
+});
+test("public special fish stays with owner and one reel under concurrent attempts after the weather changes",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j;await call("/api/state?world=public","guest");
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',2850) WHERE id=1").bind().run();
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',12,'$.player.y',17) WHERE user_id='owner'").bind().run();
+ a=(await call("/api/state?world=public","owner")).j;
+ const body=(s,extra)=>({type:"fish",world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let cast=await call("/api/action","owner",body(a,{operation:"cast",spot:"pond",item:"raincarp"}));assert.equal(cast.status,200);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',2910) WHERE id=1").bind().run();
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(fishingView(a.world).stage,"ready");const req=body(a,{operation:"reel",spot:"pond",item:"raincarp"});
+ const results=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;const b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(a.world.player.inventory.raincarp,1);assert.equal(b.world.player.inventory.raincarp,undefined);assert.equal(fishingView(b.world).stage,"idle");assert.ok(!b.world.events.some(e=>e.eventType==="fishCaught"));assert.equal(a.model.globalUsed,0);
+ assert.equal((await call("/api/state","owner")).j.world.player.inventory.raincarp,undefined);
 });
