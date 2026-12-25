@@ -1192,6 +1192,30 @@ function reunionExchangeCandidate(w,session,a,b){
  }
  return null;
 }
+// A resident can celebrate a real completed three-day goal once. Only the
+// public completion event, verified two-day record and its public proof IDs
+// may enter spontaneous dialogue; plans and player-private records never do.
+function aspirationExchangeCandidate(w,session,a,b){
+ if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||
+   session.dialogue.some(l=>l.source!=="rule"))return null;
+ const candidates=[a,b].flatMap(n=>{
+  const goals=[n.aspiration,...(Array.isArray(n.aspirationHistory)?n.aspirationHistory:[])].map(aspirationRecord).filter(g=>g?.complete);
+  return goals.flatMap(g=>{
+   if((g.kind==="craft"&&Math.floor(g.completedAt/1440)===Math.floor(session.openedAt/1440))||g.completedAt>session.openedAt||session.openedAt-g.completedAt>3*1440||g.completedEventId<1||
+     g.completedEventId>=MEMORY_PERSONAL_EVENT_BASE||g.completedEventId<=(n.lastAspirationSharedEventId??0))return [];
+   const ids=g.progress.map(r=>r.eventId);
+   if(new Set(ids).size!==2||ids.some(id=>id>=MEMORY_PERSONAL_EVENT_BASE||id>=g.completedEventId))return [];
+   const e=w.events.find(e=>e.id===g.completedEventId&&e.eventType==="aspirationCompleted"&&e.npcId===n.id&&e.aspirationKind===g.kind&&
+    e.at===g.completedAt&&Array.isArray(e.evidenceIds)&&e.evidenceIds.length===2&&e.evidenceIds.every((id,i)=>id===ids[i]));
+   return e?[{n,g,event:e,snapshot:eventSnapshot(e)}]:[];
+  });
+ }).sort((x,y)=>y.event.at-x.event.at||y.event.id-x.event.id||x.n.id.localeCompare(y.n.id));
+ const c=candidates[0];if(!c)return null;
+ const other=c.n===a?b:a,label=ASPIRATION_TYPES[c.g.kind].title;
+ const detail={craft:"两天都认真完成了职业活动",social:"在不同两天和邻居们好好聊了天",wellness:"在不同两天照顾好自己的餐食"}[c.g.kind];
+ return {npcId:c.n.id,snapshot:c.snapshot,lines:[{id:c.n.id,text:"最近我完成了三日生活目标「"+label+"」！"+detail+"。"},
+  {id:other.id,text:c.n.name+"，恭喜你！一步一步做到自己想做的事，真不容易。"}]};
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
@@ -1200,13 +1224,20 @@ function followUp(session,a,b,w){
   if(f){session.fairExchange=f;topic.label="聊聊"+SEASON_FAIRS.find(s=>s.id===f.id).name;topic.evidenceIds=[...new Set([...f.evidenceIds,...topic.evidenceIds])].slice(0,3);return fairExchangeLines(a,b,f);}
  }
  const work=workExchangeCandidate(w,session,a,b);
+ const reunion=work?null:reunionExchangeCandidate(w,session,a,b);
+ const achievement=reunion?null:aspirationExchangeCandidate(w,session,a,b);
+ if(achievement){
+  session.aspirationExchange={npcId:achievement.npcId,snapshot:achievement.snapshot};
+  topic.label=topic.key==="daily"?"聊聊三日生活目标":topic.label+" · 三日生活目标";
+  topic.evidenceIds=[...new Set([achievement.snapshot.eventId,...topic.evidenceIds])].slice(0,3);
+  return achievement.lines;
+ }
  if(work){
   session.workExchange={day:work.day,evidenceSnapshots:work.records.map(r=>r.snapshot)};
   topic.label=topic.key==="daily"?"聊聊今日工作":topic.label+" · 今日工作";
   topic.evidenceIds=[...new Set([...work.records.map(r=>r.eventId),...topic.evidenceIds])].slice(0,3);
   return work.lines;
  }
- const reunion=reunionExchangeCandidate(w,session,a,b);
  if(reunion){
   session.reunionExchange={day:reunion.day,snapshot:reunion.snapshot};
   topic.label=topic.key==="daily"?"聊聊上次相遇":topic.label+" · 上次相遇";
@@ -1256,6 +1287,14 @@ function closeConversation(w,reason){
   const snapshot=session.reunionExchange.snapshot;
   e.reunionExchange={day:session.reunionExchange.day,priorEventId:snapshot.eventId};
   e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
+ }
+ if(session.aspirationExchange&&session.dialogue.length===4){
+  const {npcId,snapshot}=session.aspirationExchange,n=w.npcs.find(n=>n.id===npcId);
+  if(n&&session.participants.some(p=>p.id===npcId)&&snapshot.eventId<(MEMORY_PERSONAL_EVENT_BASE)&&snapshot.eventId>(n.lastAspirationSharedEventId??0)){
+   n.lastAspirationSharedEventId=snapshot.eventId;
+   e.aspirationExchange={npcId,completedEventId:snapshot.eventId};
+   e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
+  }
  }
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};

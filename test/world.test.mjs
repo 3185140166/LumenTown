@@ -4967,3 +4967,34 @@ test("moon tide vase public craft uses private revision, private materials and b
  assert.equal(houseView(a.world).owned.moonVase,1);assert.equal(houseView(b.world).owned.moonVase,0);assert.ok(!b.world.events.some(e=>e.itemId==="moonVase"));assert.equal(a.model.globalUsed,0);
  assert.equal(houseView((await call("/api/state","owner")).j.world).owned.moonVase,0);
 });
+
+test("residents celebrate a verified completed three-day aspiration once in a natural rule conversation",()=>{
+ const w=initialWorld(),all=new Map(),shared=new Set();let seq=0,count=0;
+ for(let i=0;i<48*28;i++){
+  advanceLife(w,1000+i*7000);
+  for(const e of w.events.filter(e=>e.id>seq)){
+   all.set(e.id,e);if(!e.aspirationExchange)continue;
+   count++;const {npcId,completedEventId}=e.aspirationExchange,goal=all.get(completedEventId);
+   assert.equal(goal.eventType,"aspirationCompleted");assert.equal(goal.npcId,npcId);assert.ok(goal.at<=e.openedAt);
+   assert.equal(goal.evidenceIds.length,2);assert.ok(goal.evidenceIds.every(id=>id<completedEventId));
+   assert.notEqual(Math.floor(all.get(goal.evidenceIds[0]).at/1440),Math.floor(all.get(goal.evidenceIds[1]).at/1440));
+   assert.ok(!shared.has(completedEventId));shared.add(completedEventId);
+   assert.equal(e.dialogue.length,4);assert.equal(e.source,"rule");assert.equal(e.dialogue[2].id,npcId);assert.match(e.dialogue[2].text,/完成了三日生活目标/);
+   assert.match(e.dialogue[3].text,/恭喜你/);assert.match(e.topicLabel,/三日生活目标/);assert.equal(e.evidenceIds[0],completedEventId);
+   assert.equal(e.evidenceSnapshots[0].eventId,completedEventId);assert.ok(!e.workExchange&&!e.reunionExchange&&!e.fairExchange&&!e.meetingEventId);
+   for(const id of new Set(e.dialogue.map(l=>l.id)))assert.ok(w.npcs.find(n=>n.id===id).memory.some(m=>m.eventId===e.id&&m.evidenceIds[0]===completedEventId));
+   assert.equal(w.npcs.find(n=>n.id===npcId).lastAspirationSharedEventId,completedEventId);
+  }seq=w.seq;
+ }
+ assert.ok(count>=4);
+});
+test("aspiration dialogue refuses missing, mismatched, private, already shared and model-origin evidence",()=>{
+ const make=()=>{const w=initialWorld();for(let i=0;i<245;i++)advanceLife(w,1000+i*7000);return {w,n:w.npcs.find(n=>n.id==="post"),proof:w.events.find(e=>e.id===621)}};
+ for(const mutate of [f=>f.w.events=f.w.events.filter(e=>e.id!==621),f=>f.proof.npcId="bai",f=>f.proof.evidenceIds=[1,2],
+   f=>f.n.lastAspirationSharedEventId=621,f=>f.w.conversation.dialogue[0].source="ai",
+   f=>{f.proof.id=1000000621;for(const r of [f.n.aspiration,...f.n.aspirationHistory])if(r?.completedEventId===621)r.completedEventId=1000000621}]){
+  const f=make();mutate(f);advanceLife(f.w,1000+245*7000);assert.equal(f.w.conversation?.aspirationExchange,undefined);
+ }
+ const f=make();advanceLife(f.w,1000+245*7000);assert.equal(f.w.conversation?.aspirationExchange?.snapshot.eventId,621);
+ const saved=JSON.parse(JSON.stringify(f.w));advanceLife(saved,1000+246*7000);assert.equal(saved.events.find(e=>e.id===698).aspirationExchange.completedEventId,621);
+});
