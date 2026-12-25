@@ -441,6 +441,20 @@ function kitchenHTML(h){
  }).join("");
  return '<section class="house-card kitchen-card" id="homeKitchen"><div class="row"><h3>'+furnitureArt("stove")+' 暖炉料理台</h3><span class="pill">'+(h.stovePlaced?"已摆放":"未摆放")+'</span></div><p>'+(!h.stovePlaced?(h.owned.stove?"请先在小屋摆放料理台。":"在齿轮工坊花12星币购买并摆放。"):walk?"正在行走，抵达后可制作。":!near?"请回到小屋附近。":"在家即可制作，原料齐全时直接操作。")+'</p>'+rows+'<p class="tiny">原有面包坊、茶亭和咖啡馆仍免费开放；在家制作消耗完全相同的背包原料，无额外星币或API。箱内原料需先取出。</p></section>';
 }
+function gatheringHTML(){
+ const allow=!busy&&!playerTraveling(),h=houseView(W),item=FURNITURE.riverLantern,bag=W.player.inventory||{},atShop=landmarkNear(W.player,HOUSE.shop),hasMaterials=Object.entries(item.inputs).every(([id,n])=>(bag[id]||0)>=n);
+ const craft='<div class="furniture-shop-item">'+furnitureArt("riverLantern")+'<div><b>'+item.name+'</b><p>落枝 '+(bag.fallenwood||0)+'/1 · 圆石 '+(bag.riverstone||0)+'/1<br>储物 '+h.available.riverLantern+' · 已拥有 '+h.owned.riverLantern+'/'+item.max+' · 无星币费用</p></div><button class="primary" data-house-craft="riverLantern" '+(allow&&atShop&&hasMaterials&&h.owned.riverLantern<item.max?"":"disabled")+'>制作'+item.name+'</button></div><div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往工坊制作拾光灯</button></div><p class="tiny">'+(h.owned.riverLantern>=item.max?"已经拥有最多3件拾光灯。":!hasMaterials?"请先收齐两种材料。":atShop?"材料齐全，已到工坊附近。":"材料齐全，前往工坊3格内即可制作。")+'</p>';
+ return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找落枝、圆石。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱，也可在齿轮工坊制作月湾拾光灯。</p>'+gatherView(W).map(v=>{
+  const item=ITEMS[v.item],status=v.record?"今日已采集 · 明天恢复":v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
+  return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
+ }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'</section>';
+}
+async function goGather(id){
+ if(!W||busy||playerTraveling()||!Object.hasOwn(GATHER_NODES,id))return;
+ const v=GATHER_NODES[id],path=mapLegalRadiusRoute(W.player,v,3);
+ if(!path){show("暂无可通行路线");return}if(!path.length){show("已到采集点附近");return}
+ const d=path.at(-1);setView("follow");await act("move",d);
+}
 function housingHTML(){
  const h=houseView(W),homeStory=homeStoryView(W),atHome=economyNear(HOUSE.location),atShop=economyNear(HOUSE.shop),walk=playerTraveling(),allow=!busy&&!walk;
  const cells=[];
@@ -449,12 +463,12 @@ function housingHTML(){
   const editable=allow&&atHome&&!fixed&&(houseTool==="remove"?!!placed&&!(placed==="chest"&&h.stored>0):!placed&&Object.hasOwn(FURNITURE,houseTool||"")&&h.available[houseTool]>0);
   cells.push('<button class="house-cell '+(fixed?"fixed ":placed?"placed ":"")+(editable?"editable":"")+'" data-house-x="'+x+'" data-house-y="'+y+'" aria-label="第 '+(y+1)+' 行第 '+(x+1)+' 格，'+name+'" title="'+name+'" '+(editable?"":"disabled")+'>'+(id?furnitureArt(id):'<span class="floor-dot" aria-hidden="true"></span>')+'</button>');
  }
- const shop=Object.entries(FURNITURE).map(([id,item])=>'<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+'</p></div><button data-house-buy="'+id+'" '+(allow&&atShop&&W.player.coins>=item.price&&h.owned[id]<item.max?"":"disabled")+' aria-label="购买'+item.name+'">'+item.price+' 星币</button></div>').join("");
- return '<section class="house-card"><div class="row"><div><span class="eyebrow">属于你的私人空间</span><h3>我的星灯小屋</h3></div><span class="pill">'+h.count+' 件家具</span></div><p>每个角色免费拥有一间独立小屋。房门和床固定，其他格子可以自由布置。</p><div class="room-wall" aria-hidden="true"><span class="room-window"></span><span class="room-clock">✦</span><span class="room-window"></span></div>'+(homeStory.status==="complete"?'<div class="story-journal home-certificate"><b>🏅 齿轮工坊家园认证</b><small>砾石颁发 · 完成 #'+homeStory.completionEventId+' · '+esc(dt(homeStory.completedAt))+'</small></div>':"")+'<div class="house-room" role="group" aria-label="小屋地板，五列四行">'+cells.join("")+'</div><div class="actions"><button data-house-go="cottage" '+(allow?"":"disabled")+'>前往居民小屋</button></div><p class="house-status">'+(walk?"正在行走":atHome?"已到小屋附近 · 选择家具，然后点击空格": "到居民小屋 3 格内即可布置")+'</p><h4>布置工具</h4><div class="house-tools">'+Object.entries(FURNITURE).map(([id,item])=>'<button data-house-tool="'+id+'" aria-pressed="'+(houseTool===id)+'" class="'+(houseTool===id?"active":"")+'" '+(h.available[id]?"":"disabled")+'>'+item.name+' ×'+h.available[id]+'</button>').join("")+'<button data-house-tool="remove" aria-pressed="'+(houseTool==="remove")+'" class="'+(houseTool==="remove"?"active":"")+'">收回家具</button></div><p class="tiny">'+(houseTool==="remove"?"点击已摆放的家具即可收回，不会丢失。":Object.hasOwn(FURNITURE,houseTool||"")?"当前选择："+FURNITURE[houseTool].name:"先在工坊购买家具，再选择布置工具。")+'</p></section>'+chestHTML(h)+kitchenHTML(h)+'<section class="house-card furniture-shop"><div class="row"><h3>齿轮工坊 · 家具</h3><span class="pill">'+W.player.coins+' 星币</span></div>'+shop+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊</button></div><p class="tiny">'+(atShop?"已到工坊附近，可以购买家具。":"到工坊 3 格内购买；普通家具最多3件，储藏箱与料理台各最多1件。")+'</p></section>';
+ const shop=Object.entries(FURNITURE).filter(([,item])=>!item.inputs).map(([id,item])=>'<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+'</p></div><button data-house-buy="'+id+'" '+(allow&&atShop&&W.player.coins>=item.price&&h.owned[id]<item.max?"":"disabled")+' aria-label="购买'+item.name+'">'+item.price+' 星币</button></div>').join("");
+ return gatheringHTML()+'<section class="house-card"><div class="row"><div><span class="eyebrow">属于你的私人空间</span><h3>我的星灯小屋</h3></div><span class="pill">'+h.count+' 件家具</span></div><p>每个角色免费拥有一间独立小屋。房门和床固定，其他格子可以自由布置。</p><div class="room-wall" aria-hidden="true"><span class="room-window"></span><span class="room-clock">✦</span><span class="room-window"></span></div>'+(homeStory.status==="complete"?'<div class="story-journal home-certificate"><b>🏅 齿轮工坊家园认证</b><small>砾石颁发 · 完成 #'+homeStory.completionEventId+' · '+esc(dt(homeStory.completedAt))+'</small></div>':"")+'<div class="house-room" role="group" aria-label="小屋地板，五列四行">'+cells.join("")+'</div><div class="actions"><button data-house-go="cottage" '+(allow?"":"disabled")+'>前往居民小屋</button></div><p class="house-status">'+(walk?"正在行走":atHome?"已到小屋附近 · 选择家具，然后点击空格": "到居民小屋 3 格内即可布置")+'</p><h4>布置工具</h4><div class="house-tools">'+Object.entries(FURNITURE).map(([id,item])=>'<button data-house-tool="'+id+'" aria-pressed="'+(houseTool===id)+'" class="'+(houseTool===id?"active":"")+'" '+(h.available[id]?"":"disabled")+'>'+item.name+' ×'+h.available[id]+'</button>').join("")+'<button data-house-tool="remove" aria-pressed="'+(houseTool==="remove")+'" class="'+(houseTool==="remove"?"active":"")+'">收回家具</button></div><p class="tiny">'+(houseTool==="remove"?"点击已摆放的家具即可收回，不会丢失。":Object.hasOwn(FURNITURE,houseTool||"")?"当前选择："+FURNITURE[houseTool].name:"先在工坊购买或制作家具，再选择布置工具。")+'</p></section>'+chestHTML(h)+kitchenHTML(h)+'<section class="house-card furniture-shop"><div class="row"><h3>齿轮工坊 · 家具</h3><span class="pill">'+W.player.coins+' 星币</span></div>'+shop+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊</button></div><p class="tiny">'+(atShop?"已到工坊附近，可以购买家具。":"到工坊 3 格内购买；普通家具最多3件，储藏箱与料理台各最多1件。")+'</p></section>';
 }
 async function goHouse(place){
  if(!W||busy||playerTraveling()||![HOUSE.location,HOUSE.shop].includes(place))return;
- const path=mapRoute(W.player,sites[place],3);if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}
+ const path=mapLegalRadiusRoute(W.player,sites[place],3);if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}
  const d=path.at(-1);setView("follow");await act("move",{x:d.x,y:d.y});
 }
 function dailyQuestHTML(){
@@ -713,6 +727,9 @@ document.querySelectorAll("[data-story-go]").forEach(b=>b.onclick=()=>{trackQues
 document.querySelectorAll("[data-daily-go]").forEach(b=>b.onclick=()=>{trackQuest("daily");goTracked()});
 document.querySelectorAll("[data-house-go]").forEach(b=>b.onclick=()=>goHouse(b.dataset.houseGo));
 document.querySelectorAll("[data-chest-op]").forEach(b=>b.onclick=()=>act("house",{operation:b.dataset.chestOp,item:b.dataset.chestItem,quantity:Number(b.dataset.chestQuantity)}));
+document.querySelectorAll("[data-gather-go]").forEach(b=>b.onclick=()=>goGather(b.dataset.gatherGo));
+document.querySelectorAll("[data-gather]").forEach(b=>b.onclick=()=>act("gather",{node:b.dataset.gather}));
+document.querySelectorAll("[data-house-craft]").forEach(b=>b.onclick=()=>act("house",{operation:"craft",item:b.dataset.houseCraft}));
 document.querySelectorAll("[data-house-buy]").forEach(b=>b.onclick=()=>act("house",{operation:"buy",item:b.dataset.houseBuy}));
 document.querySelectorAll("[data-house-tool]").forEach(b=>b.onclick=()=>{houseTool=b.dataset.houseTool;renderPanel()});
 document.querySelectorAll("[data-house-x]").forEach(b=>b.onclick=()=>act("house",{operation:houseTool==="remove"?"remove":"place",item:houseTool,x:Number(b.dataset.houseX),y:Number(b.dataset.houseY)}));
@@ -1000,7 +1017,7 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
- const reserve=[$("questMarker"),farmLabel].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),farmLabel,...Object.values(gatherLabels)].filter(el=>!el.hidden).map(bounds);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
  const msg=smartLabels?"标签 "+shown.size+"/"+labels.length+" · 自动避让":"标签 "+labels.length+" · 全部显示";
@@ -1023,6 +1040,20 @@ function drawFarmPlot(){
  const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
  const visible=tab==="farm"&&sx>=10&&sx<=canvas.width-10&&sy>=8&&sy<=canvas.height-20;farmLabel.hidden=!visible;
  if(visible){const t="我的田地 · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+(stage==="ready"?"成熟":"生长"));if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+}
+const gatherLabels=Object.fromEntries(Object.keys(GATHER_NODES).map(id=>{const el=document.createElement("span");el.className="farm-map-label";el.hidden=true;$("mapLabels").append(el);return [id,el]}));
+function drawGatherNodes(){
+ for(const [id,node] of Object.entries(GATHER_NODES)){
+  const x=node.x*T,y=node.y*T,collected=!!gatherRecord(W.player,id,W.minute);
+  const el=gatherLabels[id],sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
+  el.hidden=tab!=="house"||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
+  if(!el.hidden){el.style.left=(sx/canvas.width*100).toFixed(2)+"%";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"明日恢复":"可采集");if(el.textContent!==name)el.textContent=name}
+  rect(ctx,x+2,y+22,28,8,collected?"#78836b":"#516246");rect(ctx,x+4,y+24,24,4,collected?"#88917a":"#a5cea0");
+  if(collected)continue;
+  if(id==="wood"){rect(ctx,x+8,y+12,5,12,"#9c6843");rect(ctx,x+12,y+9,6,15,"#c8985a");rect(ctx,x+17,y+13,5,9,"#846148")}
+  else{rect(ctx,x+5,y+15,19,9,"#667d9a");rect(ctx,x+9,y+11,12,12,"#aac4d8");rect(ctx,x+12,y+13,5,3,"#eef7fa")}
+  rect(ctx,x+14,y+3,4,6,"#fff0a8");rect(ctx,x+12,y+5,8,2,"#fff0a8");
+ }
 }
 function drawFishingSpots(){
  const f=fishingView(W);
@@ -1099,7 +1130,7 @@ function drawWeather(c){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;ctx.restore();layoutMapLabels(now);return}drawFarmPlot();drawFishingSpots();drawSeasonFair(climate);drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
+if(!W){farmLabel.hidden=true;for(const el of Object.values(gatherLabels))el.hidden=true;ctx.restore();layoutMapLabels(now);return}drawFarmPlot();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];

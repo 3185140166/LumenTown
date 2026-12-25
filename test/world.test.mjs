@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {homeStoryView,fairSocialView,fairSocialHistory,residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {gatherView,gatherAction,homeStoryView,fairSocialView,fairSocialHistory,residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -793,9 +793,9 @@ test("free cottage works with old saves; furniture purchase, placement, storage 
  const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),view=()=>houseView(w);
  assert.equal(w.player.house,undefined);assert.equal(view().count,0);assert.throws(()=>act("buy",{item:"lamp"}),/前往/);
  movePlayer(w,{x:36,y:8});act("buy",{item:"lamp",price:0});act("buy",{item:"table"});act("buy",{item:"plant"});assert.equal(w.player.coins,13);
- assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
+ assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
  movePlayer(w,{x:5,y:15});act("place",{item:"lamp",x:1,y:1});act("place",{item:"table",x:2,y:1});act("place",{item:"plant",x:4,y:2});assert.equal(view().count,3);
- assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0});
+ assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0,riverLantern:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0});
  act("remove",{x:1,y:1});assert.equal(view().available.lamp,1);act("place",{item:"lamp",x:3,y:2});assert.equal(view().placements["3,2"],"lamp");assert.equal(view().placements["1,1"],undefined);assert.equal(view().count,3);assert.equal(w.player.coins,13);
 });
 test("housing rejects illegal position, occupied cells, insufficient inventory, unknown product and forged pricing",()=>{
@@ -894,7 +894,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,11);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,13);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -3063,4 +3063,51 @@ test("advanced waypoint stops at legal interaction radius, not a Manhattan-near 
  const nav=navigationFixture(),w=initialWorld(),hui=w.npcs.find(n=>n.id==="hui");movePlayer(w,{x:hui.x,y:hui.y});storyAction(w,{id:"scenery-postcard",operation:"accept"});movePlayer(w,{x:13,y:14});w.minute=570;
  assert.equal(nav.questTarget(w,"postcard").id,"pond");assert.equal(nav.mapRoute(w.player,{x:12,y:16},3).length,0);
  assert.equal(landmarkNear(w.player,"pond"),false);const route=nav.questRoute(w,"postcard");assert.ok(route.path.length>0);movePlayer(w,route.destination);assert.equal(landmarkNear(w.player,"pond"),true);natureAction(w,{id:"pond-light"});assert.equal(nav.questTarget(w,"postcard").id,"meadow");
+});
+
+test("natural material nodes require an actual reachable interaction; daily renewal and discovery persist",()=>{
+ const w=initialWorld(),g=node=>gatherAction(w,{node}),nav=navigationFixture();
+ assert.equal(gatherView(w).length,2);assert.throws(()=>g("wood"),/3格/);assert.throws(()=>g("__proto__"),/无效/);
+ for(const v of gatherView(w)){
+  assert.ok(nav.mapPassable(v.x,v.y));const path=nav.mapLegalRadiusRoute(w.player,v,3);assert.ok(path.length);
+  movePlayer(w,path.at(-1));assert.ok(gatherView(w).find(r=>r.id===v.id).near);
+  const before=w.player.coins;g(v.id);assert.equal(w.player.inventory[v.item],1);assert.equal(w.player.coins,before);
+  const e=w.events.at(-1),site=nav.lifeEventSite(e);assert.equal(e.eventType,"naturalMaterialGathered");assert.equal(site.x,v.x);assert.equal(site.y,v.y);
+  const snapshot=structuredClone(w);assert.throws(()=>g(v.id),/今天已经/);assert.deepEqual(w,snapshot);
+ }
+ assert.equal(collectionView(w).discovered,2);
+ const reloaded=JSON.parse(JSON.stringify(w));assert.ok(gatherView(reloaded).every(r=>r.record));
+ reloaded.minute=1440;assert.ok(gatherView(reloaded).every(r=>!r.record));
+ movePlayer(reloaded,{x:6,y:27});reloaded.player.inventory.fallenwood=20;const before=structuredClone(reloaded);assert.throws(()=>gatherAction(reloaded,{node:"wood"}),/背包/);assert.deepEqual(reloaded,before);
+ reloaded.player.inventory.fallenwood=1;gatherAction(reloaded,{node:"wood"});assert.equal(reloaded.player.inventory.fallenwood,2);assert.equal(collectionView(reloaded).entries.find(r=>r.id==="fallenwood").count,2);
+});
+test("craft-only lantern requires actual workshop, consumes backpack materials, preserves discoveries and ownership",()=>{
+ const w=initialWorld(),craft=()=>houseAction(w,{operation:"craft",item:"riverLantern"});
+ assert.throws(craft,/工坊/);movePlayer(w,{x:36,y:8});assert.throws(()=>houseAction(w,{operation:"buy",item:"riverLantern"}),/只能/);
+ assert.throws(craft,/原料/);movePlayer(w,{x:6,y:27});gatherAction(w,{node:"wood"});movePlayer(w,{x:19,y:27});gatherAction(w,{node:"stone"});
+ movePlayer(w,{x:36,y:8});craft();assert.deepEqual(w.player.inventory,{});assert.equal(w.player.coins,30);assert.equal(houseView(w).available.riverLantern,1);
+ assert.equal(w.events.at(-1).eventType,"furnitureCrafted");assert.equal(collectionView(w).discovered,2);assert.throws(craft,/原料/);
+ movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"riverLantern",x:1,y:1});assert.equal(houseView(w).placements["1,1"],"riverLantern");
+ assert.equal(houseView(JSON.parse(JSON.stringify(w))).owned.riverLantern,1);
+ movePlayer(w,{x:36,y:8});w.player.house.owned.riverLantern=3;w.player.inventory={fallenwood:1,riverstone:1};const snapshot=structuredClone(w);assert.throws(craft,/拥有上限/);assert.deepEqual(w,snapshot);
+});
+test("public gathering is per traveler, revision-safe and private, and crafting uses no AI quota",async()=>{
+ const {call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const act=async(type,extra)=>{const r=await call("/api/action","owner",body(a,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:6,y:27});const req=body(a,"gather",{node:"wood"}),race=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(a.world.player.inventory.fallenwood,1);assert.equal(b.world.player.inventory.fallenwood,undefined);assert.ok(!b.world.events.some(e=>e.eventType==="naturalMaterialGathered"));
+ let r=await call("/api/action","guest",body(b,"move",{x:6,y:27}));assert.equal(r.status,200);r=await call("/api/action","guest",body(r.j,"gather",{node:"wood"}));assert.equal(r.status,200);assert.equal(r.j.world.player.inventory.fallenwood,1);
+ await act("move",{x:19,y:27});await act("gather",{node:"stone"});await act("move",{x:36,y:8});await act("house",{operation:"craft",item:"riverLantern"});
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(houseView(a.world).owned.riverLantern,1);assert.equal(houseView(b.world).owned.riverLantern,0);assert.ok(!b.world.events.some(e=>e.eventType==="furnitureCrafted"));assert.equal(a.model.globalUsed,0);assert.equal(houseView((await call("/api/state","owner")).j.world).owned.riverLantern,0);
+});
+test("actual gather panel renders state-specific controls for arrival, daily depletion and material-ready crafting",()=>{
+ const client=readFileSync("src/client.js","utf8"),furniture=client.slice(client.indexOf("function furnitureArt("),client.indexOf("\n",client.indexOf("function furnitureArt("))),gather=client.slice(client.indexOf("function gatheringHTML(){"),client.indexOf("async function goGather("));
+ const w=initialWorld(),ctx=vm.createContext({W:w,busy:false,playerTraveling:()=>false});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nconst sites=MAP_CONFIG.places;\n"+furniture+"\n"+gather+"\nthis.render=gatheringHTML;",ctx);
+ assert.match(ctx.render(),/data-gather="wood" disabled/);assert.match(ctx.render(),/data-house-craft="riverLantern" disabled/);
+ movePlayer(w,{x:6,y:27});assert.match(ctx.render(),/data-gather="wood" >/);gatherAction(w,{node:"wood"});assert.match(ctx.render(),/今日已采集/);assert.match(ctx.render(),/data-gather="wood" disabled/);
+ movePlayer(w,{x:19,y:27});assert.match(ctx.render(),/data-gather="stone" >/);gatherAction(w,{node:"stone"});assert.match(ctx.render(),/材料齐全，前往工坊/);
+ movePlayer(w,{x:36,y:8});assert.match(ctx.render(),/data-house-craft="riverLantern" >/);houseAction(w,{operation:"craft",item:"riverLantern"});assert.match(ctx.render(),/data-house-craft="riverLantern" disabled/);assert.match(ctx.render(),/储物 1 · 已拥有 1\/3/);
 });

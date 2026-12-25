@@ -334,6 +334,22 @@ function townMailAction(w,data){
  }
  throw Error("未知信件操作。");
 }
+// Each validated note is saved only in the authenticated personal state.
+function gatherAction(w,data){
+ const p=w.player;
+ if(typeof data.node!=="string"||!Object.hasOwn(GATHER_NODES,data.node)||data.quantity!==undefined&&data.quantity!==1)throw Error("采集点或数量无效。");
+ const v=gatherView(w).find(r=>r.id===data.node);
+ if(!v.near)throw Error("请沿可通行路线走到采集点3格内。");
+ if(v.record)throw Error("今天已经采集过，明天再来。");
+ const held=p.inventory?.[v.item]??0;
+ if(!Number.isSafeInteger(held)||held<0||held>=ITEMS[v.item].max)throw Error("背包已满或物品数量无效。");
+ recordCollection(p,v.item,1);
+ p.inventory={...p.inventory,[v.item]:held+1};
+ const e=event(w,"house","在"+PLACES[v.place].name+"采集"+ITEMS[v.item].name+" ×1。");
+ Object.assign(e,{eventType:"naturalMaterialGathered",placeId:v.place,nodeId:v.id,itemId:v.item,quantity:1});
+ p.gathered={...Object.fromEntries(gatherView(w).filter(r=>r.record).map(r=>[r.id,r.record])),[v.id]:{day:Math.floor(w.minute/1440),at:w.minute,eventId:e.id}};
+ return e.text;
+}
 // Housing changes write only to the current player's save.
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
@@ -363,9 +379,23 @@ function houseAction(w,data){
   at(HOUSE.shop);
   if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");
   const item=FURNITURE[data.item];
+  if(item.inputs)throw Error("此家具只能用材料制作。");
   if(h.owned[data.item]>=item.max)throw Error("此家具已达拥有上限。");
   if(!Number.isSafeInteger(p.coins)||p.coins<item.price)throw Error("星币不足。");
   h.owned[data.item]++;p.coins-=item.price;return receipt("购买"+item.name+" ×1，花费 "+item.price+" 星币。");
+ }
+ if(op==="craft"){
+  if(!landmarkNear(p,HOUSE.shop))throw Error("请沿可通行路线走到齿轮工坊3格内。");
+  if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item)||!FURNITURE[data.item].inputs)throw Error("制作配方无效。");
+  const item=FURNITURE[data.item],bag={...p.inventory};
+  if(h.owned[data.item]>=item.max)throw Error("此家具已达拥有上限。");
+  for(const [id,n] of Object.entries(item.inputs))if(!Number.isSafeInteger(bag[id])||bag[id]<n||bag[id]>ITEMS[id].max)throw Error("缺少制作原料。");
+  recordCollection(p);
+  for(const [id,n] of Object.entries(item.inputs))if((bag[id]-=n)===0)delete bag[id];
+  p.inventory=bag;h.owned[data.item]++;p.house={owned:h.owned,placements:h.placements,storage:h.storage};
+  const e=event(w,"house","在齿轮工坊制作"+item.name+" ×1。");
+  Object.assign(e,{eventType:"furnitureCrafted",placeId:HOUSE.shop,itemId:data.item,inputs:{...item.inputs},quantity:1});
+  return e.text;
  }
  if(op==="place"||op==="remove"){
   at(HOUSE.location);const key=houseCell(data.x,data.y);

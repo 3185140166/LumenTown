@@ -29,5 +29,13 @@ test('clean keyless preview listens on loopback, serves actual game, and isolate
  const result=await fetchFor('/api/action','preview-test-a',{type:'move',x:12,y:10,revision:a.revision});assert.equal(result.status,200);
  a=await result.json();assert.deepEqual([a.world.player.x,a.world.player.y],[12,10]);
  const b=await(await fetchFor('/api/state','preview-test-b')).json();assert.deepEqual([b.world.player.x,b.world.player.y],[12,12]);
+ // Use the same served API as the browser in a clean keyless preview.
+ const act=async(type,data)=>{const response=await fetchFor('/api/action','preview-test-a',{type,revision:a.revision,...data});assert.equal(response.status,200,await response.clone().text());a=await response.json()};
+ await act('move',{x:6,y:27});await act('gather',{node:'wood'});assert.equal(a.world.player.inventory.fallenwood,1);
+ const duplicate=await fetchFor('/api/action','preview-test-a',{type:'gather',node:'wood',revision:a.revision});assert.equal(duplicate.status,400);
+ await act('move',{x:19,y:27});await act('gather',{node:'stone'});await act('move',{x:36,y:8});await act('house',{operation:'craft',item:'riverLantern'});
+ await act('move',{x:5,y:15});await act('house',{operation:'place',item:'riverLantern',x:1,y:1});
+ const refreshed=await(await fetchFor('/api/state')).json();assert.equal(refreshed.world.player.house.placements['1,1'],'riverLantern');assert.deepEqual(refreshed.world.player.inventory,{});assert.equal(refreshed.world.player.coins,30);assert.equal(refreshed.model.configured,false);
+ const isolated=await(await fetchFor('/api/state','preview-test-b')).json();assert.equal(isolated.world.player.gathered,undefined);assert.equal(isolated.world.player.house,undefined);
  const ai=await fetchFor('/api/action','preview-test-a',{type:'aiStep',revision:a.revision});assert.notEqual(ai.status,200);
 });

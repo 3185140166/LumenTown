@@ -182,10 +182,11 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn"]);
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;
+ if(e.eventType==="naturalMaterialGathered"&&Object.hasOwn(GATHER_NODES,e.nodeId)){const n=GATHER_NODES[e.nodeId];if(e.placeId===n.place&&e.itemId===n.item)return {eventId:e.id,at:e.at,x:n.x,y:n.y,placeId:n.place,name:ITEMS[n.item].name+"采集点",precision:"实际采集点"};}
  const placeId=social?e.location:EVENT_ACTUAL_PLACES.has(e.eventType)?e.placeId:null;
  const place=Object.hasOwn(MAP_CONFIG.places,placeId)?MAP_CONFIG.places[placeId]:null;
  const encounter=social&&(e.farewellEncounter||e.encounter);
@@ -213,11 +214,11 @@ const PLACE_GUIDES=Object.freeze({
  cottage:{icon:"🏠",desc:"旅行者自己的小屋，家具独立保存。",services:[["house","布置我的小屋","布置家具、存取生活物品或使用暖炉料理台"]]},
  pond:{icon:"🎣",desc:"星池银鱼和雨天雨纹鲤的淡水钓点。",services:[["fish","休闲钓鱼","普通银鱼30分钟，雨天雨纹鲤60分钟"]]},
  market:{icon:"🧺",desc:"玩家出售收成和鱼获的集市。",services:[["farm","出售作物","在集市柜台出售已收获的作物"],["fish","出售鱼获","在集市柜台按鱼种出售个人鱼获"]]},
- workshop:{icon:"⚙️",desc:"砾石的工作场所，也是玩家家具柜台。",services:[["house","购买家具","到工坊3格内购买已有款式"]]},
+ workshop:{icon:"⚙️",desc:"砾石的工作场所，也是玩家家具柜台。",services:[["house","家具与制作","到工坊3格内购买家具或用落枝与圆石制作拾光灯"]]},
  bakery:{icon:"🍞",desc:"蜜芽烘焙面包，玩家商店与居民供应链相互独立。",services:[["bag","购买面包与制作星莓挞","实际到面包坊购买面包或消耗原料制作"],["quests","晨露果篮委托","找面包坊柜台接取或交付果园支线"],["market","居民经济","查看居民钱包、实际生产与交易"]]},
  orchard:{icon:"🫐",desc:"青禾的果园，旅行者有一块独立农田。",services:[["farm","我的农田","到田地播种、等待成熟后收获"],["quests","果篮支线","接取后到果园领取晨露果篮"]]},
- park:{icon:"🍂",desc:"河以南的银杏树与散步小径。",services:[["people","居民档案","观察抵达这里的居民"]]},
- harbor:{icon:"🌊",desc:"汐舟巡查的码头，可以钓到月湾鲈鱼和夜间星夜鳗。",services:[["fish","月湾码头钓鱼","普通鲈鱼60分钟，夜间星夜鳗90分钟"],["aquarium","月湾水族展柜","每种捐赠一条真实鱼获，完成整个小镇展柜"]]},
+ park:{icon:"🍂",desc:"河以南的银杏树与散步小径。",services:[["house","银杏落枝采集","个人每天拾取1份，工坊制作材料"],["people","居民档案","观察抵达这里的居民"]]},
+ harbor:{icon:"🌊",desc:"汐舟巡查的码头，可以钓到月湾鲈鱼和夜间星夜鳗。",services:[["fish","月湾码头钓鱼","普通鲈鱼60分钟，夜间星夜鳗90分钟"],["aquarium","月湾水族展柜","每种捐赠一条真实鱼获，完成整个小镇展柜"],["house","月湾圆石采集","个人每天拾取1份，工坊制作材料"]]},
  observatory:{icon:"🔭",desc:"夜铃整理星图和观星日记的地方。",services:[["quests","月光标本故事","找夜铃接取故事，收集月光花并制作标本"]]},
  atelier:{icon:"🎨",desc:"绘溪的画室；获得画室印章后可解锁一封游戏来信。",services:[["mail","查看游戏信箱","领取已解锁的游戏内来信需前往邮局"]]},
  postoffice:{icon:"✉️",desc:"小邮负责整理邮件的星光邮局。",services:[["mail","游戏信箱","到邮局附近领取已解锁的来信"]]},

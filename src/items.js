@@ -11,6 +11,8 @@ const ITEMS=Object.freeze({
  stareel:Object.freeze({name:"星夜鳗",icon:"🌙",description:"夜晚在月湾码头出没，可在集市出售。",sellPrice:9,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])}),
  starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"用星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])}),
+ fallenwood:Object.freeze({name:"银杏落枝",icon:"🪵",description:"银杏公园地面自然落下的小枝，可用于工坊制作，不砍伐树木。",max:20}),
+ riverstone:Object.freeze({name:"月湾圆石",icon:"🪨",description:"码头岸边的光滑鹅卵石，可用于工坊制作。",max:20}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
@@ -101,7 +103,9 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
  Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"}),
- Object.freeze({id:"riverSoup",group:"料理",hint:"带 1 星池银鱼和 1 日光萝卜到咖啡馆熬制。",tab:"bag",action:"打开制作"})
+ Object.freeze({id:"riverSoup",group:"料理",hint:"带 1 星池银鱼和 1 日光萝卜到咖啡馆熬制。",tab:"bag",action:"打开制作"}),
+ Object.freeze({id:"fallenwood",group:"自然材料",hint:"在银杏公园捡拾自然落枝。",tab:"house",action:"打开采集"}),
+ Object.freeze({id:"riverstone",group:"自然材料",hint:"在月湾码头拾取圆石。",tab:"house",action:"打开采集"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -349,12 +353,31 @@ function mailContext(w,n){
 // Personal cottage: a 5×4 room with an immutable bed and doorway.
 // Owned furniture count includes both stored and placed objects.
 const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",reserved:Object.freeze({"0,0":"bed","2,3":"door"})});
+// Renewable personal nodes. The date is authoritative; historical discovery
+// survives consumption and there is no shared depletion or random yield.
+const GATHER_NODES=Object.freeze({
+ wood:Object.freeze({x:6,y:27,place:"park",item:"fallenwood"}),
+ stone:Object.freeze({x:19,y:27,place:"harbor",item:"riverstone"})
+});
+function gatherRecord(p,id,minute){
+ const day=Math.floor(minute/1440),raw=p.gathered?.[id];
+ return raw?.day===day&&Number.isSafeInteger(raw.at)&&raw.at>=day*1440&&raw.at<=minute&&Number.isSafeInteger(raw.eventId)&&raw.eventId>0?raw:null;
+}
+function gatherView(w){
+ const p=w.player;
+ return Object.entries(GATHER_NODES).map(([id,node])=>{
+  const record=gatherRecord(p,id,w.minute);
+  const near=Math.abs(p.x-node.x)+Math.abs(p.y-node.y)<=3&&mapRoute(p,node)?.length<=3;
+  return {id,...node,record,near,held:collectionCount(p.inventory?.[node.item]),full:collectionCount(p.inventory?.[node.item])>=ITEMS[node.item].max};
+ });
+}
 const FURNITURE=Object.freeze({
  lamp:Object.freeze({name:"星灯台灯",price:5,max:3,style:"lamp",description:"琥珀色灯罩，照亮温暖的小屋。"}),
  table:Object.freeze({name:"橡木茶桌",price:8,max:3,style:"table",description:"手工木桌，适合放一杯热茶。"}),
  plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"}),
  chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"}),
- stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙星莓挞、冲泡星莓茶和熬制暖湾鱼汤，原料配方不变。"})
+ stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙星莓挞、冲泡星莓茶和熬制暖湾鱼汤，原料配方不变。"}),
+ riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"})
 });
 const CHEST_CAPACITY=40;
 const CHEST_ITEMS=Object.freeze(COLLECTION.map(e=>e.id));
