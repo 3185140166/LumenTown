@@ -365,6 +365,22 @@ function travelerBasketAction(w,data,shared){
  p.basketActivity={day:view.day,...(view.deposit?{deposit:view.deposit}:{}),...(view.take?{take:view.take}:{}),[op]:{item:id,at:shared.minute,eventId:own.id,worldEventId:e.id}};
  return own.text;
 }
+// Atomic anonymous permanent mosaic + personal shell debit/receipt.
+function coastMosaicAction(w,data,shared){
+ const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("潮岸贝壳画仅在共享小镇开放。");
+ const v=coastMosaicView(shared,p);if(data.quantity!==undefined&&data.quantity!==1)throw Error("一次只能嵌入一枚潮音贝。");
+ if(!v.near)throw Error("请沿合法路线到月影芦苇滩贝壳画3格内。");
+ if(v.joined||v.complete)throw Error(v.joined?"你已经留下过一枚潮音贝。":"贝壳画已经由两位旅人共同完成。");
+ if(!v.held||!Number.isSafeInteger(p.inventory?.tideShell)||v.held>ITEMS.tideShell.max)throw Error("背包中没有可用的潮音贝。");
+ const records=coastMosaicRecords(shared),count=records.length+1;
+ const e=event(shared,"festival",count===COAST_MOSAIC.goal?"两位旅人共同完成了南境潮岸贝壳画！":"一位旅人将一枚潮音贝嵌入南境贝壳画，等待另一位旅人。");
+ Object.assign(e,{eventType:count===COAST_MOSAIC.goal?"coastMosaicCompleted":"coastMosaicContributed",placeId:COAST_MOSAIC.place,itemId:COAST_MOSAIC.item,quantity:1,count,evidenceIds:records.map(r=>r.eventId)});
+ shared.coastMosaicRecord=[...records,{id:p.publicId,at:shared.minute,eventId:e.id}];
+ recordCollection(p);p.inventory={...p.inventory};if(--p.inventory.tideShell===0)delete p.inventory.tideShell;
+ const own=event(w,"economy",count===COAST_MOSAIC.goal?"你嵌入第二枚潮音贝，共同完成了潮岸贝壳画。":"你嵌入第一枚潮音贝，等待另一位旅人共同完成。");
+ Object.assign(own,{eventType:"coastMosaicReceipt",placeId:COAST_MOSAIC.place,itemId:COAST_MOSAIC.item,quantity:1,evidenceIds:[e.id]});
+ return own.text;
+}
 // Atomic public shared garden + personal debit/receipt. All public events
 // are anonymous; the harvest enters the basket, never a player's inventory.
 function communityGardenAction(w,data,shared){

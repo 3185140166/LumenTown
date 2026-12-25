@@ -876,3 +876,21 @@ function travelerGreetingHistory(w){
  }
  return out.sort((a,b)=>b.eventId-a.eventId).slice(0,3);
 }
+
+
+// Permanent public mosaic: exactly two different travelers, one actual shell each.
+// Only a sanitized projection is sent to clients.
+const COAST_MOSAIC=Object.freeze({x:48,y:38,place:"reedbank",goal:2,item:"tideShell"});
+function coastMosaicRecords(shared){
+ const seen=new Set(),events=new Set(),out=[];
+ for(const r of Array.isArray(shared?.coastMosaicRecord)?shared.coastMosaicRecord:[]){
+  if(!r||typeof r.id!=="string"||!r.id||seen.has(r.id)||!Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>=1000000000||events.has(r.eventId))continue;
+  seen.add(r.id);events.add(r.eventId);out.push({id:r.id,at:r.at,eventId:r.eventId});if(out.length>=COAST_MOSAIC.goal)break;
+ }
+ return out;
+}
+function coastMosaicView(shared,p){
+ const records=coastMosaicRecords(shared),count=records.length,joined=!!p?.publicId&&records.some(r=>r.id===p.publicId),complete=count===COAST_MOSAIC.goal;
+ const held=collectionCount(p?.inventory?.tideShell),near=!!p&&Math.abs(p.x-COAST_MOSAIC.x)+Math.abs(p.y-COAST_MOSAIC.y)<=3&&(mapRoute(p,COAST_MOSAIC)?.length??Infinity)<=3;
+ return {count,goal:COAST_MOSAIC.goal,joined,complete,held,near,canDonate:near&&!joined&&!complete&&held>0,completedAt:complete?records.at(-1).at:null};
+}

@@ -278,3 +278,5 @@
 - **v0.132.0 南境潮汐与拾贝**：参考 [Shells Collection](https://github.com/itsbenter/ShellsCollection) 的海滩拾贝与居民礼物，以及 [Bountiful Valley](https://github.com/Yagisan/Stardew_Valley) 的自然物品按时间与地点出现的理念。原创交替潮汐预报、真实近距采集、独立私人库存与赠礼记忆、像素贝壳和水线，不改变碰撞或居民日程。 382项测试、28日NPC统计不变及隔离浏览器完整采集、涨潮、赠礼与持久化验收通过。下一轮优先新的居民自主行为或多人互动。
 
 - **v0.133.0 旅人实地相遇问候**：参考 [AI Town 的权威移动与交流](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创真实可通行距离边界、生活状态保护、每人每日有限私人问候、角色台词及有依据的聊天记忆；无奖励和自动模型调用。384项测试、28日NPC指标一致，实际浏览器接近、重复、刷新及键盘移动通过。下一轮可考虑居民自然生活或多人协作。
+
+- **v0.134.0 潮岸贝壳画共建**：参考 [Stardew Valley Makeshift Multiplayer](https://github.com/spacechase0/StardewValleyMP) 的共同社区建设理念，原创两位不同旅人的实际拾贝、近距实物贡献、原子私人库存和公共画板、匿名日志、永久像素纪念。386项测试，28日NPC指标不变及隔离双模拟身份实际拾取、共建、同步和刷新验证。下一轮优先NPC自主活动或丰富其他玩家生活玩法。
