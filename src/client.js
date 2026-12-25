@@ -265,7 +265,7 @@ async function getState(){
  }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
  finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}
 }
-async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="localHobbyInvite"||type==="economy"||type==="marketOrder"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="starRiddle"||type==="nature"||type==="seasonFair"||type==="mail"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="courier"||type==="courierApproach"||type==="professionWitness"||type==="scenicPair"||type==="coastMosaic"||type==="travelBookmark"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
+async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup"||type==="friendshipApproach"||type==="courierApproach")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(type==="aiStep"&&j.usage){reportPlanOutcome(j);}else if(j.skipped&&type==="aiStep"){show(j.skipped)}else if(j.usage){show("真实模型返回 · "+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="localHobbyInvite"||type==="economy"||type==="marketOrder"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="starRiddle"||type==="nature"||type==="seasonFair"||type==="mail"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="courier"||type==="courierApproach"||type==="professionWitness"||type==="scenicPair"||type==="coastMosaic"||type==="travelBookmark"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
 const DESKTOP_LAYOUT_QUERY="(min-width: 911px) and (min-height: 560px)";
 let desktopFlow=false,feedCollapsed=false;try{desktopFlow=sessionStorage.getItem("lumen-desktop-flow")==="1";feedCollapsed=sessionStorage.getItem("lumen-feed-collapsed")==="1"}catch{}
 function desktopSplitLayout(){return !desktopFlow&&!!W&&window.matchMedia(DESKTOP_LAYOUT_QUERY).matches}
@@ -1329,6 +1329,32 @@ async function autoTick(){
  }catch(e){if(current())scheduleAutoRecovery(transientAutoStatus(status)?status:0)}
  finally{busy=false;setControls();if(W&&!editing())renderUI();resumeVisibleFree()}
 }
+// A provider response, accepted game intentions and actual execution are
+// different facts. No budget changes or extra calls are made to report them.
+function formatPlanOutcome(j){
+ const valid=n=>Number.isSafeInteger(n)&&n>=0,u=j?.usage||{},o=j?.planOutcome;
+ const usage="本次请求 "+(valid(u.total)?u.total+" tokens":"总量未返回")+
+  (valid(u.input)&&valid(u.output)?"（输入 "+u.input+" / 输出 "+u.output+"）":"");
+ if(!j?.planReady)return "本次模型结果未应用 · 小镇继续生活。"+usage;
+ if(!o||!valid(o.residentCount)||!valid(o.acceptedResidents)||!valid(o.fallbackResidents)||o.acceptedResidents+o.fallbackResidents!==o.residentCount)
+  return "模型请求已返回，居民意图采纳数未确认。"+usage;
+ const parts=[o.acceptedResidents===0?"本次未生成有效居民行动（0/"+o.residentCount+"）":"有效居民行动 "+o.acceptedResidents+"/"+o.residentCount+"（已校验）",
+  o.acceptedResidents===0?o.fallbackResidents+" 位居民使用规则补全":o.fallbackResidents+" 位规则补全"];
+ if(o.commission===true)parts.push("已锁定明日委托");
+ const hints=[o.meetingCandidate===true?"会面":null,o.exchangeCandidate===true?"对话":null,o.shoppingCandidate===true?"购物":null,valid(o.agendaCount)&&o.agendaCount>0?"两站行程":null].filter(Boolean);
+ if(hints.length)parts.push("暂存"+hints.join("／")+"建议，仍须引擎核验");
+ if(j.advanced===true){
+  if(valid(o.executedResidents)&&o.executedResidents<=o.residentCount)parts.push("本节拍未转规则补全 "+o.executedResidents+"/"+o.residentCount+" 位，实际行动见居民档案");
+  else parts.push("已推进一拍，实际执行查看居民档案");
+ }else if(o.acceptedResidents>0||hints.length)parts.push("返回时等待下一次生活推进，最新行动见居民档案");
+ else parts.push("NPC 本轮继续规则模拟");
+ return parts.join(" · ")+"。"+usage;
+}
+function reportPlanOutcome(j){
+ const receipt=formatPlanOutcome(j),el=$("planResult");
+ if(el){el.textContent="最近一次本机规划："+receipt;el.hidden=false}
+ show(receipt+(model.quotaReached?" · 已达上限，继续免费模式":""));
+}
 async function autoPlanTick(){
  if(!canAutoLife()||mode!=="ai"||!planTimer||planPending||!model.canUseAI||!model.configured||model.quotaReached||Date.now()-lastPlanAttempt<120000)return;
  const epoch=worldEpoch,generation=autoGeneration;lastPlanAttempt=Date.now();planPending=true;setControls();
@@ -1342,7 +1368,7 @@ async function autoPlanTick(){
    // Align a joining visitor with the shared server clock, never with a second paid schedule.
    lastPlanAttempt=Date.now()-120000+Math.max(5000,Math.min(120000,j.retryAfterMs));
   }else if(j.usage){
-   show(j.planReady?"AI 规划已更新 · "+(j.usage.total??"未知")+" tokens"+(Number.isFinite(j.usage.input)&&Number.isFinite(j.usage.output)?"（输入 "+j.usage.input+" / 输出 "+j.usage.output+"）":""):"AI 规划未应用；小镇继续生活。");
+   reportPlanOutcome(j);
   }
   // Never replace a player's more recent move with the response snapshot.
   // The normal free tick / state poll will also refresh pending plan and quota.
@@ -1369,7 +1395,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");

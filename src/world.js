@@ -2258,7 +2258,7 @@ function updateAgendas(w,plan,protectedIds=[]){
   }
  }
 }
-function installLifePlan(w,result,model,now=Date.now()){
+function installLifePlan(w,result,model,now=Date.now(),report=null){
  const seen=new Map(),agendas=[];
  if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id)){
   const first=cleanPlan(d);seen.set(d.id,first);
@@ -2267,7 +2267,11 @@ function installLifePlan(w,result,model,now=Date.now()){
  const exchange=validExchange(w,result?.exchange);
  const fallbackCount=w.npcs.length-seen.size;
  w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting),shopping:typeof result?.shopping?.id==="string"&&shoppingCandidates(w,rulesDecisions(w)).some(c=>c.id===result.shopping.id)?result.shopping.id:null,agendas};
- scheduleAICommission(w,result?.commission);
+ const commission=scheduleAICommission(w,result?.commission);
+ // Request receipt: validated resident intentions are not proof of execution.
+ // Other proposals remain candidates until their authoritative engine checks.
+ if(report)Object.assign(report,{residentCount:w.npcs.length,acceptedResidents:seen.size,fallbackResidents:fallbackCount,
+  commission,meetingCandidate:!!w.lifePlan.meeting,exchangeCandidate:!!w.lifePlan.exchange,shoppingCandidate:!!w.lifePlan.shopping,agendaCount:agendas.length});
  return fallbackCount;
 }
 function advanceLife(w,now=Date.now()){

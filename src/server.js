@@ -87,15 +87,19 @@ async function planLife(env,uid,worldMode,automatic){
   for(let retry=0;retry<8;retry++){
    const latest=await read(),at=Date.now();
    if(latest.lease_token!==token||latest.lease_until_ms<=at)break;
-   const w=latest.world,parsed=m.parsed?.commission&&m.parsed.commission.day!==Math.floor(base.world.minute/1440)+1?{...m.parsed,commission:null}:m.parsed,fallbackCount=installLifePlan(w,parsed,m.model,at);
+   const w=latest.world,parsed=m.parsed?.commission&&m.parsed.commission.day!==Math.floor(base.world.minute/1440)+1?{...m.parsed,commission:null}:m.parsed,planOutcome={},fallbackCount=installLifePlan(w,parsed,m.model,at,planOutcome);
    // Manual steps retain immediate half-hour movement unless another public
    // player just advanced the authoritative clock. Auto plans do not move time.
    const stepNow=!automatic&&(!shared||at-latest.last_step_ms>=PUBLIC_STEP_MS);
-   if(stepNow)advanceLife(w,at);
+   if(stepNow){
+    advanceLife(w,at);
+    const count=w.lastDecision?.fallbackCount;
+    if(Number.isSafeInteger(count)&&count>=0&&count<=planOutcome.residentCount)planOutcome.executedResidents=planOutcome.residentCount-count;
+   }
    const sql=`UPDATE ${table} SET revision=revision+1,state_json=?,last_step_ms=?,lease_token=NULL,lease_until_ms=0${shared?"":",updated_at=?"} WHERE ${key}=? AND revision=? AND lease_token=? AND lease_until_ms>?`;
    const args=[JSON.stringify(w),stepNow?at:latest.last_step_ms,...(shared?[]:[new Date(at).toISOString()]),value,latest.revision,token,at];
    const saved=await db.prepare(sql).bind(...args).run();
-   if(saved.meta.changes===1)return respond({usage:m.usage,fallbackCount,planReady:true,advanced:stepNow});
+   if(saved.meta.changes===1)return respond({usage:m.usage,fallbackCount,planOutcome,planReady:true,advanced:stepNow});
   }
   return respond({usage:m.usage,skipped:"规划已过期或小镇变化过快，本次结果没有覆盖最新状态。"});
  }finally{await db.prepare(`UPDATE ${table} SET lease_token=NULL,lease_until_ms=0 WHERE ${key}=? AND lease_token=?`).bind(value,token).run()}

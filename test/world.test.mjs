@@ -5080,3 +5080,48 @@ test("public firefly observation is private and valid only on the shared clock",
  w.player.natureNotes=notes.map(([id,at],i)=>({id,at,eventId:i+1}));const v=natureView(w);
  assert.equal(v.coastComplete,true);assert.equal(v.classicComplete,true);assert.equal(v.count,8);assert.equal(v.complete,false);
 });
+
+test("planning response distinguishes paid malformed, empty, partial, auxiliary-only and stale results without new calls",async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;let calls=0,payload=null,stale=false;
+ try {
+  globalThis.fetch=async()=>{calls++;if(stale)await db.prepare("UPDATE public_worlds SET lease_token=NULL,lease_until_ms=0 WHERE id=1").bind().run();
+   return new Response(JSON.stringify({model:"mock",choices:[{message:{content:typeof payload==="string"?payload:JSON.stringify(payload)}}],usage:{prompt_tokens:2000,completion_tokens:500,total_tokens:2500}}),{status:200})};
+  const state=async()=>(await call("/api/state?world=public","owner")).j;
+  let a=await state();const plan=async()=>{await db.prepare("UPDATE public_worlds SET last_plan_ms=? WHERE id=1").bind(Date.now()-120100).run();const r=await call("/api/action","owner",{type:"aiPlan",world:"public",revision:a.revision});assert.equal(r.status,200,JSON.stringify(r.j));a=r.j;return a};
+  for(const p of ["bad JSON",{decisions:[]}]){
+   payload=p;const r=await plan();assert.equal(r.planReady,true);assert.equal(r.planOutcome.acceptedResidents,0);assert.equal(r.planOutcome.residentCount,10);assert.equal(r.planOutcome.fallbackResidents,10);assert.equal(r.planOutcome.commission,false);assert.equal(r.usage.total,2500);assert.equal(r.advanced,false);assert.equal(r.planOutcome.executedResidents,undefined);
+   const before=calls,tick=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:r.revision});assert.equal(tick.j.world.lastDecision.source,"rule");assert.equal(calls,before);a=tick.j;
+  }
+  payload={decisions:[{id:"bai",destination:"park",action:"wander",goal:"看风景"}]};let r=await plan();
+  assert.deepEqual([r.planOutcome.acceptedResidents,r.planOutcome.fallbackResidents,r.planOutcome.residentCount],[1,9,10]);assert.equal(r.advanced,false);
+  payload={decisions:[],commission:{day:1,id:"post-bread"},exchange:[{id:"bai",text:"你好"},{id:"cheng",text:"你好呀"}],meeting:{ids:["bai","cheng"],destination:"park",topic:"ideas"}};
+  r=await plan();assert.equal(r.planOutcome.acceptedResidents,0);assert.equal(r.planOutcome.commission,true);assert.equal(r.planOutcome.exchangeCandidate,true);assert.equal(r.planOutcome.meetingCandidate,true);assert.ok(r.world.aiDailyRequests.some(q=>q.id==="post-bread"));
+  r=await plan();assert.equal(r.planOutcome.commission,false); // locked, cannot claim a duplicate
+  stale=true;r=await plan();assert.ok(r.skipped);assert.equal(r.planReady,undefined);assert.equal(r.planOutcome,undefined);assert.equal(r.usage.total,2500);
+  assert.equal(calls,6);assert.equal(r.model.used,6);assert.equal(r.model.globalUsed,6);
+ }finally{globalThis.fetch=original}
+});
+test("manual AI outcome does not equate a valid proposal with actual execution when work is protected",async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;const w=initialWorld();advanceLife(w,1000);advanceLife(w,8000);
+ const mi=w.npcs.find(n=>n.id==="mi");assert.equal(professionView(w,mi).minutes,30);let count=0;
+ await db.prepare("INSERT INTO towns(user_id,revision,state_json,updated_at) VALUES(?,0,?,?)").bind("owner",JSON.stringify(w),"now").run();
+ try{
+  globalThis.fetch=async()=>{count++;return new Response(JSON.stringify({model:"mock",choices:[{message:{content:JSON.stringify({decisions:[{id:"mi",destination:"market",action:"wander",goal:"集市灵感"}]})}}],usage:{total_tokens:750}}),{status:200});};
+  const r=await call("/api/action","owner",{type:"aiStep",revision:0});
+  assert.equal(r.status,200,JSON.stringify(r.j));assert.equal(r.j.planOutcome.acceptedResidents,1);assert.equal(r.j.planOutcome.fallbackResidents,9);assert.equal(r.j.planOutcome.executedResidents,0);assert.equal(r.j.advanced,true);assert.equal(r.j.world.lastDecision.protectedWorkCount,1);assert.equal(count,1);
+ }finally{globalThis.fetch=original}
+});
+test("plan outcome text labels zero, partial, auxiliary candidate and expired receipts honestly; no additional billing",()=>{
+ const src=readFileSync("src/client.js","utf8"),start=src.indexOf("function formatPlanOutcome("),end=src.indexOf("async function autoPlanTick(",start);
+ const element={hidden:true},notices=[],ctx=vm.createContext({$:()=>element,show:s=>notices.push(s),model:{}});
+ vm.runInContext(src.slice(start,end)+";this.format=formatPlanOutcome;this.report=reportPlanOutcome",ctx);
+ const j={planReady:true,advanced:false,usage:{input:2000,output:500,total:2500},planOutcome:{residentCount:10,acceptedResidents:0,fallbackResidents:10}};
+ assert.match(ctx.format(j),/本次未生成有效居民行动（0\/10）.*10 位居民使用规则补全.*本次请求 2500 tokens.*输入 2000 \/ 输出 500/);
+ ctx.report(j);assert.equal(element.hidden,false);assert.match(element.textContent,/最近一次本机规划/);assert.doesNotMatch(notices[0],/规划已更新/);
+ Object.assign(j.planOutcome,{acceptedResidents:1,fallbackResidents:9});assert.match(ctx.format(j),/有效居民行动 1\/10.*9 位规则补全.*等待下一次/);
+ j.advanced=true;j.planOutcome.executedResidents=0;assert.match(ctx.format(j),/本节拍未转规则补全 0\/10/);
+ j.advanced=false;Object.assign(j.planOutcome,{acceptedResidents:0,fallbackResidents:10,commission:true,exchangeCandidate:true,meetingCandidate:true});
+ assert.match(ctx.format(j),/未生成有效居民行动.*已锁定明日委托.*暂存会面／对话建议，仍须引擎核验/);
+ assert.match(ctx.format({usage:j.usage,skipped:"stale"}),/结果未应用.*2500 tokens/);
+ assert.match(ctx.format({planReady:true,usage:{total:null}}),/采纳数未确认.*总量未返回/);
+});
