@@ -4643,3 +4643,37 @@ test("baited and old fish line durations are derived from validated species and 
  w.player.fishing={spot:"harbor",item:"moonbass",startedAt:480,readyAt:540};assert.equal(fishingView(w).stage,"ready");
  w.player.fishing={spot:"harbor",item:"moonbass",startedAt:480,readyAt:510,bait:"starberry"};assert.equal(fishingView(w).stage,"ready");
 });
+
+test("hungry resident actively walks a real short route to a stocked pantry without changing its work or wallet",()=>{
+ const w=initialWorld();for(let i=0;i<736;i++)advanceLife(w,1000+i*7000);
+ const n=w.npcs.find(n=>n.id==="lan"),before=residentMarketView(n),day=Math.floor(w.minute/1440);
+ assert.equal(n.location,"garden");assert.equal(n.satiety,41);assert.equal(n.destination,undefined);
+ const baseline=structuredClone(w);advanceLife(baseline,1000+736*7000);assert.notEqual(baseline.npcs.find(n=>n.id==="lan").routeOrigin,"pantryVisit");
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"buy",item:"honeyBread"});movePlayer(w,{x:19,y:7});cafePantryDonate(w,{day});
+ const stock=cafePantryView(w).record,coins=w.player.coins;
+ advanceLife(w,1000+736*7000);
+ assert.equal(n.destination,"cafe");assert.equal(n.routeOrigin,"pantryVisit");assert.equal(n.satiety,39);assert.equal(cafePantryView(w).stock,1);
+ const departure=w.events.findLast(e=>e.eventType==="departure"&&e.npcId==="lan");assert.equal(departure.journeyOrigin,"pantryVisit");
+ const inTransit=structuredClone(w);
+ advanceLife(w,1000+737*7000);
+ const record=cafePantryView(w).record,meal=w.events.find(e=>e.id===record.mealEventId),arrival=w.events.find(e=>e.id===record.visitEventId);
+ assert.equal(n.location,"cafe");assert.deepEqual([n.x,n.y],[19,7]);assert.equal(n.satiety,77);assert.equal(record.npcId,"lan");assert.equal(cafePantryView(w).stock,0);
+ assert.equal(arrival.journeyOrigin,"pantryVisit");assert.deepEqual(meal.evidenceIds,[stock.eventId,arrival.id]);assert.equal(meal.pantryVisitEventId,arrival.id);
+ assert.deepEqual(residentMarketView(n),before);assert.equal(w.player.coins,coins);assert.ok(npcLedgerView(w).days.every(d=>d.balanced));
+ assert.ok(navigationFixture().residentTodayTimeline(w,n.id).entries.some(e=>e.id===meal.id&&e.label==="主动寻找爱心餐后用餐"));
+ // A second resident really consumes the stock before the walk finishes.
+ const recipient=inTransit.npcs.find(n=>n.id==="bai");Object.assign(recipient,{x:19,y:7,location:"cafe",action:"socialize",satiety:10});delete recipient.destination;delete recipient.recovery;delete recipient.lastTravelerMealDay;delete recipient.lastMeal;
+ cafePantryTick(inTransit);assert.equal(cafePantryView(inTransit).record.npcId,"bai");
+ advanceLife(inTransit,1000+737*7000);
+ const abandoned=inTransit.npcs.find(n=>n.id==="lan");assert.notEqual(abandoned.routeOrigin,"pantryVisit");assert.equal(cafePantryView(inTransit).record.npcId,"bai");
+ assert.ok(inTransit.events.some(e=>e.eventType==="pantryVisitCancelled"&&e.npcId==="lan"));assert.ok(!inTransit.events.some(e=>e.eventType==="travelerMeal"&&e.npcId==="lan"&&e.at===inTransit.minute));
+});
+
+test("a donated meal does not redirect an on-duty resident",()=>{
+ const w=initialWorld();for(let i=0;i<736;i++)advanceLife(w,1000+i*7000);
+ const n=w.npcs.find(n=>n.id==="lan");movePlayer(w,{x:28,y:15});economyAction(w,{operation:"buy",item:"honeyBread"});movePlayer(w,{x:19,y:7});cafePantryDonate(w,{day:15});
+ // An on-duty resident cannot be redirected by this optional rule.
+ n.action="work";const plans=rulesDecisions(w);advance(w,plans,"rule");
+ assert.notEqual(n.routeOrigin,"pantryVisit");assert.notEqual(cafePantryView(w).record.npcId,"lan");
+ assert.ok(!w.events.some(e=>e.journeyOrigin==="pantryVisit"&&e.npcId==="lan"));
+});

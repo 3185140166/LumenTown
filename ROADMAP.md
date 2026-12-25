@@ -266,3 +266,5 @@
 - **v0.126.0 五类生活导航**：参考 [Luanti sfinv 注册页面与导航](https://github.com/luanti-org/minetest_game/blob/master/game_api.txt) 及 [FLARE 分类游戏菜单](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创覆盖22种实际玩法的五分类、自动换行、分类内最近子页及共同快捷路径、键盘可达与选中语义。368项测试及实际浏览器5类切换、跨类入口、个人存档连续移动验证。下一轮优先真实可玩居民生活/区域互动，而非不断增加菜单。
 
 - **v0.127.0 星莓鱼饵**：参考 [MinetestForFun Fishing](https://github.com/MinetestForFun/fishing) 的实物鱼饵及 [Ethereal](https://github.com/minetest-mirrors/ethereal) 的缩短等待机制，原创真实资源投入和固定提前一节拍、已有鱼种条件/售价不变，取消不返还、普通鱼线兼容、两世界私人原子保存。371项测试，隔离浏览器真实农田→码头→钓鱼、取消与普通等待刷新验证。下一轮优先居民生活/探索，不连续增加相似配方。
+
+- **v0.128.0 自主寻找爱心餐**：参考 [Agora](https://github.com/nicolagheza/Agora) 的需求与真实库存决策及 [AI Town 权威移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创15格内合法步行、空闲窗口与职业/会话/休整保护、途中逐步复验与取消、实际食物与独立到达证据。373项测试，无捐赠28日指标完全相同，隔离浏览器自然世界快照实际捐赠→蓝团出行→用餐→刷新。下一步考虑不同居民活动或地图区域互动，避免连续增加同类餐食。

@@ -1303,7 +1303,7 @@ function neighborGreeting(w,traces){
 const NPC_STEP_TILES=5;
 // The source of a journey belongs to the accepted destination, not to the
 // batch executing its next five tiles. Never infer provenance for old saves.
-const JOURNEY_ORIGINS=new Set(["ai","rule","recovery","aiMeeting","meeting","need","aspiration","aiShopping","shopping","hobby","homeLunch","unknown"]);
+const JOURNEY_ORIGINS=new Set(["ai","rule","recovery","aiMeeting","meeting","need","aspiration","aiShopping","shopping","hobby","homeLunch","pantryVisit","unknown"]);
 function journeyOrigin(w,n,d,source){
  const h=w.hobbyTrip,spec=hobbySpec(n);
  if(h?.id===n.id&&h.place===d.destination&&spec&&spec.action===d.action&&d.goal===hobbyGoal(spec))return "hobby";
@@ -1316,9 +1316,9 @@ function journeyOrigin(w,n,d,source){
  return source==="ai"?"ai":"rule";
 }
 function journeyEventKind(origin){return ["ai","aiMeeting","aiShopping"].includes(origin)?"ai":origin==="unknown"?"journey":"rule"}
-function moveNPC(w,n,d,source,homeLunch=false){
+function moveNPC(w,n,d,source,homeLunch=false,pantryVisit=false){
  const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
- const recovery=recoveryPlan(w,n);let origin=homeLunch?"homeLunch":journeyOrigin(w,n,d,source);
+ const recovery=recoveryPlan(w,n);let origin=homeLunch?"homeLunch":pantryVisit?"pantryVisit":journeyOrigin(w,n,d,source);
  // Finish an ordinary planned journey unless urgent recovery requires a detour.
  if(recovery){
   if(!n.recovery||n.recovery.place!==recovery.destination)n.recovery={place:recovery.destination};
@@ -1428,17 +1428,57 @@ function cafePantryDonate(w,data,shared=w){
  w.player.cafePantryReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id,itemId:id};
  return "已存放"+name+" ×1；实际饥饿居民到咖啡馆后可自主取用。";
 }
-// Only an already-present, awake and hungry resident can consume the one
-// actual meal. No automatic invitation, paid sale, coins, or forced travel.
+// A nearby, genuinely hungry and unoccupied resident can choose a short
+// detour to a stocked shelf. A normal visit wins; no work, active journey,
+// conversation, recovery, or appointment is displaced. A real planned pantry arrival may eat donated food before a paid café purchase.
+const PANTRY_VISIT_GOAL="饥饿时主动前往爱心餐架",PANTRY_VISIT_MAX_ROUTE=15;
+function pantryVisitPlans(w,plans,homeLunchId=null){
+ const record=cafePantryRecord(w),day=Math.floor(w.minute/1440),hour=w.minute%1440/60;
+ const stocked=!!record&&!record.mealEventId&&hour>=8&&hour<19;
+ const traveling=w.npcs.find(n=>n.routeOrigin==="pantryVisit"&&n.destination==="cafe");
+ if(!stocked&&!traveling)return {plans,id:null};
+ const routine=new Map(rulesDecisions(w).map(d=>[d.id,d])),canEat=n=>!n.recovery&&residentHungry(n)&&n.lastTravelerMealDay!==day&&n.lastMeal?.at!==w.minute;
+ const eligible=n=>canEat(n)&&n.energy>=35&&residentSatiety(n)<=SATIETY_HUNGRY&&!shoppingBlocked(w,n)&&n.id!==homeLunchId&&!professionFocus(w,n)&&w.shoppingTrip?.id!==n.id&&w.hobbyTrip?.id!==n.id;
+ const planFor=id=>plans.find(d=>d.id===id),choicePlan=id=>({id,destination:"cafe",action:"socialize",goal:PANTRY_VISIT_GOAL,say:""});
+ // Revalidate a short, still-in-progress shelf trip. If another resident ate
+ // the food or the schedule changed, release only this self-chosen detour.
+ if(traveling){
+  const route=pathTo(traveling,PLACES.cafe);
+  if(stocked&&eligible(traveling)&&freePlan(planFor(traveling.id))&&freePlan(routine.get(traveling.id))&&route&&route.length<=PANTRY_VISIT_MAX_ROUTE&&remainingBlock(w,traveling)>=Math.ceil(route.length/NPC_STEP_TILES))
+   return {id:traveling.id,plans:plans.map(d=>d.id===traveling.id?choicePlan(d.id):d)};
+  delete traveling.destination;delete traveling.arrivalAction;delete traveling.arrivalGoal;delete traveling.routeOrigin;
+  const e=event(w,"meal",traveling.name+" 结束爱心餐架行程（餐食或空闲条件已变化，尚未取用）。");
+  Object.assign(e,{eventType:"pantryVisitCancelled",npcId:traveling.id,placeId:"cafe"});remember(traveling,e);
+  return {plans,id:null};
+ }
+ if(!stocked)return {plans,id:null};
+ // Do not divert another resident if a normal eligible arrival is due.
+ if(w.npcs.some(n=>{
+  const d=planFor(n.id);if(!canEat(n))return false;
+  const target=n.destination||d?.destination,action=n.destination?n.arrivalAction:d?.action;
+  const route=target==="cafe"&&["socialize","wander","read"].includes(action)?pathTo(n,PLACES.cafe):null;
+  return route!==null&&route.length<=PANTRY_VISIT_MAX_ROUTE;
+ }))return {plans,id:null};
+ const candidates=w.npcs.flatMap(n=>{
+  const d=planFor(n.id);
+  if(!eligible(n)||n.destination||n.action==="rest"||n.action==="work"||!freePlan(d)||!freePlan(routine.get(n.id))||d.destination==="cafe")return [];
+  const route=pathTo(n,PLACES.cafe);
+  return route&&route.length>0&&route.length<=PANTRY_VISIT_MAX_ROUTE&&remainingBlock(w,n)>=Math.ceil(route.length/NPC_STEP_TILES)?[{id:n.id,steps:route.length,satiety:residentSatiety(n)}]:[];
+ }).sort((a,b)=>a.satiety-b.satiety||a.steps-b.steps||a.id.localeCompare(b.id));
+ const choice=candidates[0];
+ return choice?{id:choice.id,plans:plans.map(d=>d.id===choice.id?choicePlan(d.id):d)}:{plans,id:null};
+}
+// Actual consumption still requires the original real arrival and inventory.
 function cafePantryTick(w){
  const r=cafePantryRecord(w);if(!r||r.mealEventId)return;
  const day=Math.floor(w.minute/1440),n=w.npcs.filter(n=>depotAt(n,"cafe")&&!n.recovery&&["socialize","wander","read"].includes(n.action)&&residentHungry(n)&&n.lastTravelerMealDay!==day&&n.lastMeal?.at!==w.minute)
   .sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];if(!n)return;
  const ledger=npcLedgerDay(w),before=residentSatiety(n),id=r.itemId,name=ITEMS[id].name;n.satiety=Math.min(100,before+TRAVELER_MEALS[id]);n.lastTravelerMealDay=day;
- const e=event(w,"meal",n.name+" 在云朵咖啡馆从爱心餐架自主取用一份旅人捐赠的"+name+"，实际用餐，饱腹 +"+(n.satiety-before)+"（免费）。");
- Object.assign(e,{eventType:"travelerMeal",mealOrigin:"cafePantry",npcId:n.id,placeId:"cafe",itemId:id,satietyGained:n.satiety-before,mealDay:day,evidenceIds:[r.eventId]});
+ const arrival=w.events.findLast(e=>e.eventType==="arrival"&&e.npcId===n.id&&e.placeId==="cafe"&&e.journeyOrigin==="pantryVisit"&&e.at===w.minute&&e.id>r.eventId);
+ const e=event(w,"meal",n.name+(arrival?" 因饥饿主动步行到云朵咖啡馆，":" 在云朵咖啡馆")+"从爱心餐架自主取用一份旅人捐赠的"+name+"，实际用餐，饱腹 +"+(n.satiety-before)+"（免费）。");
+ Object.assign(e,{eventType:"travelerMeal",mealOrigin:"cafePantry",npcId:n.id,placeId:"cafe",itemId:id,satietyGained:n.satiety-before,mealDay:day,evidenceIds:[r.eventId,...(arrival?[arrival.id]:[])],...(arrival?{pantryVisitEventId:arrival.id,evidenceSnapshots:[eventSnapshot(arrival)]}:{})});
  n.lastMeal={source:"travelMeal",itemId:id,pantry:true,at:w.minute,eventId:e.id,gained:e.satietyGained};
- w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id};recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);ledger.cookedEnd=cafePantryCookedStock(w);remember(n,e);
+ w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id,...(arrival?{visitEventId:arrival.id}:{})};recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);ledger.cookedEnd=cafePantryCookedStock(w);remember(n,e);
 }
 function recordNPCMarket(w,e){
  const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
@@ -1943,9 +1983,9 @@ function residentGardenHarvestWitness(w){
  const v=communityGardenView(w,null);if(!v.harvestEventId||w.communityGardenRecord?.harvestedAt!==w.minute)return;
  for(const n of w.npcs)if(n.action!=="rest"&&!n.recovery&&gardenSightDistance(n)!==null)recordResidentGardenSight(w,n,"harvested",{x:n.x,y:n.y,step:0},v);
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
- residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
+ residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});

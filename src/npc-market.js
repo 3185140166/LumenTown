@@ -62,7 +62,7 @@ function cafePantryRecord(w){
  if(!r||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!validId(r.eventId))return null;
  const eaten=Number.isSafeInteger(r.mealAt)&&r.mealAt>=r.at&&r.mealAt<=w.minute&&validId(r.mealEventId)&&r.mealEventId>r.eventId&&typeof r.npcId==="string"&&r.npcId.length>0;
  const itemId=r.itemId===undefined?"honeyBread":r.itemId;if(typeof itemId!=="string"||!Object.hasOwn(TRAVELER_MEALS,itemId))return null;
- return {day:r.day,at:r.at,eventId:r.eventId,itemId,...(eaten?{mealAt:r.mealAt,mealEventId:r.mealEventId,npcId:r.npcId}:{})};
+ return {day:r.day,at:r.at,eventId:r.eventId,itemId,...(eaten?{mealAt:r.mealAt,mealEventId:r.mealEventId,npcId:r.npcId,...(validId(r.visitEventId)&&r.visitEventId>r.eventId&&r.visitEventId<r.mealEventId?{visitEventId:r.visitEventId}:{})}:{})};
 }
 function cafePantryCookedStock(w){const r=cafePantryRecord(w);return r&&!r.mealEventId&&r.itemId!=="honeyBread"?1:0}
 function cafePantryView(w){
