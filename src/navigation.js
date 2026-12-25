@@ -143,6 +143,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="hobbyCancelled")return make("plans","爱好取消 · 未完成");
  if(type==="hobbyArrived")return make("activity","爱好实际抵达");
  if(type==="hobbyCompleted")return make("activity","休闲爱好完成",true);
+ if(type==="residentForestVisited")return make("activity","东境居民见闻",true);
  if(type==="aspirationCompleted")return make("activity","三日生活目标完成",true);
  if(type==="homeMeal")return make("activity","实际用餐",true);
  if(type==="travelerMeal")return make("activity","旅人分享餐食",true);
@@ -184,7 +185,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted"]);
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;

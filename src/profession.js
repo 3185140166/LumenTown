@@ -81,10 +81,10 @@ const HOBBIES=Object.freeze({
  lan:{label:"在水边寻找食谱灵感",icon:"🥣",places:["pond","garden"],action:"wander"},
  mi:{label:"观察花朵配色",icon:"🌼",places:["garden","plaza","orchard"],action:"wander"},
  shi:{label:"观察街巷手工装饰",icon:"🛠",places:["market","cafe","atelier"],action:"wander"},
- qing:{label:"观察野生花草",icon:"🌱",places:["garden","meadow","park"],action:"wander"},
+ qing:{label:"观察野生花草",icon:"🌱",places:["garden","meadow","park","spring","forest"],action:"wander"},
  xi:{label:"岸边散步",icon:"🌊",places:["park","pond","tea"],action:"wander"},
- ye:{label:"观察水岸与云影",icon:"🌙",places:["harbor","park","meadow"],action:"wander"},
- hui:{label:"采集风景写生灵感",icon:"🎨",places:["meadow","orchard","garden"],action:"wander"},
+ ye:{label:"观察水岸与云影",icon:"🌙",places:["harbor","park","meadow","forest"],action:"wander"},
+ hui:{label:"采集风景写生灵感",icon:"🎨",places:["meadow","orchard","garden","spring","forest"],action:"wander"},
  post:{label:"阅读旅行小记",icon:"✉️",places:["cafe","library","garden"],action:"read"}
 });
 function hobbySpec(n){return Object.hasOwn(HOBBIES,n?.id)?HOBBIES[n.id]:null}
@@ -104,3 +104,29 @@ function professionFocusEligible(w,n){
 }
 
 function professionFocus(w,n){return n?.professionFocusAt===w.minute&&professionFocusEligible(w,n)}
+
+// Eastern forest visits are resident experiences, distinct from private player stamps.
+const forestHobbyPlace=place=>place==="spring"||place==="forest";
+function forestHobbyWeather(minute){const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather)}
+function residentForestHistory(n){
+ const rows=Array.isArray(n?.forestVisits)?n.forestVisits:[],seen=new Set(),out=[];
+ for(const r of rows){
+  if(!r||!forestHobbyPlace(r.place)||seen.has(r.place)||!Number.isSafeInteger(r.at)||r.at<30||!forestHobbyWeather(r.at-30)||!forestHobbyWeather(r.at)||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>=1000000000)continue;
+  seen.add(r.place);out.push({place:r.place,at:r.at,eventId:r.eventId,weather:climateAt(r.at).weather});
+ }
+ return out;
+}
+function hobbyBlocked(w,n){
+ return !!(n.recovery||w.conversation?.participants.some(p=>p.id===n.id)||w.friendMeeting?.ids.includes(n.id)||w.socialInvitation?.ids.includes(n.id)||w.shoppingTrip?.id===n.id||w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage)));
+}
+function forestInviteChoices(w,n){
+ const spec=hobbySpec(n),near=!!w?.player&&!!n&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3&&(mapRoute(w.player,n)?.length??Infinity)<=3;
+ if(!spec)return [];
+ const day=Math.floor(w.minute/1440),m=w.minute%1440,windows={hui:[[720,840],[840,960]],qing:[[660,840]],ye:[[600,840]]};
+ const until=(windows[n.id]||[]).find(([start,end])=>m>=start&&m<end)?.[1]??0,g=residentAspiration(w,n);
+ return spec.places.filter(forestHobbyPlace).map(place=>{
+  const steps=mapRoute(n,MAP_CONFIG.places[place])?.length??null;
+  const ready=near&&!hobbyBlocked(w,n)&&(!g||g.complete||g.kind==="craft")&&until>m&&!w.hobbyTrip&&w.lastHobbyAttemptDay!==day&&day-(n.lastForestHobbyDay??-7)>=7&&day-(n.lastHobbyAttemptDay??-3)>=3&&forestHobbyWeather(w.minute)&&!n.destination&&!n.recovery&&professionView(w,n).complete&&n.energy>=60&&residentSatiety(n)>=60&&residentSocialLevel(n)>=75&&steps!==null&&steps>0&&steps<=15&&m+(Math.ceil(steps/5)+1)*30<=until&&m+(Math.ceil(steps/5)+1)*30<1140;
+  return {place,steps,ready};
+ });
+}

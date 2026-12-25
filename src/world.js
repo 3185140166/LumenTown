@@ -1358,10 +1358,8 @@ function progressResidentAspirations(w,events){
 }
 // Low-priority optional hobby excursion: at most one attempt per game day.
 // The itinerary can be interrupted by any higher-priority resident need.
-function hobbyBlocked(w,n){
- return !!(n.recovery||w.conversation?.participants.some(p=>p.id===n.id)||w.friendMeeting?.ids.includes(n.id)||w.socialInvitation?.ids.includes(n.id)||w.shoppingTrip?.id===n.id||w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage)));
-}
 const hobbyGoal=spec=>"休闲爱好 · "+spec.label;
+
 function hobbyCandidates(w,plans){
  if(w.minute%1440<15*60||w.hobbyTrip||w.lastHobbyAttemptDay===Math.floor(w.minute/1440))return [];
  const routine=rulesDecisions(w),wet=["rain","snow"].includes(climateAt(w.minute).weather),out=[];
@@ -1371,12 +1369,40 @@ function hobbyCandidates(w,plans){
   g&&!g.complete&&g.kind!=="craft"||!freePlan(routine.find(d=>d.id===n.id))||!freePlan(plans.find(d=>d.id===n.id)))continue;
   const selected=plans.find(d=>d.id===n.id);
   for(const place of spec.places){
+   const forest=forestHobbyPlace(place);
+   if(forest&&(!forestHobbyWeather(w.minute)||day-(n.lastForestHobbyDay??-7)<7||n.energy<60||residentSatiety(n)<60||residentSocialLevel(n)<75))continue;
    if(place===selected.destination||place===professionSpec(n).place||wet&&OUTDOOR_LEISURE.has(place))continue;
    const route=pathTo(n,PLACES[place]);if(!route||route.length===0||route.length>10||remainingBlock(w,n)<Math.ceil(route.length/NPC_STEP_TILES)+1)continue;
    out.push({id:n.id,place,steps:route.length,last:n.lastHobbyAttemptDay??-1});
   }
  }
  return out.sort((a,b)=>a.last-b.last||a.steps-b.steps||a.id.localeCompare(b.id)||a.place.localeCompare(b.place));
+}
+function forestInviteAction(w,data,shared=w){
+ const n=shared.npcs.find(n=>n.id===data.npc),spec=hobbySpec(n);
+ if(!n||!spec||!forestHobbyPlace(data.place)||!spec.places.includes(data.place))throw Error("该居民没有这项东境爱好。");
+ const choice=forestInviteChoices({...shared,player:w.player},n).find(c=>c.place===data.place),g=residentAspiration(shared,n);
+ if(!choice?.ready||hobbyBlocked(shared,n)||g&&!g.complete&&g.kind!=="craft"||!freePlan(rulesDecisions(shared).find(d=>d.id===n.id))||remainingBlock(shared,n)<Math.ceil(choice.steps/NPC_STEP_TILES)+1||shared.minute+(Math.ceil(choice.steps/NPC_STEP_TILES)+1)*30>=19*60+Math.floor(shared.minute/1440)*1440)throw Error("居民目前不适合东境写生：需在3个可通行格内、已完成工作、天气与需求合适，并有足够空闲时间。");
+ const day=Math.floor(shared.minute/1440),e=event(shared,"hobby","一位旅人提出东境出游建议，"+n.name+" 接受了前往"+PLACES[data.place].name+"的短途计划（尚未完成）。");
+ Object.assign(e,{eventType:"hobbyIntent",npcId:n.id,placeId:data.place,travelerSuggested:true});
+ shared.hobbyTrip={id:n.id,place:data.place,phase:"walking",eventId:e.id,expiresTurn:shared.turn+Math.ceil(choice.steps/NPC_STEP_TILES)+2};
+ n.lastHobbyAttemptDay=shared.lastHobbyAttemptDay=day;n.lastForestHobbyDay=day;
+ return n.name+" 接受了前往"+PLACES[data.place].name+"的建议。将按生活节拍真实步行，日程或需求变化时可能取消。";
+}
+function forestRestingPlace(w,n){
+ const p=PLACES[n?.location];
+ return forestHobbyPlace(n?.location)&&p&&!n.destination&&!n.recovery&&["wander","socialize","read"].includes(n.action)&&n.x===p.x&&n.y===p.y&&!w.conversation?.participants.some(r=>r.id===n.id)?n.location:null;
+}
+function residentForestTick(w,before,previousMinute){
+ if(w.minute-previousMinute!==30||!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute))return;
+ for(const n of w.npcs){
+  const place=forestRestingPlace(w,n);if(!place||before.get(n.id)!==place)continue;
+  const history=residentForestHistory(n);if(history.some(r=>r.place===place))continue;
+  const c=climateAt(w.minute),hobby=w.events.find(e=>e.npcId===n.id&&e.placeId===place&&e.at===w.minute&&e.eventType==="hobbyCompleted");
+  const e=event(w,"hobby",n.name+" 在"+PLACES[place].name+"实际休闲半小时，记录了"+(place==="spring"?"松泉与树影":"林间风铃")+"（"+c.weatherName+"）。");
+  Object.assign(e,{eventType:"residentForestVisited",npcId:n.id,placeId:place,weather:c.weather,minutes:30,...(hobby?{evidenceIds:[hobby.id],evidenceSnapshots:[eventSnapshot(hobby)]}:{})});
+  n.forestVisits=[...history,{place,at:e.at,eventId:e.id,weather:c.weather}];remember(n,e);
+ }
 }
 function cancelHobby(w,t,n,reason){
  const spec=hobbySpec(n);
@@ -1388,7 +1414,7 @@ function hobbyPlans(w,plans,allowCreate=true){
  let t=w.hobbyTrip;
  if(t){
   const n=w.npcs.find(n=>n.id===t.id),spec=hobbySpec(n),routine=rulesDecisions(w).find(d=>d.id===t.id);
-  if(!n||!spec||!spec.places.includes(t.place)||w.turn>=t.expiresTurn||hobbyBlocked(w,n)||n.energy<35||residentSatiety(n)<=30||residentSocialLevel(n)<=25||!freePlan(routine)||!freePlan(plans.find(d=>d.id===t.id))||n.destination&&n.destination!==t.place||["rain","snow"].includes(climateAt(w.minute).weather)&&OUTDOOR_LEISURE.has(t.place)){
+  if(!n||!spec||!spec.places.includes(t.place)||w.turn>=t.expiresTurn||hobbyBlocked(w,n)||n.energy<35||residentSatiety(n)<=30||residentSocialLevel(n)<=25||!freePlan(routine)||!freePlan(plans.find(d=>d.id===t.id))||n.destination&&n.destination!==t.place||["rain","snow"].includes(climateAt(w.minute).weather)&&OUTDOOR_LEISURE.has(t.place)||forestHobbyPlace(t.place)&&!forestHobbyWeather(w.minute)){
    cancelHobby(w,t,n,"日程、需求或其他活动优先");t=null;
   }
  }
@@ -1397,7 +1423,7 @@ function hobbyPlans(w,plans,allowCreate=true){
    const n=w.npcs.find(n=>n.id===c.id),spec=hobbySpec(n),day=Math.floor(w.minute/1440),e=event(w,"hobby",n.name+" 想在空闲时前往"+PLACES[c.place].name+"："+spec.label+"（尚未完成）。");
    Object.assign(e,{eventType:"hobbyIntent",npcId:n.id,placeId:c.place});
    t=w.hobbyTrip={id:c.id,place:c.place,phase:"walking",eventId:e.id,expiresTurn:w.turn+Math.ceil(c.steps/NPC_STEP_TILES)+2};
-   n.lastHobbyAttemptDay=w.lastHobbyAttemptDay=day;
+   n.lastHobbyAttemptDay=w.lastHobbyAttemptDay=day;if(forestHobbyPlace(c.place))n.lastForestHobbyDay=day;
   }
  }
  if(!t)return plans;
@@ -1417,6 +1443,7 @@ function hobbyTick(w,wasAt,previousMinute){
   t.phase="staying";t.arrivedEventId=e.id;return;
  }
  if(t.phase==="staying"&&wasAt&&w.minute-previousMinute===30){
+  if(forestHobbyPlace(t.place)&&(!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute))){cancelHobby(w,t,n,"东境天气或日照不合适");return;}
   const e=event(w,"hobby",n.name+" 在"+PLACES[t.place].name+"连续休闲半小时，完成了「"+spec.label+"」。");
   Object.assign(e,{eventType:"hobbyCompleted",npcId:n.id,placeId:t.place,minutes:30,evidenceIds:[t.eventId,t.arrivedEventId]});
   n.lastHobby={place:t.place,at:w.minute,eventId:e.id};remember(n,e);delete w.hobbyTrip;
@@ -1470,11 +1497,11 @@ function residentTrailTick(w,previousMinute,traces){
   }
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -1585,6 +1612,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isForestExperienceQuery(q)){
+  const history=residentForestHistory(n).filter(r=>forestQueryMatches(r.place,q)&&n.memory.some(m=>m.type==="forestVisit"&&m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
+  return history.length?{reply:history.map(r=>clockDisplay(r.at)+"，我在"+PLACES[r.place].name+"实际休闲了半小时，记录了"+(r.place==="spring"?"松泉与树影":"林间风铃")+"。").join(" "),evidenceIds:history.map(r=>r.eventId)}:{reply:"我还没有这部分东境森林的实际休闲见闻记录，不会把计划当成亲历。",evidenceIds:[]};
+ }
  if(isTrailSightQuery(q)){
   if(/怎么(?:做|制作|建|捐)|如何(?:制作|建|获得|捐)|在哪里制作|配方/.test(q))return {reply:"在银杏公园拾取落枝、月湾码头拾取圆石，带各1份到齿轮工坊制作拾光灯。可以在协作栏前往空灯位捐建，建成后永久保留。"};
   if(/(?:建设进度|建了几盏|全部建成|建好了吗|完工了吗)/.test(q)){const count=Object.keys(TRAIL_SLOTS).filter(id=>trailRecord(w,id)).length;return {reply:"当前世界的月湾灯道已建成 "+count+"/3 个灯位。这个进度来自小镇建设记录，并不代表我亲眼看见了每一盏灯。"}}

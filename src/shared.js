@@ -129,6 +129,13 @@ async function publicAction(env,uid,body){
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
+ if(type==="forestInvite"){
+  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
+  const receipt=forestInviteAction({player:p.personal.player},body,row.world);
+  const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)").bind(JSON.stringify(row.world),row.revision,uid,p.revision).run();
+  if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
+  return publicResponse(env,uid,{receipt});
+ }
  if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
