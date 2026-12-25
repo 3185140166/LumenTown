@@ -986,7 +986,7 @@ function hobbyHTML(w,n){
 function aquariumResidentProfile(w,n){
  if(!w.aquarium?.length)return "";
  const rows=residentAquariumHistory(w,n);if(n.id!=="xi"&&!rows.length)return "";
- return '<section class="profession-card"><b>🐟 水族展柜亲眼见闻</b>'+(rows.length?rows.map(r=>'<small>'+esc(ITEMS[r.item].name)+' · '+esc(dt(r.at))+' · #'+r.eventId+'（展品 #'+r.exhibitId+'）</small>').join(""):'<small>尚无实际见闻。居民在码头连续停留半小时后才认识鱼种。</small>')+'<small>可问「你见过水族展柜吗？」。</small></section>';
+ return '<section class="profession-card"><b>🐟 水族展柜亲眼见闻</b>'+(rows.length?rows.map(r=>'<small>'+esc(ITEMS[r.item].name)+' · '+esc(dt(r.at))+' · #'+r.eventId+'（展品 #'+r.exhibitId+'）'+(n.aquariumShared?.includes(r.item)?' · 已与邻居分享':'')+'</small>').join(""):'<small>尚无实际见闻。居民在码头连续停留半小时后才认识鱼种。</small>')+'<small>可问「你见过水族展柜吗？」。</small></section>';
 }
 function coastResidentProfile(w,n){
  const history=residentCoastHistory(n);if(n.id!=="ye"&&!history.length)return "";

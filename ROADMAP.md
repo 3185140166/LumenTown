@@ -304,3 +304,5 @@
 - **v0.145.0 夏萤鱼与水族展柜扩展**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的差异化鱼种生态和 [Lookup Anything](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/DataParser.cs) 的鱼种季节/时间条件，原创夏季晴或多云19:00–22:00前限定鱼种、60分钟可收竿、8星币/条、金绿展鱼、五种展柜和22项生活收藏；合法钓点导航、旧捐赠证据保留。409项测试，实际浏览器捕捞捐赠及刷新通过，真实API0次。
 
 - **v0.146.0 居民水族展柜亲眼见闻**：参考 [Generative Agents 的感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的真实近邻事件观察与记忆，原创鱼种真实入驻、停留半小时、匿名公共事件证据、独立5条记忆保留、档案/展柜与规则回忆；不改居民日程与预算。411项测试，浏览器真实玩家捐赠后汐舟自然工作见闻验证。
+
+- **v0.147.0 居民分享实际水族见闻**：参考 [AI Town 会话记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创既有近邻会话中从近7天真实水族见闻选择新话题，个人每鱼一次，只有双方实际发言并归档后写入状态，不替换AI/天气/邀请语境或改变行程，听闻与亲见严格区分；412项测试及实际浏览器自然三日推进，API0次。

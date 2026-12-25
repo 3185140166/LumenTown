@@ -1217,8 +1217,22 @@ function aspirationExchangeCandidate(w,session,a,b){
  return {npcId:c.n.id,snapshot:c.snapshot,lines:[{id:c.n.id,text:"最近我完成了三日生活目标「"+label+"」！"+detail+"。"},
   {id:other.id,text:c.n.name+"，恭喜你！一步一步做到自己想做的事，真不容易。"}]};
 }
+// Spontaneous sharing needs an actual exhibit witness; hearing about it
+// does not create a second first-person observation.
+function aquariumExchangeCandidate(w,session,a,b){
+ if(!w.aquarium?.length||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
+ for(const n of [a,b]){
+  const other=n===a?b:a,learned=residentAquariumHistory(w,other);
+  const record=residentAquariumHistory(w,n).find(r=>r.at<=session.openedAt&&session.openedAt-r.at<=7*1440&&!n.aquariumShared?.includes(r.item));
+  if(!record)continue;
+  const snapshot=n.memory.find(m=>m.eventId===record.eventId&&m.type==="aquariumSight")?.sourceSnapshot;
+  if(snapshot)return {npcId:n.id,otherId:other.id,item:record.item,snapshot,exhibitId:record.exhibitId,lines:[{id:n.id,text:"我在月湾码头亲眼看到了水族展柜里的"+ITEMS[record.item].name+"！"},{id:other.id,text:learned.some(m=>m.item===record.item)?"原来你也看过它！下次路过可以再去看看。":"谢谢你告诉我，"+n.name+"。下次到码头我也想看看它。"}]};
+ }
+ return null;
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.aquariumExchange)return [{id:session.aquariumExchange.npcId,text:"小镇的展柜又有新故事了。希望大家也能去看看。"},{id:session.aquariumExchange.otherId,text:"好呀。我们下次见面再聊。"}];
  // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
  if(!session.meetingOrigin&&!topic.meetingTopic&&!topic.weather&&session.dialogue.every(l=>l.source==="rule")&&(!topic.placeId||topic.placeId===session.location)){
   const f=fairExchangeCandidate(w,a,b,session.location);
@@ -1289,6 +1303,14 @@ function closeConversation(w,reason){
   e.reunionExchange={day:session.reunionExchange.day,priorEventId:snapshot.eventId};
   e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
  }
+ if(session.aquariumExchange&&session.dialogue.length>=2&&origin==="rule"){
+  const {npcId,otherId,item,snapshot,exhibitId}=session.aquariumExchange,n=w.npcs.find(n=>n.id===npcId);
+  if(n&&session.dialogue[0].id===npcId&&session.dialogue[1].id===otherId&&residentAquariumHistory(w,n).some(r=>r.item===item&&r.eventId===snapshot.eventId&&r.exhibitId===exhibitId)&&!n.aquariumShared?.includes(item)){
+   n.aquariumShared=[...(Array.isArray(n.aquariumShared)?n.aquariumShared.filter(id=>Object.hasOwn(FISH_SPECIES,id)):[]).slice(0,Object.keys(FISH_SPECIES).length-1),item];
+   e.aquariumExchange={npcId,otherId,item,sightEventId:snapshot.eventId,exhibitId};
+   e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
+  }
+ }
  if(session.aspirationExchange&&session.dialogue.length===4){
   const {npcId,snapshot}=session.aspirationExchange,n=w.npcs.find(n=>n.id===npcId);
   if(n&&session.participants.some(p=>p.id===npcId)&&snapshot.eventId<(MEMORY_PERSONAL_EVENT_BASE)&&snapshot.eventId>(n.lastAspirationSharedEventId??0)){
@@ -1325,6 +1347,11 @@ function startConversation(w,pair,lines=null){
  }else lines=groundedOpening(topic,a,b);
  const nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2);
  const session={id:"social-"+w.turn+"-"+key,participants:[{id:a.id,name:a.name},{id:b.id,name:b.name}],topic,phase:"participating",openedTurn:w.turn,openedAt:w.minute,expiresTurn:w.turn+2,location:nearby||null,locationLabel:nearby?PLACES[nearby].name:"小镇街道",dialogue:[]};
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const aquarium=aquariumExchangeCandidate(w,session,a,b);
+  if(aquarium){const {lines:spoken,...facts}=aquarium;session.aquariumExchange=facts;
+   session.topic={...topic,label:"聊聊水族见闻",evidenceIds:[...new Set([facts.snapshot.eventId,facts.exhibitId,...topic.evidenceIds])].slice(0,3)};lines=spoken;}
+ }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
  return true;

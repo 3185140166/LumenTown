@@ -5192,3 +5192,17 @@ test("natural harbor work observes real donated fish, empty aquarium does not pr
  assert.ok(residentAquariumHistory(w,xi).some(r=>r.item==="silverfish"));
  const empty=initialWorld();for(let i=0;i<8;i++)advanceLife(empty,1000+i*7000);assert.ok(!empty.events.some(e=>e.eventType==="residentAquariumSighted"));
 });
+
+
+test("natural aquarium witness reaches another resident in a completed rule conversation only once",()=>{
+ const w=initialWorld();movePlayer(w,{x:17,y:25});w.player.inventory.silverfish=1;aquariumDonate(w,{item:"silverfish"});
+ const xi=w.npcs.find(n=>n.id==="xi");let last=0,shares=[];
+ for(let i=0;i<48*14;i++){
+  advanceLife(w,1000+i*7000);shares.push(...w.events.filter(e=>e.id>last&&e.aquariumExchange));last=w.seq;
+ }
+ const e=shares.find(e=>e.aquariumExchange.npcId===xi.id);assert.ok(e);
+ const r=e.aquariumExchange;assert.equal(r.item,"silverfish");assert.equal(r.exhibitId,w.aquarium[0].eventId);assert.ok(e.dialogue.length>=2);assert.equal(e.dialogue[0].id,xi.id);assert.match(e.dialogue[0].text,/亲眼看到了/);assert.equal(e.dialogue[1].id,r.otherId);assert.match(e.dialogue[1].text,/你告诉我|你也看过/);
+ assert.equal(shares.filter(e=>e.aquariumExchange.npcId===xi.id&&e.aquariumExchange.item==="silverfish").length,1);
+ assert.ok(xi.aquariumShared.includes("silverfish"));assert.ok(e.evidenceIds.includes(r.sightEventId));assert.equal(navigationFixture().classifyLifeEvent(e,false).label,"水族见闻交流");
+ const other=w.npcs.find(n=>n.id===r.otherId);assert.ok(!residentAquariumHistory(w,other).some(m=>m.eventId===r.sightEventId));
+});
