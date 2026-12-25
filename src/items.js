@@ -431,10 +431,22 @@ function postcardView(w){
  return {...POSTCARD_STORY,status,records,selected,npcName:w.npcs?.find(n=>n.id===POSTCARD_STORY.npc)?.name||"绘溪",
   ...(status==="complete"&&Number.isSafeInteger(saved.completedAt)?{completedAt:saved.completedAt}:{}),...(status==="complete"&&Number.isSafeInteger(saved.completionEventId)?{completionEventId:saved.completionEventId}:{})};
 }
+// A third personal story makes the functional home a permanent milestone.
+const HOME_STORY=Object.freeze({id:"warm-home",npc:"shi",title:"砾石的暖心小屋",item:"starberryTea",reward:14,relation:8,opening:"砾石想看看旅人的小屋能不能真正生活起来。摆好橡木储藏箱和暖炉料理台，用星莓在家泡一杯茶，再带给他。"});
+function homeStoryView(w){
+ if(!w?.player)return null;
+ const r=w.player.homeStory,h=houseView(w),validId=i=>Number.isSafeInteger(i)&&i>0,validAt=t=>Number.isSafeInteger(t)&&t>=0;
+ const accepted=r?.id===HOME_STORY.id&&validId(r.acceptedEventId)&&validAt(r.acceptedAt);
+ const brewed=accepted&&validId(r.craftEventId)&&r.craftEventId>r.acceptedEventId&&validAt(r.brewedAt)&&r.brewedAt>=r.acceptedAt&&typeof r.layout?.chest==="string"&&typeof r.layout?.stove==="string"&&r.layout.chest!==r.layout.stove;
+ const complete=brewed&&r.status==="complete"&&validId(r.completionEventId)&&r.completionEventId>r.craftEventId&&validAt(r.completedAt)&&r.completedAt>=r.brewedAt;
+ const status=complete?"complete":brewed&&r.status==="brewed"?"brewed":accepted?"accepted":"available";
+ return {...HOME_STORY,status,chestPlaced:h.chestPlaced,stovePlaced:h.stovePlaced,held:w.player.inventory?.[HOME_STORY.item]||0,...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(brewed?{craftEventId:r.craftEventId,brewedAt:r.brewedAt,layout:r.layout}:{}),...(complete?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
+}
 function postcardNear(w,n){
  const route=w?.player&&n&&mapRoute(w.player,n);return !!route&&route.length<=3;
 }
 function storyContext(w,n){
+ if(n.id===HOME_STORY.npc){const v=homeStoryView(w);return v?{id:v.id,title:v.title,status:v.status,...(v.craftEventId?{craftEventId:v.craftEventId}:{}),...(v.completionEventId?{completionEventId:v.completionEventId}:{})}:undefined;}
  if(n.id===POSTCARD_STORY.npc){const p=postcardView(w);return p?{id:p.id,title:p.title,status:p.status,...(p.status==="complete"?{scenes:p.selected.map(s=>({title:s.title,place:s.name,observedAt:s.record.at,eventId:s.record.eventId}))}:{})}:undefined;}
 
  if(n.id!==STORY.npc)return undefined;

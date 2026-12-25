@@ -17,7 +17,7 @@ function bookStatus(m){
 }
 function memoryTier(m){
  if(bookStatus(m))return "quest";
- if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
+ if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="daily"&&m.sourceSnapshot&&typeof m.requestId==="string")return "daily";
  if(m?.type==="aspiration"&&m.sourceSnapshot)return "aspiration";
  if(m?.type==="residentFair"&&m.sourceSnapshot)return "fair";
@@ -38,7 +38,7 @@ function remember(n,e,summary){
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
  if(e.eventType==="questAccepted"||e.eventType==="questCompleted"){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
- }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id].includes(e.storyId)){
+ }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id].includes(e.storyId)){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
  }else if(e.eventType==="dailyCompleted"){
   Object.assign(m,{type:"daily",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
@@ -89,21 +89,22 @@ function isBookQuery(query){
 }
 function isStoryQuery(q){return /月光标本|月光花.{0,18}(?:标本|观星日记)|(?:标本|观星日记).{0,18}月光花|观星日记/.test(normalizeMemoryText(q))}
 function isPostcardQuery(q){return /风景明信片|明信片|绘溪.{0,8}故事/.test(normalizeMemoryText(q))}
+function isHomeStoryQuery(q){return /暖心小屋|家园认证|砾石.{0,8}(?:故事|家园委托)/.test(normalizeMemoryText(q))}
 function memorySearchText(m){
  return [m.text,m.sourceSnapshot?.text,...(m.evidenceSnapshots||[]).map(e=>e.text),PLACES[m.placeId]?.name].filter(Boolean).join(" ");
 }
 // Relevance gate first; importance and recency can only rank matching items.
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
- const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),memories=retainMemory(n.memory||[]);
- if(!terms.size&&!book&&!story&&!postcard)return [];
+ const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),memories=retainMemory(n.memory||[]);
+ if(!terms.size&&!book&&!story&&!postcard&&!home)return [];
  const corpus=memories.map(m=>({m,terms:memoryTokens(memorySearchText(m)),status:bookStatus(m)}));
  const df=new Map();for(const term of terms)df.set(term,corpus.filter(x=>x.terms.has(term)).length);
  const deliveryIntent=/交给了|送给了|交给谁|送给谁|完成|归还|上次|上一次|记得/.test(q);
  const acceptIntent=/接取|接受|委托|怎么领|借书/.test(q);
  const result=[];
  for(let i=0;i<corpus.length;i++){
-  const {m,terms:mt,status}=corpus[i],matched=[...terms].filter(t=>mt.has(t)),storyMatch=m.type==="story"&&(story&&m.storyId===STORY.id||postcard&&m.storyId===POSTCARD_STORY.id),alias=book&&!!status||storyMatch;
+  const {m,terms:mt,status}=corpus[i],matched=[...terms].filter(t=>mt.has(t)),storyMatch=m.type==="story"&&(story&&m.storyId===STORY.id||postcard&&m.storyId===POSTCARD_STORY.id||home&&m.storyId===HOME_STORY.id),alias=book&&!!status||storyMatch;
   // A single common action in a multi-term unknown question is not enough evidence.
   const lexical=matched.length>0&&(terms.size===1||matched.length>=2&&matched.length/Math.max(terms.size,1)>=0.16);
   if(!alias&&!lexical)continue;

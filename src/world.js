@@ -64,7 +64,7 @@ function economyAction(w,data){
  const write=(next,inventory,coins,text)=>{
   recordCollection(p,op==="buy"?"honeyBread":op==="craft"?RECIPES[data.recipe].output:null,op==="buy"?1:op==="craft"?RECIPES[data.recipe].quantity:0);
   p.fruitErrand=next;p.inventory=inventory;p.coins=coins;
-  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:data.station===HOUSE.location?HOUSE.location:recipe.place,itemId:recipe.output,quantity:recipe.quantity,...(data.station===HOUSE.location?{stationKind:"homeStove"}:{})});}return text;
+  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:data.station===HOUSE.location?HOUSE.location:recipe.place,itemId:recipe.output,quantity:recipe.quantity,...(data.station===HOUSE.location?{stationKind:"homeStove"}:{})});recordHomeStoryCraft(w,e);}return text;
  };
  if(op==="accept"){
   at("bakery");if(stage!=="available")throw Error("此支线已经接取。");
@@ -456,7 +456,39 @@ function postcardAction(w,data){
  }
  throw Error("未知明信片故事操作。");
 }
+// The brewing milestone is earned only by the actual recipe transaction.
+function recordHomeStoryCraft(w,e){
+ const v=homeStoryView(w);if(!v||v.status!=="accepted"||!v.chestPlaced||!v.stovePlaced||e.eventType!=="recipeCrafted"||e.stationKind!=="homeStove"||e.placeId!==HOUSE.location||e.itemId!==HOME_STORY.item)return;
+ const h=houseView(w),layout={chest:Object.keys(h.placements).find(k=>h.placements[k]==="chest"),stove:Object.keys(h.placements).find(k=>h.placements[k]==="stove")};
+ e.homeStoryId=v.id;e.homeLayout=layout;e.evidenceIds=[v.acceptedEventId];
+ w.player.homeStory={...w.player.homeStory,status:"brewed",craftEventId:e.id,brewedAt:e.at,layout};
+}
+function homeStoryAction(w,data){
+ const p=w.player,v=homeStoryView(w),n=w.npcs.find(n=>n.id===HOME_STORY.npc);
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("故事委托数量无效。");
+ if(!n||!postcardNear(w,n))throw Error("请先沿可通行路线走到砾石身边。");
+ if(data.operation==="accept"){
+  if(v.status!=="available")throw Error("故事已经接取。");
+  const e=event(w,"story","接取「"+v.title+"」："+v.opening);
+  Object.assign(e,{eventType:"storyAccepted",storyId:v.id,npcId:n.id});
+  p.homeStory={id:v.id,status:"accepted",acceptedAt:w.minute,acceptedEventId:e.id};remember(n,e,"我请旅行者布置储藏箱和暖炉，然后在家里泡一杯星莓茶。");
+  return "接取砾石的故事，布置小屋并在家泡一杯星莓茶。";
+ }
+ if(data.operation==="finish"){
+  if(v.status!=="brewed")throw Error("请先实际摆放两件家具并在家冲泡星莓茶；奖励只能领取一次。");
+  if(!Number.isSafeInteger(v.held)||v.held<1)throw Error("请先在背包准备星莓茶 ×1。");
+  const next={...p.inventory};if(--next[v.item]===0)delete next[v.item];recordCollection(p);p.inventory=next;
+  const before=n.relationships.player||0;p.coins+=v.reward;changeRelationship(n,"player",v.relation);
+  const e=event(w,"story","完成「"+v.title+"」：旅人在有储藏箱与暖炉的小屋实际冲泡了星莓茶，并带给砾石一份。砾石颁发家园认证，奖励 "+v.reward+" 星币。");
+  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,npcId:n.id,reward:v.reward,evidenceIds:[v.acceptedEventId,v.craftEventId]});
+  p.homeStory={...p.homeStory,status:"complete",completionEventId:e.id,completedAt:w.minute};
+  remember(n,e,"旅行者在暖心小屋实际冲泡过星莓茶，又带给我一份茶。我为这间真实布置过储藏箱与暖炉的小屋颁发家园认证。");
+  return "获得家园认证！"+v.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
+ }
+ throw Error("未知家园故事操作。");
+}
 function storyAction(w,data){
+ if(data.id===HOME_STORY.id)return homeStoryAction(w,data);
  if(data.id===POSTCARD_STORY.id)return postcardAction(w,data);
  const p=w.player,s=storyView(w),n=w.npcs.find(n=>n.id===STORY.npc),op=data.operation;
  if(data.id!==STORY.id||(data.quantity!==undefined&&data.quantity!==1))throw Error("故事委托或数量无效。");
@@ -1521,6 +1553,14 @@ function ruleReply(w,n,q){
   const d=dailyView(w);return {reply:d?"今日委托是「"+d.name+"」，需要"+ITEMS[d.item].name+" ×1。你目前"+({available:"尚未接取",accepted:"已接取，尚未交付",complete:"已完成"}[d.status])+"。":"今天没有可查看的委托。"};
  }
  const relevant=retrieve(n,q);
+ if(isHomeStoryQuery(q)){
+  if(n.id!==HOME_STORY.npc)return {reply:"那是砾石的暖心小屋故事，我没有参与认证，可以去问砾石。"};
+  const v=homeStoryView(w),m=relevant.find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted")),evidenceIds=m?[m.eventId]:[];
+  if(v.status==="complete")return {reply:"我记得！你在布置好储藏箱和暖炉的小屋里冲泡了星莓茶，又带茶来找我。我给你的家园颁发了认证。",evidenceIds};
+  if(v.status==="brewed")return {reply:"你已经在布置好的暖心小屋冲泡了茶，带一份星莓茶来找我吧。",evidenceIds};
+  if(v.status==="accepted")return {reply:"先在小屋摆好储藏箱和暖炉料理台，再在家泡一杯星莓茶。",evidenceIds};
+  return {reply:"我们还没有开始家园认证故事，可以来找我接取。"};
+ }
  // A named commission (e.g. 读书会点心) must not be mistaken for
  // the book-delivery plot just because its name contains "书".
  if(/委托/.test(q)&&/交付|完成|送给|给过|还记得/.test(q)&&!isStoryQuery(q)){
