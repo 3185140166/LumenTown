@@ -161,6 +161,22 @@ function communityGardenView(shared,p){
   canWater:eligible&&stage==="waiting"&&!mine,canCancel:eligible&&stage==="waiting"&&mine&&Number.isSafeInteger(p.coins)&&p.coins<=Number.MAX_SAFE_INTEGER-COMMUNITY_GARDEN.cost,
   canHarvest:eligible&&stage==="ready"&&stock+COMMUNITY_GARDEN.quantity<=TRAVELER_BASKET.cap};
 }
+const GARDEN_SIGHT_LABELS=Object.freeze({waiting:"已播种、尚待浇水的星莓花圃",growing:"正在生长的公共星莓",ready:"已经成熟的公共星莓",harvested:"公共星莓实际采收进互助篮"});
+function gardenSightDistance(point){
+ if(!point||!mapPassable(point.x,point.y)||Math.abs(point.x-COMMUNITY_GARDEN.x)+Math.abs(point.y-COMMUNITY_GARDEN.y)>3)return null;
+ const path=mapRoute(point,COMMUNITY_GARDEN);return path&&path.length<=3?path.length:null;
+}
+function gardenSightWeather(minute){const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather)}
+function residentGardenHistory(n){
+ const seen=new Set(),out=[];
+ for(const m of (Array.isArray(n?.memory)?n.memory:[]).slice().reverse()){
+  if(!m||m.type!=="gardenSight"||!Object.hasOwn(GARDEN_SIGHT_LABELS,m.phase)||m.placeId!=="plaza"||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<0||!gardenSightWeather(m.at)||!Number.isSafeInteger(m.plantEventId)||m.plantEventId<=0||m.plantEventId>=m.eventId||!Number.isInteger(m.traceStep)||m.traceStep<0||m.traceStep>5||gardenSightDistance({x:m.observedX,y:m.observedY})===null)continue;
+  const ids=m.evidenceIds,needed=m.phase==="waiting"?1:m.phase==="harvested"?3:2,key=m.plantEventId+"|"+m.phase;
+  if(seen.has(key)||!Array.isArray(ids)||ids.length!==needed||ids[0]!==m.plantEventId||ids.some((id,i)=>!Number.isSafeInteger(id)||id<=0||id>=m.eventId||i&&id<=ids[i-1]))continue;
+  seen.add(key);out.push(m);
+ }
+ return out.sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,6);
+}
 // Collection history is a conservative lower bound, not invented lifetime stats.
 // Legacy held items prove discovery; consumed or sold historic items are unknown.
 const COLLECTION=Object.freeze([

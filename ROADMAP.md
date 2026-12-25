@@ -256,3 +256,5 @@
 - **v0.121.0 居民基础日程查询**：参考 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的当前/下一时段及 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的实际定位。原创全镇今日/明日时段表、规则/天气共享函数、计划与实况分离、点击地点和真实观察，既有自主模拟行为不变。357项测试，浏览器今日、明日雨天、地点详情、真实镜头及推进验证。下一轮优先实际可玩活动或丰富公共区域，避免连续只增加查询面板。
 
 - **v0.122.0 公共星莓花圃**：参考 [Luanti Crops](https://github.com/minetest-mods/crops) 的浇水与生长阶段，以及 [Stardew MultiFarm](https://github.com/Kn0a1ex/stardew-multifarm) 的公共与私人农田分离。原创4星币播种、不同旅人浇水、实际90分钟、进入公共互助篮的2份星莓、等待容量及可退未浇水种子；世界/个人双版本原子保护，匿名事件及私密凭证。359项测试，双模拟浏览器真实种植浇水收获领取与刷新。下一轮优先居民看见或利用真实公共生活事实（不泄露旅人身份），或者东境探索新玩法。
+
+- **v0.123.0 公共花圃亲眼见闻**：参考 [Generative Agents 感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 的附近实际观察及去重，以及 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的记忆检索。原创准确阶段/真实脚步/采收时刻、私密身份隔离、独立有界见闻及两世界模型上下文保护。362项测试及双模拟浏览器实际播种→自然目击→浇水→自然目击→查询与刷新。下一轮优先新区域探索、原有任务体验或可见NPC生活行为，不连续堆叠见闻模板。

@@ -331,7 +331,7 @@ function communityGardenAction(w,data,shared){
  if(op==="plant"){p.coins-=price;shared.communityGardenRecord={planterId:p.publicId,plantedAt:shared.minute,plantEventId:e.id}}
  else if(op==="water"){Object.assign(shared.communityGardenRecord,{wateredAt:shared.minute,waterEventId:e.id})}
  else if(op==="cancel"){p.coins+=price;Object.assign(shared.communityGardenRecord,{cancelledAt:shared.minute,cancelEventId:e.id})}
- else{shared.travelerBasket={...travelerBasketStock(shared),starberry:v.stock+q};Object.assign(shared.communityGardenRecord,{harvestedAt:shared.minute,harvestEventId:e.id})}
+ else{shared.travelerBasket={...travelerBasketStock(shared),starberry:v.stock+q};Object.assign(shared.communityGardenRecord,{harvestedAt:shared.minute,harvestEventId:e.id});residentGardenHarvestWitness(shared)}
  const own=event(w,"economy",{plant:"你播下公共星莓，支付 "+price+" 星币。",water:"你为公共星莓浇水，90游戏分钟后成熟。",harvest:"你采收了 "+q+" 份公共星莓，已全部放进互助篮。",cancel:"你退回种子费 "+price+" 星币，今日不再播种。"}[op]);
  Object.assign(own,{eventType:"communityGardenReceipt",placeId:"plaza",operation:op,evidenceIds:[e.id]});
  p.gardenReceipt={operation:op,eventId:own.id,at:shared.minute,worldEventId:e.id};
@@ -1857,11 +1857,40 @@ function residentTrailTick(w,previousMinute,traces){
   }
  }
 }
+// Public garden observations are tied to actual legal feet, daylight and
+// the same crop's authoritative event IDs. Never identify a contributor.
+function recordResidentGardenSight(w,n,phase,point,v){
+ if(!Object.hasOwn(GARDEN_SIGHT_LABELS,phase)||!v.plantEventId||residentGardenHistory(n).some(m=>m.plantEventId===v.plantEventId&&m.phase===phase))return;
+ const ids=[v.plantEventId,...(phase==="waiting"?[]:[v.waterEventId]),...(phase==="harvested"?[v.harvestEventId]:[])];
+ if(ids.some(id=>!Number.isSafeInteger(id)))return;
+ const seen=phase==="harvested"?"亲眼目睹了":("亲眼看见了"),text=(point.step?"途经广场":"在广场附近活动时")+seen+GARDEN_SIGHT_LABELS[phase]+"。";
+ const e=event(w,"gardenSight",n.name+" "+text);
+ Object.assign(e,{eventType:"residentGardenSighted",npcId:n.id,placeId:"plaza",phase,plantEventId:v.plantEventId,observedX:point.x,observedY:point.y,traceStep:point.step,evidenceIds:ids,evidenceSnapshots:w.events.filter(x=>ids.includes(x.id)&&["communityGardenPlanted","communityGardenWatered","communityGardenHarvested"].includes(x.eventType)).map(eventSnapshot)});
+ remember(n,e,text);
+}
+function residentGardenTick(w,previousMinute,traces){
+ if(!w.communityGardenRecord||w.player||w.minute-previousMinute!==30||!gardenSightWeather(previousMinute)||!gardenSightWeather(w.minute))return;
+ const v=communityGardenView(w,null),prior=communityGardenView({...w,minute:previousMinute},null);
+ if(v.stage==="empty"||v.stage!==prior.stage||v.plantEventId!==prior.plantEventId)return;
+ for(const n of w.npcs){
+  if(n.action==="rest"||n.recovery)continue;
+  const route=traces.get(n.id);
+  if(!route?.length||route.length>6||route.at(-1).x!==n.x||route.at(-1).y!==n.y||route.some((p,i)=>!mapPassable(p.x,p.y)||i&&distance(p,route[i-1])!==1))continue;
+  if(route.length===1&&(n.destination||!["work","read","socialize","wander"].includes(n.action)))continue;
+  const point=route.map((p,step)=>({...p,step,d:gardenSightDistance(p)})).filter(p=>p.d!==null&&(route.length===1||p.step>0)).sort((a,b)=>a.d-b.d||a.step-b.step)[0];
+  if(point)recordResidentGardenSight(w,n,v.stage,point,v);
+ }
+}
+function residentGardenHarvestWitness(w){
+ if(w.player||!gardenSightWeather(w.minute))return;
+ const v=communityGardenView(w,null);if(!v.harvestEventId||w.communityGardenRecord?.harvestedAt!==w.minute)return;
+ for(const n of w.npcs)if(n.action!=="rest"&&!n.recovery&&gardenSightDistance(n)!==null)recordResidentGardenSight(w,n,"harvested",{x:n.x,y:n.y,step:0},v);
+}
 function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -2046,6 +2075,11 @@ function ruleReply(w,n,q){
   const history=residentForestHistory(n).filter(r=>forestQueryMatches(r.place,q)&&n.memory.some(m=>m.type==="forestVisit"&&m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
   return history.length?{reply:history.map(r=>clockDisplay(r.at)+"，我在"+PLACES[r.place].name+"实际休闲了半小时，记录了"+(r.place==="spring"?"松泉与树影":"林间风铃")+"。").join(" "),evidenceIds:history.map(r=>r.eventId)}:{reply:"我还没有这部分东境森林的实际休闲见闻记录，不会把计划当成亲历。",evidenceIds:[]};
  }
+ if(isGardenSightQuery(q)){
+  const rows=gardenSightMemories(n,q).slice(0,3);
+  return rows.length?{reply:rows.map(m=>clockDisplay(m.at)+"，"+m.text).join(" "),evidenceIds:rows.map(m=>m.eventId)}:{reply:"我没有这类公共花圃的亲眼见闻记录；不能把其他旅人的活动或花圃计划当成我的亲历。",evidenceIds:[]};
+ }
+ if(/公共(?:星莓)?花圃|共耕花圃/.test(q)&&/怎么|如何|在哪|哪里/.test(q))return {reply:"在共享小镇星灯广场东侧，一位旅人付4游戏星币播种，另一位旅人浇水，90游戏分钟后成熟并采收到互助篮。"};
  if(isTrailSightQuery(q)){
   if(/怎么(?:做|制作|建|捐)|如何(?:制作|建|获得|捐)|在哪里制作|配方/.test(q))return {reply:"在银杏公园拾取落枝、月湾码头拾取圆石，带各1份到齿轮工坊制作拾光灯。可以在协作栏前往空灯位捐建，建成后永久保留。"};
   if(/(?:建设进度|建了几盏|全部建成|建好了吗|完工了吗)/.test(q)){const count=Object.keys(TRAIL_SLOTS).filter(id=>trailRecord(w,id)).length;return {reply:"当前世界的月湾灯道已建成 "+count+"/3 个灯位。这个进度来自小镇建设记录，并不代表我亲眼看见了每一盏灯。"}}
