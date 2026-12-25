@@ -571,7 +571,7 @@ function closeConversation(w,reason){
    changeRelationship(n,other.id,2);
    const before=residentSocialLevel(n);
    n.socialLevel=bound(before+(session.dialogue.length>=4?35:18),0,100);
-   n.lastSocial={eventId:e.id,at:w.minute,otherId:other.id,gained:n.socialLevel-before};
+   n.lastSocial={eventId:e.id,at:w.minute,otherId:other.id,gained:n.socialLevel-before,kind:"conversation"};
    (e.socialGains||=[]).push({npcId:n.id,gained:n.socialLevel-before});
   }
  }
@@ -632,6 +632,32 @@ function socialExchange(w,proposal,source){
   if(match){startConversation(w,match);return}
  }
  if(pairs.length)startConversation(w,pairs[0]);
+}
+// A short reciprocal greeting uses only real proximity. It is deliberately
+// not a full conversation, never changes relationship scores or interrupts jobs.
+const GREETING_GAIN=20,GREETING_PAIR_COOLDOWN=12,GREETING_PERSON_COOLDOWN=6;
+function neighborGreeting(w){
+ const reserved=new Set([...(w.conversation?.participants||[]).map(p=>p.id),...(w.friendMeeting?.ids||[]),...(w.socialInvitation?.ids||[])]);
+ const last=w.greetingCooldowns||{},choices=[];
+ for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){
+  const a=w.npcs[i],b=w.npcs[j],key=pairKey(a.id,b.id),level=Math.min(residentSocialLevel(a),residentSocialLevel(b));
+  if(level>SOCIAL_NEED_LOW||!eligiblePair(a,b)||mutualFriend(a,b)<0||w.turn-(last[key]??-GREETING_PAIR_COOLDOWN)<GREETING_PAIR_COOLDOWN)continue;
+  if([a,b].some(n=>reserved.has(n.id)||n.lastSocial?.at===w.minute||w.turn-(n.lastGreetingTurn??-GREETING_PERSON_COOLDOWN)<GREETING_PERSON_COOLDOWN))continue;
+  choices.push({a,b,key,level,last:last[key]??-GREETING_PAIR_COOLDOWN});
+ }
+ const choice=choices.sort((x,y)=>x.level-y.level||x.last-y.last||x.key.localeCompare(y.key))[0];
+ if(!choice)return;
+ const {a,b,key}=choice,nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2),place=nearby?PLACES[nearby].name:"小镇街道";
+ const time=w.minute%1440/60,hello=time<11?"早上好":time<18?"你好":"晚上好";
+ const lines=[{id:a.id,name:a.name,text:hello+"，"+b.name+"！见到你真好。",source:"rule",at:w.minute},{id:b.id,name:b.name,text:hello+"，"+a.name+"！今天也顺利呀。",source:"rule",at:w.minute}];
+ const e=event(w,"greeting",a.name+" 与"+b.name+"在"+place+"碰面并互相问候。");
+ Object.assign(e,{eventType:"neighborGreeting",participants:[a.id,b.id],location:nearby||null,locationLabel:place,dialogue:lines,source:"rule",socialGains:[]});
+ for(const [n,other] of [[a,b],[b,a]]){
+  const before=residentSocialLevel(n);n.socialLevel=bound(before+GREETING_GAIN,0,100);
+  n.lastGreetingTurn=w.turn;n.lastSocial={eventId:e.id,at:w.minute,otherId:other.id,gained:n.socialLevel-before,kind:"greeting"};
+  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,"我在"+place+"和"+other.name+"互相问好。");
+ }
+ w.greetingCooldowns=Object.fromEntries(Object.entries({...last,[key]:w.turn}).filter(([,turn])=>Number.isSafeInteger(turn)&&w.turn-turn<GREETING_PAIR_COOLDOWN).sort((x,y)=>y[1]-x[1]).slice(0,78));
 }
 // Keep world coordinates authoritative. A half-hour step moves at most five legal tiles.
 const NPC_STEP_TILES=5;
@@ -853,7 +879,7 @@ function archiveResidentDiaries(w,day){
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
-socialExchange(w,exchange,source);
+socialExchange(w,exchange,source);neighborGreeting(w);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -974,7 +1000,7 @@ function ruleReply(w,n,q){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
-  const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+"聊天。":""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
+  const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
  }
  const diaryQuery=q.match(/^(?:你)?(?:昨天(?:的)?(?:日记|做了什么|经历了什么)|第([1-9][0-9]{0,5})天(?:的)?日记)[？?。!！]*$/);
  if(diaryQuery){

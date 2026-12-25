@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1991,4 +1991,34 @@ test("social satisfaction old saves initialize without fake evidence and need me
  // Model didn't request a meeting: the no-extra-call need fallback uses the same validated free plans.
  installLifePlan(f.w,{decisions:rulesDecisions(f.w)},"mock",1000);advanceLife(f.w,1000);assert.equal(f.w.friendMeeting.origin,"need");
  advanceLife(f.w,8000);advanceLife(f.w,15000);advanceLife(f.w,22000);assert.ok(f.w.events.some(e=>e.meetingOrigin==="need"&&e.socialGains?.length===2));
+});
+
+test("two nearby residents can greet while another pair is talking without interrupting work, changing affinity or granting repeat contact",()=>{
+ const w=initialWorld(),[a,b,c,d]=w.npcs;w.npcs=[a,b,c,d];w.turn=5;
+ for(const n of [a,b])Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",socialLevel:50});
+ for(const n of [c,d])Object.assign(n,{x:28,y:15,location:"bakery",action:"work",socialLevel:10});
+ w.conversation={participants:[{id:a.id},{id:b.id}],phase:"continuing"};
+ const before=structuredClone(w.conversation);neighborGreeting(w);
+ const e=w.events.find(x=>x.eventType==="neighborGreeting");
+ assert.ok(e);assert.deepEqual(e.participants,[c.id,d.id]);assert.equal(e.dialogue.length,2);assert.deepEqual(w.conversation,before);
+ assert.equal(c.socialLevel,30);assert.equal(d.socialLevel,30);assert.equal(c.action,"work");assert.equal(d.action,"work");assert.equal(c.relationships[d.id],undefined);assert.equal(c.memory.at(-1).type,"greeting");assert.equal(c.lastSocial.eventId,e.id);
+ assert.match(ruleReply(w,c,"你孤单吗").reply,/互相问好/);
+ neighborGreeting(w);w.turn+=6;w.minute+=180;neighborGreeting(w);assert.equal(w.events.filter(x=>x.eventType==="neighborGreeting").length,1);
+ assert.equal(navigationFixture().classifyLifeEvent(e,false).category,"social");
+});
+test("greetings never appear for distant, resting, hostile, currently planned or well-socialized residents",()=>{
+ for(const modify of [(a,b,w)=>{b.x=1;b.y=1},(a,b,w)=>{b.action="rest"},(a,b,w)=>{b.relationships[a.id]=-1},(a,b,w)=>{w.friendMeeting={ids:[a.id,b.id]}},(a,b,w)=>{a.socialLevel=90;b.socialLevel=90}]){
+  const w=initialWorld(),[a,b]=w.npcs;w.npcs=[a,b];for(const n of [a,b])Object.assign(n,{x:19,y:7,location:"cafe",action:"work",socialLevel:20});modify(a,b,w);neighborGreeting(w);assert.ok(!w.events.some(x=>x.eventType==="neighborGreeting"));
+ }
+});
+test("seven-day benchmark reduces isolation exposure without losing work or full dialogue events",()=>{
+ const w=initialWorld(),seen=new Set(),participants=new Set();let zero=0,meanSum=0,works=0,full=0,greetings=0;
+ for(let i=0;i<336;i++){
+  advanceLife(w,1000+i*7000);
+  for(const n of w.npcs){const level=residentSocialLevel(n);zero+=Number(level===0);meanSum+=level}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")works++;if(e.kind==="social"&&e.sessionId)full++;if(e.eventType==="neighborGreeting"){greetings++;for(const id of e.participants)participants.add(id);}}
+ }
+ // v0.44 fixed same 336-tick fixture: zero=813, mean=42.18, 60 work and 71 full chats.
+ assert.ok(zero<650);assert.ok(meanSum/3360>48);assert.equal(works,60);assert.equal(full,71);
+ assert.ok(greetings>=15);assert.equal(participants.size,10);
 });

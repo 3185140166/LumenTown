@@ -52,6 +52,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"profession",placeId:e.placeId,professionDay:e.professionDay,sourceSnapshot:eventSnapshot(e)});
  }else if(e.eventType==="recoveryStarted"||e.eventType==="recoveryComplete"){
   Object.assign(m,{type:"recovery",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
+ }else if(e.eventType==="neighborGreeting"){
+  Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e)});
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
  }else if(e.eventType==="playerChat")m.type="playerChat";

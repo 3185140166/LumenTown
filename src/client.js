@@ -128,9 +128,9 @@ function conversationHTML(w){
  return "";
 }
 function eventHTML(e,meta=null,withPeople=false){
- const social=e.kind==="social"&&e.dialogue;
- const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",mail:"小镇来信",profession:"职业活动",npcMarket:"居民交易",meal:"用餐",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
- const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":e.meetingOrigin==="need"?" · 社交需求":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
+ const greeting=e.eventType==="neighborGreeting"&&Array.isArray(e.dialogue),social=e.kind==="social"&&e.dialogue;
+ const tag=greeting?"规则问候":social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",mail:"小镇来信",profession:"职业活动",npcMarket:"居民交易",meal:"用餐",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
+ const body=greeting?'<div class="social-place">'+esc(e.locationLabel||"小镇街道")+' · 短暂互相问候，不占用长会话</div>'+dialogueHTML(e.dialogue):social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":e.meetingOrigin==="need"?" · 社交需求":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  const extra=meta?' life-event '+(meta.highlight?'highlight':meta.category==="plans"?"plan":meta.scope==="mine"?"mine":""):"";
  const status=meta?'<b class="event-status">'+esc(meta.label)+'</b> · ':"";
  const people=withPeople&&meta?meta.participants.map(id=>W.npcs.find(n=>n.id===id)).filter(Boolean).map(n=>'<button data-event-observe="'+esc(n.id)+'" aria-label="观察'+esc(n.name)+'">观察 '+esc(n.name)+'</button>').join(""):"";
@@ -357,7 +357,7 @@ function professionHTML(w,n){
 }
 function residentSocialHTML(n){
  const v=residentSocialView(n),m=v.lastSocial,other=m&&W.npcs.find(a=>a.id===m.otherId),meet=W.friendMeeting?.origin==="need"&&W.friendMeeting.ids.includes(n.id);
- return '<section class="need-card '+(v.needsCompany?"hungry":"")+'"><div class="row"><b>💬 社交满足</b><strong>'+v.level+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民社交满足度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.level+'"><i style="width:'+v.level+'%"></i></div><small>'+(v.needsCompany?"想找邻居聊聊 · 双方有空且路线可行时主动会面":"有实际双向交流才会恢复满足度")+'</small>'+(meet?'<p class="tiny">主动会面 · '+esc(sites[W.friendMeeting.destination]?.name||"小镇")+' · '+(W.friendMeeting.phase==="talking"?"正在交谈":"尚未抵达")+' · #'+W.friendMeeting.eventId+'</p>':'')+(other?'<p class="tiny">最近实际交流：'+esc(other.name)+' · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+'</section>';
+ return '<section class="need-card '+(v.needsCompany?"hungry":"")+'"><div class="row"><b>💬 社交满足</b><strong>'+v.level+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民社交满足度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.level+'"><i style="width:'+v.level+'%"></i></div><small>'+(v.needsCompany?"想找邻居聊聊 · 双方有空且路线可行时主动会面":"实际双向交流或邻里问候可恢复满足度")+'</small>'+(meet?'<p class="tiny">主动会面 · '+esc(sites[W.friendMeeting.destination]?.name||"小镇")+' · '+(W.friendMeeting.phase==="talking"?"正在交谈":"尚未抵达")+' · #'+W.friendMeeting.eventId+'</p>':'')+(other?'<p class="tiny">最近实际'+(m.kind==="greeting"?"问候":"交流")+'：'+esc(other.name)+' · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+'</section>';
 }
 function residentNeedHTML(n){
  const v=residentNeedView(n),m=v.lastMeal;return '<section class="need-card '+(v.hungry?"hungry":"")+'"><div class="row"><b>🍽 饱腹</b><strong>'+v.satiety+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.satiety+'"><i style="width:'+v.satiety+'%"></i></div><small>'+(v.hungry?"需要用餐 · 有库存、星币和空闲时间才会采购":"饱腹会随活动下降，实际用餐后恢复")+'</small>'+(m?'<p class="tiny">最近用餐：'+(m.source==="bread"?"蜜果面包":"每日家中简餐")+' · +'+m.gained+' 饱腹 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+'</section>';
@@ -659,11 +659,16 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
 const actorLabels=new Map();
+let greetingWorld=null,greetingIds=new Set();
+function currentGreetingIds(w){
+ if(w!==greetingWorld){greetingWorld=w;greetingIds=new Set((w?.events||[]).filter(e=>e.at===w.minute&&e.eventType==="neighborGreeting").flatMap(e=>e.participants||[]))}
+ return greetingIds;
+}
 function actorLabel(n,x,y){
  let el=actorLabels.get(n.id);
  if(!el){el=document.createElement("span");el.className="actor-name";$("mapLabels").append(el);actorLabels.set(n.id,el)}
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
- const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,name=(watching?"◎ ":talking?"💬 ":invited?"🤝 ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
+ const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
@@ -673,7 +678,7 @@ function layoutMapLabels(now){
  const host=$("mapLabels"),box=host.getBoundingClientRect(),labels=[];
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
- for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
+ for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
  const reserve=[$("questMarker"),farmLabel].filter(el=>!el.hidden).map(bounds);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
