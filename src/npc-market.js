@@ -67,7 +67,7 @@ function residentNeedView(n){
 
 // A real player-owned meal may address actual hunger, at most once per day
 // per resident per world. Player money, resident market stock and wages stay independent.
-const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65,mushroomSoup:55});
+const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65,mushroomSoup:55,herbFishStew:75});
 function travelerMealName(m){return Object.hasOwn(TRAVELER_MEALS,m?.itemId)?ITEMS[m.itemId].name:ITEMS.honeyBread.name}
 function shareMealView(w,n,id="honeyBread"){
  const valid=Object.hasOwn(TRAVELER_MEALS,id),satiety=residentSatiety(n),held=valid&&Number.isSafeInteger(w?.player?.inventory?.[id])?Math.max(0,w.player.inventory[id]):0;

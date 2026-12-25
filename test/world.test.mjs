@@ -913,7 +913,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,19);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,20);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -4170,4 +4170,31 @@ test("work conversation refuses uncompleted, mismatched, previous-day and privat
   const f=make();change(f);advance(f.w,f.plans,"rule");assert.equal(f.w.conversation?.workExchange,undefined);assert.ok(!f.w.events.some(e=>e.workExchange));
  }
  const f=make();advance(f.w,f.plans,"rule");assert.equal(f.w.conversation?.workExchange?.day,0);assert.deepEqual(f.w.conversation.topic.evidenceIds,[2]);assert.match(f.w.conversation.dialogue[2].text,/研读故事集/);
+});
+
+test("herb fish stew combines a real catch and seasonal herb at an authorized kitchen, retains discovery and feeds one hungry resident",()=>{
+ const w=initialWorld(),craft=()=>economyAction(w,{operation:"craft",recipe:"herbFishStew"});
+ movePlayer(w,{x:56,y:12});gatherAction(w,{node:"mint"});assert.equal(w.player.inventory.pineMint,1);assert.throws(craft,/柜台/);
+ movePlayer(w,{x:17,y:25});fishAction(w,{operation:"cast",spot:"harbor",item:"moonbass"});advanceLife(w,1000);advanceLife(w,8000);fishAction(w,{operation:"reel",spot:"harbor"});assert.equal(w.player.inventory.moonbass,1);
+ movePlayer(w,{x:19,y:7});craft();assert.deepEqual(w.player.inventory,{herbFishStew:1});assert.equal(w.player.coins,30);assert.throws(craft,/缺少/);
+ assert.equal(collectionView(w).badges.find(b=>b.id==="herbFish").earned,true);
+ const n=w.npcs[0];Object.assign(n,{x:19,y:7,location:"cafe",destination:null,recovery:null,action:"socialize",satiety:90});assert.throws(()=>shareMealAction(w,{npc:n.id,item:"herbFishStew"}),/不需要/);
+ n.satiety=10;assert.equal(mealNeedsBoard(w).held,1);assert.equal(shareMealView(w,n,"herbFishStew").gain,75);shareMealAction(w,{npc:n.id,item:"herbFishStew"});assert.equal(n.satiety,85);assert.equal(n.lastMeal.itemId,"herbFishStew");assert.equal(w.player.inventory.herbFishStew,undefined);assert.ok(collectionView(w).entries.find(e=>e.id==="herbFishStew").count===1);
+ const meal=w.events.find(e=>e.eventType==="travelerMeal");assert.equal(meal.satietyGained,75);assert.match(ruleReply(w,n,"你饿吗").reply,/月湾香草鱼煲/);assert.deepEqual(ruleReply(w,n,"你饿吗").evidenceIds,[meal.id]);
+ n.satiety=5;w.player.inventory.honeyBread=1;assert.throws(()=>shareMealAction(w,{npc:n.id,item:"honeyBread"}),/今日已/);
+});
+
+test("public herb fish stew recipe is private and competing meal types share the same atomic daily slot",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest"];for(const id of ids)await call("/api/state?world=public",id);
+ const state=async id=>(await call("/api/state?world=public",id)).j;
+ const body=(s,type,x)=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...x});
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',19,'$.player.y',7,'$.player.inventory.moonbass',1,'$.player.inventory.pineMint',1) WHERE user_id='owner'").bind().run();
+ let a=await state("owner"),request=body(a,"economy",{operation:"craft",recipe:"herbFishStew"});const recipes=await Promise.all([call("/api/action","owner",request),call("/api/action","owner",request)]);
+ assert.deepEqual(recipes.map(r=>r.status).sort(),[200,409]);a=await state("owner");assert.deepEqual(a.world.player.inventory,{herbFishStew:1});assert.equal((await state("guest")).world.player.inventory.herbFishStew,undefined);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].satiety',10) WHERE id=1").bind().run();
+ for(const id of ids)await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7) WHERE user_id=?").bind(id).run();
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.inventory.honeyBread',1) WHERE user_id='guest'").bind().run();
+ const states=await Promise.all(ids.map(state)),items=["herbFishStew","honeyBread"],results=await Promise.all(ids.map((id,i)=>call("/api/action",id,body(states[i],"shareMeal",{npc:"bai",item:items[i]}))));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);const winner=results[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(state));
+ assert.equal(views[winner].world.npcs[0].satiety,winner===0?85:50);assert.equal(views[winner].world.player.inventory[items[winner]],undefined);assert.equal(views[loser].world.player.inventory[items[loser]],1);assert.equal(views[loser].world.events.filter(e=>e.eventType==="mealContribution").length,0);assert.equal(views[winner].model.globalUsed,0);
 });

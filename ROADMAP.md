@@ -236,3 +236,5 @@
 - **v0.111.0 多人旅人互助篮**：参考 [simple_protection](https://github.com/SmallJoker/simple_protection) 的共享箱交换机制与 [Valheim DvergerAutomation](https://github.com/MidnightsFX/Valheim_DvergerAutomation) 的多人单一库存协调，原创星灯广场3种实际物品、6份有限库存、每日每人存取各一次、双存档原子转移，匿名世界事件独立于个人凭证，地图与协作栏同步。336项测试及隔离本地双模拟身份实际赠与/领取通过，0真实API。后续可扩展社区协作及NPC真实社会行为，不添加可复制物品或交易套利。
 
 - **v0.112.0 居民真实今日工作分享**：参考 [AI Town 的会话记忆](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 与 [Generative Agents 的相关事件检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py)，原创已完成职业事件驱动的自然闲聊续句、按对每日一次、直接证据快照与共同记忆，保护既有天气、节庆、邀约、模型对话和权威行为。338项测试；28日82条真实分享，原职业/贸易/会话等指标不变，实际浏览器自然会话及刷新通过。下一轮可考虑真实生活资源或社区职业协作，不添加无证据的行动。
+
+- **v0.113.0 月湾香草鱼煲**：参考 [Ethereal 鱼类与烹饪](https://github.com/AntumLuanti/mod-ethereal) 和 [Luanti food](https://github.com/rubenwardy/food) 的跨来源原料配方。原创鲈鱼与东境时令薄荷的料理，连接地图探索、真实捕捞、厨房、饥饿居民援助及长期记忆，复用共享每日限额与存档原子机制、20项图鉴及13项成就。340项测试与隔离浏览器实际全流程通过，0真实API。下一轮优先让居民生活与玩家的供货协作具备新的可观察机制，或者优化大地图导航与探索的必要痛点。
