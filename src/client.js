@@ -386,7 +386,7 @@ function recipeHTML(bag,recipe){
  const available=!busy&&at&&!state.missing.length&&!state.full;
  const ingredients=Object.entries(recipe.inputs).map(([id,count])=>{const have=bag[id]||0,def=ITEMS[id];return '<div class="recipe-ingredient '+(have>=count?"supplied":"missing")+'"><span class="recipe-icon" aria-hidden="true">'+def.icon+'</span><b>'+def.name+'</b><span>'+(have>=count?"✓ ":"缺少 · ")+have+'/'+count+'</span></div>'}).join("");
  const message=playerTraveling()?"正在行走，抵达后即可制作":state.full?item.name+"背包已满":state.missing.length?"原料不足，补齐后即可制作":!at?"在"+recipe.station+"附近 3 格内可以制作":"原料齐全 · 可以制作";
- return '<section class="recipe-card '+(recipe.place==="tea"?"tea-recipe":"")+'" data-recipe-card="'+recipe.output+'"><div class="recipe-heading"><span class="recipe-result" aria-hidden="true">'+item.icon+'</span><div><span class="eyebrow">'+recipe.label+' · '+recipe.station+'</span><h3>'+item.name+'</h3><p>'+(recipe.output==="riverSoup"?"餐食援助：实际饱腹 +65（上限100） · 好感 +2":("手工礼物：好感 +"+item.gift+"，偏好此礼物的居民 +"+item.favoriteGift))+'</p></div></div><div class="recipe-ingredients">'+ingredients+'</div><p class="recipe-story">'+recipe.story+'</p><div class="actions"><button data-economy-go="'+recipe.place+'" '+(busy||playerTraveling()?"disabled":"")+'>前往'+recipe.station+'制作</button><button class="primary" data-economy="craft" data-recipe="'+recipe.output+'" '+(available?"":"disabled")+'>'+(recipe.place==="tea"?"冲泡":recipe.place==="cafe"?"熬制":"制作")+item.name+' ×1</button></div><p class="recipe-status">'+message+'</p><p class="tiny">已拥有'+item.name+'：'+(bag[recipe.output]||0)+'/'+item.max+(recipe.output==='riverSoup'?' · 在附近居民的餐食援助中分享。':' · 选中附近居民即可赠送。')+'</p></section>';
+ return '<section class="recipe-card '+(recipe.place==="tea"?"tea-recipe":"")+'" data-recipe-card="'+recipe.output+'"><div class="recipe-heading"><span class="recipe-result" aria-hidden="true">'+item.icon+'</span><div><span class="eyebrow">'+recipe.label+' · '+recipe.station+'</span><h3>'+item.name+'</h3><p>'+(recipe.output==="riverSoup"?"餐食援助：实际饱腹 +65（上限100） · 好感 +2":("手工礼物：好感 +"+item.gift+"，偏好此礼物的居民 +"+item.favoriteGift))+'</p></div></div><div class="recipe-ingredients">'+ingredients+'</div><p class="recipe-story">'+recipe.story+'</p><div class="actions"><button data-economy-go="'+recipe.place+'" '+(busy||playerTraveling()?"disabled":"")+'>前往'+recipe.station+(recipe.output==='pineMintTea'?'冲泡松泉清茶':'制作')+'</button><button class="primary" data-economy="craft" data-recipe="'+recipe.output+'" '+(available?"":"disabled")+'>'+(recipe.place==="tea"?"冲泡":recipe.place==="cafe"?"熬制":"制作")+item.name+' ×1</button></div><p class="recipe-status">'+message+'</p><p class="tiny">已拥有'+item.name+'：'+(bag[recipe.output]||0)+'/'+item.max+(recipe.output==='riverSoup'?' · 在附近居民的餐食援助中分享。':' · 选中附近居民即可赠送。')+'</p></section>';
 }
 function bagHTML(){
  const bag=W.player.inventory||{},items=Object.entries(ITEMS).filter(([id])=>bag[id]>0);
@@ -684,14 +684,14 @@ function gatheringHTML(){
   const ingredientText=Object.entries(item.inputs).map(([material,n])=>ITEMS[material].icon+" "+ITEMS[material].name+" "+(bag[material]||0)+"/"+n).join(" · ");
   return '<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>'+ingredientText+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+' · 无星币费用</p></div><button class="primary" data-house-craft="'+id+'" '+(allow&&atShop&&hasMaterials&&h.owned[id]<item.max?"":"disabled")+'>制作'+item.name+'</button></div><p class="tiny">'+(h.owned[id]>=item.max?"已经拥有最多"+item.max+"件"+item.name+"。":!hasMaterials?"请先收齐材料。":atShop?"材料齐全，已到工坊附近。":"材料齐全，前往工坊3格内即可制作。")+'</p>';
  }).join("")+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊制作</button></div>';
- return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱，在齿轮工坊制作拾光灯和林语风铃。</p>'+gatherView(W).map(v=>{
-  const item=ITEMS[v.item],status=v.record?"今日已采集 · 明天恢复":v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
-  return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
+ return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝和松泉薄荷。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱；松泉薄荷仅春夏晴天或多云白天可采，可到茶亭制作松泉清茶。</p>'+gatherView(W).map(v=>{
+  const item=ITEMS[v.item],status=v.record?"今日已采集 · 下次开放日恢复":!v.available?v.reason:v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
+  return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow&&v.available?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.available&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
  }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'<div class="actions"><button data-collection-tab="coop">查看月湾灯道共建</button></div></section>';
 }
 async function goGather(id){
  if(!W||busy||playerTraveling()||!Object.hasOwn(GATHER_NODES,id))return;
- const v=GATHER_NODES[id],path=mapLegalRadiusRoute(W.player,v,3);
+ const v=GATHER_NODES[id],availability=gatherAvailability(id,W.minute);if(!availability.available){show(availability.reason);return}const path=mapLegalRadiusRoute(W.player,v,3);
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已到采集点附近");return}
  const d=path.at(-1);setView("follow");await act("move",d);
 }
@@ -969,7 +969,7 @@ document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour
 document.querySelectorAll("[data-guide-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.guideGo];if(W&&p&&!busy&&!playerTraveling()){setView("follow");act("move",{x:p.x,y:p.y})}});
 document.querySelectorAll("[data-forest-invite]").forEach(b=>b.onclick=()=>act("forestInvite",{npc:selected,place:b.dataset.forestInvite}));
 document.querySelectorAll("[data-guide-observe]").forEach(b=>b.onclick=()=>observeResident(b.dataset.guideObserve));
-document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="teaRecipe"||t==="soupRecipe"){setTab("bag");document.querySelector(t==="teaRecipe"?'[data-recipe-card="starberryTea"]':'[data-recipe-card="riverSoup"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
+document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="teaRecipe"||t==="soupRecipe"||t==="mintRecipe"){setTab("bag");document.querySelector(t==="teaRecipe"?'[data-recipe-card="starberryTea"]':t==="mintRecipe"?'[data-recipe-card="pineMintTea"]':'[data-recipe-card="riverSoup"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
 if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:sites.plaza.x,y:sites.plaza.y})};
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
 document.querySelectorAll("[data-observe-npc]").forEach(b=>b.onclick=()=>{if(mapView==="resident"&&observedNPC===b.dataset.observeNpc){setView("follow");renderPanel()}else observeResident(b.dataset.observeNpc)});
@@ -1382,13 +1382,14 @@ function drawFarmPlot(){
 const gatherLabels=Object.fromEntries(Object.keys(GATHER_NODES).map(id=>{const el=document.createElement("span");el.className="farm-map-label";el.hidden=true;$("mapLabels").append(el);return [id,el]}));
 function drawGatherNodes(){
  for(const [id,node] of Object.entries(GATHER_NODES)){
-  const x=node.x*T,y=node.y*T,collected=!!gatherRecord(W.player,id,W.minute);
+  const x=node.x*T,y=node.y*T,collected=!!gatherRecord(W.player,id,W.minute),available=gatherAvailability(id,W.minute).available,empty=collected||!available;
   const el=gatherLabels[id],sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
   el.hidden=tab!=="house"||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
-  if(!el.hidden){el.style.left="clamp(80px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 80px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"明日恢复":"可采集");if(el.textContent!==name)el.textContent=name}
-  rect(ctx,x+2,y+22,28,8,collected?"#78836b":"#516246");rect(ctx,x+4,y+24,24,4,collected?"#88917a":"#a5cea0");
-  if(collected)continue;
+  if(!el.hidden){el.style.left="clamp(80px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 80px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"今日已采集":!available?"暂未开放":"可采集");if(el.textContent!==name)el.textContent=name}
+  rect(ctx,x+2,y+22,28,8,empty?"#78836b":"#516246");rect(ctx,x+4,y+24,24,4,empty?"#88917a":"#a5cea0");
+  if(empty)continue;
   if(id==="wood"){rect(ctx,x+8,y+12,5,12,"#9c6843");rect(ctx,x+12,y+9,6,15,"#c8985a");rect(ctx,x+17,y+13,5,9,"#846148")}
+  else if(id==="mint"){rect(ctx,x+12,y+10,4,14,"#45784f");rect(ctx,x+7,y+8,9,5,"#8fdbba");rect(ctx,x+16,y+13,8,5,"#74c591");rect(ctx,x+10,y+4,8,4,"#c2f2ca");rect(ctx,x+7,y+16,7,4,"#9ee0bd")}
   else if(id==="fiber"){rect(ctx,x+6,y+17,20,5,"#7c6544");rect(ctx,x+8,y+8,4,12,"#b4c47b");rect(ctx,x+14,y+6,4,14,"#7cc4a1");rect(ctx,x+20,y+10,4,11,"#b8db95");rect(ctx,x+5,y+6,10,4,"#d7ddb0");rect(ctx,x+18,y+7,9,4,"#d7ddb0");rect(ctx,x+7,y+15,18,3,"#d9bb83")}
   else{rect(ctx,x+5,y+15,19,9,"#667d9a");rect(ctx,x+9,y+11,12,12,"#aac4d8");rect(ctx,x+12,y+13,5,3,"#eef7fa")}
   rect(ctx,x+14,y+3,4,6,"#fff0a8");rect(ctx,x+12,y+5,8,2,"#fff0a8");

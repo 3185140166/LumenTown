@@ -192,3 +192,5 @@
 - **v0.89.0 友谊小聚**：参考 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的状态/地点/事件条件与 [Event Repeater](https://github.com/MissCoriel/Event-Repeater) 的一次性事件及话题选择。原创读信、可通行近距离、职业完成、地点休闲及状态门槛，三种小聚各两话题，实际地点/日期/发言/个人好感保留；双版本提交验证，不打断共享 NPC 日程，293项测试及隔离浏览器真实小聚与刷新。下一轮可考虑探索拓展或地图任务提示优化。
 
 - **v0.90.0 友谊机会导航**：参考 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的真实居民位置提示与 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的当前状态可见性，原创地图顶部紧凑机会卡、明确等待原因、实时合法步行距离、服务端双版本验证及手动前往；查看不移动，不干扰原任务及居民日程。294项测试、隔离浏览器从等待→实际空闲→主动前往→完成和隐藏。下一轮优先考虑地图探索及生活系统深度，而非重复增加相同类型的界面。
+
+- **v0.91.0 季节性东境香草与清茶**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的区域植物与原料配方，以及 [Professions](https://github.com/daleao/sdv/blob/main/Professions/README.md) 的采集物可见性，原创春夏晴/多云白天松泉薄荷、每角色每日一次、雨雪/夜间/秋冬状态、共享日历版本原子保护；松泉清茶用薄荷与星莓，白曦和汐舟偏好，图鉴17种与11项成就，存储兼容。296项测试，隔离浏览器采集、烘焙之外的茶饮制作赠礼、真实雨天限制。下一轮继续扩充季节性玩法或地图互动。

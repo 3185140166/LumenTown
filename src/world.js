@@ -402,12 +402,13 @@ function gatherAction(w,data){
  const v=gatherView(w).find(r=>r.id===data.node);
  if(!v.near)throw Error("请沿可通行路线走到采集点3格内。");
  if(v.record)throw Error("今天已经采集过，明天再来。");
+ if(!v.available)throw Error(v.reason);
  const held=p.inventory?.[v.item]??0;
  if(!Number.isSafeInteger(held)||held<0||held>=ITEMS[v.item].max)throw Error("背包已满或物品数量无效。");
  recordCollection(p,v.item,1);
  p.inventory={...p.inventory,[v.item]:held+1};
  const e=event(w,"house","在"+PLACES[v.place].name+"采集"+ITEMS[v.item].name+" ×1。");
- Object.assign(e,{eventType:"naturalMaterialGathered",placeId:v.place,nodeId:v.id,itemId:v.item,quantity:1});
+ Object.assign(e,{eventType:"naturalMaterialGathered",placeId:v.place,nodeId:v.id,itemId:v.item,quantity:1,...(v.seasonal?{season:climateAt(w.minute).season,weather:climateAt(w.minute).weather}:{})});
  p.gathered={...Object.fromEntries(gatherView(w).filter(r=>r.record).map(r=>[r.id,r.record])),[v.id]:{day:Math.floor(w.minute/1440),at:w.minute,eventId:e.id}};
  return e.text;
 }

@@ -14,6 +14,8 @@ const ITEMS=Object.freeze({
  fallenwood:Object.freeze({name:"银杏落枝",icon:"🪵",description:"银杏公园地面自然落下的小枝，可用于工坊制作，不砍伐树木。",max:20}),
  riverstone:Object.freeze({name:"月湾圆石",icon:"🪨",description:"码头岸边的光滑鹅卵石，可用于工坊制作。",max:20}),
  windfiber:Object.freeze({name:"风铃藤丝",icon:"🌿",description:"风铃林地中自然脱落的柔韧藤丝，用于制作林语风铃，不伤害植株。",max:20}),
+ pineMint:Object.freeze({name:"松泉薄荷",icon:"🌿",description:"东境松语泉旁的季节性香草，春夏晴天或多云的白天可采集，可储藏并冲泡清茶。",max:20}),
+ pineMintTea:Object.freeze({name:"松泉清茶",icon:"🍵",description:"一份松泉薄荷与一颗星莓冲泡的原创清茶，可赠送居民；白曦与汐舟尤其喜爱。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["bai","xi"])}),
  windflower:Object.freeze({name:"风铃花",icon:"🪻",description:"青禾在东境育种计划中培育的观赏花卉，可出售或赠礼，青禾尤其喜爱。",sellPrice:5,max:20,gift:4,favoriteGift:8,favorites:Object.freeze(["qing"])}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
@@ -38,6 +40,7 @@ function cropView(w){
 const RECIPES=Object.freeze({
  starberryTart:Object.freeze({name:"星莓挞",place:"bakery",station:"面包房",label:"烘焙制作",verb:"烘焙",story:"收获星莓，再购买蜜果面包，制作成更特别的礼物。制作仅消耗原料，不另收星币。",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1}),
  starberryTea:Object.freeze({name:"星莓茶",place:"tea",station:"林间茶亭",label:"清泉冲泡",verb:"冲泡",story:"带一颗成熟星莓到南部林间茶亭，使用常驻茶具和免费的清泉水冲泡。无需等居民值班，不另收星币。",inputs:Object.freeze({starberry:1}),output:"starberryTea",quantity:1}),
+ pineMintTea:Object.freeze({name:"松泉清茶",place:"tea",station:"林间茶亭",label:"东境风味",verb:"冲泡",story:"春夏晴天或多云的白天，在松语泉旁采集一份松泉薄荷；带一颗星莓，在林间茶亭用常驻茶具冲泡。白曦与汐舟尤其喜爱，已采原料不受季节限制。",inputs:Object.freeze({pineMint:1,starberry:1}),output:"pineMintTea",quantity:1}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",place:"cafe",station:"云朵咖啡馆",label:"暖汤料理",verb:"熬制",story:"钓一条星池银鱼、收获一根日光萝卜，到咖啡馆使用常驻料理台熬汤。仅消耗原料，可分享给饥饿居民恢复65饱腹。",inputs:Object.freeze({silverfish:1,sunroot:1}),output:"riverSoup",quantity:1})
 });
 function recipeStatus(bag,recipe){
@@ -110,7 +113,9 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"fallenwood",group:"自然材料",hint:"在银杏公园捡拾自然落枝。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"riverstone",group:"自然材料",hint:"在月湾码头拾取圆石。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"windfiber",group:"自然材料",hint:"到东境风铃林地东南侧采集自然脱落的藤丝。",tab:"house",action:"打开采集"}),
- Object.freeze({id:"windflower",group:"农作物",hint:"完成青禾的林间育种计划后，在个人农田播种。",tab:"farm",action:"前往农田"})
+ Object.freeze({id:"windflower",group:"农作物",hint:"完成青禾的林间育种计划后，在个人农田播种。",tab:"farm",action:"前往农田"}),
+ Object.freeze({id:"pineMint",group:"自然材料",hint:"春夏晴天或多云的白天，在松语泉东南石径旁采集。",tab:"house",action:"打开采集"}),
+ Object.freeze({id:"pineMintTea",group:"料理",hint:"在林间茶亭用一份松泉薄荷和一颗星莓冲泡。",tab:"bag",action:"打开制作"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -134,7 +139,8 @@ function collectionView(w){
   badge("gardener","丰收园艺师","发现三种基础农作物","🌼",["starberry","sunroot","moonflower"].filter(id=>n(id)>0).length,3,"farm"),
   badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag"),
   badge("specialFishing","逐雨追星","收集雨纹鲤与星夜鳗","🌙",Number(n("raincarp")>0)+Number(n("stareel")>0),2,"fish"),
-  badge("windArtisan","林间工匠","亲手制作第一件林语风铃","🎐",houseView(w).owned.windChime,1,"house")
+  badge("windArtisan","林间工匠","亲手制作第一件林语风铃","🎐",houseView(w).owned.windChime,1,"house"),
+  badge("pineTea","松泉茶香","首次获得松泉清茶","🍵",n("pineMintTea"),1,"bag")
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
@@ -414,8 +420,15 @@ const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",r
 const GATHER_NODES=Object.freeze({
  wood:Object.freeze({x:6,y:27,place:"park",item:"fallenwood"}),
  stone:Object.freeze({x:19,y:27,place:"harbor",item:"riverstone"}),
- fiber:Object.freeze({x:57,y:31,place:"forest",item:"windfiber"})
+ fiber:Object.freeze({x:57,y:31,place:"forest",item:"windfiber"}),
+ mint:Object.freeze({x:56,y:12,place:"spring",item:"pineMint",seasonal:true})
 });
+function gatherAvailability(id,minute){
+ if(!Object.hasOwn(GATHER_NODES,id))return {available:false,reason:"未知采集点"};
+ if(!GATHER_NODES[id].seasonal)return {available:true,reason:""};
+ const c=climateAt(minute),reason=!["spring","summer"].includes(c.season)?"秋冬休眠 · 等待春夏":c.night?"夜间休眠 · 白天再来":!["clear","cloud"].includes(c.weather)?"雨雪天气 · 晴天或多云再来":"";
+ return {available:!reason,reason};
+}
 function gatherRecord(p,id,minute){
  const day=Math.floor(minute/1440),raw=p.gathered?.[id];
  return raw?.day===day&&Number.isSafeInteger(raw.at)&&raw.at>=day*1440&&raw.at<=minute&&Number.isSafeInteger(raw.eventId)&&raw.eventId>0?raw:null;
@@ -425,7 +438,7 @@ function gatherView(w){
  return Object.entries(GATHER_NODES).map(([id,node])=>{
   const record=gatherRecord(p,id,w.minute);
   const near=Math.abs(p.x-node.x)+Math.abs(p.y-node.y)<=3&&mapRoute(p,node)?.length<=3;
-  return {id,...node,record,near,held:collectionCount(p.inventory?.[node.item]),full:collectionCount(p.inventory?.[node.item])>=ITEMS[node.item].max};
+  return {id,...node,record,near,...gatherAvailability(id,w.minute),held:collectionCount(p.inventory?.[node.item]),full:collectionCount(p.inventory?.[node.item])>=ITEMS[node.item].max};
  });
 }
 const FURNITURE=Object.freeze({
