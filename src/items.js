@@ -816,6 +816,8 @@ function postcardNear(w,n){
  const route=w?.player&&n&&mapRoute(w.player,n);return !!route&&route.length<=3;
 }
 function storyContext(w,n){
+ if(n.id===SOUP_STORY.npc){const v=soupStoryView(w);return v?{id:v.id,title:v.title,status:v.status,...(v.shareEventId?{recipient:v.recipientName,gain:v.gain,shareEventId:v.shareEventId}:{}),...(v.completionEventId?{completionEventId:v.completionEventId}:{})}:undefined;}
+
  if(n.id===FOREST_STORY.npc){const v=forestStoryView(w);return v?{id:v.id,title:v.title,status:v.status,observed:v.count,seedUnlocked:v.status==="complete",...(v.completionEventId?{completionEventId:v.completionEventId}:{})}:undefined;}
  if(n.id===HOME_STORY.npc){const v=homeStoryView(w);return v?{id:v.id,title:v.title,status:v.status,...(v.craftEventId?{craftEventId:v.craftEventId}:{}),...(v.completionEventId?{completionEventId:v.completionEventId}:{})}:undefined;}
  if(n.id===POSTCARD_STORY.npc){const p=postcardView(w);return p?{id:p.id,title:p.title,status:p.status,...(p.status==="complete"?{scenes:p.selected.map(s=>({title:s.title,place:s.name,observedAt:s.record.at,eventId:s.record.eventId}))}:{})}:undefined;}
@@ -909,4 +911,17 @@ function travelBookmarkHistory(w){
 function travelBookmarkView(w){
  const saved=travelBookmarkHistory(w),p=w.player,here=saved.some(r=>r.x===p.x&&r.y===p.y);
  return {count:saved.length,cap:TRAVEL_BOOKMARK_CAP,here,canSave:!here&&saved.length<TRAVEL_BOOKMARK_CAP&&mapPassable(p.x,p.y),entries:saved.map(r=>({...r,steps:mapRoute(p,r)?.length??null}))};
+}
+
+
+// Blue's story only advances on the corresponding actual transactions.
+const SOUP_STORY=Object.freeze({id:"warm-soup-story",npc:"lan",title:"蓝团的一碗暖汤",item:"riverSoup",reward:12,relation:6,opening:"蓝团想让每位居民在忙碌一天后都能吃上一口暖汤。请亲手制作一份暖湾鱼汤，给一位真正饥饿的居民分享，再回来告诉蓝团。" });
+function soupStoryView(w){
+ if(!w?.player)return null;
+ const r=w.player.soupStory,validId=id=>Number.isSafeInteger(id)&&id>0,validAt=t=>Number.isSafeInteger(t)&&t>=0&&t<=w.minute;
+ const accepted=r?.id===SOUP_STORY.id&&validId(r.acceptedEventId)&&validAt(r.acceptedAt);
+ const cooked=accepted&&validId(r.craftEventId)&&r.craftEventId>r.acceptedEventId&&validAt(r.craftedAt)&&r.craftedAt>=r.acceptedAt;
+ const shared=cooked&&validId(r.shareEventId)&&r.shareEventId>r.craftEventId&&validId(r.mealEventId)&&validAt(r.sharedAt)&&r.sharedAt>=r.craftedAt&&w.npcs?.some(n=>n.id===r.recipient)&&Number.isSafeInteger(r.gain)&&r.gain>0&&r.gain<=65;
+ const done=shared&&r.status==="complete"&&validId(r.completionEventId)&&r.completionEventId>r.shareEventId&&validAt(r.completedAt)&&r.completedAt>=r.sharedAt;
+ return {...SOUP_STORY,status:done?"complete":shared?"shared":cooked?"cooked":accepted?"accepted":"available",held:collectionCount(w.player.inventory?.riverSoup),...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(cooked?{craftEventId:r.craftEventId,craftedAt:r.craftedAt}:{}),...(shared?{shareEventId:r.shareEventId,sharedAt:r.sharedAt,recipient:r.recipient,recipientName:w.npcs.find(n=>n.id===r.recipient).name,gain:r.gain,mealEventId:r.mealEventId}:{}),...(done?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
 }

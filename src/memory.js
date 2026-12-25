@@ -17,7 +17,7 @@ function bookStatus(m){
 }
 function memoryTier(m){
  if(bookStatus(m))return "quest";
- if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
+ if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
  if(m?.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId)return "friendship";
  if(m?.type==="gift"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(ITEMS,m.itemId)&&ITEMS[m.itemId].gift)return m.itemId==="windflower"?"gift":m.itemId==="starberryTart"?"giftTart":m.itemId==="starberryTea"?"giftTea":"giftOther";
@@ -57,7 +57,7 @@ function remember(n,e,summary){
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
  if(e.eventType==="questAccepted"||e.eventType==="questCompleted"){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
- }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id].includes(e.storyId)){
+ }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(e.storyId)){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
  }else if(e.eventType==="courierDelivered"&&COURIER_LETTERS.some(l=>l.id===e.courierId&&l.npc===n.id)){
   Object.assign(m,{type:"courier",courierId:e.courierId,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,1)});
@@ -133,6 +133,7 @@ function isFriendshipMomentQuery(q){return /友谊小聚|花草小聚|甜点小�
 function friendshipMomentMemories(n,q=""){const named=[["花草小聚","qing"],["甜点小聚","mi"],["茶话小聚","cheng"]].filter(([label])=>q.includes(label));if(named.length&&!named.some(([,id])=>id===n.id))return [];return (n.memory||[]).filter(m=>m.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
 function isWindflowerGiftQuery(q){return /风铃花/.test(q)&&/送|赠|礼物|收过|收到|收下/.test(q)&&/记得|记不记得|曾经|以前|上次|收过|收到|我送|我赠|收下|送过/.test(q)&&!/怎么|如何|哪里|在哪|能不能|可以|想送|送什么|种子/.test(q)}
 function windflowerGiftMemories(n){return (n.memory||[]).filter(m=>m.type==="gift"&&m.itemId==="windflower"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
+function isSoupStoryQuery(q){return /蓝团.{0,8}暖汤|暖汤故事|一碗暖汤/.test(normalizeMemoryText(q))}
 function isForestStoryQuery(q){return /林间育种|东境育种|风铃花种子|青禾.{0,8}育种/.test(normalizeMemoryText(q))}
 function isCoastExperienceQuery(q){return /星潮灯塔|月影芦苇滩|南境潮岸|灯塔|芦苇滩/.test(q)&&/去过|到过|见过|记得|见闻|观察|游览|玩过|经历/.test(q)}
 function coastExperienceMemories(n,q){
@@ -167,6 +168,7 @@ function retrieve(n,query,limit=8){
  if(isGardenSightQuery(q))return gardenSightMemories(n,q).slice(0,bound(limit,0,8));
  if(isFriendshipMomentQuery(q))return friendshipMomentMemories(n,q).slice(0,bound(limit,0,8));
  if(isWindflowerGiftQuery(q))return windflowerGiftMemories(n).slice(0,bound(limit,0,8));
+ if(isSoupStoryQuery(q))return memories.filter(m=>m.type==="story"&&m.storyId===SOUP_STORY.id&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(isForestStoryQuery(q))return memories.filter(m=>m.type==="story"&&m.storyId===FOREST_STORY.id&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(isCoastExperienceQuery(q))return coastExperienceMemories(n,q).slice(0,bound(limit,0,8));
  if(isForestExperienceQuery(q))return memories.filter(m=>m.type==="forestVisit"&&m.sourceSnapshot?.eventId===m.eventId&&forestQueryMatches(m.placeId,q)).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));

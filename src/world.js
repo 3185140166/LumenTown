@@ -110,7 +110,7 @@ function economyAction(w,data){
  const write=(next,inventory,coins,text)=>{
   recordCollection(p,op==="buy"?"honeyBread":op==="craft"?RECIPES[data.recipe].output:null,op==="buy"?1:op==="craft"?RECIPES[data.recipe].quantity:0);
   p.fruitErrand=next;p.inventory=inventory;p.coins=coins;
-  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:data.station===HOUSE.location?HOUSE.location:recipe.place,itemId:recipe.output,quantity:recipe.quantity,...(data.station===HOUSE.location?{stationKind:"homeStove"}:{})});recordHomeStoryCraft(w,e);}return text;
+  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:data.station===HOUSE.location?HOUSE.location:recipe.place,itemId:recipe.output,quantity:recipe.quantity,...(data.station===HOUSE.location?{stationKind:"homeStove"}:{})});recordHomeStoryCraft(w,e);recordSoupStoryCraft(w,e);}return text;
  };
  if(op==="accept"){
   at("bakery");if(stage!=="available")throw Error("此支线已经接取。");
@@ -211,6 +211,7 @@ function shareMealAction(w,data,shared=w){
  if(v.served)throw Error("这位居民今日已收到旅人餐食。");
  if(v.satiety>SATIETY_HUNGRY)throw Error("居民目前不需要餐食。");
  if(!v.held)throw Error("背包中没有"+item.name+"。");
+ if(id===SOUP_STORY.item&&soupStoryView(w)?.status==="cooked"&&!postcardNear(w,own))throw Error("暖汤故事需要沿可通行路线真正走到居民3格内，餐食尚未消耗。");
  const day=Math.floor(shared.minute/1440),bag={...w.player.inventory};
  if(--bag[id]===0)delete bag[id];
  n.satiety=v.satiety+v.gain;n.lastTravelerMealDay=day;
@@ -224,6 +225,7 @@ function shareMealAction(w,data,shared=w){
  const text="你给"+own.name+"分享了"+item.name+" ×1，饱腹 +"+v.gain+"，好感 +"+affinity+"。";
  const contribution=event(w,"economy",text);Object.assign(contribution,{eventType:"mealContribution",npcId:own.id,itemId:id,satietyGained:v.gain,evidenceIds:[meal.id]});
  remember(own,contribution,"旅行者给我分享了一份"+item.name+"，我实际吃了，饱腹 +"+v.gain+"。");
+ recordSoupStoryShare(w,own,contribution,meal);
  return text;
 }
 // All money, timing, capacity and range decisions are authoritative.
@@ -859,7 +861,36 @@ function forestStoryAction(w,data){
  }
  throw Error("未知育种计划操作。");
 }
+function recordSoupStoryCraft(w,e){
+ const v=soupStoryView(w);if(v?.status!=="accepted"||e.eventType!=="recipeCrafted"||e.itemId!==v.item||e.quantity!==1)return;
+ w.player.soupStory={...w.player.soupStory,status:"cooked",craftEventId:e.id,craftedAt:e.at};e.soupStoryId=v.id;
+}
+function recordSoupStoryShare(w,n,e,meal){
+ const v=soupStoryView(w);if(v?.status!=="cooked"||e.eventType!=="mealContribution"||e.itemId!==v.item||meal.eventType!=="travelerMeal"||meal.npcId!==n.id||e.npcId!==n.id||meal.itemId!==v.item||!e.evidenceIds?.includes(meal.id)||e.satietyGained<=0||!postcardNear(w,n))return;
+ w.player.soupStory={...w.player.soupStory,status:"shared",shareEventId:e.id,sharedAt:e.at,recipient:n.id,gain:e.satietyGained,mealEventId:meal.id};e.soupStoryId=v.id;
+}
+function soupStoryAction(w,data){
+ const v=soupStoryView(w),p=w.player,n=w.npcs.find(n=>n.id===v.npc);
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("故事委托数量无效。");
+ if(!n||!postcardNear(w,n))throw Error("请先沿可通行路线走到蓝团身边3格内。");
+ if(data.operation==="accept"){
+  if(v.status!=="available")throw Error("暖汤故事已经接取。");
+  const e=event(w,"story","接取「"+v.title+"」："+v.opening);Object.assign(e,{eventType:"storyAccepted",storyId:v.id,npcId:n.id});
+  p.soupStory={id:v.id,status:"accepted",acceptedAt:w.minute,acceptedEventId:e.id};remember(n,e,"我请旅行者亲手熬一份暖湾鱼汤，分享给实际饥饿的居民。");return "已接取蓝团的暖汤故事。";
+ }
+ if(data.operation==="finish"){
+  if(v.status!=="shared")throw Error("请先实际制作暖湾鱼汤，并分享给真正饥饿的居民；奖励仅可领取一次。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<0||p.coins>Number.MAX_SAFE_INTEGER-v.reward)throw Error("钱包状态无效。");
+  const before=n.relationships.player||0;p.coins+=v.reward;changeRelationship(n,"player",v.relation);
+  const e=event(w,"story","完成「"+v.title+"」：旅行者亲手制作暖湾鱼汤，"+v.recipientName+"实际用餐恢复 "+v.gain+" 饱腹。蓝团奖励 "+v.reward+" 星币。");
+  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,npcId:n.id,reward:v.reward,evidenceIds:[v.acceptedEventId,v.craftEventId,v.shareEventId]});
+  p.soupStory={...p.soupStory,status:"complete",completionEventId:e.id,completedAt:w.minute};remember(n,e,"旅行者完成了暖汤故事：亲手制作暖湾鱼汤，并让"+v.recipientName+"实际恢复 "+v.gain+" 点饱腹。");
+  return "完成暖汤故事！获得 "+v.reward+" 星币、蓝团好感 +"+(n.relationships.player-before)+"。";
+ }
+ throw Error("未知暖汤故事操作。");
+}
 function storyAction(w,data){
+ if(data.id===SOUP_STORY.id)return soupStoryAction(w,data);
  if(data.id===FOREST_STORY.id)return forestStoryAction(w,data);
  if(data.id===HOME_STORY.id)return homeStoryAction(w,data);
  if(data.id===POSTCARD_STORY.id)return postcardAction(w,data);
@@ -2252,6 +2283,11 @@ function ruleReply(w,n,q){
  if(isWindflowerGiftQuery(q)){
   const m=windflowerGiftMemories(n)[0];
   return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有收到你赠送风铃花的实际记录。你可以把成熟的风铃花带到居民附近赠送。",evidenceIds:[]};
+ }
+ if(isSoupStoryQuery(q)){
+  if(n.id!==SOUP_STORY.npc)return {reply:"那是蓝团的暖汤故事，我没有亲自负责委托。"};
+  const v=soupStoryView(w),m=retrieve(n,q).find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted"));
+  return {reply:v.status==="complete"?"我记得！你亲手制作了暖湾鱼汤，"+v.recipientName+"真实用餐恢复了 "+v.gain+" 饱腹。谢谢你照顾邻居。":v.status==="shared"?"你已经实际分享过暖汤，欢迎回来完成故事。":v.status==="cooked"?"暖汤已经做好，请送给真正饥饿的居民。":v.status==="accepted"?"先钓一条星池银鱼、收获一根日光萝卜，然后熬制暖湾鱼汤。":"欢迎来找我接取暖汤故事。",evidenceIds:m?[m.eventId]:[]};
  }
  if(isForestStoryQuery(q)){
   if(n.id!==FOREST_STORY.npc)return {reply:"那是青禾的林间育种计划，我没有参与调查，可以去问青禾。"};
