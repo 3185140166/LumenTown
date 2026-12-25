@@ -246,3 +246,5 @@
 - **v0.116.0 居民重逢与共同回忆**：参考 [AI Town 会话检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创双方一致的已完成四句公共会话证据、7日范围、按对间隔2日及单调来源去重，不递归回忆，不泄露私人聊天；有界长期记忆保存实际地点与话题。347项测试，28日8次原日志已轮转的回忆、原模拟指标不变，浏览器自然重逢与原始证据回读通过。下一轮优先扩展多人共同活动、地图探索或新 NPC 实际自主行为，不再重复增加类似对话模板。
 
 - **v0.117.0 双人同行观景**：参考 [Colyseus 权威同步](https://github.com/colyseus/colyseus) 和 [实时多人示例](https://github.com/colyseus/realtime-tanks-demo) 对在线角色状态与服务端确认的分离，原创每日轮换景点、60秒双方自愿确认、合法近距与在线检查，原子校验共享世界及两位旅人的最新位置版本、匿名活动凭证，互助篮和点灯之外的真实同时在线合作。349项测试、隔离双模拟身份浏览器实测。下一轮优先丰富实际 NPC 自主行为或地图不同场景的视觉可玩性。
+
+- **v0.118.0 小镇晨昏与街灯**：参考 [Godot isometric demo](https://github.com/godotengine/godot-demo-projects/tree/master/2d/isometric) 的独立环境光源和 [Seaside](https://github.com/clau555/seaside) 的昼夜像素氛围设计，原创权威游戏钟四时段、固定街灯和窗户光晕、缓存视觉层与原有共建灯光分离。不改变地形、职业、昼夜玩法及NPC。351项测试及真实浏览器昼夜、跨日雨晨与夜间连续移动验证通过。下一轮优先实际居民生活活动或多人协作，不连续只做视觉。

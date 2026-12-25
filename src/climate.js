@@ -22,3 +22,19 @@ function climateContext(minute){
  const c=climateAt(minute),t=climateForecast(minute)[1];
  return {season:c.seasonName,seasonDay:c.seasonDay,weather:c.weatherName,daylight:c.night?"夜晚":"白天",tomorrow:t.weatherName};
 }
+
+
+// Clock-derived ambient art only. Dusk and dawn tint the original map;
+// gameplay daylight and weather retain their original authoritative boundaries.
+function townLightProfile(minute){
+ const m=(Number.isSafeInteger(minute)&&minute>=0?minute:0)%1440;
+ const stops=[
+  [0,[24,39,87],.30,1],[270,[24,39,87],.30,1],
+  [330,[101,75,90],.15,.65],[360,[197,124,71],.08,.25],
+  [420,[197,124,71],0,0],[1020,[197,124,71],0,0],
+  [1080,[164,88,52],.12,.35],[1140,[24,39,87],.30,1],
+  [1440,[24,39,87],.30,1]
+ ];
+ const i=stops.findIndex(s=>s[0]>m),a=stops[i-1],b=stops[i],t=(m-a[0])/(b[0]-a[0]),lerp=(x,y)=>x+(y-x)*t;
+ return {label:m>=270&&m<420?"晨曦":m>=1020&&m<1140?"黄昏":m<360||m>=1140?"夜晚":"白天",rgb:a[1].map((v,k)=>Math.round(lerp(v,b[1][k]))),shade:lerp(a[2],b[2]),glow:lerp(a[3],b[3])};
+}

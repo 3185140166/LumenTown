@@ -297,7 +297,7 @@ function setTab(name){
 }
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute),fair=fairView(W);
- $("season").textContent=c.weatherIcon+" "+c.weatherName+" · "+c.seasonName+" · "+(c.night?"夜晚":"白天");
+ $("season").textContent=c.weatherIcon+" "+c.weatherName+" · "+c.seasonName+" · "+townLightProfile(W.minute).label;
  const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>'+(c.weather==="rain"||c.weather==="snow"?'<p class="weather-note">居民的规则日程会将部分户外休闲改为室内活动，工作与原有行程照常。</p>':'');
  const withFair=markup+'<div class="row"><small>'+fair.current.icon+' '+esc(fair.current.name)+' · '+(fair.current.record?"已收录":fair.current.open?"风物登记开放":"还有 "+fair.daysUntil+" 游戏日开放")+'</small><button id="calendarFair">四季风物册 '+fair.count+'/'+fair.total+'</button></div>';
  if(host.renderedHTML!==withFair){host.renderedHTML=withFair;host.innerHTML=withFair;$("calendarFair").onclick=()=>setTab("fair")}
@@ -1406,13 +1406,36 @@ const wx=54*T+16,wy=28*T+16;
 rect(ctx,wx-40,wy+12,80,12,"#9caa7a");rect(ctx,wx-32,wy-25,5,45,"#795b42");rect(ctx,wx+27,wy-25,5,45,"#795b42");rect(ctx,wx-34,wy-28,68,7,"#b18a63");
 for(const [k,h] of [[-19,14],[-8,20],[3,12],[14,18]]){rect(ctx,wx+k,wy-21,1,8,"#f0dfb8");rect(ctx,wx+k-1,wy-13,4,h,"#b4dcd5");rect(ctx,wx+k,wy-13,1,h,"#f2faf0")}
 rect(ctx,wx-6,wy+9,12,4,"#ceb37e");
-for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28],[44,8],[43,16],[42,20],[42,23],[43,31],[11,34]]){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
+for(const [x,y] of MAP_LAMPS){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
 const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();ctx=mainCtx;
 function updateGroundSeason(season){
  if(season===mapArtSeason)return;
  mapArtSeason=season;const current=ctx;ctx=ground.getContext("2d");ctx.clearRect(0,0,ground.width,ground.height);mapBase();ctx=current;
+}
+// Bake the ambient gradient layer once per game-clock lighting change.
+// No new simulation tick, map mutation, flicker, or per-frame gradient work.
+const ambientLight=document.createElement("canvas");ambientLight.width=ground.width;ambientLight.height=ground.height;
+const lightCtx=ambientLight.getContext("2d"),lightAnchors=mapLightAnchors(T);let lastLightKey="";
+function drawTownLight(minute){
+ const p=townLightProfile(minute),key=p.rgb.join(",")+":"+p.shade.toFixed(3)+":"+p.glow.toFixed(3);
+ if(key!==lastLightKey){
+  lastLightKey=key;lightCtx.clearRect(0,0,ambientLight.width,ambientLight.height);
+  if(p.shade>0){lightCtx.fillStyle="rgba("+p.rgb.join(",")+","+p.shade+")";lightCtx.fillRect(0,0,ambientLight.width,ambientLight.height)}
+  if(p.glow>0){
+   for(const q of lightAnchors){
+    const g=lightCtx.createRadialGradient(q.x,q.y,0,q.x,q.y,q.radius);
+    g.addColorStop(0,"rgba(255,214,122,"+(.43*p.glow)+")");g.addColorStop(.42,"rgba(255,194,105,"+(.18*p.glow)+")");g.addColorStop(1,"rgba(255,194,105,0)");
+    lightCtx.fillStyle=g;lightCtx.fillRect(q.x-q.radius,q.y-q.radius,q.radius*2,q.radius*2);
+   }
+   for(const q of lightAnchors){
+    lightCtx.fillStyle="rgba(255,234,158,"+(.87*p.glow)+")";lightCtx.fillRect(q.x-q.w/2,q.y-q.h/2,q.w,q.h);
+    if(q.kind==="window"){lightCtx.fillStyle="rgba(122,91,66,"+(.78*p.glow)+")";lightCtx.fillRect(q.x-1,q.y-q.h/2,2,q.h)}
+   }
+  }
+ }
+ if(p.shade>0||p.glow>0)ctx.drawImage(ambientLight,0,0);
 }
 let surveyCenter={x:960,y:576},surveyZoom=1,lastMiniDraw=-Infinity;
 let mapView="overview",observedNPC=null,observerKey="",observerCache=null,camera={x:0,y:0,scale:1,ox:0,oy:0};const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -1744,7 +1767,7 @@ function drawWeather(c){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;basketLabel.hidden=true;for(const el of [...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}drawTrail(climate);
+if(!W){farmLabel.hidden=true;basketLabel.hidden=true;for(const el of [...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];

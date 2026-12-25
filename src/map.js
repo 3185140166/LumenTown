@@ -42,6 +42,14 @@ const MAP_CONFIG={
         [48,7,52,8],[51,8,52,10],[52,10,55,10],[53,10,55,20],[53,20,55,24],
         [44,28,54,29],[53,24,55,29],[53,29,55,33],[55,33,58,34]]
 };
+// Original static street-lamp coordinates, shared between map art and
+// lighting. They are cosmetic only and do not change passability.
+const MAP_LAMPS=Object.freeze([[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28],[44,8],[43,16],[42,20],[42,23],[43,31],[11,34]]);
+function mapLightAnchors(tile=32){
+ const f=tile/32,lamps=MAP_LAMPS.map(([x,y])=>({kind:"lamp",x:x*tile+15*f,y:y*tile+12.5*f,radius:45*f,w:8*f,h:7*f}));
+ const windows=MAP_CONFIG.buildings.flatMap(([x,y,w])=>[24,32*w-42].map(z=>({kind:"window",x:x*tile+(z+9)*f,y:y*tile+47.5*f,radius:32*f,w:12*f,h:11*f})));
+ return [...lamps,...windows];
+}
 function mapPassable(x,y){
  return Number.isInteger(x)&&Number.isInteger(y)&&x>=1&&x<=MAP_CONFIG.width-2&&y>=1&&y<=MAP_CONFIG.height-2&&!MAP_CONFIG.blocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 }
