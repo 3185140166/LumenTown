@@ -498,6 +498,10 @@ function aspirationHTML(w,n){
 }
 function professionHTML(w,n){
  const v=professionView(w,n),focus=professionFocus(w,n);
+ if(v.postal&&!(v.complete&&v.postal.count<2)){
+  const route=v.postal,visited=route.stops.map(s=>'<small>✓ '+esc(sites[s.place].name)+' · 半小时 · '+esc(dt(s.at))+' · #'+s.eventId+'</small>').join("");
+  return '<section class="profession-card '+(v.complete?"complete":"")+'"><div class="row"><b>✉️ 今日邮路</b><span class="pill">'+(v.complete?"✓ 已完成":route.count?"进行中":"待完成")+'</span></div><span>实际在两个不同邮路站点各工作30分钟</span><div class="farm-progress" role="progressbar" aria-label="邮路工作站点进度" aria-valuemin="0" aria-valuemax="2" aria-valuenow="'+route.count+'"><i style="width:'+route.count/2*100+'%"></i></div><small>'+route.count+'/2 站 · '+v.minutes+'/60 游戏分钟</small>'+visited+(v.complete?'<small>✓ 职业补贴记录 #'+v.eventId+'</small>':'<small>按日程走访广场、图书馆、邮局或面包坊；到达不等于完成。</small>')+'</section>';
+ }
  return '<section class="profession-card '+(v.complete?"complete":"")+'"><div class="row"><b>'+v.icon+' 今日职业活动</b><span class="pill">'+(v.complete?"✓ 已完成":focus?"专注半小时":v.minutes>0?"进行中":"待完成")+'</span></div><span>'+esc(v.label)+' · '+esc(sites[v.place].name)+'</span><div class="farm-progress" role="progressbar" aria-label="今日职业活动进度" aria-valuemin="0" aria-valuemax="60" aria-valuenow="'+v.minutes+'"><i style="width:'+100*v.minutes/60+'%"></i></div><small>'+v.minutes+' / 60 游戏分钟'+(v.complete?' · 真实记录 #'+v.eventId+' · '+esc(dt(v.completedAt)):' · 到达工位并连续活动才计时')+'</small>'+(focus?'<small>专注完成职业目标最后半小时；暂缓新的长会话，仍可问候及与玩家聊天。</small>':"")+'</section>';
 }
 function residentSocialHTML(n){

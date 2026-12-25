@@ -979,7 +979,27 @@ function residentHomeMeal(w,n){
 }
 // Credit only a full uninterrupted, stationary 30-minute interval, once
 // daily at the resident's named workplace. An AI's claimed goal is not evidence.
-function professionTick(w,n,wasAt,previousMinute){
+// Postal work is credited only at an actual scheduled delivery station after
+// a complete stationary half-hour. Two distinct receipt-backed visits finish
+// the daily profession and use the same one-time wage as desk work.
+function postalProfessionTick(w,n,wasPlace,previousMinute){
+ const v=professionView(w,n);if(v.complete)return;
+ const route=postalRouteView(w,n),place=postalStationAt(n);
+ if(!place||wasPlace!==place||Math.floor(previousMinute/1440)!==route.day||w.minute-previousMinute!==30||route.stops.some(s=>s.place===place)||route.count>=2)return;
+ const hour=Math.floor(previousMinute%1440/60),planned=SCHEDULES.post.slice().reverse().find(([start])=>hour>=start);
+ if(planned?.[1]!==place||planned?.[2]!=="work")return;
+ const e=event(w,"profession",n.name+" 在"+PLACES[place].name+"实际完成半小时邮路工作。");
+ Object.assign(e,{eventType:"postalStop",npcId:n.id,placeId:place,professionDay:route.day,minutes:30});
+ remember(n,e);
+ const stops=[...route.stops,{place,at:w.minute,eventId:e.id}];
+ n.postalRoute={day:route.day,stops};n.professionDay={day:route.day,minutes:stops.length*30};
+ if(stops.length!==2)return;
+ const done=event(w,"profession",n.name+" 完成今日邮路：在"+stops.map(r=>PLACES[r.place].name).join("及")+"各实际工作半小时。");
+ Object.assign(done,{eventType:"professionComplete",npcId:n.id,placeId:place,professionDay:route.day,minutes:60,evidenceIds:stops.map(r=>r.eventId),postalStops:stops.map(r=>r.place)});
+ Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);remember(n,done);
+}
+function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null){
+ if(n.id==="post"){postalProfessionTick(w,n,wasPostalPlace,previousMinute);return;}
  const v=professionView(w,n),spec=professionSpec(n);
  if(v.complete)return;
  // Midnight is the boundary, not a free half-hour in the new day.
@@ -1107,7 +1127,7 @@ function hobbyTick(w,wasAt,previousMinute){
  }
 }
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  socialExchange(w,exchange,source);neighborGreeting(w);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
@@ -1225,7 +1245,7 @@ function ruleReply(w,n,q){
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
  if(/^(?:你)?(?:现在|目前)?(?:体力(?:怎么样|如何|多少)|累不累|累吗|在休整吗)[？?。!！]*$/.test(q))return {reply:"我现在的体力是 "+n.energy+"/100。"+(n.recovery?(n.destination?"正在前往":"正在")+" "+PLACES[n.recovery.place].name+" 休整，恢复到 "+RECOVERY_END+" 才继续今天的安排。":n.energy<RECOVERY_START?"有些累，接下来需要休息。":"目前没有紧急休整安排。")};
  if(/^(?:你)?(?:今天|今日)(?:的)?(?:工作(?:完成了吗|做完了吗|进展如何|怎么样)|职业活动(?:完成了吗|进展如何|怎么样))[？?。!！]*$/.test(q)){
-  const v=professionView(w,n);return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
+  const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};

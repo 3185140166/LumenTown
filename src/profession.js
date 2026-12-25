@@ -14,11 +14,29 @@ const PROFESSIONS=Object.freeze({
  custom:{place:"market",action:"work",label:"集市日常工作",icon:"🧺"}
 });
 const PROFESSION_MINUTES=60;
+// A postal carrier's real work occurs along a route, not just at a desk.
+// Count a full 30-minute work interval at two distinct authorized stations.
+const POSTAL_STATIONS=Object.freeze(["plaza","library","postoffice","bakery"]);
+function postalStationAt(n){
+ if(n?.id!=="post"||n.destination||n.action!=="work"||n.recovery||!POSTAL_STATIONS.includes(n.location))return null;
+ const p=MAP_CONFIG.places[n.location];return n.x===p.x&&n.y===p.y?n.location:null;
+}
+function postalRouteView(w,n){
+ const day=Math.floor(w.minute/1440),rows=n?.postalRoute?.day===day&&Array.isArray(n.postalRoute.stops)?n.postalRoute.stops:[],stops=[];
+ for(const r of rows){
+  if(!r||!POSTAL_STATIONS.includes(r.place)||!Number.isSafeInteger(r.at)||Math.floor(r.at/1440)!==day||!Number.isSafeInteger(r.eventId)||r.eventId<=0||stops.some(s=>s.place===r.place)||stops.length&&(r.at<=stops.at(-1).at||r.eventId<=stops.at(-1).eventId))continue;
+  stops.push({place:r.place,at:r.at,eventId:r.eventId});if(stops.length===2)break;
+ }
+ const completed=n?.professionDay?.day===day&&n.professionDay.minutes===60&&Number.isSafeInteger(n.professionDay.eventId)&&n.professionDay.eventId>0&&Number.isSafeInteger(n.professionDay.completedAt);
+ if(stops.length===2&&!completed)stops.pop();
+ return {day,stops,count:stops.length,target:2};
+}
 function professionSpec(n){return Object.hasOwn(PROFESSIONS,n?.id)?PROFESSIONS[n.id]:PROFESSIONS.custom}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;
  const valid=record?.day===day&&[0,30,60].includes(record.minutes),complete=!!(valid&&record.minutes===60&&Number.isSafeInteger(record.eventId)&&record.eventId>0&&Number.isSafeInteger(record.completedAt));
- return {...spec,day,minutes:complete?60:valid?Math.min(record.minutes,30):0,complete,eventId:complete?record.eventId:null,completedAt:complete?record.completedAt:null};
+ const postal=n?.id==="post"?postalRouteView(w,n):null;
+ return {...spec,day,minutes:complete?60:postal?postal.count*30:valid?Math.min(record.minutes,30):0,complete,eventId:complete?record.eventId:null,completedAt:complete?record.completedAt:null,...(postal?{postal}: {})};
 }
 function professionAt(n,spec){
  const p=MAP_CONFIG.places[spec.place];
@@ -80,7 +98,7 @@ function hobbyView(w,n){
 // A brief focus window protects the final actual 30-minute block of a
 // pending career aspiration, not invitations, player chat or ongoing sessions.
 function professionFocusEligible(w,n){
- if(!n||!professionAt(n,professionSpec(n)))return false;
+ if(!n||!professionAt(n,professionSpec(n))||n.id==="post"&&postalRouteView(w,n).stops.some(s=>s.place===n.location))return false;
  const g=residentAspiration(w,n),v=professionView(w,n);
  return g?.kind==="craft"&&!g.complete&&!g.expired&&g.progress.length===0&&Math.floor(w.minute/1440)===Math.floor(g.startedAt/1440)+1&&v.minutes===30&&n.energy>=40&&residentSatiety(n)>25&&residentSocialLevel(n)>35;
 }
