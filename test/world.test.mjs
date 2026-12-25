@@ -2705,7 +2705,7 @@ test("fourteen-day natural path encounters relieve isolation without sacrificing
    if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;if(e.eventType==="npcTrade"&&e.placeId==="cafe")cafe++;
   }
  }
- assert.ok(zero<=815&&low<=2057);assert.equal(hungry,1673);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(postal,13);assert.equal(hobby,4);assert.equal(cafe,12);assert.equal(goals,40);assert.ok(greet>=46&&cross>=23);
+ assert.ok(zero<=815&&low<=2057);assert.equal(hungry,1646);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(postal,13);assert.equal(hobby,4);assert.equal(cafe,12);assert.equal(goals,40);assert.ok(greet>=46&&cross>=23);
 });
 
 function farewellFixture(levels=[10,10]){
@@ -2743,7 +2743,7 @@ test("fourteen-day natural farewell helps isolated harbor pair without changing 
    if(e.eventType==="professionComplete")work++;if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;if(e.eventType==="npcTrade")trade++;if(e.eventType==="aspirationCompleted")goals++;
   }
  }
- assert.ok(zero<=645&&low<=2040);assert.deepEqual(zeros,{xi:275,ye:328});assert.equal(farewell,5);assert.equal(hunger,1673);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(trade,57);assert.equal(goals,40);
+ assert.ok(zero<=645&&low<=2040);assert.deepEqual(zeros,{xi:275,ye:328});assert.equal(farewell,5);assert.equal(hunger,1646);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(trade,57);assert.equal(goals,40);
 });
 
 test("historical event locations use recorded coordinates or actual structured site, never current residents or planned destinations",()=>{
@@ -2942,7 +2942,7 @@ test("one year of natural resident festivals covers every season without sacrifi
   }
  }
  assert.deepEqual(attendance,{spring:["bai","cheng","lan"],summer:["ye"],autumn:["hui","mi","post"],winter:["cheng","lan","post","bai"]});
- assert.equal(hunger,3890);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.homeMeal,251);assert.equal(counts.neighborGreeting,99);assert.equal(counts.hobbyCompleted,6);assert.equal(counts.aspirationCompleted,73);assert.ok(chat>250);
+ assert.equal(hunger,3850);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.homeMeal,251);assert.equal(counts.neighborGreeting,99);assert.equal(counts.hobbyCompleted,6);assert.equal(counts.aspirationCompleted,73);assert.ok(chat>250);
  assert.equal(w.player.coins,30);assert.equal(fairView(w).count,0);assert.equal(residentFairHistory(w.npcs[0]).length,2);
 });
 test("shared resident fair attendance is visible to both accounts without creating personal traveler stamps or spending API",async()=>{
@@ -2983,7 +2983,7 @@ test("full natural year enriches only actual three seasonal exchanges, preserves
   }
  }
  assert.deepEqual(fair,[["spring","social"],["autumn","neighborGreeting"],["winter","social"]]);
- assert.equal(counts.social,281);assert.equal(counts.neighborGreeting,99);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.residentFairVisited,11);assert.equal(hunger,3890);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(fairSocialHistory(w).length,3);
+ assert.equal(counts.social,281);assert.equal(counts.neighborGreeting,99);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.residentFairVisited,11);assert.equal(hunger,3850);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(fairSocialHistory(w).length,3);
 });
 test("shared festival evidence is available to both accounts, never records a traveler's private stamp",async()=>{
  const {db,call}=cadenceFixture();for(const id of ["owner","guest"])await call("/api/state?world=public",id);
@@ -3308,7 +3308,7 @@ test("natural 28-day residents observe built trail along actual path and night w
   }
  }
  assert.deepEqual(sights,[["xi","bridge","day",3,14,25],["xi","west","day",4,8,25],["ye","east","day",4,21,25],["xi","bridge","night",0,17,25],["xi","east","night",0,17,25]]);
- assert.equal(hunger,3890);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(counts.social,281);assert.equal(counts.neighborGreeting,99);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.residentFairVisited,11);
+ assert.equal(hunger,3850);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(counts.social,281);assert.equal(counts.neighborGreeting,99);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.residentFairVisited,11);
  const xi=w.npcs.find(n=>n.id==="xi"),ye=w.npcs.find(n=>n.id==="ye");assert.equal(residentTrailHistory(w,xi).length,4);assert.equal(residentTrailHistory(w,ye).length,1);assert.equal(w.player.coins,30);
  w.events=[];const restored=JSON.parse(JSON.stringify(w)),x=restored.npcs.find(n=>n.id==="xi"),y=restored.npcs.find(n=>n.id==="ye");
  const reply=ruleReply(restored,x,"见过夜间拾光灯吗");assert.match(reply.reply,/月湾东岸.*蓝色光晕/);assert.match(reply.reply,/月湾桥畔.*蓝色光晕/);assert.equal(reply.evidenceIds.length,2);
@@ -3809,4 +3809,33 @@ test("actual hobby journey retains its own origin even in a mixed plan and clear
  f.n.satiety=15;advanceLife(f.w,8000);
  assert.ok(f.w.events.some(e=>e.eventType==="hobbyCancelled"));
  assert.notEqual(f.n.routeOrigin,"hobby");
+});
+
+
+test("severely hungry idle resident returns by a short real route to eat the existing daily home ration",()=>{
+ const nav=navigationFixture(),w=initialWorld(),n=w.npcs.find(n=>n.id==="bai");w.npcs=[n];w.minute=19*60;
+ Object.assign(n,{x:8,y:7,location:"plaza",action:"wander",energy:70,satiety:30,residentMarket:{coins:0}});
+ const before=structuredClone(w.player);advanceLife(w,1000);
+ assert.equal(n.x,5);assert.equal(n.y,7);assert.equal(n.location,"library");assert.equal(n.action,"rest");assert.equal(n.satiety,89);
+ const e=w.events.find(e=>e.eventType==="homeMeal"),arr=w.events.find(e=>e.eventType==="arrival");
+ assert.equal(e.mealOrigin,"homeLunch");assert.equal(e.satietyGained,60);assert.equal(n.lastMeal.eventId,e.id);assert.equal(arr.journeyOrigin,"homeLunch");assert.equal(arr.kind,"rule");
+ assert.ok(nav.residentTodayTimeline(w,n.id).entries.some(r=>r.id===e.id&&r.label==="主动提前用餐"));
+ assert.match(ruleReply(w,n,"今天吃了什么").reply,/简餐/);assert.deepEqual(w.player,before);assert.ok(npcLedgerView(w).days.every(d=>d.balanced));
+ n.satiety=20;advanceLife(w,8000);assert.equal(w.events.filter(e=>e.eventType==="homeMeal").length,1);assert.notEqual(n.goal,"因饥饿回家享用每日简餐");
+});
+test("home lunch cannot disrupt work, an in-flight trip, valid appointment or a consumed ration; model text cannot spoof engine origin",()=>{
+ const make=()=>{const w=initialWorld(),n=w.npcs[0];w.npcs=[n];w.minute=19*60;Object.assign(n,{x:8,y:7,location:"plaza",action:"wander",energy:70,satiety:25});return {w,n}};
+ for(const alter of [({w})=>w.minute=10*60,({n})=>n.lastHomeMealDay=0,({n})=>{n.x=19;n.y=7},({n})=>{n.destination="plaza";n.arrivalAction="wander";n.arrivalGoal="原来的旅程"},({n})=>n.energy=30,({n})=>n.satiety=31]){
+  const f=make();alter(f);advanceLife(f.w,1000);assert.ok(!f.w.events.some(e=>e.mealOrigin==="homeLunch"||e.journeyOrigin==="homeLunch"));
+ }
+ const occupied=cafeFixture();occupied.minute=18*60+30;advance(occupied,together(occupied),"rule");
+ assert.ok(occupied.conversation?.participants.some(p=>p.id==="cheng"));
+ occupied.npcs.find(n=>n.id==="cheng").satiety=25;advanceLife(occupied,1000);
+ assert.ok(!occupied.events.some(e=>e.npcId==="cheng"&&e.mealOrigin==="homeLunch"));
+ const f=make();const model=[{id:f.n.id,destination:f.n.home,action:"rest",goal:"因饥饿回家享用每日简餐"}];
+ installLifePlan(f.w,{decisions:model},"mock",1000);advanceLife(f.w,1000);
+ assert.equal(f.w.events.find(e=>e.eventType==="arrival").journeyOrigin,"ai");
+ assert.equal(f.w.events.find(e=>e.eventType==="homeMeal").mealOrigin,undefined);
+ const value=make();installLifePlan(value.w,{decisions:[{id:value.n.id,destination:"plaza",action:"wander",goal:"散步"}]},"mock",1000);advanceLife(value.w,1000);
+ assert.equal(value.w.events.find(e=>e.eventType==="homeMeal").mealOrigin,"homeLunch");assert.equal(value.w.events.find(e=>e.eventType==="arrival").journeyOrigin,"homeLunch");
 });

@@ -1105,7 +1105,7 @@ function neighborGreeting(w,traces){
 const NPC_STEP_TILES=5;
 // The source of a journey belongs to the accepted destination, not to the
 // batch executing its next five tiles. Never infer provenance for old saves.
-const JOURNEY_ORIGINS=new Set(["ai","rule","recovery","aiMeeting","meeting","need","aspiration","aiShopping","shopping","hobby","unknown"]);
+const JOURNEY_ORIGINS=new Set(["ai","rule","recovery","aiMeeting","meeting","need","aspiration","aiShopping","shopping","hobby","homeLunch","unknown"]);
 function journeyOrigin(w,n,d,source){
  const h=w.hobbyTrip,spec=hobbySpec(n);
  if(h?.id===n.id&&h.place===d.destination&&spec&&spec.action===d.action&&d.goal===hobbyGoal(spec))return "hobby";
@@ -1118,9 +1118,9 @@ function journeyOrigin(w,n,d,source){
  return source==="ai"?"ai":"rule";
 }
 function journeyEventKind(origin){return ["ai","aiMeeting","aiShopping"].includes(origin)?"ai":origin==="unknown"?"journey":"rule"}
-function moveNPC(w,n,d,source){
+function moveNPC(w,n,d,source,homeLunch=false){
  const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
- const recovery=recoveryPlan(w,n);let origin=journeyOrigin(w,n,d,source);
+ const recovery=recoveryPlan(w,n);let origin=homeLunch?"homeLunch":journeyOrigin(w,n,d,source);
  // Finish an ordinary planned journey unless urgent recovery requires a detour.
  if(recovery){
   if(!n.recovery||n.recovery.place!==recovery.destination)n.recovery={place:recovery.destination};
@@ -1372,14 +1372,35 @@ function residentMarketTick(w){
  seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,bread:shop.bread-1,lastTradeEventId:e.id};
  recordNPCMarket(w,e);remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
 }
+// A severely hungry, idle resident can use today's existing home ration
+// early. The trip must fit within one legal movement tick and their routine
+// leisure block; it never overrides another ongoing journey or appointment.
+const HOME_LUNCH_GOAL="因饥饿回家享用每日简餐",HOME_LUNCH_THRESHOLD=30;
+function homeLunchPlans(w,plans){
+ const day=Math.floor(w.minute/1440),hour=w.minute%1440/60;
+ if(hour<8||hour>=20)return {plans,id:null};
+ const routine=new Map(rulesDecisions(w).map(d=>[d.id,d]));
+ const candidates=w.npcs.flatMap(n=>{
+  const d=plans.find(d=>d.id===n.id);
+  if(!Object.hasOwn(PLACES,n.home)||n.destination||n.recovery||n.energy<35||residentSatiety(n)>HOME_LUNCH_THRESHOLD||
+   n.lastHomeMealDay===day||!freePlan(d)||!freePlan(routine.get(n.id))||remainingBlock(w,n)<1||
+   shoppingBlocked(w,n)||w.shoppingTrip?.id===n.id||w.hobbyTrip?.id===n.id||n.id==="lan"&&cafeStockView(w).transit)return [];
+  const path=pathTo(n,PLACES[n.home]);
+  return path&&path.length<=NPC_STEP_TILES?[{id:n.id,steps:path.length,satiety:residentSatiety(n)}]:[];
+ }).sort((a,b)=>a.satiety-b.satiety||a.steps-b.steps||a.id.localeCompare(b.id));
+ const choice=candidates[0];if(!choice)return {plans,id:null};
+ const n=w.npcs.find(n=>n.id===choice.id);
+ return {plans:plans.map(d=>d.id===n.id?{id:n.id,destination:n.home,action:"rest",goal:HOME_LUNCH_GOAL,say:""}:d),id:n.id};
+}
 // One non-tradable household ration per game day; never contributes to market
 // stock, player inventory, or wages. Only an actual rest at the home tile eats it.
-function residentHomeMeal(w,n){
+function residentHomeMeal(w,n,homeLunch=false){
  const home=PLACES[n.home],day=Math.floor(w.minute/1440),before=residentSatiety(n);
  if(!home||n.destination||n.location!==n.home||n.x!==home.x||n.y!==home.y||n.action!=="rest"||!residentHungry(n)||n.lastHomeMealDay===day)return;
  n.satiety=bound(before+SATIETY_HOME_MEAL,0,100);n.lastHomeMealDay=day;
- const e=event(w,"meal",n.name+" 在"+home.name+"休息时食用每日家中简餐，饱腹 +"+(n.satiety-before)+"。");
- Object.assign(e,{eventType:"homeMeal",npcId:n.id,placeId:n.home,satietyGained:n.satiety-before,mealDay:day});
+ const lunch=homeLunch&&n.goal===HOME_LUNCH_GOAL&&!n.recovery;
+ const e=event(w,"meal",n.name+" 在"+home.name+(lunch?"因饥饿提前享用":"休息时食用")+"每日家中简餐，饱腹 +"+(n.satiety-before)+"。");
+ Object.assign(e,{eventType:"homeMeal",npcId:n.id,placeId:n.home,satietyGained:n.satiety-before,mealDay:day,...(lunch?{mealOrigin:"homeLunch"}:{})});
  n.lastMeal={source:"home",at:w.minute,eventId:e.id,gained:n.satiety-before};remember(n,e);
 }
 // Credit only a full uninterrupted, stationary 30-minute interval, once
@@ -1606,8 +1627,8 @@ function residentTrailTick(w,previousMinute,traces){
   }
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
@@ -1693,7 +1714,7 @@ function installLifePlan(w,result,model,now=Date.now()){
 function advanceLife(w,now=Date.now()){
  const plan=w.lifePlan;
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
-  delete w.lifePlan;return advance(w,hobbyPlans(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w)))),"rule");
+  delete w.lifePlan;const lunch=homeLunchPlans(w,hobbyPlans(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w)))));return advance(w,lunch.plans,"rule",null,[],lunch.id);
  }
  if(w.friendMeeting?.phase!=="talking"&&!["ai","need","aspiration"].includes(w.friendMeeting?.origin))delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
@@ -1702,7 +1723,9 @@ function advanceLife(w,now=Date.now()){
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  const activePlans=w.friendMeeting&&!["ai","need","aspiration"].includes(w.friendMeeting.origin)?planned:friendMeetingPlans(w,planned,false,true);
  const shopping=shoppingPlans(w,activePlans,plan.shopping,false);if(w.shoppingTrip?.origin==="rule"&&!fallbackIds.includes(w.shoppingTrip.id))fallbackIds.push(w.shoppingTrip.id);
- advance(w,hobbyPlans(w,shopping,false),source,plan.exchange,fallbackIds);
+ const lunch=homeLunchPlans(w,hobbyPlans(w,shopping,false));
+ if(lunch.id&&!fallbackIds.includes(lunch.id))fallbackIds.push(lunch.id);
+ advance(w,lunch.plans,source,plan.exchange,fallbackIds,lunch.id);
  updateAgendas(w,plan);
  // Never replay old speech even if the original plan spans several movement ticks.
  plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;plan.shopping=null;

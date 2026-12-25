@@ -196,7 +196,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="hobbyCompleted")return make("activity","休闲爱好完成",true);
  if(type==="residentForestVisited")return make("activity","东境居民见闻",true);
  if(type==="aspirationCompleted")return make("activity","三日生活目标完成",true);
- if(type==="homeMeal")return make("activity","实际用餐",true);
+ if(type==="homeMeal")return make("activity",e.mealOrigin==="homeLunch"?"主动提前用餐":"实际用餐",true);
  if(type==="travelerMeal")return make("activity","旅人分享餐食",true);
  if(type==="bakerySelfMeal")return make("activity","面包师自家用餐",true);
  if(type==="neighborMeal")return make("activity","居民互助餐食",true);
@@ -262,7 +262,7 @@ function eventSiteRoute(w,site){
 }
 
 // Labels describe accepted intent, not model reasoning or actual movement mechanics.
-const JOURNEY_LABELS=Object.freeze({ai:"AI 行动意图",rule:"规则生活安排",recovery:"体力休整",aiMeeting:"AI 会面意图",meeting:"邻里会面安排",need:"社交需求",aspiration:"三日生活目标",aiShopping:"AI 采购意图",shopping:"自主采购需求",hobby:"休闲安排",unknown:"旧旅程来源未知"});
+const JOURNEY_LABELS=Object.freeze({ai:"AI 行动意图",rule:"规则生活安排",recovery:"体力休整",aiMeeting:"AI 会面意图",meeting:"邻里会面安排",need:"社交需求",aspiration:"三日生活目标",aiShopping:"AI 采购意图",shopping:"自主采购需求",hobby:"休闲安排",homeLunch:"饥饿简餐安排",unknown:"旧旅程来源未知"});
 function journeyOriginLabel(origin){return typeof origin==="string"&&Object.hasOwn(JOURNEY_LABELS,origin)?JOURNEY_LABELS[origin]:JOURNEY_LABELS.unknown}
 // Current factual state and today's retained actual activity, never a predicted schedule.
 function residentTodayTimeline(w,id,publicWorld=false){
@@ -278,7 +278,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
   let label="",detail="",type=e.eventType,place=Object.hasOwn(places,e.placeId)?places[e.placeId].name:null;
   if(e.npcId===id&&place){
    const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",residentForestVisited:"东境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
-   if(Object.hasOwn(labels,type)){label=labels[type];detail=place}
+   if(Object.hasOwn(labels,type)){label=type==="homeMeal"&&e.mealOrigin==="homeLunch"?"主动提前用餐":labels[type];detail=place}
   }
   if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}
   if(type==="neighborMeal"&&(e.npcId===id||e.donorId===id)&&names.has(e.npcId)&&names.has(e.donorId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="邻里餐食互助";detail=names.get(e.donorId)+" → "+names.get(e.npcId)+" · 饱腹 +"+e.satietyGained}

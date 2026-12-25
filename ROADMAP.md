@@ -212,3 +212,5 @@
 - **v0.99.0 当日真实记忆回顾**：参考 [Generative Agents 检索模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 的相关性及时效性与 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的角色特定会话记忆。新增严格游戏日和事件类型门控，实际抵达、职业、休闲、居民会话等本人证据，最多3条并提供可核实ID，无记录坦白；模型只获得限定日期的结构化候选，不增加调用。313项测试含模拟供应商双模式载荷、真实规则浏览器在途/抵达/交流及跨日验证。下一轮可加强 NPC 自主生活规划的实际理由、真实行为或模型评估。
 
 - **v0.100.0 居民旅程真实来源**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的输入意图与独立引擎，以及 [Generative Agents](https://arxiv.org/abs/2304.03442) 的规划和实际生活区分。权威路线保存有效意图来源，跨节拍及模型/规则切换不被重新标记，真实休整改道、可验证旧档未知、回到出发地也确实记录抵达；居民实况和日志显示，不增加模型调用。317项测试及实际浏览器验证。下一轮优先增强实际居民职业与生活互助行为。
+
+- **v0.101.0 饥饿居民自主提前简餐**：参考 [Agora](https://github.com/nicolagheza/Agora) 的需求驱动用餐与 [Needs-based AI](https://github.com/Portponky/ponky-needs-ai) 的数值需求/可用行动分离，原创保守短途规则，仅严重饥饿、自由时段且存在当天未用简餐时触发，不增加餐食额度。固定28日基线饥饿样本3890→3850，职业、交易、会话及节庆数量保持。319项测试及自然规则浏览器真实用餐和恢复原日程。下一轮可加强实际生活生产与需求互动。
