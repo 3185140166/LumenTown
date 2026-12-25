@@ -429,6 +429,9 @@ function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;rec
 if(type==="market"||type==="bakery"||type==="cafe"){const left=xx+ww/2-38,top=yy+48;rect(ctx,left,top,76,12,"#724f41");for(let k=0;k<8;k++)rect(ctx,left+k*9.5,top,9.5,9,k%2===0?roof:"#f1d8a4");rect(ctx,left+2,top+10,72,3,"#a78565")}
 if(type==="workshop"){rect(ctx,xx+ww-37,yy-4,13,20,"#74594c");rect(ctx,xx+ww-40,yy-7,19,5,"#b49276");rect(ctx,xx+15,yy+50,13,12,"#6c777c");rect(ctx,xx+18,yy+53,7,6,"#e6bb82")}
 if(type==="observatory"){const cx=xx+ww/2;rect(ctx,cx-35,yy-6,70,22,"#655f83");rect(ctx,cx-25,yy-16,50,15,"#938ab0");rect(ctx,cx-13,yy-23,26,9,"#beb0cc");rect(ctx,cx+2,yy-20,5,24,"#d9c9e4");rect(ctx,cx-7,yy-14,14,23,"#3c4661")}
+if(type==="atelier"){const cx=xx+ww/2;rect(ctx,cx-17,yy-3,34,16,"#7c506a");rect(ctx,cx-14,yy,28,10,"#f5e0be");for(const [i,c] of ["#ee9b9d","#6e9cbb","#ddbc69","#77ad85"].entries())rect(ctx,cx-12+i*6,yy+2,4,5,c);rect(ctx,xx+15,yy+48,5,20,"#765440");rect(ctx,xx+9,yy+44,17,12,"#c7a57f");rect(ctx,xx+11,yy+46,13,8,"#e9b9c7")}
+if(type==="postoffice"){const cx=xx+ww/2;rect(ctx,cx-15,yy-3,30,16,"#ad7941");rect(ctx,cx-12,yy,24,10,"#f9efd1");rect(ctx,cx-9,yy+2,12,2,"#a46a44");rect(ctx,cx-3,yy+4,6,2,"#a46a44");rect(ctx,xx+ww-25,yy+hh-26,12,23,"#a64f42");rect(ctx,xx+ww-24,yy+hh-23,10,3,"#f3c681");rect(ctx,xx+ww-22,yy+hh-17,6,2,"#432b2a")}
+if(type==="tea"){const cx=xx+ww/2;rect(ctx,cx-15,yy-3,30,16,"#375f56");rect(ctx,cx-9,yy,15,9,"#f3ebc7");rect(ctx,cx+5,yy+2,4,5,"#d7cf92");rect(ctx,cx-11,yy+9,22,2,"#b39465")}
 if(type==="library"){rect(ctx,xx+ww/2-11,yy-5,22,15,"#605f87");rect(ctx,xx+ww/2-7,yy-3,14,10,"#f0d9b6");rect(ctx,xx+ww/2-1,yy-3,2,10,"#9691a4")}
 }
 function routeTiles(from,to){return mapRoute(from,to)||[to]}
@@ -440,9 +443,9 @@ for(const b of MAP_CONFIG.buildings)house(...b);
 for(let y=14;y<=16;y++)for(let x=10;x<=14;x++){if(y===14&&x<11||y===16&&x===14)continue;rect(ctx,x*T+2,y*T+5,T-4,T-3,"#477a93");rect(ctx,x*T+5,y*T+8,T-10,4,"#80b5b7");if(rnd(x,y)>.6)rect(ctx,x*T+12,y*T+20,8,2,"#accdc3")}
 for(let x=16;x<=21;x++){for(let y=12;y<=16;y++){if(x===18&&y===15||pathTile(x,y))continue;let r=rnd(x,y);rect(ctx,x*T+5,y*T+6,22,18,"#527d58");for(let k=0;k<3;k++){rect(ctx,x*T+7+k*6,y*T+(k%2)*6+9,4,4,["#f4bbbd","#eae0a5","#cbb3e0"][Math.floor((r+k*.4)%1*3)]);rect(ctx,x*T+8+k*6,y*T+(k%2)*6+13,2,4,"#346349")}}}
 const fx=12*T+16,fy=9*T+16;rect(ctx,fx-25,fy-15,50,38,"#6e807d");rect(ctx,fx-20,fy-11,40,30,"#a8b4a5");rect(ctx,fx-15,fy-7,30,23,"#79b0ba");rect(ctx,fx-3,fy-17,6,20,"#e4e7ce");rect(ctx,fx-9,fy-15,18,4,"#c2d7cb");
-// Eastern market stalls, orchard rows, southern river and two traversable wooden bridges.
+// Eastern market stalls, orchard rows, southern river and three traversable wooden bridges.
 for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++){const xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#417a91");rect(ctx,xx,yy+4,T,3,"#75b0b4");rect(ctx,xx+4,yy+16,15,2,"#8fc6c3");if(rnd(x,y)>.6)rect(ctx,xx+20,yy+24,9,2,"#b5d7cc")}
-for(const start of [11,27])for(let y=20;y<=23;y++)for(let x=start;x<start+3;x++){let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#ad895f");for(let v=0;v<T;v+=8){rect(ctx,xx,yy+v,T,2,"#765d46");rect(ctx,xx+4,yy+v+3,22,2,"#c9a77a")}if(x===start||x===start+2)rect(ctx,xx+(x===start?0:28),yy,4,T,"#70553e")}
+for(const start of MAP_CONFIG.bridges)for(let y=20;y<=23;y++)for(let x=start;x<start+3;x++){let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#ad895f");for(let v=0;v<T;v+=8){rect(ctx,xx,yy+v,T,2,"#765d46");rect(ctx,xx+4,yy+v+3,22,2,"#c9a77a")}if(x===start||x===start+2)rect(ctx,xx+(x===start?0:28),yy,4,T,"#70553e")}
 for(const [x,y,color] of [[24,9,"#cb806e"],[26,9,"#dab25f"],[31,9,"#88a6bd"],[33,9,"#91b48a"]]){let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+14,29,14,"#886c4d");rect(ctx,xx+4,yy+9,26,8,color);for(let k=0;k<3;k++)rect(ctx,xx+4+k*9,yy+9,4,8,"#f0d9ad");rect(ctx,xx+7,yy+17,5,5,"#dea66b");rect(ctx,xx+19,yy+17,5,5,"#b8d78c")}
 for(let x=33;x<=38;x++)for(let y=11;y<=17;y++){if(pathTile(x,y))continue;let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+3,26,25,"#826a4e");rect(ctx,xx+6,yy+6,20,3,"#ad8b63");for(let k=0;k<3;k++){rect(ctx,xx+6+k*8,yy+13,6,8,"#46844f");rect(ctx,xx+7+k*8,yy+13,3,3,["#e9b57d","#d27e73","#e9dc9a"][Math.floor(rnd(x+k,y)*3)])}}
 // Riverside scenery and a tiny boat, plus fresh flowerbeds in the park.
@@ -451,7 +454,19 @@ let boatX=18*T,boatY=21*T+12;rect(ctx,boatX-18,boatY+6,36,9,"#725843");rect(ctx,
 for(const [x,y] of [[3,19],[8,19],[3,24],[8,24],[4,27],[8,27],[23,17],[24,18],[38,10],[38,17],[24,27],[37,24]])tree(x*T,y*T-9);
 for(const [x,y] of [[4,24],[7,26],[19,14],[24,16],[35,19]]){let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+15,25,7,"#704f3b");rect(ctx,xx+3,yy+9,25,6,"#c29564");rect(ctx,xx+6,yy+22,3,5,"#4f483c");rect(ctx,xx+23,yy+22,3,5,"#4f483c")}
 for(let x=15;x<=20;x++){let xx=x*T,yy=23*T;rect(ctx,xx+2,yy+4,T-4,17,"#9e7958");rect(ctx,xx+4,yy+8,T-8,2,"#d3b58a")}
-for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28]]){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
+// New eastern arts district and southern flower promenade: scenery
+// uses the same terrain coordinates as the authoritative collision map.
+for(let x=40;x<=47;x++)for(let y=26;y<=32;y++){
+ if(pathTile(x,y)||(x===43&&y===31))continue;
+ const xx=x*T,yy=y*T;
+ rect(ctx,xx+4,yy+6,24,19,"#4f8059");
+ for(let k=0;k<3;k++){const shade=["#f4cf9a","#eda8ba","#b8b3df","#e8df93"][Math.floor(rnd(x+k,y)*4)];rect(ctx,xx+6+k*7,yy+8+(k%2)*6,4,4,shade);rect(ctx,xx+7+k*7,yy+12+(k%2)*6,2,4,"#346349")}
+}
+for(const [x,y] of [[39,2],[47,2],[47,9],[39,12],[47,17],[40,25],[47,25],[40,32],[47,32],[3,31],[16,31],[20,30],[23,32],[26,31],[33,32],[39,34]])tree(x*T,y*T-9);
+for(const [x,y] of [[40,8],[47,16],[40,29],[46,33],[7,33],[14,33],[19,34],[26,34],[35,34]]){
+ const xx=x*T,yy=y*T;rect(ctx,xx+4,yy+14,24,7,"#704f3b");rect(ctx,xx+4,yy+8,24,5,"#c29564");rect(ctx,xx+6,yy+21,3,5,"#4f483c");rect(ctx,xx+22,yy+21,3,5,"#4f483c");
+}
+for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28],[44,8],[43,16],[42,20],[42,23],[43,31],[11,34]]){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
 const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();ctx=mainCtx;
@@ -478,13 +493,18 @@ function updateMapLabels(){
   }
  }
 }
-function setView(view){mapView=view;$("viewFollow").classList.toggle("active",view==="follow");$("viewOverview").classList.toggle("active",view==="overview");$("viewLabel").textContent=view==="follow"?"跟随旅行者":"全镇地图";}
-$("viewFollow").onclick=()=>setView("follow");$("viewOverview").onclick=()=>setView("overview");setView("overview");
+const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与茶亭"};
+function setView(view){if(!VIEW_BUTTONS[view])return;mapView=view;for(const [key,id] of Object.entries(VIEW_BUTTONS)){const b=$(id);b.classList.toggle("active",view===key);b.setAttribute("aria-pressed",view===key)}$("viewLabel").textContent=VIEW_LABELS[view]}
+for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>setView(key);
+setView("overview");
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
 $("visitPlace").onclick=()=>{const p=sites[$("placeSelect").value];if(p&&W&&!busy){setView("follow");act("move",{x:p.x,y:p.y})}};
 function updateCamera(){const p=renderPos.player||(W?{x:W.player.x*T+16,y:W.player.y*T+16}:{x:12*T+16,y:10*T+16});
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
- else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
+ else if(mapView==="east"||mapView==="south"){
+  const east=mapView==="east",scale=east ? .85 : .65,x=(east?43:27.5)*T,y=(east?10.5:31)*T;
+  camera={x:clamp(x-canvas.width/scale/2,0,ground.width-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
+ }else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
 const actorLabels=new Map();

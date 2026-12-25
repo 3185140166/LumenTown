@@ -94,14 +94,14 @@ test("morning schedule sends residents out of their homes immediately at new wor
  assert.ok(w.npcs.some(n=>n.action==="walk"&&n.destination));
 });
 
-test("expanded destinations reachable; river crossing uses one of the two bridge corridors",()=>{
+test("legacy district destinations reachable; historic crossings still use original two bridge corridors",()=>{
  const w=initialWorld(),origin={x:12,y:12};const newPlaces=[{x:29,y:8},{x:36,y:8},{x:28,y:15},{x:36,y:18},{x:6,y:25},{x:17,y:25},{x:32,y:28}];
  for(const p of newPlaces){
   const path=pathTo(origin,p);assert.ok(path?.length>0);
   let prev=origin;for(const tile of path){assert.equal(Math.abs(tile.x-prev.x)+Math.abs(tile.y-prev.y),1);if(tile.y===21||tile.y===22)assert.ok(tile.x>=11&&tile.x<=13||tile.x>=27&&tile.x<=29);prev=tile}
   assert.deepEqual(prev,p);
  }
- assert.throws(()=>movePlayer(w,{x:20,y:21}));assert.throws(()=>movePlayer(w,{x:40,y:30}));assert.throws(()=>movePlayer(w,{x:28,y:4}));
+ assert.throws(()=>movePlayer(w,{x:20,y:21}));assert.throws(()=>movePlayer(w,{x:50,y:36}));assert.throws(()=>movePlayer(w,{x:28,y:4}));
  const route=movePlayer(w,{x:32,y:28});assert.ok(route.length>20);assert.equal(w.player.x,32);assert.equal(w.player.y,28);
 });
 test("enlarged map preserves legacy save coordinates and quest endpoints",()=>{
@@ -1272,12 +1272,12 @@ test("new artist and mail carrier have distinct reachable jobs, weather shelter,
  for(let i=0;i<48;i++){const prev=w.npcs.map(n=>({id:n.id,x:n.x,y:n.y}));advance(w,rulesDecisions(w),"rule");
   for(const n of [hui,post]){assert.ok(pathTo(prev.find(p=>p.id===n.id),n).length<=5);if(!n.destination){visited[n.id].add(n.location);if(n.action==="work")work[n.id].add(n.location)}}
  }
- assert.ok(visited.hui.has("orchard"));assert.ok(visited.hui.has("market"));assert.ok(work.hui.has("workshop"));
- assert.ok(work.post.has("library"));assert.ok(work.post.has("bakery"));assert.ok(work.post.has("market"));
- w.minute=1440+14*60;const wet=rulesDecisions(w).find(d=>d.id==="hui");assert.equal(wet.destination,"workshop");assert.match(wet.goal,/雨天/);
+ assert.ok(visited.hui.has("orchard"));assert.ok(visited.hui.has("market"));assert.ok(work.hui.has("atelier"));
+ assert.ok(work.post.has("library"));assert.ok(work.post.has("bakery"));assert.ok(work.post.has("postoffice"));
+ w.minute=1440+14*60;const wet=rulesDecisions(w).find(d=>d.id==="hui");assert.equal(wet.destination,"atelier");assert.match(wet.goal,/雨天/);
  w.minute=1440+11*60;const mail=rulesDecisions(w).find(d=>d.id==="post");assert.equal(mail.destination,"cafe");
- w.minute=1440+18*60;assert.equal(rulesDecisions(w).find(d=>d.id==="post").destination,"library");
- w.minute=21*1440+18*60;assert.match(rulesDecisions(w).find(d=>d.id==="post").goal,/雪天/);
+ w.minute=1440+19*60;assert.equal(rulesDecisions(w).find(d=>d.id==="post").destination,"library");
+ w.minute=21*1440+19*60;assert.match(rulesDecisions(w).find(d=>d.id==="post").goal,/雪天/);
  const sim=initialWorld();for(let i=0;i<144;i++)advanceLife(sim);
  const net=relationshipView(sim);assert.equal(net.nodes.length,10);assert.equal(net.possible,45);assert.ok(net.edges.some(e=>[e.a,e.b].includes("hui")));assert.ok(net.edges.some(e=>[e.a,e.b].includes("post")));
 });
@@ -1326,4 +1326,52 @@ test("ten defaults plus three custom residents retain all gift discovery and sta
   globalThis.fetch=async(_,req)=>{calls++;const parsed=JSON.parse(req.body),ctx=JSON.parse(parsed.messages[1].content);assert.equal(ctx.residents.length,13);assert.equal(parsed.max_tokens,1000);assert.ok(ctx.commissionOptions.available.some(r=>r.id==="artist-flower"));assert.ok(ctx.commissionOptions.available.some(r=>r.id==="post-bread"));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(w).slice(0,8)})}}],usage:{total_tokens:750}}),{status:200})};
   const r=await call("/api/action","owner",{type:"aiStep",revision:0});assert.equal(r.status,200);assert.equal(r.j.fallbackCount,5);assert.equal(calls,1);assert.equal(r.j.world.npcs.length,13);assert.equal(r.j.model.used,1);
  }finally{globalThis.fetch=origin}
+});
+
+test("50x36 map retains the exact old interior collision map, all 17 destinations, and the new river corridor",()=>{
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.map=MAP_CONFIG;this.pass=mapPassable;this.route=mapRoute;",ctx);
+ assert.equal(ctx.map.width,50);assert.equal(ctx.map.height,36);assert.equal(Object.keys(ctx.map.places).length,17);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41]);
+ const oldBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],[26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],[1,21,10,22],[14,21,26,22],[30,21,38,22]];
+ for(let y=1;y<=28;y++)for(let x=1;x<=38;x++){
+  const expected=!oldBlocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
+  assert.equal(ctx.pass(x,y),expected,"old tile "+x+","+y);
+ }
+ const origin={x:12,y:12},queue=[origin],seen=new Set(["12,12"]);
+ for(let i=0;i<queue.length;i++){const a=queue[i];for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=a.x+dx,y=a.y+dy,k=x+","+y;if(ctx.pass(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y})}}}
+ for(let y=1;y<=34;y++)for(let x=1;x<=48;x++)if(ctx.pass(x,y))assert.ok(seen.has(x+","+y),"unreachable tile "+x+","+y);
+ for(const [id,p] of Object.entries(ctx.map.places)){assert.ok(ctx.pass(p.x,p.y),id);assert.ok(ctx.route(origin,p)?.length,id)}
+ for(let x=1;x<=48;x++)for(const y of [21,22])assert.equal(ctx.pass(x,y),[11,27,41].some(a=>x>=a&&x<=a+2));
+ for(const b of ctx.map.buildings)for(let y=b[1];y<b[1]+b[3];y++)for(let x=b[0];x<b[0]+b[2];x++)assert.equal(ctx.pass(x,y),false);
+ const route=ctx.route(ctx.map.places.postoffice,ctx.map.places.meadow);
+ assert.ok(route.some(p=>p.y===21&&p.x>=41&&p.x<=43));assert.ok(route.every(p=>ctx.pass(p.x,p.y)));
+});
+test("new dedicated districts support actual server movement and persisted explorer coordinates without model use",async()=>{
+ const {call}=cadenceFixture();
+ let a=(await call("/api/state?world=public","owner")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ for(const target of [{x:44,y:8},{x:43,y:16},{x:43,y:31},{x:11,y:34}]){
+  const r=await call("/api/action","owner",body(a,"move",target));assert.equal(r.status,200);assert.deepEqual({x:r.j.world.player.x,y:r.j.world.player.y},target);assert.ok(r.j.path.length);
+  a=r.j;const again=(await call("/api/state?world=public","owner")).j;assert.deepEqual({x:again.world.player.x,y:again.world.player.y},target);assert.equal(again.model.globalUsed,0);
+ }
+ const invalid=await call("/api/action","owner",body(a,"move",{x:45,y:21}));assert.equal(invalid.status,400);
+ const guest=(await call("/api/state?world=public","guest")).j;assert.deepEqual({x:guest.world.player.x,y:guest.world.player.y},{x:12,y:12});assert.equal(guest.model.globalUsed,0);
+});
+test("new places are valid AI itinerary and meeting destinations while wet outdoor meadow still cancels",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="hui");w.minute=720;w.npcs=[n];Object.assign(n,{x:44,y:8,location:"atelier",action:"read",energy:100});
+ const d={id:n.id,destination:"atelier",action:"read",goal:"准备画稿",next:{destination:"postoffice",action:"socialize",goal:"交流画稿"}},now=Date.now();
+ installLifePlan(w,{decisions:[d]},"mock",now);assert.equal(w.lifePlan.agendas.length,1);advanceLife(w,now);advanceLife(w,now+7000);
+ for(let i=2;i<12&&w.lifePlan.agendas[0].stage!=="done";i++)advanceLife(w,now+i*7000);
+ assert.equal(w.lifePlan.agendas[0].stage,"done");assert.equal(n.location,"postoffice");
+ w.minute=1440+720;Object.assign(n,{x:43,y:16,location:"postoffice",action:"work",energy:100});
+ const next={id:n.id,destination:"postoffice",action:"read",goal:"读资料",next:{destination:"meadow",action:"wander",goal:"花田散步"}};
+ installLifePlan(w,{decisions:[next]},"mock",now);assert.equal(w.lifePlan.agendas.length,1);advanceLife(w,now);advanceLife(w,now+7000);advanceLife(w,now+14000);assert.equal(w.lifePlan.agendas[0].stage,"cancelled");assert.notEqual(n.destination,"meadow");
+});
+test("AI social invitations can actually reach a new district, while rain blocks optional meadow meetings",()=>{
+ const w=initialWorld();w.minute=720;w.npcs=w.npcs.slice(0,2);const [a,b]=w.npcs;Object.assign(a,{x:44,y:8,location:"atelier",energy:85,action:"wander"});Object.assign(b,{x:40,y:8,location:"atelier",energy:85,action:"wander"});
+ const decisions=w.npcs.map(n=>({id:n.id,destination:"atelier",action:"socialize",goal:"聊画"}));
+ installLifePlan(w,{decisions,meeting:{ids:["bai","cheng"],destination:"atelier",topic:"ideas"}},"mock");advanceLife(w);
+ const intent=w.events.find(e=>e.eventType==="aiMeetingIntent");assert.ok(intent);assert.equal(w.conversation.location,"atelier");assert.equal(w.conversation.meetingEventId,intent.id);
+ const wet=initialWorld();wet.minute=1440+720;wet.npcs=wet.npcs.slice(0,2);for(const [i,n] of wet.npcs.entries())Object.assign(n,{x:43,y:31-i,location:"meadow",energy:85,action:"wander"});
+ installLifePlan(wet,{decisions:wet.npcs.map(n=>({id:n.id,destination:"meadow",action:"socialize",goal:"散步"})),meeting:{ids:["bai","cheng"],destination:"meadow",topic:"ideas"}},"mock");advanceLife(wet);
+ assert.ok(!wet.events.some(e=>e.eventType==="aiMeetingIntent"));
 });

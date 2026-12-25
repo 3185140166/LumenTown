@@ -284,19 +284,19 @@ const SCHEDULES={
  qing:[[0,"orchard","rest"],[7,"orchard","work"],[11,"bakery","socialize"],[14,"orchard","work"],[18,"orchard","rest"]],
  xi:[[0,"harbor","rest"],[7,"harbor","work"],[12,"park","socialize"],[15,"harbor","work"],[20,"harbor","rest"]],
  ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]],
- hui:[[0,"workshop","rest"],[7,"market","wander","观察集市色彩"],[9,"workshop","work","绘制小镇画稿"],[12,"market","socialize","与居民聊画"],[14,"orchard","wander","在果园寻找灵感"],[16,"workshop","work","给画稿上色"],[19,"market","socialize","分享当天作品"],[21,"workshop","rest"]],
- post:[[0,"cottage","rest"],[7,"plaza","work","整理广场待送信件"],[9,"library","work","前往图书馆送信"],[11,"cafe","socialize","听邻居讲旅行故事"],[13,"market","work","巡查集市邮路"],[16,"bakery","work","给面包房送信"],[18,"plaza","socialize","和居民打招呼"],[21,"cottage","rest"]]
+ hui:[[0,"workshop","rest"],[7,"market","wander","观察集市色彩"],[9,"atelier","work","绘制小镇画稿"],[12,"market","socialize","与居民聊画"],[14,"orchard","wander","在果园寻找灵感"],[16,"atelier","work","给画稿上色"],[19,"market","socialize","分享当天作品"],[21,"workshop","rest"]],
+ post:[[0,"cottage","rest"],[7,"plaza","work","整理广场待送信件"],[9,"library","work","前往图书馆送信"],[11,"cafe","socialize","听邻居讲旅行故事"],[13,"postoffice","work","巡查邮路与整理信件"],[17,"bakery","work","给面包房送信"],[19,"market","socialize","和居民打招呼"],[21,"cottage","rest"]]
 };
 const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
 // Rain and snow redirect only optional outdoor leisure. Work, rest,
 // in-progress journeys and valid model intentions keep their existing semantics.
-const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor"]);
+const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow"]);
 const SHELTER_PLANS=Object.freeze({
  bai:["library","read","阅读故事"],cheng:["library","read","整理资料"],
  lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],
  shi:["workshop","socialize","聊聊手工制作"],qing:["bakery","socialize","聊聊果园近况"],
  xi:["cafe","socialize","讲讲河道故事"],ye:["observatory","read","整理观星笔记"],
- hui:["workshop","read","整理雨雪写生画稿"],post:["library","socialize","整理邮路故事"],
+ hui:["atelier","read","整理雨雪写生画稿"],post:["library","socialize","整理邮路故事"],
  custom:["cafe","socialize","和邻居聊聊天"]
 });
 function rulesDecisions(w){
@@ -314,7 +314,7 @@ function rulesDecisions(w){
 }
 // Optional friend visit, using only actual reciprocal resident affinity and
 // short, legal routes. No new model request, and no compulsory social time.
-const MEETING_PLACES=new Set(["plaza","library","cafe","garden","market","bakery","workshop","park","observatory"]);
+const MEETING_PLACES=new Set(["plaza","library","cafe","garden","market","bakery","workshop","park","observatory","atelier","postoffice","meadow","tea"]);
 const FRIEND_MAX_ROUTE=10,FRIEND_INTERVAL=10,FRIEND_PAIR_COOLDOWN=6;
 function freePlan(d){return d&&["socialize","wander"].includes(d.action)}
 function remainingBlock(w,n){

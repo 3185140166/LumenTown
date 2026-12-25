@@ -64,3 +64,5 @@
 - **v0.26.0 AI 动态日常委托**：借鉴 [Rejects Quest Mod](https://github.com/fauxdetox/Rejects-Quest-Mod) 的配置化 NPC 委托和 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的每日物品交付；真实模型只负责从八个已校验模板选择明日计划，目的是让居民的需求与世界生活相关。今日锁定不覆盖存档，次日真实开放、玩家必须持有并交付物品才得到固定奖励。98 项测试与本地模拟完整浏览器流程。下一步继续增强 NPC 生活、角色和地图多样性。
 
 - **v0.27.0 十位原创居民**：参考 [AI Town 角色数据](https://github.com/a16z-infra/ai-town/blob/main/data/characters.ts) 的独立人物配置与 [Generative Agents persona 日程](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，新增原创画师绘溪、邮差小邮，独立日程、天气适应、像素外观和 AI 委托。旧私人/公共 schema 3 安全补员且保持自定义名额，102 项测试，浏览器十人显示和关系图验证。接下来优先扩大并丰富地图、增加新生活区域与更清晰的视角。
+
+- **v0.28.0 新地图与生活区域**：借鉴 [AI Town 地图配置](https://github.com/a16z-infra/ai-town/blob/main/README.md) 和 [Flare map collision/render 分层](https://github.com/flareteam/flare-engine/wiki/Creating-a-Map-in-Tiled)，共享地理配置扩至 50×36，新增四处地点与第三座桥，保留旧区域全部碰撞与坐标，东/南分区视图使大地图可读可探索。106 项测试，浏览器实际跨新区移动。下一阶段丰富探索玩法，新增独立个人旅行图鉴或场景互动。
