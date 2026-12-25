@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3617,4 +3617,34 @@ test("emote merge uses server relative TTL, never resurrects an expired or inval
  assert.deepEqual(mergePublicEmotes([], [{...b,id:"x",emote:"bogus"},{...b,id:"z",at:110000}],109000,10000,10000),[]);
  assert.deepEqual(mergePublicEmotes([], [a],100500,1000,7000),[]);
  const rows=Array.from({length:40},(_,i)=>({...b,id:"id"+i,senderId:"remote-"+i}));assert.equal(mergePublicEmotes([],rows,103000,1000,1000).length,25);
+});
+
+
+test("actor poses follow actual travel, retain facing when stopped and reduce motion without freezing travel",()=>{
+ const {actorMotion}=navigationFixture();
+ let p=actorMotion(null,0,0);assert.equal(p.facing,"south");assert.equal(p.moving,false);assert.equal(p.step,0);
+ p=actorMotion(p,0,-8);assert.equal(p.facing,"north");assert.equal(p.step,2);assert.equal(p.lift,1);
+ p=actorMotion(p,0,-8);assert.equal(p.step,0);p=actorMotion(p,0,-8);assert.equal(p.step,-2);
+ p=actorMotion(p,0,0);assert.equal(p.facing,"north");assert.equal(p.distance,0);assert.equal(p.step,0);assert.equal(p.lift,0);
+ p=actorMotion(p,-9,0);assert.equal(p.facing,"west");assert.equal(p.step,2);p=actorMotion(p,9,0);assert.equal(p.facing,"east");assert.equal(p.step,0);
+ p=actorMotion(p,0,8,32,true);assert.equal(p.facing,"south");assert.equal(p.step,0);assert.equal(p.moving,true);
+ assert.equal(actorMotion(null,16,0,64).step,2);assert.equal(actorMotion(null,16,0,32).step,0);assert.equal(actorMotion(p,0,0).moving,false);
+});
+test("original sprite art distinguishes four headings and neutral portraits without changing world coordinates",()=>{
+ const src=readFileSync("src/client.js","utf8");const start=src.indexOf("function rect("),end=src.indexOf("const LAND_PALETTES=",start);
+ const vmCtx=vm.createContext({});vm.runInContext(src.slice(start,end)+";this.sprite=sprite",vmCtx);
+ const draw=facing=>{const ops=[];const g={save(){},restore(){},translate(...a){ops.push(["translate",...a])},scale(...a){ops.push(["scale",...a])},fillRect(...a){ops.push(["rect",this.fillStyle,...a])}};vmCtx.sprite(g,100,200,{id:"bai",color:"#dca",accent:"#847"},2,facing?{facing,step:2,lift:1}:null);return ops};
+ const south=draw("south"),north=draw("north"),east=draw("east"),west=draw("west"),portrait=draw(null);
+ const face=ops=>ops.filter(x=>x[0]==="rect"&&x[1]==="#f9dfca");
+ assert.equal(face(south).length,1);assert.equal(face(north).length,0);assert.equal(face(east).length,2);assert.equal(face(west).length,2);assert.ok(west.some(x=>x[0]==="scale"&&x[1]===-1));assert.ok(!east.some(x=>x[0]==="scale"&&x[1]===-1));assert.equal(face(portrait).length,1);
+ for(const ops of [south,north,east,west,portrait])assert.deepEqual(ops[0],["translate",100,200]);
+});
+
+
+test("display interpolation turns at actual path corners, stops on arrival and never mutates authoritative tiles",()=>{
+ const {advanceActorVisual}=navigationFixture(),p={x:16,y:16},dst=Object.freeze({x:48,y:48}),route=[{x:48,y:16},dst];
+ let observed=new Set();
+ for(let i=0;i<64;i++){advanceActorVisual(p,route,dst,2,32,false);observed.add(p.pose.facing);if(i<16)assert.equal(p.y,16);if(i===15)assert.equal(p.pose.facing,"east");if(i===16)assert.equal(p.pose.facing,"south")}
+ assert.deepEqual([...observed],["east","south"]);assert.equal(p.x,48);assert.equal(p.y,48);assert.equal(route.length,0);assert.equal(p.pose.moving,false);assert.equal(p.pose.step,0);assert.equal(p.pose.facing,"south");assert.deepEqual(dst,{x:48,y:48});
+ const next={x:48,y:16},reduced=[next];advanceActorVisual(p,reduced,next,5.5,64,true);assert.equal(p.y,42.5);assert.equal(p.pose.facing,"north");assert.equal(p.pose.step,0);assert.equal(p.pose.moving,true);
 });

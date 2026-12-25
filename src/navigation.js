@@ -99,6 +99,26 @@ function visualTravel(player,pixels,remaining,keyActive,tileSize=32){
  return !!pixels&&Math.hypot(pixels.x-(player.x*tileSize+tileSize/2),pixels.y-(player.y*tileSize+tileSize/2))>1;
 }
 
+// Display-only pose from real interpolated displacement, never from a plan or clock.
+function actorMotion(previous,dx,dy,stride=32,reduced=false){
+ const last=previous||{},distance=Math.hypot(dx,dy);
+ const moved=Number.isFinite(distance)&&distance>.001;
+ const facing=moved?(Math.abs(dx)>Math.abs(dy)?(dx<0?"west":"east"):(dy<0?"north":"south")):(last.facing||"south");
+ const progress=moved?((last.distance||0)+distance)%stride:0;
+ const step=moved&&!reduced?[0,2,0,-2][Math.floor(progress/stride*4)]:0;
+ return {facing,distance:progress,step,lift:step===0?0:1,moving:moved};
+}
+
+// Advance one displayed segment without touching the authoritative tile or pathfinding.
+function advanceActorVisual(p,route,dst,speed,stride,reduced){
+ const target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy);
+ const oldX=p.x,oldY=p.y;
+ if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}
+ else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}
+ p.pose=actorMotion(p.pose,p.x-oldX,p.y-oldY,stride,reduced);
+ return dist>speed||route.length>0;
+}
+
 // Read-only observer route: a moving resident's actual current server tile
 // and validated current destination, never a guess based on their speech.
 function residentObservation(w,id){

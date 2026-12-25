@@ -999,7 +999,7 @@ document.querySelectorAll("[data-market-shift]").forEach(b=>b.onclick=()=>{marke
 document.querySelectorAll("[data-market-npc]").forEach(b=>b.onclick=()=>{selected=b.dataset.marketNpc;draft="";setTab("people")});
 document.querySelectorAll("[data-diary-shift]").forEach(b=>b.onclick=()=>{diaryOffsets[selected]=(diaryOffsets[selected]||0)+Number(b.dataset.diaryShift);diaryOffsets[selected]=Math.max(0,Math.min(diaryOffsets[selected],diaryHistory(n).length-1));renderPanel()});
 document.querySelectorAll("[data-npc]").forEach(b=>b.onclick=()=>{draft="";selected=b.dataset.npc;renderPanel()});
-document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.id===c.dataset.portrait),g=c.getContext("2d");g.imageSmoothingEnabled=false;sprite(g,28,36,a,1.9,0)});
+document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.id===c.dataset.portrait),g=c.getContext("2d");g.imageSmoothingEnabled=false;sprite(g,28,36,a,1.9)});
 if($("go"))$("go").onclick=()=>act("move",{x:n.x,y:n.y});if($("questAction"))$("questAction").onclick=()=>act("quest",{npc:n.id});if($("questGo"))$("questGo").onclick=()=>{trackQuest("book");goTracked()};
 document.querySelectorAll("[data-tea-recipe]").forEach(b=>b.onclick=()=>{setTab("bag");document.querySelector('[data-recipe-card="starberryTea"]')?.scrollIntoView({block:"nearest"})});
 document.querySelectorAll("[data-economy-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.economyGo];if(playerTraveling())return;if(tab==="quests"){trackQuest("fruit");goTracked()}else act("move",{x:p.x,y:p.y})});
@@ -1152,20 +1152,30 @@ document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setTab(b.datase
 /* Pixel world, all art is drawn locally from original geometric primitives. */
 function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
 function rnd(x,y){let z=(x*92837111+y*689287499)>>>0;z=(z^(z>>>13))*1274126177;return ((z^(z>>>16))>>>0)%1000/1000}
-function sprite(g,x,y,n,scale=2,phase=0){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");let walking=phase>0?Math.sin(phase)*1.5:0;
-rect(g,-7,8,14,2,"#213c36");if(n.id==="bai"){rect(g,-10,-4,5,8,accent);rect(g,5,-4,5,8,accent);rect(g,-8,-7,4,4,color);rect(g,4,-7,4,4,color);rect(g,7,3,5,3,color);rect(g,10,1,2,3,accent)}
+function sprite(g,x,y,n,scale=2,pose=null){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
+const facing=pose?.facing||"south",side=facing==="east"||facing==="west",back=facing==="north",walking=pose?.step||0;
+rect(g,-7,8,14,2,"#213c36");g.translate(0,-(pose?.lift||0));if(facing==="west")g.scale(-1,1);
+if(n.id==="bai"){rect(g,-10,-4,5,8,accent);rect(g,5,-4,5,8,accent);rect(g,-8,-7,4,4,color);rect(g,4,-7,4,4,color);rect(g,7,3,5,3,color);rect(g,10,1,2,3,accent)}
 if(n.id==="lan"){rect(g,6,4,6,3,accent);rect(g,10,2,3,5,color)}
-rect(g,-5,5+walking,4,4,"#343746");rect(g,1,5-walking,4,4,"#343746");rect(g,-6,-2,12,8,accent);rect(g,-4,-2,8,8,color);rect(g,-4,-2,8,1,"#fff1cb");rect(g,-3,4,6,1,accent);rect(g,-1,0,2,5,accent);rect(g,-7,-1,3,5,"#f9d6bc");rect(g,4,-1,3,5,"#f9d6bc");
-rect(g,-7,-12,14,11,"#4d4c59");rect(g,-6,-13,12,10,color);rect(g,-8,-10,3,8,color);rect(g,5,-10,3,8,color);rect(g,-4,-9,8,7,"#f9dfca");rect(g,-4,-7,2,3,isPlayer?"#414356":accent);rect(g,2,-7,2,3,isPlayer?"#414356":accent);rect(g,-4,-7,1,1,"#fff");rect(g,2,-7,1,1,"#fff");rect(g,-1,-3,2,1,"#bd7c7b");rect(g,-4,-4,2,1,"#e6a29a");rect(g,2,-4,2,1,"#e6a29a");rect(g,-4,-11,8,2,color);rect(g,-5,-12,7,1,"#fff4d2");
+// Side steps extend along the travel axis; front/back steps alternate in depth.
+if(side){rect(g,-3-walking,5,4,4,"#343746");rect(g,1+walking,5,4,4,"#343746")}
+else{rect(g,-5,5+walking,4,4,"#343746");rect(g,1,5-walking,4,4,"#343746")}
+rect(g,side?-4:-6,-2,side?9:12,8,accent);rect(g,side?-3:-4,-2,side?7:8,8,color);rect(g,side?-3:-4,-2,side?7:8,1,"#fff1cb");rect(g,-3,4,6,1,accent);
+if(side){rect(g,-2-walking,-1,3,5,"#f9d6bc");rect(g,-1-walking,0,2,3,accent)}
+else{if(!back)rect(g,-1,0,2,5,accent);rect(g,-7,-1-walking,3,5,"#f9d6bc");rect(g,4,-1+walking,3,5,"#f9d6bc")}
+rect(g,-7,-12,14,11,"#4d4c59");rect(g,-6,-13,12,10,color);rect(g,-8,-10,3,8,color);rect(g,5,-10,3,8,color);
+if(back){rect(g,-5,-10,10,8,color);rect(g,-5,-3,10,1,accent);rect(g,-5,-12,7,1,"#fff4d2")}
+else if(side){rect(g,1,-9,6,7,"#f9dfca");rect(g,6,-6,2,2,"#f9dfca");rect(g,3,-7,2,3,isPlayer?"#414356":accent);rect(g,3,-7,1,1,"#fff");rect(g,4,-4,2,1,"#e6a29a");rect(g,-4,-11,9,2,color);rect(g,-5,-12,7,1,"#fff4d2")}
+else{rect(g,-4,-9,8,7,"#f9dfca");rect(g,-4,-7,2,3,isPlayer?"#414356":accent);rect(g,2,-7,2,3,isPlayer?"#414356":accent);rect(g,-4,-7,1,1,"#fff");rect(g,2,-7,1,1,"#fff");rect(g,-1,-3,2,1,"#bd7c7b");rect(g,-4,-4,2,1,"#e6a29a");rect(g,2,-4,2,1,"#e6a29a");rect(g,-4,-11,8,2,color);rect(g,-5,-12,7,1,"#fff4d2")}
 if(n.id==="bai"){rect(g,-8,-16,3,5,"#e8dafa");rect(g,5,-16,3,5,"#e8dafa");rect(g,-8,-16,2,2,accent);rect(g,6,-16,2,2,accent)}
 if(n.id==="lan"){rect(g,-2,-16,4,4,accent);rect(g,0,-17,4,2,color);rect(g,-2,-15,5,2,color)}
 // Original distinctive job silhouettes and accessories.
-if(n.id==="mi"){rect(g,-6,-18,12,5,"#fff1d9");rect(g,-8,-15,16,3,"#f6e6c8");rect(g,-4,1,8,6,"#f2e1c7");rect(g,-2,2,4,2,"#bc6e48")}
+if(n.id==="mi"){rect(g,-6,-18,12,5,"#fff1d9");rect(g,-8,-15,16,3,"#f6e6c8");if(!back){rect(g,-4,1,8,6,"#f2e1c7");rect(g,-2,2,4,2,"#bc6e48")}}
 if(n.id==="shi"){rect(g,-7,-15,14,3,"#455b74");rect(g,-9,-12,18,2,"#627b91");rect(g,-6,0,3,7,"#8c6b4c");rect(g,3,0,3,7,"#8c6b4c");rect(g,8,0,2,8,"#b7b3a0")}
 if(n.id==="qing"){rect(g,-7,-16,14,4,"#ddc078");rect(g,-10,-12,20,2,"#bc9454");rect(g,-6,0,12,3,"#39764c");rect(g,8,3,4,5,"#8d653a");rect(g,8,3,4,2,"#d6b76b")}
-if(n.id==="xi"){rect(g,-8,-13,16,3,"#315f8d");rect(g,-5,-16,10,3,"#f3e6c7");rect(g,7,-11,4,5,"#315f8d");rect(g,-5,1,10,2,"#eff1d7");rect(g,-5,4,10,1,"#eff1d7")}
+if(n.id==="xi"){rect(g,-8,-13,16,3,"#315f8d");rect(g,-5,-16,10,3,"#f3e6c7");rect(g,7,-11,4,5,"#315f8d");if(!back){rect(g,-5,1,10,2,"#eff1d7");rect(g,-5,4,10,1,"#eff1d7")}}
 if(n.id==="hui"){rect(g,-7,-17,13,4,"#96476e");rect(g,-3,-19,9,3,"#ba7195");rect(g,-8,-14,16,2,"#eac0ce");rect(g,6,2,7,5,"#ead9b2");rect(g,7,3,2,2,"#cf788c");rect(g,10,4,2,2,"#578e9c");rect(g,-8,1,3,7,"#9a6c55")}
-if(n.id==="post"){rect(g,-6,-17,12,4,"#edc35d");rect(g,-9,-13,18,3,"#835738");rect(g,-2,-16,4,2,"#fbefd8");rect(g,4,0,3,8,"#8b5834");rect(g,7,1,5,6,"#a96142");rect(g,7,1,5,2,"#e1b16b");rect(g,-5,1,7,2,"#faf0cf")}
+if(n.id==="post"){rect(g,-6,-17,12,4,"#edc35d");rect(g,-9,-13,18,3,"#835738");rect(g,-2,-16,4,2,"#fbefd8");rect(g,4,0,3,8,"#8b5834");rect(g,7,1,5,6,"#a96142");rect(g,7,1,5,2,"#e1b16b");if(!back)rect(g,-5,1,7,2,"#faf0cf")}
 if(n.id==="ye"){rect(g,-8,-5,4,10,"#54467e");rect(g,4,-5,4,10,"#54467e");rect(g,-8,-16,16,3,"#574975");rect(g,-4,-19,9,3,"#7a68a4");rect(g,4,-18,3,3,"#f4d88b");rect(g,8,1,3,6,"#a8d5d9")}
 if(isPlayer){rect(g,-8,-13,16,3,accent);rect(g,-6,-16,12,3,color);rect(g,-4,-17,8,2,"#f8e2a3")}
 g.restore()}
@@ -1511,11 +1521,16 @@ drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisit
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];
 const activeIds=new Set(all.map(n=>n.id));for(const [id,el] of emoteBubbles)if(!activeIds.has(id)){el.remove();emoteBubbles.delete(id)}for(const [id,el] of actorLabels)if(!activeIds.has(id)){el.remove();actorLabels.delete(id);delete renderPos[id];delete walkRoutes[id]}
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}
-all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=(n.id==="player"||n.id.startsWith("remote-")?5.5:0.85)*frame;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"||n.id===selectedVisitor||mapView==="resident"&&n.id===observedNPC){ctx.strokeStyle=mapView==="resident"&&n.id===observedNPC?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
-const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length||dist>speed?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale);
+// Update all visual feet first; depth ordering is based on this frame's actual pixels.
+for(const n of all){
+ const dst={x:n.x*T+16,y:n.y*T+16},p=renderPos[n.id]||(renderPos[n.id]={...dst}),route=walkRoutes[n.id]||[],traveler=n.id==="player"||n.id.startsWith("remote-");
+ advanceActorVisual(p,route,dst,(traveler?5.5:0.85)*frame,traveler?64:32,reducedMotion.matches);
+}
+all.sort((a,b)=>renderPos[a.id].y-renderPos[b.id].y);for(const n of all){const p=renderPos[n.id];const route=walkRoutes[n.id]||[];if(n.id===selected||n.id==="player"||n.id===selectedVisitor||mapView==="resident"&&n.id===observedNPC){ctx.strokeStyle=mapView==="resident"&&n.id===observedNPC?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
+const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length||p.pose.moving?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale);
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y};
-sprite(ctx,p.x+spread,p.y-3+Math.sin(tick/30)*.9,n,size,dist>speed?tick/5:0);actorLabel(n,p.x+spread,p.y-size*21-6);drawActorEmote(n,p.x+spread,p.y-size*21-6)}
+sprite(ctx,p.x+spread,p.y-3,n,size,p.pose);actorLabel(n,p.x+spread,p.y-size*21-6);drawActorEmote(n,p.x+spread,p.y-size*21-6)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
