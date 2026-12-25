@@ -9,7 +9,7 @@ const DB={prepare(q){return {bind(...vals){return {async run(){return {meta:{cha
 const mockAI=process.env.PREVIEW_MOCK_AI==="1"||existsSync(".local-preview-ai");
 const mockConfig=mockAI?{LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"local-fake-only",LLM_MODEL:"本地模拟模型"}:{};
 if(mockAI){
- const w=initialWorld();w.minute=720;delete w.player;delete w.quest;
+ const w=initialWorld();w.minute=21*60;delete w.player;delete w.quest;
  for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
  Object.assign(w.npcs[0],{x:5,y:7,location:"library",action:"wander",energy:80});
  Object.assign(w.npcs[1],{x:13,y:7,location:"library",action:"wander",energy:80});
@@ -18,7 +18,7 @@ if(mockAI){
   if(String(url)!==mockConfig.LLM_ENDPOINT)throw Error("Local preview does not make network requests");
   const request=JSON.parse(options.body);
   const data=JSON.parse(request.messages[1].content);
-  const result=Array.isArray(data.residents)?{decisions:data.residents.map(n=>({id:n.id,destination:["bai","cheng"].includes(n.id)?"library":(n.destination||(n.location==="street"?"cottage":n.location)),action:n.id==="bai"?"read":n.id==="cheng"?"socialize":"rest",goal:n.id==="bai"?"查阅故事":"本地模拟行动",...(n.id==="bai"?{next:{destination:"cafe",action:"socialize",goal:"分享阅读心得"}}:{})})),meeting:{ids:["bai","cheng"],destination:"library",topic:"ideas"}}:{reply:"这是本地模拟回复，不调用真实 API。"};
+  const result=Array.isArray(data.residents)?{decisions:data.residents.map(n=>({id:n.id,destination:["bai","cheng"].includes(n.id)?"library":(n.destination||(n.location==="street"?"cottage":n.location)),action:n.id==="bai"?"read":n.id==="cheng"?"socialize":"rest",goal:n.id==="bai"?"查阅故事":"本地模拟行动",...(n.id==="bai"?{next:{destination:"cafe",action:"socialize",goal:"分享阅读心得"}}:{})})),meeting:{ids:["bai","cheng"],destination:"library",topic:"ideas"},...(data.commissionOptions?.available?.length?{commission:{day:data.commissionOptions.day,id:"library-bread"}}:{})}:{reply:"这是本地模拟回复，不调用真实 API。"};
   return new Response(JSON.stringify({model:mockConfig.LLM_MODEL,choices:[{message:{content:JSON.stringify(result)}}],usage:{prompt_tokens:2000,completion_tokens:500,total_tokens:2500}}),{status:200});
  };
 }

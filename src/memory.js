@@ -38,7 +38,9 @@ function remember(n,e,summary){
  }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&e.storyId===STORY.id){
   Object.assign(m,{type:"story",storyId:STORY.id,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
  }else if(e.eventType==="dailyCompleted"){
-  Object.assign(m,{type:"daily",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e)});
+  Object.assign(m,{type:"daily",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
+ }else if(e.eventType==="aiCommissionPlanned"||e.eventType==="aiCommissionOpened"){
+  Object.assign(m,{type:"commission",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[]});
  }else if(e.eventType==="aiAgendaMilestone"){
   Object.assign(m,{type:"agenda",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(e.kind==="social"&&e.sessionId){

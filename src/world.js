@@ -200,6 +200,19 @@ function houseAction(w,data){
  }
  throw Error("未知小屋操作。");
 }
+// The model chooses one existing template for tomorrow, never prices,
+// inventory, quantity or today's already accepted board. The record survives
+// planning TTL, but remains bounded to the current and following game days.
+function scheduleAICommission(w,proposal){
+ const day=Math.floor(w.minute/1440),target=day+1;
+ if(!proposal||proposal.day!==target||typeof proposal.id!=="string"||plannedDailyRequest(w,target))return false;
+ const spec=AI_DAILY_REQUESTS.find(r=>r.id===proposal.id&&w.npcs.some(n=>n.id===r.npc));
+ if(!spec)return false;
+ const n=w.npcs.find(n=>n.id===spec.npc),e=event(w,"ai",n.name+" 决定在明天发布委托「"+spec.name+"」，需要"+ITEMS[spec.item].name+" ×1。");
+ Object.assign(e,{eventType:"aiCommissionPlanned",requestId:spec.id,requestDay:target,npcId:n.id});
+ w.aiDailyRequests=[...(Array.isArray(w.aiDailyRequests)?w.aiDailyRequests:[]).filter(r=>r?.day===day&&r.id!==undefined),{day:target,id:spec.id,eventId:e.id}].slice(-2);
+ remember(n,e);return true;
+}
 // A board acceptance never grants goods. Delivery consumes a real held item.
 function dailyAction(w,data){
  const p=w.player,d=dailyView(w);
@@ -219,7 +232,7 @@ function dailyAction(w,data){
   recordCollection(p);p.inventory=next;p.coins+=d.reward;p.dailyRequest={day:d.day,id:d.id,status:"complete"};
   const before=n.relationships.player||0;changeRelationship(n,"player",d.relation);
   const text="完成日常委托「"+d.name+"」，交付"+ITEMS[d.item].name+" ×1，获得 "+d.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
-  const e=event(w,"daily",text);e.eventType="dailyCompleted";e.requestId=d.id;e.requestDay=d.day;
+  const e=event(w,"daily",text);e.eventType="dailyCompleted";e.requestId=d.id;e.requestDay=d.day;if(d.origin==="ai"){e.origin="ai";e.evidenceIds=[d.planningEventId]}
   remember(n,e,"旅行者完成了我的日常委托「"+d.name+"」，交付给我一份"+ITEMS[d.item].name+"。谢谢你的帮助！");
   return text;
  }
@@ -575,7 +588,12 @@ function moveNPC(w,n,d,source){
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previous=climateAt(w.minute);w.minute+=30;w.turn++;
  for(const d of plans)moveNPC(w,w.npcs.find(n=>n.id===d.id),d,fallbackIds.includes(d.id)?"rule":source);
 socialExchange(w,exchange,source);
- const today=climateAt(w.minute);if(today.day!==previous.day){const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather})}
+ const today=climateAt(w.minute);if(today.day!==previous.day){const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
+ const offer=plannedDailyRequest(w,today.day);
+ if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
+  Object.assign(opened,{eventType:"aiCommissionOpened",requestId:offer.id,requestDay:today.day,npcId:offer.npc,evidenceIds:[offer.planningEventId]});remember(issuer,opened)}
+ if(Array.isArray(w.aiDailyRequests))w.aiDailyRequests=w.aiDailyRequests.filter(r=>r.day>=today.day&&r.day<=today.day+1).slice(-2);
+ }
  w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
 // A model result is a short-lived set of inputs, not a replacement world snapshot.
 // A free authoritative tick consumes those intents and revalidates the current roster.
@@ -646,6 +664,7 @@ function installLifePlan(w,result,model,now=Date.now()){
  const exchange=validExchange(w,result?.exchange);
  const fallbackCount=w.npcs.length-seen.size;
  w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting),agendas};
+ scheduleAICommission(w,result?.commission);
  return fallbackCount;
 }
 function advanceLife(w,now=Date.now()){
@@ -682,7 +701,27 @@ function ruleReply(w,n,q){
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
  if(/明天.{0,8}(天气|下雨|下雪)|明天会不会(下雨|下雪)/.test(q)){const c=climateForecast(w.minute)[1];return {reply:"明天是"+c.seasonName+"第 "+c.seasonDay+" 天，天气预报是"+c.weatherName+"。"}}
  if(/今天.{0,8}(天气|下雨|下雪)|现在.{0,8}(天气|季节)|什么季节|今天会不会(下雨|下雪)/.test(q)){const c=climateAt(w.minute);return {reply:"现在是"+c.seasonName+"第 "+c.seasonDay+" 天，今天是"+c.weatherName+"。"}}
+ if(/明天.{0,8}委托|明日委托/.test(q)){
+  const next=plannedDailyRequest(w,Math.floor(w.minute/1440)+1);
+  if(!next)return {reply:"明天的 AI 委托还没有确认，午夜后可以查看任务栏。"};
+  return {reply:"明天的委托是「"+next.name+"」，需要"+ITEMS[next.item].name+" ×1，午夜后才可接取。",...(next.npc===n.id&&n.memory.some(m=>m.eventId===next.planningEventId)?{evidenceIds:[next.planningEventId]}:{})};
+ }
+ if(/^(?:请问|你知道)?(?:今日委托|今天.{0,8}委托|有什么委托|你的委托是什么)[？?。!！]*$/.test(q)){
+  const d=dailyView(w);return {reply:d?"今日委托是「"+d.name+"」，需要"+ITEMS[d.item].name+" ×1。你目前"+({available:"尚未接取",accepted:"已接取，尚未交付",complete:"已完成"}[d.status])+"。":"今天没有可查看的委托。"};
+ }
  const relevant=retrieve(n,q);
+ // A named commission (e.g. 读书会点心) must not be mistaken for
+ // the book-delivery plot just because its name contains "书".
+ if(/委托/.test(q)&&/交付|完成|送给|给过|还记得/.test(q)&&!isStoryQuery(q)){
+  const matches=AI_DAILY_REQUESTS.filter(r=>q.includes(r.name)||q.includes(r.name.replace(/^.*?的/,""))||q.includes(ITEMS[r.item].name));
+  if(matches.length){
+   const m=relevant.find(m=>m.type==="daily"&&matches.some(r=>r.id===m.requestId));
+   if(m)return {reply:"我记得这条委托记录："+sText(m.text,120),evidenceIds:[m.eventId]};
+   const current=dailyView(w);
+   if(current?.status==="complete"&&current.npc===n.id&&matches.some(r=>r.id===current.id))return {reply:"你已经完成了今天的「"+current.name+"」。"};
+   return {reply:"我没有找到这项委托的实际交付记录，不能说你已经完成了。"};
+  }
+ }
  if(isStoryQuery(q)){
   if(n.id!==STORY.npc)return {reply:"那是夜铃的观星日记，我没有亲历这个故事。你可以去问夜铃。"};
   const st=storyView(w),m=relevant.find(m=>m.type==="story"&&m.storyId===STORY.id&&m.storyStatus===(st.status==="complete"?"complete":"accepted"));
@@ -703,7 +742,7 @@ function ruleReply(w,n,q){
   return {reply:"你还没有接取送书任务。可以先找到白曦，借出《星光故事集》，再交给橙璃。"};
  }
  if(relevant.length){
-  const m=relevant[0];
+  const m=/交付|完成|送给|给过/.test(q)&&/委托/.test(q)?relevant.find(m=>m.type==="daily")||relevant[0]:relevant[0];
   return {reply:(m.type==="playerChat"?"我们之前聊过：":"我记得这条记录：")+sText(m.text,120),evidenceIds:[m.eventId]};
  }
  if(/记得|之前|上次|什么时候|什么|哪里|谁|怎么|有没有|发生/.test(q))return {reply:"我没有找到与你这个问题相关的记忆，暂时不能确定。"};

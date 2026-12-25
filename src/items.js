@@ -110,9 +110,28 @@ const DAILY_REQUESTS=Object.freeze([
  Object.freeze({id:"kitchen-fish",npc:"lan",item:"moonbass",name:"蓝团的鲜鱼料理",reason:"蓝团想用月湾鲈鱼为居民准备料理。",reward:9,relation:6,tab:"fish"}),
  Object.freeze({id:"orchard-tart",npc:"qing",item:"starberryTart",name:"青禾的分享甜点",reason:"青禾想用星莓挞招待果园的朋友们。",reward:12,relation:8,tab:"bag"})
 ]);
+// Extra commission templates are selected only by a validated model proposal.
+// The old three-day free rotation is deliberately unchanged.
+const AI_DAILY_REQUESTS=Object.freeze([
+ ...DAILY_REQUESTS,
+ Object.freeze({id:"library-bread",npc:"bai",item:"honeyBread",name:"白曦的读书会点心",reason:"白曦想准备一份蜜果面包，和读书会的朋友分享。",reward:6,relation:4,tab:"bag"}),
+ Object.freeze({id:"cafe-sunroot",npc:"cheng",item:"sunroot",name:"橙璃的日光便餐",reason:"橙璃想为咖啡馆准备一份日光萝卜便餐。",reward:6,relation:5,tab:"farm"}),
+ Object.freeze({id:"workshop-fish",npc:"shi",item:"silverfish",name:"砾石的午间便当",reason:"砾石需要一条星池银鱼，给忙碌的工坊生活添点味道。",reward:6,relation:5,tab:"fish"}),
+ Object.freeze({id:"harbor-bread",npc:"xi",item:"honeyBread",name:"汐舟的渡船点心",reason:"汐舟想带一份蜜果面包，作为巡航途中的点心。",reward:6,relation:4,tab:"bag"}),
+ Object.freeze({id:"observatory-flower",npc:"ye",item:"moonflower",name:"观星台的月光花",reason:"夜铃想用一朵月光花装点观星台，这不是制作观星日记标本的故事任务。",reward:13,relation:7,tab:"farm"})
+]);
+function plannedDailyRequest(w,day){
+ const record=Array.isArray(w?.aiDailyRequests)?w.aiDailyRequests.find(r=>r?.day===day):null;
+ const spec=record&&AI_DAILY_REQUESTS.find(r=>r.id===record.id&&w.npcs?.some(n=>n.id===r.npc));
+ return spec&&Number.isSafeInteger(record.eventId)&&record.eventId>0?{...spec,day,origin:"ai",planningEventId:record.eventId}:null;
+}
+function dailyContext(w,n){
+ const d=dailyView(w),next=plannedDailyRequest(w,Math.floor(w.minute/1440)+1);
+ return {today:d&&d.npc===n.id?{id:d.id,name:d.name,item:d.item,status:d.status,origin:d.origin}:null,tomorrow:next&&next.npc===n.id?{name:next.name,item:next.item,day:next.day,planningEventId:next.planningEventId}:null};
+}
 function dailyView(w){
  if(!w?.player||!Number.isSafeInteger(w.minute)||w.minute<0)return null;
- const day=Math.floor(w.minute/1440),spec=DAILY_REQUESTS[day%DAILY_REQUESTS.length],saved=w.player.dailyRequest;
+ const day=Math.floor(w.minute/1440),spec=plannedDailyRequest(w,day)||{...DAILY_REQUESTS[day%DAILY_REQUESTS.length],origin:"rule"},saved=w.player.dailyRequest;
  const status=saved?.day===day&&saved.id===spec.id&&["accepted","complete"].includes(saved.status)?saved.status:"available";
  const npc=w.npcs?.find(n=>n.id===spec.npc),held=w.player.inventory?.[spec.item]||0;
  return {...spec,day,status,held,npcName:npc?.name||"",remaining:(day+1)*1440-w.minute};

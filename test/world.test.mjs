@@ -1194,3 +1194,73 @@ test("public AI two-stop itinerary uses existing single call, shared state and n
   assert.equal(p.world.player.coins,s.world.player.coins);assert.equal(tick.j.world.player.coins,guest.world.player.coins);assert.equal(tick.j.model.globalUsed,1);assert.equal(calls,1);
  }finally{globalThis.fetch=orig}
 });
+
+test("AI commission locks one next-day template, preserves today's accepted request and opens at midnight through free ticks",()=>{
+ const w=initialWorld(),now=Date.now(),d=dailyView(w);
+ dailyAction(w,{operation:"accept",day:d.day,id:d.id});
+ const original=structuredClone(w.player.dailyRequest),plan=(commission)=>installLifePlan(w,{decisions:rulesDecisions(w),commission},"mock",now);
+ plan({day:1,id:"library-bread",reward:999,quantity:25,item:"fruitBasket"});
+ assert.deepEqual(w.player.dailyRequest,original);assert.equal(dailyView(w).id,"bakery-berries");assert.equal(dailyView(w).status,"accepted");
+ const e=w.events.find(e=>e.eventType==="aiCommissionPlanned");assert.ok(e);assert.equal(e.requestDay,1);assert.equal(w.aiDailyRequests[0].id,"library-bread");
+ assert.match(ruleReply(w,w.npcs[0],"明天有什么委托？").reply,/读书会点心/);
+ assert.deepEqual(ruleReply(w,w.npcs[0],"明天有什么委托？").evidenceIds,[e.id]);
+ plan({day:1,id:"cafe-sunroot"});assert.equal(w.aiDailyRequests[0].id,"library-bread");assert.equal(w.events.filter(e=>e.eventType==="aiCommissionPlanned").length,1);
+ assert.throws(()=>dailyAction(w,{operation:"accept",day:1,id:"library-bread"}),/到期/);
+ w.minute=1410;advanceLife(w,now+135001);const open=w.events.find(e=>e.eventType==="aiCommissionOpened");assert.equal(w.minute,1440);assert.equal(open.requestId,"library-bread");assert.deepEqual(open.evidenceIds,[e.id]);
+ const today=dailyView(w);assert.equal(today.id,"library-bread");assert.equal(today.origin,"ai");assert.equal(today.status,"available");assert.equal(today.reward,6);assert.equal(today.item,"honeyBread");assert.equal(today.planningEventId,e.id);
+ assert.throws(()=>dailyAction(w,{operation:"deliver",day:d.day,id:d.id}),/到期/);
+ dailyAction(w,{operation:"accept",day:today.day,id:today.id});assert.equal(w.player.coins,30);
+ const bai=w.npcs.find(n=>n.id==="bai");movePlayer(w,bai);assert.throws(()=>dailyAction(w,{operation:"deliver",day:today.day,id:today.id}),/背包/);
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"buy",item:"honeyBread"});movePlayer(w,bai);
+ dailyAction(w,{operation:"deliver",day:today.day,id:today.id,reward:999,relation:999});assert.equal(w.player.coins,33);assert.equal(bai.relationships.player,4);assert.equal(w.player.inventory.honeyBread,undefined);assert.equal(dailyView(w).status,"complete");
+ const memory=bai.memory.find(m=>m.type==="daily");assert.equal(memory.requestId,today.id);assert.deepEqual(memory.evidenceIds,[e.id]);assert.deepEqual(ruleReply(w,bai,"你还记得我交付的读书会点心委托吗？").evidenceIds,[memory.eventId]);
+ assert.throws(()=>dailyAction(w,{operation:"deliver",day:today.day,id:today.id}),/先接取/);
+ w.minute=2870;advanceLife(w,now+135001);assert.equal(dailyView(w).id,"orchard-tart");assert.equal(dailyView(w).origin,"rule");assert.equal(w.aiDailyRequests.length,0);
+});
+test("invalid AI commission proposals cannot mutate board, reward, day, personal state or produce fake events",()=>{
+ const w=initialWorld();
+ for(const commission of [{day:0,id:"library-bread"},{day:2,id:"library-bread"},{day:"1",id:"library-bread"},{day:1,id:"__proto__"},{day:1,id:"weapon"},{day:1,npc:"bai",item:"honeyBread"}]){
+  installLifePlan(w,{decisions:rulesDecisions(w),commission},"mock");
+  assert.equal(w.aiDailyRequests,undefined);assert.equal(w.events.filter(e=>e.eventType==="aiCommissionPlanned").length,0);
+  assert.equal(dailyView(w).id,"bakery-berries");assert.equal(w.player.coins,30);
+ }
+ w.npcs=w.npcs.filter(n=>n.id!=="bai");installLifePlan(w,{decisions:rulesDecisions(w),commission:{day:1,id:"library-bread"}},"mock");
+ assert.equal(w.aiDailyRequests,undefined);
+});
+test("public AI commission planning is one batch for all visitors, next-day activation is shared and rewards remain personal",async()=>{
+ const {db,call}=cadenceFixture(),orig=globalThis.fetch,body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});let calls=0;
+ try{
+  let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+  const w=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);w.minute=1410;
+  await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+  globalThis.fetch=async(_,opts)=>{calls++;const request=JSON.parse(opts.body),ctx=JSON.parse(request.messages[1].content);assert.equal(ctx.commissionOptions.day,1);assert.ok(ctx.commissionOptions.available.some(x=>x.id==="library-bread"));assert.equal(request.max_tokens,1000);
+   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(w),commission:{day:1,id:"library-bread"}})}}],usage:{total_tokens:500}}),{status:200})};
+  const plan=await call("/api/action","owner",body(a,"aiPlan"));assert.equal(plan.status,200);assert.equal(calls,1);assert.equal(plan.j.world.aiDailyRequests[0].id,"library-bread");
+  b=(await call("/api/state?world=public","guest")).j;assert.deepEqual(b.world.aiDailyRequests,plan.j.world.aiDailyRequests);assert.equal(dailyView(b.world).id,"bakery-berries");
+  const tick=await call("/api/action","guest",body(b,"ruleStep"));assert.equal(tick.status,200);assert.equal(dailyView(tick.j.world).id,"library-bread");assert.equal(tick.j.model.globalUsed,1);
+  a=(await call("/api/state?world=public","owner")).j;b=tick.j;assert.deepEqual(a.world.aiDailyRequests,b.world.aiDailyRequests);
+  const action=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+  const accept={operation:"accept",day:1,id:"library-bread"},deliver={...accept,operation:"deliver"};
+  a=await action("owner",a,"daily",accept);a=await action("owner",a,"move",{x:28,y:15});a=await action("owner",a,"economy",{operation:"buy",item:"honeyBread"});
+  const bai=a.world.npcs.find(n=>n.id==="bai");a=await action("owner",a,"move",{x:bai.x,y:bai.y});
+  const same=body(a,"daily",deliver),rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  assert.equal(dailyView(a.world).status,"complete");assert.equal(dailyView(b.world).status,"available");assert.equal(a.world.player.coins,33);assert.equal(b.world.player.coins,30);
+  assert.ok(a.world.npcs.find(n=>n.id==="bai").memory.some(m=>m.type==="daily"&&m.requestId==="library-bread"));
+  assert.ok(!b.world.npcs.find(n=>n.id==="bai").memory.some(m=>m.type==="daily"&&m.requestId==="library-bread"));
+  assert.equal(dailyView((await call("/api/state","owner")).j.world).id,"bakery-berries");assert.equal(calls,1);assert.equal(a.model.globalUsed,1);
+ }finally{globalThis.fetch=orig}
+});
+test("delayed model commission cannot overwrite a board after midnight or invent a new unrequested proposal date",async()=>{
+ const {db,call}=cadenceFixture(),orig=globalThis.fetch,p=delayedProvider();
+ try{
+  const s=(await call("/api/state?world=public","owner")).j;
+  const w=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);w.minute=1410;
+  await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+  globalThis.fetch=p.fetch;const pending=call("/api/action","owner",{type:"aiPlan",world:"public",revision:s.revision});await p.started;
+  const tick=await call("/api/action","guest",{type:"ruleStep",world:"public",revision:s.revision});assert.equal(tick.j.world.minute,1440);
+  p.finish(new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(w),commission:{day:2,id:"library-bread"}})}}],usage:{total_tokens:500}}),{status:200}));
+  const done=await pending;assert.equal(done.status,200);assert.equal(done.j.world.aiDailyRequests,undefined);assert.equal(dailyView(done.j.world).id,"kitchen-fish");
+  assert.equal(done.j.world.events.filter(e=>e.eventType==="aiCommissionPlanned").length,0);assert.equal(done.j.model.globalUsed,1);
+ }finally{globalThis.fetch=orig}
+});
