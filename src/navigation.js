@@ -40,3 +40,13 @@ function visualTravel(player,pixels,remaining,keyActive,tileSize=32){
  if(keyActive||remaining>0)return true;
  return !!pixels&&Math.hypot(pixels.x-(player.x*tileSize+tileSize/2),pixels.y-(player.y*tileSize+tileSize/2))>1;
 }
+
+// Read-only observer route: a moving resident's actual current server tile
+// and validated current destination, never a guess based on their speech.
+function residentObservation(w,id){
+ const n=w?.npcs?.find(n=>n.id===id);
+ if(!n||!mapPassable(n.x,n.y))return null;
+ const destination=typeof n.destination==="string"&&Object.hasOwn(MAP_CONFIG.places,n.destination)?MAP_CONFIG.places[n.destination]:null;
+ const path=destination?mapRoute(n,destination):[];
+ return {id:n.id,name:n.name,x:n.x,y:n.y,action:n.action,goal:n.goal,location:n.location,destination:destination?n.destination:null,path};
+}

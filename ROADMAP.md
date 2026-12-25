@@ -86,3 +86,5 @@
 - **v0.37.0 果园到面包房的供应链**：参考 [Brunnfeld 的材料与职业生产流程](https://github.com/marcopatzelt/brunnfeld-agentic-world) 和 [Agora 的生产与交易](https://github.com/nicolagheza/Agora)，原创职业产出→真实供货→真实原料扣减→额外烘焙，资金库存有界，玩家经济独立。135 项测试与浏览器自然工作日验证。下一步考虑全镇经济面板与居民交易可视化，让生活世界的发展更一目了然。
 
 - **v0.38.0 小镇经济总览与账本**：参考 [population_simulator 的守恒核对与账本](https://github.com/morriartie/population_simulator/blob/main/README.md) 与 [OpenTTD 运输经济](https://github.com/OpenTTD/OpenTTD)，原创 NPC 资金库存实际数值、七日账本、供货链和可核实事件；不混入旅人个人存档或补写旧历史。138 项测试及真实浏览器跨日/刷新验证。下一轮优先可见世界与玩家体验优化，例如地图上的居民行动标签、快捷追踪或更清晰的路线。
+
+- **v0.39.0 居民观察镜头**：参考 [AI Town 的移动与地图架构](https://github.com/a16z-infra/ai-town) 和 [CrowdSimulation 的选中角色路径可视化](https://github.com/ALI-P48/CrowdSimulation)，原创只读观察视角、实时真实路线、动作标签与旅人控制独立，避免与任务路线冲突。140 项测试、浏览器实际跟随绘溪及键盘恢复验证。下一步可改善手机触控/快捷接近或地图人物信息层。

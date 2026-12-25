@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,mapRoute,mapPassable,visualTravel}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -1823,4 +1823,24 @@ test("public resident ledger is synchronized atomically, and private player tran
  const move=await call("/api/action","owner",{world:"public",type:"move",revision:a.revision,playerRevision:a.playerRevision,x:28,y:15});assert.equal(move.status,200);
  const buy=await call("/api/action","owner",{world:"public",type:"economy",revision:move.j.revision,playerRevision:move.j.playerRevision,operation:"buy",item:"honeyBread"});assert.equal(buy.status,200);assert.equal(buy.j.world.player.coins,27);assert.deepEqual(npcLedgerView(buy.j.world),view);
  const own=(await call("/api/state","owner")).j;assert.equal(npcLedgerView(own.world).days.length,0);assert.equal(a.model.globalUsed,0);
+});
+
+test("resident observer route is derived only from actual ID, current tile and legal destination, without mutating player or quest",()=>{
+ const w=initialWorld(),nav=navigationFixture(),n=w.npcs.find(n=>n.id==="hui");
+ Object.assign(n,{x:29,y:8,location:"market",destination:"bakery",action:"walk",arrivalAction:"socialize",arrivalGoal:"购买面包补充体力"});
+ const before=JSON.stringify(w),ob=nav.residentObservation(w,n.id);assert.equal(ob.destination,"bakery");assert.equal(ob.path.length,14);
+ let prev=n;for(const p of ob.path){assert.ok(nav.mapPassable(p.x,p.y));assert.equal(Math.abs(prev.x-p.x)+Math.abs(prev.y-p.y),1);prev=p}
+ assert.deepEqual({x:prev.x,y:prev.y},{x:28,y:15});assert.equal(JSON.stringify(w),before);assert.ok(nav.questRoute(w,"book"));assert.equal(nav.residentObservation(w,"remote-unrelated"),null);
+ const p=ob.path[4];n.x=p.x;n.y=p.y;assert.equal(nav.residentObservation(w,n.id).path.length,9);
+ delete n.destination;n.action="read";assert.equal(nav.residentObservation(w,n.id).path.length,0);assert.equal(nav.residentObservation(w,n.id).destination,null);
+ n.destination="__proto__";assert.equal(nav.residentObservation(w,n.id).destination,null);n.x=0;n.y=0;assert.equal(nav.residentObservation(w,n.id),null);
+});
+test("observer follows real engine movement across steps and stops route at actual arrival, not model goal text",()=>{
+ const w=initialWorld(),nav=navigationFixture(),n=w.npcs.find(n=>n.id==="hui");w.npcs=[n];w.minute=720;
+ Object.assign(n,{x:29,y:8,location:"market",action:"wander",energy:100});
+ const plan={id:n.id,destination:"bakery",action:"socialize",goal:"已经到了面包坊"};
+ const first=nav.residentObservation(w,n.id);assert.equal(first.destination,null);
+ advance(w,[plan],"ai");const a=nav.residentObservation(w,n.id);assert.equal(a.destination,"bakery");assert.equal(a.path.length,9);
+ advance(w,[plan],"ai");const b=nav.residentObservation(w,n.id);assert.equal(b.path.length,4);
+ advance(w,[plan],"ai");const c=nav.residentObservation(w,n.id);assert.equal(c.location,"bakery");assert.equal(c.destination,null);assert.equal(c.path.length,0);assert.deepEqual({x:w.player.x,y:w.player.y},{x:12,y:12});
 });
