@@ -301,6 +301,24 @@ function tourView(w){
   stops:SCENIC_TOUR.stops.map((s,i)=>({...s,name:MAP_CONFIG.places[s.id].name,record:history[i]||null}))};
 }
 
+// Original one-time private riddle: solve each clue by actual visiting the
+// guessed landmark, then use the three discovered glyphs at the plaza.
+const STAR_RIDDLE=Object.freeze({title:"星轨寻谜",reward:12,answer:"泉星月",stops:Object.freeze([
+ Object.freeze({place:"library",glyph:"月",clue:"第一枚星纹藏在书页之间。这里借阅故事，看不见炉灶，却闻得到纸墨清香；月影落在屋檐。"}),
+ Object.freeze({place:"observatory",glyph:"星",clue:"第二枚星纹在木桥南边。那里的居民整理星图，沿河走向可以仰望夜空的圆顶。"}),
+ Object.freeze({place:"spring",glyph:"泉",clue:"第三枚星纹藏在东境林中。向东寻找松树与清泉相会的地点，不是会响的风铃林地。"})
+])});
+function starRiddleView(w){
+ const raw=w.player?.starRiddle,history=[];
+ for(const [i,s] of STAR_RIDDLE.stops.entries()){
+  const r=raw?.records?.[i],prior=history.at(-1);
+  if(!r||r.place!==s.place||r.glyph!==s.glyph||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<1||prior&&(r.at<prior.at||r.eventId<=prior.eventId))break;
+  history.push({place:r.place,glyph:r.glyph,at:r.at,eventId:r.eventId});
+ }
+ const count=history.length,total=STAR_RIDDLE.stops.length,complete=count===total&&Number.isSafeInteger(raw.completionEventId)&&raw.completionEventId>history.at(-1).eventId&&Number.isSafeInteger(raw.completedAt)&&raw.completedAt>=history.at(-1).at&&raw.completedAt<=w.minute;
+ return {title:STAR_RIDDLE.title,reward:STAR_RIDDLE.reward,count,total,history,complete,clue:STAR_RIDDLE.stops[count]?.clue||null,nearPlaza:landmarkNear(w.player,"plaza"),...(complete?{completionEventId:raw.completionEventId,completedAt:raw.completedAt}:{})};
+}
+
 // Original books and personal field-reading receipts. Only one book can be out.
 const LIBRARY_TRAILS=Object.freeze([
  Object.freeze({id:"water-pages",title:"池畔的慢时光",place:"pond",icon:"🌊",excerpt:"有时，把一整天的计划放在石头上，听一会儿水声，比匆匆赶回家更有意义。星海池塘的岸边，就是这样一张留白的纸。"}),

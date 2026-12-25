@@ -258,3 +258,5 @@
 - **v0.122.0 公共星莓花圃**：参考 [Luanti Crops](https://github.com/minetest-mods/crops) 的浇水与生长阶段，以及 [Stardew MultiFarm](https://github.com/Kn0a1ex/stardew-multifarm) 的公共与私人农田分离。原创4星币播种、不同旅人浇水、实际90分钟、进入公共互助篮的2份星莓、等待容量及可退未浇水种子；世界/个人双版本原子保护，匿名事件及私密凭证。359项测试，双模拟浏览器真实种植浇水收获领取与刷新。下一轮优先居民看见或利用真实公共生活事实（不泄露旅人身份），或者东境探索新玩法。
 
 - **v0.123.0 公共花圃亲眼见闻**：参考 [Generative Agents 感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 的附近实际观察及去重，以及 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的记忆检索。原创准确阶段/真实脚步/采收时刻、私密身份隔离、独立有界见闻及两世界模型上下文保护。362项测试及双模拟浏览器实际播种→自然目击→浇水→自然目击→查询与刷新。下一轮优先新区域探索、原有任务体验或可见NPC生活行为，不连续堆叠见闻模板。
+
+- **v0.124.0 星轨寻谜**：参考 [Minetest Quest Chest](https://github.com/yquemener/quest_chest) 的每人独立一次性探险奖励与 [ZenonSeth Treasure Chest](https://github.com/ZenonSeth/treasure_chest) 的挑战完成机制，原创三段地标谜语、实际近距调查、最终符文排序和私人永久证书12星币奖励，错误答案无状态变化。364项测试，浏览器实际跨区探索、错误拒绝、解码及刷新。下一轮优先实际新的居民生活行为或新区域用途，避免重复寻谜。

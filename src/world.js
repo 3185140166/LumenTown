@@ -391,6 +391,33 @@ function tourAction(w,data){
  if(completed)player.coins+=v.reward;
  return completed?"水岸漫游全部完成！获得 "+v.reward+" 星币。":"已记录第 "+(v.count+1)+" / "+v.total+" 站："+v.next.name;
 }
+// Player guesses a landmark, not a client-selected coordinate or reward.
+// Wrong guesses and wrong final answers leave all authoritative state intact.
+function starRiddleAction(w,data){
+ const v=starRiddleView(w),p=w.player;
+ if(v.complete)throw Error("星轨寻谜已经完成，不会重复发放奖励。");
+ if(data.stage!==v.count)throw Error("星纹线索已经更新，请重新查看。");
+ if(data.operation==="inspect"){
+  if(v.count>=v.total||typeof data.place!=="string"||!Object.hasOwn(PLACES,data.place))throw Error("没有待调查的线索或地标无效。");
+  if(!landmarkNear(p,data.place))throw Error("请先沿可通行路线走到所调查地标3格内。");
+  const s=STAR_RIDDLE.stops[v.count];if(data.place!==s.place)throw Error("这里没有当前星纹。再读读谜语，试试另一个地点。");
+  const e=event(w,"explore","旅行者在"+PLACES[s.place].name+"解开第"+(v.count+1)+"条星轨线索，找到符文「"+s.glyph+"」。");
+  Object.assign(e,{eventType:"starRiddleClue",placeId:s.place,glyph:s.glyph,stage:v.count+1});
+  p.starRiddle={records:[...v.history,{place:s.place,glyph:s.glyph,at:w.minute,eventId:e.id}]};
+  return e.text+(v.count+1===v.total?" 三枚符文集齐，回星灯广场进行最后的排序。":" 新的谜语已解锁。");
+ }
+ if(data.operation==="solve"){
+  if(v.count!==v.total)throw Error("请先实地找到全部三枚符文。");
+  if(!v.nearPlaza)throw Error("请先走到星灯广场3个可通行格内。");
+  if(data.answer!==STAR_RIDDLE.answer)throw Error("排列不正确，请再读一次最后的谜语。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<0||p.coins>Number.MAX_SAFE_INTEGER-v.reward)throw Error("当前钱包状态无效。");
+  const e=event(w,"explore","旅行者在星灯广场解开星轨符文顺序，获得永久星轨证书和 "+v.reward+" 星币。");
+  Object.assign(e,{eventType:"starRiddleCompleted",placeId:"plaza",reward:v.reward,evidenceIds:v.history.map(r=>r.eventId)});
+  p.starRiddle={records:v.history,completionEventId:e.id,completedAt:w.minute};p.coins+=v.reward;
+  return e.text;
+ }
+ throw Error("未知星轨寻谜操作。");
+}
 // Borrow at the library, deliberately read at the named landmark, and return.
 function libraryTrailAction(w,data){
  const p=w.player,v=libraryTrailView(w),b=v.books.find(b=>b.id===data.id),op=data.operation;
