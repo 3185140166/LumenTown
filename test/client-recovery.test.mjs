@@ -12,18 +12,18 @@ const controller=piece("let freePaused=false","function apply(j)")+
  piece("async function getState()","async function act(")+
  piece("function canAutoLife()",'$("sync").onclick=getState;')+
  piece('$("sync").onclick=getState;','$("addNpc").onclick=()=>');
-function harness({storedPause=false,initialMode="rule",world="public"}={}){
+function harness({storedPause=false,initialMode="rule",world="public",initialLoaded=true}={}){
  let clock=1000000,timerId=0;
- const requests=[],messages=[],timers=new Map(),items=new Map(),listeners={},storage=new Map(storedPause?[["lumen-free-paused","1"]]:[]),responses=[];
+ const requests=[],messages=[],timers=new Map(),timeouts=new Map(),bodyClasses=new Set(),items=new Map(),listeners={},storage=new Map(storedPause?[["lumen-free-paused","1"]]:[]),responses=[];
  const node=id=>items.get(id)||items.set(id,{textContent:"",disabled:false,open:false,classList:{toggle(){}},querySelectorAll:()=>[],innerHTML:""}).get(id);
- const state=(revision,minute=480,worldMode=world)=>({world:{minute,player:{x:12,y:12},npcs:[{id:"bai",x:5,y:7}],events:[]},revision,playerRevision:revision,worldMode,model:{configured:true,canUseAI:true,quotaReached:false}});
+ const state=(revision,minute=480,worldMode=world)=>({world:{minute,player:{x:12,y:12},npcs:[{id:"bai",x:5,y:7}],quest:{status:"available"},events:[]},revision,playerRevision:revision,worldMode,model:{configured:true,canUseAI:true,quotaReached:false}});
  const reply=(data,status=200)=>({status,ok:status>=200&&status<300,json:async()=>data});
  const c=vm.createContext({
-  W:state(0).world,rev:0,playerRev:0,worldMode:world,worldEpoch:0,mode:initialMode,busy:false,auto:null,model:state(0).model,keyPosition:null,heldKeys:new Map(),mapView:"overview",draft:"",presenceData:null,publicMessages:[],selectedVisitor:null,chatFetchTime:0,journalResident:"all",trackedQuest:"book",navKey:"",navCache:null,wasWalking:false,renderPos:{},walkRoutes:{},
+  W:initialLoaded?state(0).world:null,rev:0,playerRev:0,worldMode:world,worldEpoch:0,mode:initialMode,busy:false,auto:null,model:state(0).model,keyPosition:null,heldKeys:new Map(),mapView:"overview",draft:"",presenceData:null,publicMessages:[],selectedVisitor:null,chatFetchTime:0,journalResident:"all",trackedQuest:"book",navKey:"",navCache:null,wasWalking:false,renderPos:{},walkRoutes:{},
   Date:{now:()=>clock},AbortSignal,
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
-  setTimeout:()=>0,clearTimeout(){},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
-  document:{hidden:false,addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
+  setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
+  document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
   $:node,editing:()=>false,updateNearbyHUD(){},renderUI(){},clearLifeEvent(){},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
@@ -34,8 +34,8 @@ function harness({storedPause=false,initialMode="rule",world="public"}={}){
   }
  });
  vm.runInContext(controller,c);
- const run=source=>vm.runInContext(source,c),flush=()=>new Promise(resolve=>setImmediate(resolve)),advance=ms=>{clock+=ms};
- return {c,run,advance,flush,state,reply,responses,requests,storage,timers,node,listeners,messages};
+ const run=source=>vm.runInContext(source,c),flush=()=>new Promise(resolve=>setImmediate(resolve)),advance=ms=>{clock+=ms;for(const [id,t] of [...timeouts])if(t.due<=clock){timeouts.delete(id);t.f()}};
+ return {c,run,advance,flush,state,reply,responses,requests,storage,timers,timeouts,bodyClasses,node,listeners,messages};
 }
 const assertRequests=(h,methods)=>assert.deepEqual(h.requests.map(r=>r.method+" "+r.path),methods);
 
@@ -107,4 +107,63 @@ test("paused public traveler may still observe shared state, but recovery suppre
  const k=harness(),p2=[...k.timers.values()].find(t=>t.ms===3500).f;
  k.responses.push(k.reply({error:"login required"},401));k.run("startAuto()");await k.flush();
  await p2();await k.flush();assert.equal(k.requests.length,1);
+});
+
+
+test("initial load failure shows live retry card, never fake world; successful read starts one free loop",async()=>{
+ const h=harness({initialLoaded:false});h.responses.push(h.reply({error:"unavailable"},503));await h.run("loadPendingWorld()");
+ assert.equal(h.c.W,null);assert.equal(h.run("worldLoadPhase"),"retry");assert.equal(h.node("retryWorld").disabled,false);
+ assert.equal(h.bodyClasses.has("world-pending"),true);assert.equal(h.node("coin").textContent,"—");assert.equal(h.node("worldLoadCard").hidden,false);
+ assert.match(h.node("worldLoadText").textContent,/3 秒后自动重试/);assert.equal(h.node("worldPrivate").disabled,false);
+ h.advance(2999);await h.flush();assert.equal(h.requests.length,1);
+ h.responses.push(h.reply(h.state(1,510)),h.reply(h.state(2,540)));h.advance(1);await h.flush();await h.flush();
+ assertRequests(h,["GET /api/state?world=public","GET /api/state?world=public","POST /api/action"]);
+ assert.equal(h.requests[2].body.type,"ruleStep");assert.equal(h.requests[2].body.revision,1);
+ assert.equal(h.c.W.minute,540);assert.equal(h.bodyClasses.has("world-pending"),false);assert.equal(h.node("worldLoadCard").hidden,true);
+ assert.equal([...h.timers.values()].filter(t=>t.ms===7000).length,1);assert.equal(h.run("planTimer"),null);
+});
+test("initial auth failure waits without retrying; manual retry after sign-in retains explicit pause",async()=>{
+ const h=harness({initialLoaded:false,storedPause:true});h.responses.push(h.reply({},401));await h.run("loadPendingWorld()");
+ assert.equal(h.run("worldLoadPhase"),"blocked");assert.match(h.node("worldLoadText").textContent,/登录状态/);
+ h.advance(60000);h.listeners.visibilitychange();assertRequests(h,["GET /api/state?world=public"]);
+ h.responses.push(h.reply(h.state(6,660)));await h.node("retryWorld").onclick();await h.flush();assert.equal(h.c.W.minute,660);
+ assertRequests(h,["GET /api/state?world=public","GET /api/state?world=public"]);assert.equal(h.run("auto"),null);assert.equal(h.storage.get("lumen-free-paused"),"1");
+});
+test("initial retries are capped at three; manual retry cancels and resets the burst",async()=>{
+ const h=harness({initialLoaded:false,storedPause:true});h.responses.push(new Error("offline"));await h.run("loadPendingWorld()");
+ for(const delay of [3000,7000,14000]){h.responses.push(new Error("offline"));h.advance(delay);await h.flush()}
+ assert.equal(h.requests.length,4);assert.equal(h.run("worldLoadPhase"),"blocked");assert.match(h.node("worldLoadText").textContent,/多次连接未成功/);
+ h.advance(120000);await h.flush();assert.equal(h.requests.length,4);
+ h.responses.push(new Error("offline again"));await h.node("retryWorld").onclick();assert.equal(h.run("worldLoadAttempts"),1);assert.equal(h.timeouts.size,1);
+ h.responses.push(h.reply(h.state(7,690)));await h.node("sync").onclick();assert.equal(h.timeouts.size,0);assert.equal(h.c.W.minute,690);h.advance(60000);await h.flush();assert.equal(h.requests.length,6);
+});
+test("failed world switch hides stale state; selecting another world abandons previous retry generation",async()=>{
+ const h=harness({storedPause:true});h.responses.push(h.reply({error:"temporary"},503));await h.run('switchWorld("private")');
+ assert.equal(h.c.W,null);assert.equal(h.c.worldMode,"private");assert.equal(h.bodyClasses.has("world-pending"),true);assert.equal(h.node("worldPublic").disabled,false);assert.equal(h.node("coin").textContent,"—");
+ assert.equal(h.timeouts.size,1);h.responses.push(h.reply(h.state(6,660,"public")));await h.run('switchWorld("public")');assert.equal(h.c.W.minute,660);assert.equal(h.timeouts.size,0);
+ h.advance(60000);await h.flush();assertRequests(h,["GET /api/state?world=private","GET /api/state?world=public"]);assert.equal(h.run("auto"),null);
+});
+test("hidden and page-suspended boot stops scheduled reads; visibility restores only the pending world",async()=>{
+ const h=harness({initialLoaded:false,storedPause:true});h.responses.push(h.reply({},503));await h.run("loadPendingWorld()");
+ h.c.document.hidden=true;h.listeners.visibilitychange();h.advance(30000);await h.flush();assert.equal(h.requests.length,1);
+ h.c.document.hidden=false;h.responses.push(h.reply({},503));h.listeners.visibilitychange();await h.flush();assert.equal(h.requests.length,2);assert.equal(h.timeouts.size,1);
+ h.listeners.pagehide();h.advance(30000);await h.flush();assert.equal(h.requests.length,2);
+ h.responses.push(h.reply(h.state(2,540)));h.listeners.pageshow({persisted:true});await h.flush();assert.equal(h.c.W.minute,540);assert.equal(h.run("auto"),null);assert.equal(h.timeouts.size,0);
+});
+test("wrong-world or corrupt initial response is not installed, and never starts a paid or free tick",async()=>{
+ const h=harness({initialLoaded:false});h.responses.push(h.reply(h.state(3,570,"private")));await h.run("loadPendingWorld()");
+ assert.equal(h.c.W,null);assert.equal(h.run("auto"),null);
+ const invalid=h.state(4,600);delete invalid.world.quest;
+ h.responses.push(h.reply(invalid));await h.node("retryWorld").onclick();assert.equal(h.c.W,null);assert.equal(h.run("worldLoadPhase"),"retry");assert.ok(h.requests.every(r=>r.method==="GET"));
+});
+
+test("renderer exception during initial install or ordinary sync retains only the confirmed prior state",async()=>{
+ const h=harness({initialLoaded:false,storedPause:true}),apply=h.c.apply;
+ h.c.apply=j=>{apply(j);throw Error("render failed")};
+ h.responses.push(h.reply(h.state(1,510)));await h.run("loadPendingWorld()");
+ assert.equal(h.c.W,null);assert.equal(h.run("worldLoadPhase"),"retry");assert.equal(h.bodyClasses.has("world-pending"),true);
+ h.c.apply=apply;h.responses.push(h.reply(h.state(2,540)));await h.node("retryWorld").onclick();assert.equal(h.c.W.minute,540);
+ h.c.apply=j=>{apply(j);throw Error("render failed again")};h.responses.push(h.reply(h.state(3,570)));assert.equal(await h.run("getState()"),false);
+ assert.equal(h.c.W.minute,540);assert.equal(h.c.rev,2);assert.equal(h.node("save").textContent,"同步失败 · 保留上次画面");
+ assert.ok(h.requests.every(r=>r.method==="GET"));
 });

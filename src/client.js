@@ -85,6 +85,64 @@ const isNear=n=>W&&Math.abs(W.player.x-n.x)+Math.abs(W.player.y-n.y)<=3;
 function show(msg,keep=false){clearTimeout(noticeTimer);$("notice").className="notice show";$("notice").textContent=msg;if(!keep)noticeTimer=setTimeout(()=>$("notice").className="notice",7000)}
 let freePaused=false,planTimer=null,planPending=false,lastPlanAttempt=0,autoGeneration=0,autoRecovery=null,autoBlocked=false,resumeFreeWhenIdle=false;
 try{freePaused=sessionStorage.getItem("lumen-free-paused")==="1"}catch{}
+let worldLoadPhase="loading",worldLoadAttempts=0,worldLoadRetry=null,worldLoadDetail="",worldPageSuspended=false;
+const WORLD_LOAD_DELAYS=[3000,7000,14000];
+function clearWorldLoadRetry(){if(worldLoadRetry!==null)clearTimeout(worldLoadRetry);worldLoadRetry=null}
+function resetWorldLoad(){clearWorldLoadRetry();worldLoadPhase="loading";worldLoadAttempts=0;worldLoadDetail=""}
+function worldName(){return worldMode==="public"?"共享小镇":"个人小镇"}
+function renderWorldLoad(){
+ const pending=!W;
+ document.body.classList.toggle("world-pending",pending);$("worldLoadCard").hidden=!pending;
+ if(!pending)return;
+ $("worldLoadTitle").textContent=worldLoadPhase==="blocked"?worldName()+"尚未打开":worldLoadPhase==="retry"?worldName()+"正在重连":"正在打开"+worldName();
+ $("worldLoadText").textContent=worldLoadDetail||(worldLoadPhase==="loading"?"正在读取云端存档，请稍等。":"请检查连接后点击重试。");
+ $("retryWorld").disabled=busy;$("retryWorld").textContent=busy?"同步中…":"重试同步";
+ $("worldHint").textContent=worldName()+" · 尚未同步";
+ $("clock").textContent="时间 —";$("coin").textContent="—";$("save").textContent=worldLoadPhase==="blocked"?"未同步 · 等待重试":"正在连接云端存档";$("modelTag").className="tag";$("modelTag").textContent="模型状态待同步";
+}
+function validWorldResponse(j,target){
+ return j?.worldMode===target&&Number.isSafeInteger(j.revision)&&j.revision>=0&&
+  (target!=="public"||Number.isSafeInteger(j.playerRevision)&&j.playerRevision>=0)&&
+  j.world?.player&&Number.isInteger(j.world.player.x)&&Number.isInteger(j.world.player.y)&&j.world.quest&&Array.isArray(j.world.events)&&Array.isArray(j.world.npcs)&&j.world.npcs.length>0&&Number.isFinite(j.world.minute);
+}
+function scheduleWorldLoadRetry(status){
+ const wait=WORLD_LOAD_DELAYS[worldLoadAttempts-1];
+ if(!transientAutoStatus(status)||wait===undefined){
+  worldLoadPhase="blocked";
+  worldLoadDetail=status===401||status===403?"无法读取存档，请确认 ChatGPT 登录状态，再点击重试同步。":!transientAutoStatus(status)?"暂时无法打开该存档，可以重试同步或选择另一座小镇。":"多次连接未成功，请检查网络后手动重试，也可以选择另一座小镇。";
+  return;
+ }
+ worldLoadPhase="retry";worldLoadDetail="暂时无法读取存档，将在 "+wait/1000+" 秒后自动重试（"+worldLoadAttempts+"/3）。也可以立即重试或切换小镇。";
+ if(document.hidden||worldPageSuspended)return;
+ const epoch=worldEpoch,target=worldMode;
+ const timer=setTimeout(()=>{if(worldLoadRetry!==timer)return;worldLoadRetry=null;if(epoch===worldEpoch&&target===worldMode&&!document.hidden&&!worldPageSuspended&&!W&&!busy&&worldLoadPhase==="retry")loadPendingWorld()},wait);
+ worldLoadRetry=timer;
+}
+async function loadPendingWorld({manual=false}={}){
+ if(W||busy||keyPosition||document.hidden||worldPageSuspended)return false;
+ if(!manual&&worldLoadPhase==="blocked")return false;
+ if(manual)resetWorldLoad();else clearWorldLoadRetry();
+ const epoch=worldEpoch,target=worldMode,current=()=>epoch===worldEpoch&&target===worldMode;
+ worldLoadPhase="loading";worldLoadDetail="正在读取云端存档，请稍等。";worldLoadAttempts++;busy=true;setControls();
+ let status=0,loaded=false;
+ try{
+  const response=await fetch("/api/state?world="+target,{cache:"no-store",signal:AbortSignal.timeout(10000)});status=response.status;
+  if(!current())return false;
+  if(!response.ok){scheduleWorldLoadRetry(status);return false}
+  const j=await response.json();if(!current())return false;
+  if(!validWorldResponse(j,target))throw Error("无效存档响应");
+  apply(j);loaded=true;resetWorldLoad();$("save").textContent="云端存档已同步";return true;
+ }catch(e){if(current()&&!loaded){W=null;model={};renderPos={};walkRoutes={};scheduleWorldLoadRetry(transientAutoStatus(status)?status:0)}return false}
+ finally{
+  busy=false;setControls();
+  if(loaded&&current()){renderUI();startAuto();pollPresence()}
+ }
+}
+function visibleWorldResume(){
+ if(worldPageSuspended||document.hidden)return;
+ if(!W){if(!busy&&worldLoadPhase!=="blocked")loadPendingWorld();return}
+ if(mode==="rule"&&!freePaused&&!autoBlocked){resumeFreeWhenIdle=true;resumeVisibleFree()}
+}
 function setFreePaused(v){freePaused=v;try{sessionStorage.setItem("lumen-free-paused",v?"1":"0")}catch{}}
 function stopPlanTimer(){if(planTimer)clearInterval(planTimer);planTimer=null}
 function stopAuto(msg,{preserveRecovery=false}={}){if(auto)clearInterval(auto);auto=null;stopPlanTimer();autoGeneration++;if(!preserveRecovery)autoRecovery=null;resumeFreeWhenIdle=false;if(msg)show(msg);setControls()}
@@ -101,7 +159,9 @@ function scheduleAutoRecovery(status){
 }
 function setControls(){
  for(const b of $("touchControls").querySelectorAll("[data-direction]"))b.disabled=!W;
- for(const id of ["step","sync","addNpc","modeAI","modeRule","worldPublic","worldPrivate"])$(id).disabled=busy||!W;
+ for(const id of ["step","addNpc","modeAI","modeRule"])$(id).disabled=busy||!W;
+ for(const id of ["sync","worldPublic","worldPrivate"])$(id).disabled=busy;
+ $("sync").textContent=W?"同步":"同步存档";renderWorldLoad();
  $("play").disabled=busy||!W||!!auto;$("pause").disabled=!auto;
  $("play").textContent=auto?(mode==="ai"?"AI 自动生活中":"免费生活运行中"):mode==="ai"?"▶ AI 自动生活":"▶ 免费自动生活";
  $("autoStatus").textContent=auto?(autoRecovery?"◌ 连接重试中 · 恢复前先同步":mode==="ai"?(planPending?"● 正在 AI 规划 · NPC 继续走动":"● AI 规划 + 连续模拟"):"● 免费生活模拟"):autoBlocked?"Ⅱ 连接失败 · 点击开始重试":"Ⅱ 已暂停";
@@ -110,7 +170,18 @@ function setControls(){
  $("step").textContent=busy?"处理中…":mode==="ai"?(planPending?"AI 规划中…":"AI 推进 30 分钟"):"模拟推进 30 分钟";
 }
 function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;if(j.model&&typeof j.model==="object")model=j.model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);const next=route.map(v=>({x:v.x*T+16,y:v.y*T+16}));if(n.id==="player"&&(walkRoutes.player||[]).length)walkRoutes.player=[...walkRoutes.player,...next];else walkRoutes[n.id]=next}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
-async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store",signal:AbortSignal.timeout(10000)}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
+async function getState(){
+ if(busy||keyPosition)return false;
+ if(!W)return loadPendingWorld({manual:true});
+ const previous={world:W,revision:rev,playerRevision:playerRev,model};let installing=false;
+ busy=true;setControls();
+ try{
+  const r=await fetch("/api/state?world="+worldMode,{cache:"no-store",signal:AbortSignal.timeout(10000)}),j=await r.json();
+  if(!r.ok||!validWorldResponse(j,worldMode))throw Error("同步失败，请检查连接后重试。");
+  installing=true;apply(j);$("save").textContent="云端存档已同步";return true;
+ }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
+ finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}
+}
 async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
 function renderClimate(){
@@ -764,7 +835,7 @@ if($("chatForm"))$("chatForm").onsubmit=async e=>{e.preventDefault();const val=d
 }
 // The rule/intent engine keeps ticking independently while one asynchronous
 // paid plan is in flight. Only an explicitly started visible AI loop may plan.
-function canAutoLife(){return !!(W&&auto&&!busy&&!keyPosition&&!heldKeys.size&&!document.hidden&&!editing()&&!$("newDialog").open&&!$("quickDialog").open)}
+function canAutoLife(){return !!(W&&auto&&!busy&&!keyPosition&&!heldKeys.size&&!document.hidden&&!worldPageSuspended&&!editing()&&!$("newDialog").open&&!$("quickDialog").open)}
 async function autoTick(){
  if(!canAutoLife()||autoRecovery&&Date.now()<autoRecovery.due)return;
  const epoch=worldEpoch,generation=autoGeneration,recovering=!!autoRecovery;
@@ -815,7 +886,7 @@ async function autoPlanTick(){
  finally{planPending=false;setControls();if(W&&epoch===worldEpoch&&!editing()&&!busy)renderUI()}
 }
 function startAuto({explicit=false}={}){
- if(!W||auto||busy||document.hidden)return;
+ if(!W||auto||busy||document.hidden||worldPageSuspended)return;
  if(mode==="ai"&&!explicit)return;
  if(!explicit&&autoBlocked)return;
  if(mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached)){show("当前模型不可用或额度已满");return}
@@ -829,14 +900,16 @@ function startAuto({explicit=false}={}){
  setControls();autoTick();
 }
 $("sync").onclick=getState;
+$("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
- if(next===worldMode||busy||keyPosition)return;
- releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
- await getState();startAuto();pollPresence();
+ if(busy||keyPosition||!["public","private"].includes(next))return;
+ if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
+ resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;model={};draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
 $("worldPrivate").onclick=()=>switchWorld("private");
-setInterval(()=>{if(worldMode==="public"&&W&&!document.hidden&&!busy&&!autoBlocked&&(!auto||!autoRecovery)&&!keyPosition&&!heldKeys.size&&!$("newDialog").open&&($("quickDialog").open||!editing()))getState()},3500);
+setInterval(()=>{if(worldMode==="public"&&W&&!document.hidden&&!worldPageSuspended&&!busy&&!autoBlocked&&(!auto||!autoRecovery)&&!keyPosition&&!heldKeys.size&&!$("newDialog").open&&($("quickDialog").open||!editing()))getState()},3500);
 setInterval(pollPresence,1000);
 setInterval(pollPublicChat,2000);
 $("step").onclick=()=>act(mode==="ai"?"aiStep":"ruleStep");
@@ -846,13 +919,14 @@ $("play").onclick=()=>startAuto({explicit:true});
 $("pause").onclick=()=>{if(mode==="rule"){setFreePaused(true);if(busy||autoRecovery)autoRecovery={failures:0,due:0}}stopAuto("自动生活已暂停",{preserveRecovery:mode==="rule"})};
 document.addEventListener("visibilitychange",()=>{
  if(document.hidden){
+  clearWorldLoadRetry();
   // An in-flight tick might still complete at the server while hidden.
   if(auto&&mode==="rule")autoRecovery={failures:0,due:0};
   stopAuto(undefined,{preserveRecovery:true});
- }else if(mode==="rule"&&!freePaused&&!autoBlocked){resumeFreeWhenIdle=true;resumeVisibleFree()}
+ }else visibleWorldResume();
 });
-window.addEventListener("pagehide",()=>{if(auto&&mode==="rule")autoRecovery={failures:0,due:0};stopAuto(undefined,{preserveRecovery:true})});
-window.addEventListener("pageshow",e=>{if(e.persisted&&mode==="rule"&&!freePaused&&!autoBlocked){resumeFreeWhenIdle=true;resumeVisibleFree()}});
+window.addEventListener("pagehide",()=>{worldPageSuspended=true;clearWorldLoadRetry();if(auto&&mode==="rule")autoRecovery={failures:0,due:0};stopAuto(undefined,{preserveRecovery:true})});
+window.addEventListener("pageshow",e=>{worldPageSuspended=false;if(e.persisted)visibleWorldResume()});
 $("addNpc").onclick=()=>{$("creationPrivacy").textContent=worldMode==="public"?"公共居民的名字和性格对其他玩家可见。请使用虚构设定，不要填写个人隐私信息。":"个人小镇居民仅你可见。";$("newDialog").showModal()};$("cancelNew").onclick=()=>$("newDialog").close();$("newForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),ok=await act("create",{name:f.get("name"),personality:f.get("personality")});if(ok){$("newDialog").close();e.target.reset()}};
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 /* Pixel world, all art is drawn locally from original geometric primitives. */
@@ -1261,4 +1335,4 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("keyup",e=>stopDirection(e.key.toLowerCase()));
 window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
 setInterval(keyboardTick,105);
-animate();getState().then(()=>{startAuto();pollPresence()});
+animate();loadPendingWorld();

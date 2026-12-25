@@ -164,3 +164,5 @@
 - **v0.75.0 自然采集与工坊制作**：参考 [Minitest](https://github.com/danil275487/minitest) 的地面材料→工坊制作循环，原创两处每日个人可采集节点、材料入背包/图鉴/箱子、制作月湾拾光灯并摆放；地图像素和状态标签、合法路径及资源守恒。249项测试、真实隔离HTTP预览及面板渲染验证；交互浏览器不可用。下一步优先修复免费模拟自动节拍的暂时联网失败恢复，避免短暂中断造成NPC在刷新后仍不走动（保留主动暂停、绝不自动恢复付费AI规划）。
 
 - **v0.76.0 免费生活断网恢复**：参考 [AI Town 的代际失效保护](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [MDN online 事件说明](https://developer.mozilla.org/en-US/docs/Web/API/Window/online_event)，不把浏览器联网提示当作可访问证明。主动暂停与短暂连接失败分离，指数有界退避，丢失响应后先读权威状态再推进，世界/可见性代际隔离及付费规划停机。255项测试，隔离浏览器实际503断点恢复、暂停刷新、v0.75采集制作放置视觉复验。下一步改善首次进入连接失败时的显式重试入口，或增加新可玩地图功能。
+
+- **v0.77.0 进入及切换世界连接恢复**：参考 [MDN AbortSignal.timeout](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static) 的有界请求，沿用 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的服务端权威状态与代际保护思路。原创独立加载卡、有效世界校验、3次有界自动重试并支持手动重试与切换，隐藏未确认旧存档、保留暂停及免费默认。262项测试与隔离浏览器503/401实测。下一步回到可玩内容：为工坊自然材料加入多种实际制作配方和具真实用途的家具，或扩展地图中的可互动场景，避免连续只做可靠性修复。
