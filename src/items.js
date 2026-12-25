@@ -288,7 +288,22 @@ function storyView(w){
  return {...STORY,status,held:w.player.inventory?.[STORY.item]||0,npcName:w.npcs?.find(n=>n.id===STORY.npc)?.name||"夜铃",
  ...(status==="complete"&&Number.isSafeInteger(saved.completedAt)?{completedAt:saved.completedAt}:{}),...(status==="complete"&&Number.isSafeInteger(saved.completionEventId)?{completionEventId:saved.completionEventId}:{})};
 }
+const POSTCARD_STORY=Object.freeze({id:"scenery-postcard",npc:"hui",place:"atelier",title:"绘溪的风景明信片",reward:10,relation:8,opening:"绘溪想把旅人亲自记录的两种小镇景象画成一张明信片。选出你最喜欢的两页自然观察，一起留下小镇的颜色。"});
+function postcardView(w){
+ if(!w?.player)return null;
+ const saved=w.player.postcardStory,status=saved?.id===POSTCARD_STORY.id&&["accepted","drafted","complete"].includes(saved.status)?saved.status:"available";
+ const records=natureView(w).entries.filter(s=>s.record).map(s=>({id:s.id,title:s.title,name:s.name,icon:s.icon,record:s.record}));
+ const ids=Array.isArray(saved?.scenes)&&saved.scenes.length===2&&new Set(saved.scenes).size===2?saved.scenes:[];
+ const selected=ids.map(id=>records.find(s=>s.id===id)).filter(Boolean);
+ return {...POSTCARD_STORY,status,records,selected,npcName:w.npcs?.find(n=>n.id===POSTCARD_STORY.npc)?.name||"绘溪",
+  ...(status==="complete"&&Number.isSafeInteger(saved.completedAt)?{completedAt:saved.completedAt}:{}),...(status==="complete"&&Number.isSafeInteger(saved.completionEventId)?{completionEventId:saved.completionEventId}:{})};
+}
+function postcardNear(w,n){
+ const route=w?.player&&n&&mapRoute(w.player,n);return !!route&&route.length<=3;
+}
 function storyContext(w,n){
+ if(n.id===POSTCARD_STORY.npc){const p=postcardView(w);return p?{id:p.id,title:p.title,status:p.status,...(p.status==="complete"?{scenes:p.selected.map(s=>({title:s.title,place:s.name,observedAt:s.record.at,eventId:s.record.eventId}))}:{})}:undefined;}
+
  if(n.id!==STORY.npc)return undefined;
  const s=storyView(w);return s?{id:s.id,title:s.title,status:s.status,...(s.status==="complete"?{journal:s.journal}:{})}:undefined;
 }

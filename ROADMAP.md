@@ -108,3 +108,5 @@
 - **v0.47.1 开源贡献者验证**：参考 [AI Town 本地运行说明](https://github.com/a16z-infra/ai-town/blob/main/README.md)，明确本地免费预览与真实生产认证的差异，去除构建 Bash 依赖、默认安全回环监听、全新无密钥 HTTP smoke 和公开仓库只读离线 CI。164项本地测试。下一轮继续玩家可见玩法，例如居民故事或景点活动。
 
 - **v0.48.0 自然观察手册**：参考 [CALMQUEST](https://github.com/dkiplikurniawan/calmquest) 的低压力自然探索思路，原创基于实际时段、天气与地标位置的五种景象日志，地点与探索入口、长期收集、零额外请求，167项测试和真实浏览器跨日雨天验证。下一步丰富居民专属故事或角色个性与生活目标。
+
+- **v0.49.0 绘溪的风景明信片**：参考 [StardewPenPals 个性化居民任务与交付](https://github.com/focustense/StardewPenPals/blob/master/README.md)，原创从真实自然记录选择两页→实际画室制作→回访居民的完整独立故事、私有记忆和一次奖励；170项离线测试与真实浏览器完成、回忆及刷新验证。下一轮可优先优化世界自主性或玩家入门体验。

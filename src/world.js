@@ -306,7 +306,42 @@ function dailyAction(w,data){
 }
 // A three-stage personal story. The flower is consumed only when pressed
 // at the observatory; the final reward and verified memory are granted once.
+function postcardAction(w,data){
+ const p=w.player,v=postcardView(w),n=w.npcs.find(n=>n.id===POSTCARD_STORY.npc);
+ if(!n)throw Error("绘溪不在小镇。");
+ const close=()=>{if(!postcardNear(w,n))throw Error("请先沿可通行路线走到绘溪身边。")};
+ if(data.operation==="accept"){
+  if(v.status!=="available")throw Error("故事已经接取。");close();
+  const e=event(w,"story","接取「"+v.title+"」：绘溪邀请旅行者选两页实际自然观察。");
+  Object.assign(e,{eventType:"storyAccepted",storyId:v.id});
+  p.postcardStory={id:v.id,status:"accepted",acceptedAt:w.minute,acceptedEventId:e.id};
+  remember(n,e,"我请旅行者选出两种亲自观察过的小镇景象，制作风景明信片。");
+  return "已接取绘溪的故事，选两页自然观察并前往彩云画室。";
+ }
+ if(data.operation==="draft"){
+  if(v.status!=="accepted")throw Error("请先接取故事；明信片只能排版一次。");
+  if(!landmarkNear(p,v.place))throw Error("请到彩云画室 3 格内制作。");
+  const ids=data.scenes;
+  if(!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2||ids.some(id=>typeof id!=="string"||!v.records.some(r=>r.id===id)))throw Error("请选择两种不同且已经实际收录的自然观察。");
+  const selected=ids.map(id=>v.records.find(r=>r.id===id));
+  const e=event(w,"story","旅行者在彩云画室用「"+selected.map(s=>s.title).join("」和「")+"」制作了风景明信片。");
+  Object.assign(e,{eventType:"postcardDrafted",storyId:v.id,placeId:v.place,evidenceIds:selected.map(s=>s.record.eventId)});
+  p.postcardStory={...p.postcardStory,status:"drafted",scenes:[...ids],draftEventId:e.id};
+  return "明信片已制作，找到绘溪分享这两页风景。";
+ }
+ if(data.operation==="finish"){
+  if(v.status!=="drafted"||v.selected.length!==2)throw Error("请先制作明信片；奖励只能领取一次。");close();
+  const before=n.relationships.player||0;p.coins+=v.reward;changeRelationship(n,"player",v.relation);
+  const names=v.selected.map(s=>s.title).join("」和「"),e=event(w,"story","完成「"+v.title+"」：旅行者与绘溪分享了「"+names+"」明信片，获得 "+v.reward+" 星币。");
+  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,reward:v.reward,evidenceIds:[p.postcardStory.draftEventId,...v.selected.map(s=>s.record.eventId)]});
+  p.postcardStory={...p.postcardStory,status:"complete",completedAt:w.minute,completionEventId:e.id};
+  remember(n,e,"旅行者把亲眼记录的「"+names+"」做成明信片，与我分享了小镇的颜色。");
+  return "绘溪收藏了这张明信片！获得 "+v.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
+ }
+ throw Error("未知明信片故事操作。");
+}
 function storyAction(w,data){
+ if(data.id===POSTCARD_STORY.id)return postcardAction(w,data);
  const p=w.player,s=storyView(w),n=w.npcs.find(n=>n.id===STORY.npc),op=data.operation;
  if(data.id!==STORY.id||(data.quantity!==undefined&&data.quantity!==1))throw Error("故事委托或数量无效。");
  if(!n)throw Error("夜铃不在小镇。");
@@ -1067,6 +1102,14 @@ function ruleReply(w,n,q){
    if(current?.status==="complete"&&current.npc===n.id&&matches.some(r=>r.id===current.id))return {reply:"你已经完成了今天的「"+current.name+"」。"};
    return {reply:"我没有找到这项委托的实际交付记录，不能说你已经完成了。"};
   }
+ }
+ if(isPostcardQuery(q)){
+  if(n.id!==POSTCARD_STORY.npc)return {reply:"那是绘溪的风景明信片，我没有亲历这个故事。你可以去问绘溪。"};
+  const v=postcardView(w),m=relevant.find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted")),evidenceIds=m?[m.eventId]:[];
+  if(v.status==="complete")return {reply:"我记得你把「"+v.selected.map(s=>s.title).join("」和「")+"」做成风景明信片与我分享了。那张小镇风景还留在我的画室。",evidenceIds};
+  if(v.status==="drafted")return {reply:"你已经在画室制作了风景明信片，等你拿来和我分享。",evidenceIds};
+  if(v.status==="accepted")return {reply:"我们约好了选两页自然观察。在彩云画室制作明信片，然后回来找我吧。",evidenceIds};
+  return {reply:"我们还没一起制作风景明信片。欢迎来找我接取专属故事。"};
  }
  if(isStoryQuery(q)){
   if(n.id!==STORY.npc)return {reply:"那是夜铃的观星日记，我没有亲历这个故事。你可以去问夜铃。"};
