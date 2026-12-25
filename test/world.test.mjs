@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3647,4 +3647,21 @@ test("display interpolation turns at actual path corners, stops on arrival and n
  for(let i=0;i<64;i++){advanceActorVisual(p,route,dst,2,32,false);observed.add(p.pose.facing);if(i<16)assert.equal(p.y,16);if(i===15)assert.equal(p.pose.facing,"east");if(i===16)assert.equal(p.pose.facing,"south")}
  assert.deepEqual([...observed],["east","south"]);assert.equal(p.x,48);assert.equal(p.y,48);assert.equal(route.length,0);assert.equal(p.pose.moving,false);assert.equal(p.pose.step,0);assert.equal(p.pose.facing,"south");assert.deepEqual(dst,{x:48,y:48});
  const next={x:48,y:16},reduced=[next];advanceActorVisual(p,reduced,next,5.5,64,true);assert.equal(p.y,42.5);assert.equal(p.pose.facing,"north");assert.equal(p.pose.step,0);assert.equal(p.pose.moving,true);
+});
+
+
+test("map conversation excerpt follows the last actual NPC line, requires visible true proximity and hides closed sessions",()=>{
+ const {mapConversationBubble:view}=navigationFixture(),a={id:"a",name:"甲",x:3,y:3},b={id:"b",name:"乙",x:4,y:3},w={turn:3,npcs:[a,b],conversation:{id:"actual",phase:"participating",expiresTurn:5,participants:[{id:"a"},{id:"b"}],dialogue:[{id:"a",text:"你好！",source:"rule"},{id:"b",text:"今天去散步。",source:"ai"}]}},pos={a:{x:112,y:112},b:{x:144,y:112}},cam={x:0,y:0,ox:0,oy:0,scale:1};
+ const get=()=>view(w,pos,cam,320,240);assert.equal(get().speaker,"乙");assert.equal(get().text,"今天去散步。");assert.equal(get().source,"ai");assert.equal(get().x,144);assert.equal(get().y,112);
+ w.conversation.dialogue.push({id:"a",text:"星".repeat(60),source:"rule"});assert.equal(get().speaker,"甲");assert.equal(get().text,"星".repeat(44)+"…");
+ pos.b.x=300;assert.equal(get(),null,"interpolation has not reached the true encounter");pos.b.x=144;b.x=8;assert.equal(get(),null);b.x=4;
+ cam.scale=.4;assert.equal(get(),null);cam.scale=1;cam.x=140;assert.equal(get(),null);cam.x=0;
+ w.conversation.dialogue.push({id:"private-player",text:"not public",source:"rule"});assert.equal(get(),null);w.conversation.dialogue.pop();w.turn=5;assert.equal(get(),null);w.turn=3;delete w.conversation;assert.equal(get(),null);
+});
+test("map conversation placement uses actual box size, avoids important markers and safely falls back below",()=>{
+ const {speechBubblePlacement:place}=navigationFixture(),a={x:150,y:150};
+ let p=place(a,320,260,130,55);assert.equal(p.below,false);assert.equal(p.left,85);assert.equal(p.bottom,101);
+ p=place(a,320,260,130,55,[{left:70,right:230,top:40,bottom:110}]);assert.equal(p.below,true);assert.equal(p.top,177);
+ assert.equal(place(a,320,260,130,55,[{left:70,right:230,top:40,bottom:110},{left:60,right:250,top:170,bottom:250}]),null);
+ assert.equal(place({x:12,y:120},320,260,140,40).left,6);assert.equal(place({x:310,y:45},320,260,140,40).right,314);
 });

@@ -200,3 +200,5 @@
 - **v0.93.0 自主经济纪事**：参考 [OpenTTD CargoPacket](https://github.com/OpenTTD/OpenTTD/blob/master/src/cargopacket.h) 的实物装载/运输/卸载链与 [DF Storyteller](https://github.com/Been012/df-storyteller) 的真实历史时间线，原创「一份面包的旅程」依照已有 NPC 代售面包真实送达和成交证据生成；最近3条世界级独立档案、旧档保守恢复、支付和饱腹真实数据、地标定位。299项测试及隔离浏览器原有NPC日程自然产生记录，日志轮转及刷新保持。下一轮增强玩家实际生活玩法或地图表现。
 
 - **v0.94.0 四向原创像素步态**：参考 [Phaser RPG 四向 Player](https://github.com/remarkablegames/phaser-rpg/blob/master/src/sprites/Player.ts) 的独立动画朝向与 [Phaser AnimationState](https://github.com/phaserjs/phaser/blob/master/skills/animations/SKILL.md) 的每角色动画状态，原创基于实际插值位移的四向步态、停止保持朝向、减少动态效果、实时脚下深度排序；不导入外部素材。302项离线测试及实际浏览器四向连续移动、停步、居民日程走动与抵达验证。下一轮可考虑季节性采集或更丰富的地图可见生活场景。
+
+- **v0.95.0 地图真实对话气泡**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的权威会话状态和独立 UI，及 [Godot Dialogue Manager 示例气泡](https://github.com/nathanhoad/example_dialogue_balloons) 的轻量可读展示。原创单条最新发言、实际双方位置和同屏门槛、清晰 HTML 中文、智能避让及全图/结束隐藏；无玩家私聊、虚假会面或模型新增调用。304项测试及真实相遇→气泡→全图隐藏/恢复→结束实测。下一轮继续丰富生活玩法或探索区。

@@ -129,6 +129,32 @@ function residentObservation(w,id){
  return {id:n.id,name:n.name,x:n.x,y:n.y,action:n.action,goal:n.goal,location:n.location,destination:destination?n.destination:null,path};
 }
 
+// A local map excerpt is only derived from the active, authoritative NPC session.
+function mapConversationBubble(w,positions,camera,width,height,tileSize=32){
+ const c=w?.conversation;if(!c||!["participating","continuing"].includes(c.phase)||camera.scale<.6||c.expiresTurn<=w.turn)return null;
+ const ids=c.participants?.map(p=>p.id)||[];if(ids.length!==2||ids[0]===ids[1])return null;
+ const residents=ids.map(id=>w.npcs.find(n=>n.id===id)),pixels=ids.map(id=>positions[id]);
+ if(residents.some(n=>!n)||pixels.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
+ const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+ if(distance(...residents)>2||distance(...pixels)>2*tileSize+4)return null;
+ const screen=p=>({x:camera.ox+(p.x-camera.x)*camera.scale,y:camera.oy+(p.y-camera.y)*camera.scale});
+ const points=pixels.map(screen);if(points.some(p=>p.x<8||p.x>width-8||p.y<8||p.y>height-8))return null;
+ const line=c.dialogue?.at(-1);if(!line||!ids.includes(line.id)||!["ai","rule"].includes(line.source)||typeof line.text!=="string"||!line.text.trim())return null;
+ const excerpt=Array.from(line.text.trim()),speaker=residents[ids.indexOf(line.id)];
+ return {id:c.id,speakerId:speaker.id,speaker:speaker.name,source:line.source,text:excerpt.slice(0,44).join("")+(excerpt.length>44?"…":""),x:points[ids.indexOf(line.id)].x,y:points[ids.indexOf(line.id)].y};
+}
+// Keep the excerpt away from controls and nameplates; if neither side fits, omit it.
+function speechBubblePlacement(anchor,width,height,bw,bh,reserved=[]){
+ if(![anchor.x,anchor.y,width,height,bw,bh].every(Number.isFinite)||bw>width-12||bh>height-12)return null;
+ const left=Math.max(6,Math.min(width-bw-6,anchor.x-bw/2));
+ const overlaps=(a,b)=>a.left<b.right+3&&a.right>b.left-3&&a.top<b.bottom+3&&a.bottom>b.top-3;
+ for(const below of [false,true]){
+  const top=below?anchor.y+27:anchor.y-49-bh,box={left,top,right:left+bw,bottom:top+bh};
+  if(top>=6&&box.bottom<=height-6&&!reserved.some(r=>overlaps(box,r)))return {...box,below};
+ }
+ return null;
+}
+
 // Choose readable labels in screen-pixel space without altering actor or map coordinates.
 // Stable priority makes collision handling deterministic; reservations are never hidden.
 function readableMapLabels(candidates,width,height,reserved=[],gap=3){

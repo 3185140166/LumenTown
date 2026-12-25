@@ -1380,6 +1380,18 @@ function actorLabel(n,x,y){
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
+function updateMapConversationBubble(box,reserved){
+ const el=$("mapConversation"),view=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T);
+ if(!view||!box.width||!box.height){el.hidden=true;return null}
+ const speaker=el.firstElementChild,body=el.lastElementChild,label="💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");
+ if(speaker.textContent!==label)speaker.textContent=label;
+ if(body.textContent!==view.text)body.textContent=view.text;
+ el.hidden=false;
+ const a={x:view.x/canvas.width*box.width,y:view.y/canvas.height*box.height},r=el.getBoundingClientRect(),place=speechBubblePlacement(a,box.width,box.height,r.width,r.height,reserved);
+ if(!place){el.hidden=true;return null}
+ el.style.left=place.left+"px";el.style.top=place.top+"px";el.style.setProperty("--tail",Math.max(8,Math.min(r.width-13,a.x-place.left))+"px");el.classList.toggle("below",place.below);
+ return place;
+}
 // Reserve quest marker and farm information. Smart mode never changes sprites or hit targets.
 function layoutMapLabels(now){
  if(now-lastLabelLayout<85)return;lastLabelLayout=now;
@@ -1387,7 +1399,8 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
- const reserve=[$("questMarker"),$("visitorMapPin"),farmLabel,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
  const msg=smartLabels?"标签 "+shown.size+"/"+labels.length+" · 自动避让":"标签 "+labels.length+" · 全部显示";
