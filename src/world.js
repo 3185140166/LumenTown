@@ -439,24 +439,31 @@ function remainingBlock(w,n){
  return Math.floor(((schedule.find(x=>x[0]>hour)?.[0]??24)*60-w.minute%1440)/30);
 }
 function mutualFriend(a,b){return Math.min(Number(a.relationships?.[b.id]||0),Number(b.relationships?.[a.id]||0))}
+function goalVisitEligible(w,n,checkAttempt=true){
+ const goal=residentAspiration(w,n),day=Math.floor(w.minute/1440);
+ return goal?.kind==="social"&&!goal.complete&&!goal.expired&&!goal.progress.some(p=>Math.floor(p.at/1440)===day)&&(!checkAttempt||n.lastGoalVisitDay!==day);
+}
 function friendMeetingCandidate(w,plans,onlyNeed=false){
  if(w.conversation||w.socialInvitation||w.friendMeeting||w.turn-(w.lastFriendMeetingTurn??-FRIEND_INTERVAL)<FRIEND_INTERVAL)return null;
  const routine=new Map(rulesDecisions(w).map(d=>[d.id,d])),wet=["rain","snow"].includes(climateAt(w.minute).weather),free=w.npcs.filter(n=>n.energy>=40&&!n.destination&&freePlan(plans.find(d=>d.id===n.id)));
  const choices=[];
  for(let i=0;i<free.length;i++)for(let j=i+1;j<free.length;j++){
   const a=free[i],b=free[j],key=pairKey(a.id,b.id),affinity=mutualFriend(a,b),last=w.socialCooldowns?.[key]??-FRIEND_PAIR_COOLDOWN;
-  const needy=[a,b].filter(residentSocialNeed),need=needy.length>0&&affinity>=0&&[a,b].every(n=>residentSatiety(n)>20&&w.shoppingTrip?.id!==n.id&&!n.recovery&&!w.lifePlan?.agendas?.some(q=>q.id===n.id&&!["done","cancelled"].includes(q.stage))&&freePlan(routine.get(n.id)));
-  if((onlyNeed&&!need)||(!need&&affinity<2)||w.turn-last<FRIEND_PAIR_COOLDOWN||!socialTopic(w,a,b,key))continue;
+  const safe=[a,b].every(n=>residentSatiety(n)>20&&w.shoppingTrip?.id!==n.id&&!n.recovery&&!w.lifePlan?.agendas?.some(q=>q.id===n.id&&!["done","cancelled"].includes(q.stage))&&freePlan(routine.get(n.id)));
+  const needy=[a,b].filter(residentSocialNeed),need=needy.length>0&&affinity>=0&&safe;
+  const owners=[a,b].filter(n=>goalVisitEligible(w,n)),goal=owners.length>0&&affinity>=0&&safe&&([a,b].every(n=>residentSatiety(n)>30)||need)&&w.lastGoalVisitDay!==Math.floor(w.minute/1440);
+  if((onlyNeed&&!need&&!goal)||(!need&&!goal&&affinity<2)||w.turn-last<FRIEND_PAIR_COOLDOWN||!socialTopic(w,a,b,key))continue;
   const ap=plans.find(d=>d.id===a.id),bp=plans.find(d=>d.id===b.id);
-  const possible=[...new Set([ap.destination,bp.destination,a.location,b.location,...(need?MEETING_PLACES:[])])].filter(p=>MEETING_PLACES.has(p)&&(!wet||!OUTDOOR_LEISURE.has(p)));
+  const possible=[...new Set([ap.destination,bp.destination,a.location,b.location,...(need||goal?MEETING_PLACES:[])])].filter(p=>MEETING_PLACES.has(p)&&(!wet||!OUTDOOR_LEISURE.has(p)));
   for(const destination of possible){
    if(ap.destination===destination&&bp.destination===destination)continue;
-   if(distance(a,PLACES[destination])>FRIEND_MAX_ROUTE||distance(b,PLACES[destination])>FRIEND_MAX_ROUTE)continue;
-   const pa=pathTo(a,PLACES[destination]),pb=pathTo(b,PLACES[destination]);if(!pa||!pb||Math.max(pa.length,pb.length)>FRIEND_MAX_ROUTE||pa.length+pb.length===0)continue;
+   const routeMax=goal?12:FRIEND_MAX_ROUTE;
+   if(distance(a,PLACES[destination])>routeMax||distance(b,PLACES[destination])>routeMax)continue;
+   const pa=pathTo(a,PLACES[destination]),pb=pathTo(b,PLACES[destination]);if(!pa||!pb||Math.max(pa.length,pb.length)>routeMax||pa.length+pb.length===0)continue;
    const ticks=Math.max(1,Math.ceil(Math.max(pa.length,pb.length)/NPC_STEP_TILES));
-   if(Math.min(remainingBlock(w,a),remainingBlock(w,b))<ticks+2)continue;
+   if(Math.min(remainingBlock(w,a),remainingBlock(w,b))<ticks+(goal?1:2))continue;
    // Bounded preference rather than letting already-close friends monopolize encounters.
-   choices.push({ids:[a.id,b.id],key,destination,ticks,steps:pa.length+pb.length,last,score:Math.min(affinity,10)-Math.floor((pa.length+pb.length)/3)+(need?6+needy.length:0)+aspirationPriority(w,a,"social")+aspirationPriority(w,b,"social"),...(need?{needIds:needy.map(n=>n.id)}:{})});
+   choices.push({ids:[a.id,b.id],key,destination,ticks,steps:pa.length+pb.length,last,score:Math.min(affinity,10)-Math.floor((pa.length+pb.length)/3)+(need?6+needy.length:goal?4+owners.length:0)+aspirationPriority(w,a,"social")+aspirationPriority(w,b,"social"),...(need?{needIds:needy.map(n=>n.id)}:{}),...(goal?{goalIds:owners.map(n=>n.id)}:{})});
   }
  }
  return choices.sort((a,b)=>b.score-a.score||a.last-b.last||a.steps-b.steps||a.key.localeCompare(b.key)||a.destination.localeCompare(b.destination))[0]||null;
@@ -466,10 +473,10 @@ function friendMeetingPlans(w,plans,allowCreate=true,allowNeed=false){
  if(meet){
   const members=meet.ids.map(id=>w.npcs.find(n=>n.id===id)),matching=w.conversation&&pairKey(...w.conversation.participants.map(p=>p.id))===meet.key;
   const wet=["rain","snow"].includes(climateAt(w.minute).weather);
-  if((!matching&&w.turn>=meet.expiresTurn)||members.some(n=>!n||n.energy<25||!freePlan(plans.find(d=>d.id===n.id))||n.destination&&n.destination!==meet.destination||meet.origin==="need"&&(residentSatiety(n)<=20||w.shoppingTrip?.id===n.id||!freePlan(rulesDecisions(w).find(d=>d.id===n.id)))||meet.origin==="ai"&&["work","rest"].includes(rulesDecisions(w).find(d=>d.id===n.id)?.action))||wet&&OUTDOOR_LEISURE.has(meet.destination)||w.conversation&&!matching){
-   if(meet.origin==="need"&&!matching){
+  if((!matching&&w.turn>=meet.expiresTurn)||members.some(n=>!n||n.energy<25||!freePlan(plans.find(d=>d.id===n.id))||n.destination&&n.destination!==meet.destination||(["need","aspiration"].includes(meet.origin))&&(residentSatiety(n)<=(meet.origin==="aspiration"&&!meet.needIds?.length?30:20)||w.shoppingTrip?.id===n.id||!freePlan(rulesDecisions(w).find(d=>d.id===n.id))||meet.origin==="aspiration"&&w.lifePlan?.agendas?.some(q=>q.id===n.id&&!["done","cancelled"].includes(q.stage)))||meet.origin==="ai"&&["work","rest"].includes(rulesDecisions(w).find(d=>d.id===n.id)?.action))||meet.origin==="aspiration"&&!matching&&(!meet.goalIds?.some(id=>members.find(n=>n?.id===id)&&goalVisitEligible(w,members.find(n=>n?.id===id),false))||members.length===2&&members.every(Boolean)&&mutualFriend(members[0],members[1])<0)||wet&&OUTDOOR_LEISURE.has(meet.destination)||w.conversation&&!matching){
+   if(["need","aspiration"].includes(meet.origin)&&!matching){
     for(const n of members.filter(Boolean)){const other=members.find(x=>x&&x.id!==n.id);if(n.destination===meet.destination&&other&&n.arrivalGoal==="与"+other.name+"在"+PLACES[meet.destination].name+"见面"){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal}}
-    const e=event(w,"meeting",meet.names.join("与")+" 的主动会面已取消，尚未发生交流。");Object.assign(e,{eventType:"socialNeedMeetingCancelled",participants:meet.ids.slice(),placeId:meet.destination,evidenceIds:[meet.eventId]});
+    const e=event(w,"meeting",meet.names.join("与")+" 的主动会面已取消，尚未发生交流。");Object.assign(e,{eventType:meet.origin==="aspiration"?"aspirationMeetingCancelled":"socialNeedMeetingCancelled",participants:meet.ids.slice(),placeId:meet.destination,evidenceIds:[meet.eventId]});
    }
    delete w.friendMeeting;meet=null;
   }
@@ -478,11 +485,12 @@ function friendMeetingPlans(w,plans,allowCreate=true,allowNeed=false){
   if(!allowCreate&&!allowNeed)return plans;
   const choice=friendMeetingCandidate(w,plans,!allowCreate);if(!choice)return plans;
   const names=choice.ids.map(id=>w.npcs.find(n=>n.id===id).name);
-  const need=!!choice.needIds,needNames=need?choice.needIds.map(id=>w.npcs.find(n=>n.id===id).name):[];
-  const e=event(w,"meeting",need?needNames.join("与")+" 想找人交流，"+names.join("与")+" 计划在"+PLACES[choice.destination].name+"见面（尚未开始交流）。":names.join("与")+" 想在"+PLACES[choice.destination].name+"见面。");
-  Object.assign(e,{eventType:need?"socialNeedMeetingIntent":"friendMeetingIntent",participants:choice.ids.slice(),placeId:choice.destination,...(need?{needIds:choice.needIds,origin:"need"}:{})});
-  meet=w.friendMeeting={ids:choice.ids,key:choice.key,destination:choice.destination,names,createdTurn:w.turn,expiresTurn:w.turn+choice.ticks+1,eventId:e.id,phase:"walking",...(need?{origin:"need",needIds:choice.needIds}:{})};
+  const need=!!choice.needIds,goal=!!choice.goalIds,needNames=need?choice.needIds.map(id=>w.npcs.find(n=>n.id===id).name):[],goalNames=goal?choice.goalIds.map(id=>w.npcs.find(n=>n.id===id).name):[];
+  const e=event(w,"meeting",goal?goalNames.join("与")+" 为三日生活目标「联络邻里」计划在"+PLACES[choice.destination].name+"与邻居见面（"+(need?"同时有社交需求，":"")+"尚未交流）。":need?needNames.join("与")+" 想找人交流，"+names.join("与")+" 计划在"+PLACES[choice.destination].name+"见面（尚未开始交流）。":names.join("与")+" 想在"+PLACES[choice.destination].name+"见面。");
+  Object.assign(e,{eventType:goal?"aspirationMeetingIntent":need?"socialNeedMeetingIntent":"friendMeetingIntent",participants:choice.ids.slice(),placeId:choice.destination,...(need?{needIds:choice.needIds}:{}),...(goal?{goalIds:choice.goalIds,origin:"aspiration"}:need?{origin:"need"}:{})});
+  meet=w.friendMeeting={ids:choice.ids,key:choice.key,destination:choice.destination,names,createdTurn:w.turn,expiresTurn:w.turn+choice.ticks+1,eventId:e.id,phase:"walking",...(need?{needIds:choice.needIds}:{}),...(goal?{origin:"aspiration",goalIds:choice.goalIds}:need?{origin:"need"}:{})};
   w.lastFriendMeetingTurn=w.turn;
+  if(goal){w.lastGoalVisitDay=Math.floor(w.minute/1440);for(const id of choice.goalIds)w.npcs.find(n=>n.id===id).lastGoalVisitDay=w.lastGoalVisitDay;}
  }
  return plans.map(d=>{
   if(!meet.ids.includes(d.id))return d;
@@ -617,7 +625,7 @@ function closeConversation(w,reason){
  if(w.friendMeeting?.key===key)delete w.friendMeeting;
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
- Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -671,11 +679,12 @@ function socialExchange(w,proposal,source){
   }
   if(match){
    // Only real proximity can open a conversation, not the intent itself.
-   const e=w.events.find(e=>e.id===meet.eventId&&(["friendMeetingIntent","aiMeetingIntent","socialNeedMeetingIntent"].includes(e.eventType)));
-   if(e)match.topic={...match.topic,evidenceIds:[...new Set([...match.topic.evidenceIds,e.id])].slice(0,3)};
-   startConversation(w,match);meet.phase="talking";if(e)w.conversation.meetingEventId=e.id;if(["ai","need"].includes(meet.origin))w.conversation.meetingOrigin=meet.origin;return;
+   const e=w.events.find(e=>e.id===meet.eventId&&(["friendMeetingIntent","aiMeetingIntent","socialNeedMeetingIntent","aspirationMeetingIntent"].includes(e.eventType)));
+   if(e)match.topic={...match.topic,evidenceIds:[...new Set(meet.origin==="aspiration"?[e.id,...match.topic.evidenceIds]:[...match.topic.evidenceIds,e.id])].slice(0,3)};
+   startConversation(w,match);meet.phase="talking";if(e)w.conversation.meetingEventId=e.id;if(["ai","need","aspiration"].includes(meet.origin))w.conversation.meetingOrigin=meet.origin;return;
   }
   if(w.turn<meet.expiresTurn)return;
+  if(meet.origin==="aspiration"){for(const id of meet.ids){const n=w.npcs.find(n=>n.id===id),other=w.npcs.find(n=>n.id===meet.ids.find(x=>x!==id));if(n?.destination===meet.destination&&other&&n.arrivalGoal==="与"+other.name+"在"+PLACES[meet.destination].name+"见面"){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal}}const e=event(w,"meeting",meet.names.join("与")+" 的生活目标约见未能按时交流。");Object.assign(e,{eventType:"aspirationMeetingCancelled",participants:meet.ids.slice(),evidenceIds:[meet.eventId]});}
   delete w.friendMeeting;
  }
  if(lines){
@@ -1056,12 +1065,12 @@ function advanceLife(w,now=Date.now()){
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
   delete w.lifePlan;return advance(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w))),"rule");
  }
- if(w.friendMeeting?.phase!=="talking"&&!["ai","need"].includes(w.friendMeeting?.origin))delete w.friendMeeting;
+ if(w.friendMeeting?.phase!=="talking"&&!["ai","need","aspiration"].includes(w.friendMeeting?.origin))delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
  installAIMeeting(w,plan.meeting,plan.decisions);
  const planned=agendaDecisions(w,plan,decisions,fallbackIds);
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
- const activePlans=w.friendMeeting&&!["ai","need"].includes(w.friendMeeting.origin)?planned:friendMeetingPlans(w,planned,false,true);
+ const activePlans=w.friendMeeting&&!["ai","need","aspiration"].includes(w.friendMeeting.origin)?planned:friendMeetingPlans(w,planned,false,true);
  const shopping=shoppingPlans(w,activePlans,plan.shopping,false);if(w.shoppingTrip?.origin==="rule"&&!fallbackIds.includes(w.shoppingTrip.id))fallbackIds.push(w.shoppingTrip.id);
  advance(w,shopping,source,plan.exchange,fallbackIds);
  updateAgendas(w,plan);

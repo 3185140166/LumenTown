@@ -89,6 +89,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="npcBatch")return make("market","实际生产",true);
  if(type==="shoppingIntent")return make("plans","采购计划 · 未成交");
  if(type==="shoppingCancelled")return make("plans","采购取消 · 未成交");
+ if(type==="aspirationMeetingCancelled")return make("plans","目标约见取消 · 未交流");
+ if(type==="aspirationMeetingIntent")return make("plans","生活目标 · 约见计划");
  if(type==="socialNeedMeetingCancelled")return make("plans","社交会面已取消");
  if(type==="socialNeedMeetingIntent")return make("plans","社交需求 · 会面计划");
  if(type==="aiMeetingIntent"||type==="friendMeetingIntent"||e.kind==="meeting")return make("plans","会面计划");

@@ -2191,3 +2191,31 @@ test("public aspirations synchronize shared facts without touching players, and 
  assert.deepEqual(a.world.npcs.map(n=>n.aspiration),b.world.npcs.map(n=>n.aspiration));assert.equal(a.world.npcs[0].aspiration.kind,"craft");assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);
  const own=(await call("/api/state","owner")).j;assert.equal(residentAspiration(own.world,own.world.npcs[0]),null);assert.equal(a.model.globalUsed,0);
 });
+
+function goalVisitFixture(){
+ const f=socialNeedFixture();f.a.socialLevel=20;f.a.satiety=90;f.b.satiety=90;startResidentAspirations(f.w);f.a.socialLevel=60;return f;
+}
+test("unfinished social aspiration initiates a real short visit even without immediate need, but only actual reciprocal conversation advances it",()=>{
+ const {w,a,b}=goalVisitFixture(),v=residentAspiration(w,a);assert.equal(v.kind,"social");assert.equal(v.progress.length,0);assert.equal(a.relationships[b.id],undefined);
+ const c=friendMeetingCandidate(w,rulesDecisions(w));assert.deepEqual(c.goalIds,[a.id]);assert.equal(c.needIds,undefined);assert.ok(c.ticks<=3);
+ advanceLife(w,1000);const intent=w.events.find(e=>e.eventType==="aspirationMeetingIntent");assert.ok(intent);assert.equal(w.friendMeeting.origin,"aspiration");assert.equal(residentAspiration(w,a).progress.length,0);
+ for(let i=1;i<=5&&!w.events.some(e=>e.meetingOrigin==="aspiration");i++)advanceLife(w,1000+i*7000);
+ const closed=w.events.find(e=>e.meetingOrigin==="aspiration");assert.ok(closed);assert.equal(closed.meetingEventId,intent.id);assert.ok(closed.evidenceIds.includes(intent.id));assert.equal(new Set(closed.dialogue.map(l=>l.id)).size,2);
+ assert.equal(residentAspiration(w,a).progress[0].eventId,closed.id);assert.ok(a.memory.some(m=>m.eventId===closed.id&&m.evidenceIds.includes(intent.id)));assert.equal(w.lastGoalVisitDay,Math.floor(w.minute/1440));assert.equal(w.events.filter(e=>e.eventType==="aspirationMeetingIntent").length,1);
+});
+test("goal visit must respect routine, food, hostile ties, existing agendas and attempt caps; cancel without progress",()=>{
+ for(const change of [({a,b})=>a.relationships[b.id]=-1,({w})=>w.minute=9*60,({a})=>a.satiety=18,({a})=>a.energy=25,({w,a})=>w.lifePlan={agendas:[{id:a.id,stage:"first"}]},({w})=>w.lastGoalVisitDay=Math.floor(w.minute/1440),({w,a})=>a.lastGoalVisitDay=Math.floor(w.minute/1440)]){
+  const f=goalVisitFixture();change(f);assert.equal(friendMeetingCandidate(f.w,rulesDecisions(f.w)),null);
+ }
+ const f=goalVisitFixture();advanceLife(f.w,1000);f.a.satiety=10;advanceLife(f.w,8000);
+ assert.ok(f.w.events.some(e=>e.eventType==="aspirationMeetingCancelled"));assert.equal(residentAspiration(f.w,f.a).progress.length,0);
+});
+test("two-week natural simulation verifies goal-directed appointments and preserves underlying work",()=>{
+ const w=initialWorld(),seen=new Set(),intents=new Map(),closed=new Set();let work=0,chat=0,meal=0;
+ for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);
+  if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meal++;
+  if(e.eventType==="aspirationMeetingIntent"){assert.ok(![...intents.values()].some(x=>Math.floor(x.at/1440)===Math.floor(e.at/1440)));intents.set(e.id,e);}
+  if(e.meetingOrigin==="aspiration"){assert.ok(intents.has(e.meetingEventId));assert.ok(e.evidenceIds.includes(e.meetingEventId));assert.equal(new Set(e.dialogue.map(l=>l.id)).size,2);closed.add(e.meetingEventId)}
+ }}
+ assert.ok(intents.size>=2);assert.ok(closed.size>=2);assert.equal(work,119);assert.equal(chat,141);assert.ok(meal>=167);assert.equal(w.player.coins,30);
+});
