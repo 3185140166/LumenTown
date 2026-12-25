@@ -2100,7 +2100,7 @@ function residentGardenHarvestWitness(w){
  const v=communityGardenView(w,null);if(!v.harvestEventId||w.communityGardenRecord?.harvestedAt!==w.minute)return;
  for(const n of w.npcs)if(n.action!=="rest"&&!n.recovery&&gardenSightDistance(n)!==null)recordResidentGardenSight(w,n,"harvested",{x:n.x,y:n.y,step:0},v);
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
@@ -2111,7 +2111,18 @@ for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){
   Object.assign(opened,{eventType:"aiCommissionOpened",requestId:offer.id,requestDay:today.day,npcId:offer.npc,evidenceIds:[offer.planningEventId]});remember(issuer,opened)}
  if(Array.isArray(w.aiDailyRequests))w.aiDailyRequests=w.aiDailyRequests.filter(r=>r.day>=today.day&&r.day<=today.day+1).slice(-2);
  }
- w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息、体力和饱腹需求安排活动。"};return w}
+ w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息、体力和饱腹需求安排活动。"};
+ if(audit){
+  const p=audit.plan;
+  w.lastDecision.auditInstalledTurn=p.installedTurn;w.lastDecision.auditUntilMs=p.untilMs;w.lastDecision.auditAt=w.minute;
+  w.lastDecision.residentPlans=plans.map(d=>{
+   const proposed=auditIntent(p.decisions.find(x=>x.id===d.id)),effective=auditIntent(d),a=p.agendas?.find(x=>x.id===d.id);
+   const same=proposed&&proposed.destination===effective.destination&&proposed.action===effective.action;
+   const reason=protectedWorkIds.includes(d.id)?"work":audit.heldIds.includes(d.id)?"conversation":fallbackIds.includes(d.id)?"fallback":a?.stage==="second"&&a.next.destination===effective.destination&&a.next.action===effective.action?"agenda":same?"model":"adjusted";
+   return {id:d.id,proposed,effective,reason};
+  });
+ }
+ return w}
 // A model result is a short-lived set of inputs, not a replacement world snapshot.
 // A free authoritative tick consumes those intents and revalidates the current roster.
 // Speech and optional exchange are one-shot; destinations may persist over 18 ticks; group intent is one-shot.
@@ -2238,7 +2249,7 @@ function advanceLife(w,now=Date.now()){
  const protectedWork=protectModelWork(w,protectedConversation.plans,fallbackIds);
  for(const id of protectedWork.protectedIds)if(!fallbackIds.includes(id))fallbackIds.push(id);
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
- advance(w,protectedWork.plans,source,plan.exchange,fallbackIds,lunch.id,protectedWork.protectedIds);
+ advance(w,protectedWork.plans,source,plan.exchange,fallbackIds,lunch.id,protectedWork.protectedIds,{plan,heldIds:protectedConversation.heldIds});
  updateAgendas(w,plan,[...protectedWork.protectedIds,...protectedConversation.heldIds]);
  // Never replay old speech even if the original plan spans several movement ticks.
  plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;plan.shopping=null;

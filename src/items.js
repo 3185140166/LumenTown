@@ -925,3 +925,21 @@ function soupStoryView(w){
  const done=shared&&r.status==="complete"&&validId(r.completionEventId)&&r.completionEventId>r.shareEventId&&validAt(r.completedAt)&&r.completedAt>=r.sharedAt;
  return {...SOUP_STORY,status:done?"complete":shared?"shared":cooked?"cooked":accepted?"accepted":"available",held:collectionCount(w.player.inventory?.riverSoup),...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(cooked?{craftEventId:r.craftEventId,craftedAt:r.craftedAt}:{}),...(shared?{shareEventId:r.shareEventId,sharedAt:r.sharedAt,recipient:r.recipient,recipientName:w.npcs.find(n=>n.id===r.recipient).name,gain:r.gain,mealEventId:r.mealEventId}:{}),...(done?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
 }
+
+
+// Read-only transparency: model intent, effective engine input and observed
+// position are separate. Never expose prompt text or label an intent as arrival.
+const PLAN_AUDIT_REASONS=Object.freeze({model:"采纳模型意图",agenda:"执行连续行程下一站",work:"先完成实际职业活动",conversation:"先完成实际居民会话",fallback:"规则补全或生活需求优先",adjusted:"生活规则调整了模型意图"});
+function auditIntent(d){
+ if(!d||!Object.hasOwn(MAP_CONFIG.places,d.destination)||!["read","work","rest","socialize","wander","walk"].includes(d.action))return null;
+ return {destination:d.destination,action:d.action,goal:typeof d.goal==="string"?d.goal.slice(0,90):""};
+}
+function residentPlanAuditView(w,n,now=Date.now()){
+ if(!w||!n)return null;
+ const p=w.lifePlan,last=w.lastDecision,active=!!p&&Number.isSafeInteger(p.untilTurn)&&w.turn<p.untilTurn&&Number.isFinite(p.untilMs)&&now<p.untilMs;
+ const proposed=auditIntent(p?.decisions?.find(d=>d.id===n.id)),same=!!p&&last?.auditInstalledTurn===p.installedTurn&&last?.auditUntilMs===p.untilMs;
+ const trace=same&&last?.residentPlans?.find(r=>r.id===n.id),valid=trace&&Object.hasOwn(PLAN_AUDIT_REASONS,trace.reason)&&auditIntent(trace.effective)&&Number.isSafeInteger(last.auditAt)&&last.auditAt<=w.minute;
+ if(!active&&!valid)return null;
+ if(active&&!valid)return {state:"pending",model:String(p.model||"模型"),proposed,effective:null,reason:null,at:null};
+ return {state:active?"executed":"expired",model:String(p.model||"模型"),proposed:auditIntent(trace.proposed),effective:auditIntent(trace.effective),reason:trace.reason,at:last.auditAt};
+}
