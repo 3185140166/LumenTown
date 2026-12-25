@@ -894,7 +894,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,10);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,11);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -2751,4 +2751,36 @@ test("failed shared aquarium transaction rolls back inventory and exhibit",async
  const s=(await call("/api/state?world=public","owner")).j,orig=db.batch;db.batch=async stmts=>orig([stmts[0],db.prepare("SELECT * FROM non_existent_transaction_fixture").bind()]);
  const r=await call("/api/action","owner",{type:"aquariumDonate",world:"public",revision:s.revision,playerRevision:s.playerRevision,item:"stareel"});assert.notEqual(r.status,200);db.batch=orig;
  const after=(await call("/api/state?world=public","owner")).j;assert.equal(after.world.player.inventory.stareel,1);assert.equal(aquariumView(after.world).count,0);assert.equal(after.playerRevision,s.playerRevision);assert.equal(after.revision,s.revision);
+});
+
+test("fish soup craft joins actual fish and crop inventory; stronger sharing preserves restaurant and daily cap",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.player.inventory={silverfish:1,sunroot:1,honeyBread:1};
+ const craft=()=>economyAction(w,{operation:"craft",recipe:"riverSoup"});
+ assert.throws(craft,/柜台/);movePlayer(w,{x:19,y:7});craft();assert.deepEqual(w.player.inventory,{honeyBread:1,riverSoup:1});assert.equal(w.player.coins,30);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="riverSoup").count,1);const crafted=w.events.find(e=>e.eventType==="recipeCrafted");assert.equal(crafted.itemId,"riverSoup");assert.equal(navigationFixture().lifeEventSite(crafted).placeId,"cafe");
+ assert.throws(craft,/原料/);
+ Object.assign(n,{x:19,y:7,location:"cafe",action:"read",satiety:20});
+ assert.equal(shareMealView(w,n,"riverSoup").gain,65);assert.equal(mealNeedsBoard(w).food.find(e=>e.id==="riverSoup").held,1);
+ const stock=npcLedgerView(w).now;shareMealAction(w,{npc:n.id,item:"riverSoup"});
+ assert.equal(n.satiety,85);assert.equal(w.player.inventory.riverSoup,undefined);assert.equal(w.player.inventory.honeyBread,1);assert.equal(n.lastMeal.itemId,"riverSoup");assert.equal(n.relationships.player,2);assert.deepEqual(npcLedgerView(w).now,stock);
+ const e=w.events.find(e=>e.eventType==="travelerMeal");assert.equal(e.itemId,"riverSoup");assert.match(ruleReply(w,n,"你饿吗").reply,/暖湾鱼汤/);assert.deepEqual(ruleReply(w,n,"你饿吗").evidenceIds,[e.id]);
+ n.satiety=0;assert.throws(()=>shareMealAction(w,{npc:n.id,item:"honeyBread"}),/今日/);assert.equal(w.player.inventory.honeyBread,1);
+ w.minute+=1440;shareMealAction(w,{npc:n.id,item:"honeyBread"});assert.equal(n.satiety,40);
+});
+test("meal board recognizes soup-only inventory and cannot share invalid items or a full resident",()=>{
+ const w=initialWorld(),n=w.npcs[0];for(const a of w.npcs)a.satiety=90;Object.assign(n,{x:5,y:7,location:"library",action:"read",satiety:40});
+ movePlayer(w,n);w.player.inventory={riverSoup:1,silverfish:1};const v=mealNeedsBoard(w);assert.equal(v.held,1);assert.equal(v.eligible,1);
+ assert.equal(shareMealView(w,n).eligible,false);assert.equal(shareMealView(w,n,"riverSoup").gain,60);assert.throws(()=>shareMealAction(w,{npc:n.id,item:"silverfish"}),/无效/);
+ shareMealAction(w,{npc:n.id,item:"riverSoup"});assert.equal(n.satiety,100);assert.equal(mealNeedsBoard(w).residents.length,0);
+});
+test("shared soup and bread compete for the same daily slot; losing contributor retains inventory and privacy",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest"];for(const id of ids)await call("/api/state?world=public",id);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].satiety',20) WHERE id=1").bind().run();
+ for(const [i,id] of ids.entries())await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7,?,1) WHERE user_id=?").bind(i===0?"$.player.inventory.riverSoup":"$.player.inventory.honeyBread",id).run();
+ const states=await Promise.all(ids.map(async id=>(await call("/api/state?world=public",id)).j)),items=["riverSoup","honeyBread"];
+ const requests=states.map((s,i)=>({type:"shareMeal",world:"public",revision:s.revision,playerRevision:s.playerRevision,npc:"bai",item:items[i]}));
+ const results=await Promise.all(ids.map((id,i)=>call("/api/action",id,requests[i])));assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const winner=results[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(async id=>(await call("/api/state?world=public",id)).j));
+ for(const v of views){assert.equal(v.world.npcs[0].satiety,winner===0?85:60);assert.equal(v.world.events.filter(e=>e.eventType==="travelerMeal").length,1);assert.equal(v.world.npcs[0].lastMeal.itemId,items[winner]);assert.equal(v.model.globalUsed,0);}
+ assert.equal(views[winner].world.player.inventory[items[winner]],undefined);assert.equal(views[loser].world.player.inventory[items[loser]],1);assert.equal(views[loser].world.events.filter(e=>e.eventType==="mealContribution").length,0);assert.equal(views[winner].world.events.filter(e=>e.eventType==="mealContribution").length,1);
 });

@@ -10,7 +10,8 @@ const ITEMS=Object.freeze({
  raincarp:Object.freeze({name:"雨纹鲤",icon:"🐟",description:"雨天才在星海池塘活跃，可在集市出售。",sellPrice:6,max:20}),
  stareel:Object.freeze({name:"星夜鳗",icon:"🌙",description:"夜晚在月湾码头出没，可在集市出售。",sellPrice:9,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])}),
- starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"林间茶亭以星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])})
+ starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"林间茶亭以星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])}),
+ riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
@@ -31,7 +32,8 @@ function cropView(w){
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.
 const RECIPES=Object.freeze({
  starberryTart:Object.freeze({name:"星莓挞",place:"bakery",station:"面包房",label:"烘焙制作",verb:"烘焙",story:"收获星莓，再购买蜜果面包，制作成更特别的礼物。制作仅消耗原料，不另收星币。",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1}),
- starberryTea:Object.freeze({name:"星莓茶",place:"tea",station:"林间茶亭",label:"清泉冲泡",verb:"冲泡",story:"带一颗成熟星莓到南部林间茶亭，使用常驻茶具和免费的清泉水冲泡。无需等居民值班，不另收星币。",inputs:Object.freeze({starberry:1}),output:"starberryTea",quantity:1})
+ starberryTea:Object.freeze({name:"星莓茶",place:"tea",station:"林间茶亭",label:"清泉冲泡",verb:"冲泡",story:"带一颗成熟星莓到南部林间茶亭，使用常驻茶具和免费的清泉水冲泡。无需等居民值班，不另收星币。",inputs:Object.freeze({starberry:1}),output:"starberryTea",quantity:1}),
+ riverSoup:Object.freeze({name:"暖湾鱼汤",place:"cafe",station:"云朵咖啡馆",label:"暖汤料理",verb:"熬制",story:"钓一条星池银鱼、收获一根日光萝卜，到咖啡馆使用常驻料理台熬汤。仅消耗原料，可分享给饥饿居民恢复65饱腹。",inputs:Object.freeze({silverfish:1,sunroot:1}),output:"riverSoup",quantity:1})
 });
 function recipeStatus(bag,recipe){
  const inventory=bag||{},missing=Object.entries(recipe.inputs).filter(([id,count])=>(inventory[id]||0)<count);
@@ -98,7 +100,8 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"stareel",group:"鱼类",hint:"夜间到月湾码头选择星夜鳗，等待 90 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
  Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"}),
- Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"})
+ Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"}),
+ Object.freeze({id:"riverSoup",group:"料理",hint:"带 1 星池银鱼和 1 日光萝卜到咖啡馆熬制。",tab:"bag",action:"打开制作"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){

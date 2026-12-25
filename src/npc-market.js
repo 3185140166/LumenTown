@@ -40,23 +40,25 @@ function residentNeedView(n){
 
 // A real player-owned meal may address actual hunger, at most once per day
 // per resident per world. Player money, resident market stock and wages stay independent.
-function shareMealView(w,n){
- const satiety=residentSatiety(n),held=Number.isSafeInteger(w?.player?.inventory?.honeyBread)?Math.max(0,w.player.inventory.honeyBread):0;
+const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65});
+function travelerMealName(m){return Object.hasOwn(TRAVELER_MEALS,m?.itemId)?ITEMS[m.itemId].name:ITEMS.honeyBread.name}
+function shareMealView(w,n,id="honeyBread"){
+ const valid=Object.hasOwn(TRAVELER_MEALS,id),satiety=residentSatiety(n),held=valid&&Number.isSafeInteger(w?.player?.inventory?.[id])?Math.max(0,w.player.inventory[id]):0;
  const day=Math.floor((w?.minute||0)/1440),served=n?.lastTravelerMealDay===day;
  const nearby=!!(w?.player&&n&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3);
  const stationary=!!n&&!n.destination&&n.action!=="walk";
- return {satiety,held,served,nearby,stationary,gain:Math.min(100-satiety,SATIETY_BREAD_MEAL),eligible:!!n&&satiety<=SATIETY_HUNGRY&&!served&&nearby&&stationary&&held>0};
+ return {item:id,satiety,held,served,nearby,stationary,gain:valid?Math.min(100-satiety,TRAVELER_MEALS[id]):0,eligible:valid&&!!n&&satiety<=SATIETY_HUNGRY&&!served&&nearby&&stationary&&held>0};
 }
 
 // A read-only list of actual hungry residents in the selected world's snapshot.
 function mealNeedsBoard(w){
- const held=shareMealView(w,null).held;
+ const food=Object.keys(TRAVELER_MEALS).map(id=>({id,held:shareMealView(w,null,id).held})),held=food.reduce((a,b)=>a+b.held,0);
  const residents=(w?.npcs||[]).filter(n=>residentHungry(n)).map(n=>{
-  const meal=shareMealView(w,n),path=mapRoute(w?.player,n,3);
+  const meals=food.map(f=>shareMealView(w,n,f.id)),meal=meals[0],path=mapRoute(w?.player,n,3);
   return {id:n.id,name:n.name,role:n.role,x:n.x,y:n.y,location:n.location,destination:n.destination,
-   ...meal,steps:path===null?null:path.length,approach:path?.at(-1)||null};
+   ...meal,held,eligible:meals.some(m=>m.eligible),meals,steps:path===null?null:path.length,approach:path?.at(-1)||null};
  }).sort((a,b)=>Number(a.served)-Number(b.served)||a.satiety-b.satiety||(a.steps??Infinity)-(b.steps??Infinity)||String(a.id).localeCompare(String(b.id)));
- return {held,residents,unserved:residents.filter(n=>!n.served).length,eligible:residents.filter(n=>n.eligible&&n.steps===0).length};
+ return {held,food,residents,unserved:residents.filter(n=>!n.served).length,eligible:residents.filter(n=>n.eligible&&n.steps===0).length};
 }
 
 const NPC_CAFE_RESERVE=3;

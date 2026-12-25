@@ -187,11 +187,11 @@ function fruitQuestHTML(){
  return '<div class="quest economy-card"><span class="eyebrow">生活支线 · '+(stage==="complete"?"已完成":stage==="available"?"待接取":"进行中")+'</span><div class="quest-title">🧺 '+FRUIT_ERRAND.title+'</div><p>蜜芽需要果园的新鲜果实来烘焙。柜台全天开放，居民外出也能办理。</p><ol>'+labels.map((label,i)=>'<li class="'+(progress>i?"done":"")+'">'+label+'</li>').join("")+'</ol><div class="row"><b>奖励：'+FRUIT_ERRAND.reward+' 星币（一次性）</b>'+(stage==='complete'?'':questTrackButton('fruit'))+'</div>'+next+'</div>';
 }
 function recipeHTML(bag,recipe){
- const item=ITEMS[recipe.output],state=recipeStatus(bag,recipe),at=recipe.place==="tea"?(!playerTraveling()&&landmarkNear(W.player,recipe.place)):economyNear(recipe.place);
+ const item=ITEMS[recipe.output],state=recipeStatus(bag,recipe),at=["tea","cafe"].includes(recipe.place)?(!playerTraveling()&&landmarkNear(W.player,recipe.place)):economyNear(recipe.place);
  const available=!busy&&at&&!state.missing.length&&!state.full;
  const ingredients=Object.entries(recipe.inputs).map(([id,count])=>{const have=bag[id]||0,def=ITEMS[id];return '<div class="recipe-ingredient '+(have>=count?"supplied":"missing")+'"><span class="recipe-icon" aria-hidden="true">'+def.icon+'</span><b>'+def.name+'</b><span>'+(have>=count?"✓ ":"缺少 · ")+have+'/'+count+'</span></div>'}).join("");
  const message=playerTraveling()?"正在行走，抵达后即可制作":state.full?item.name+"背包已满":state.missing.length?"原料不足，补齐后即可制作":!at?"在"+recipe.station+"附近 3 格内可以制作":"原料齐全 · 可以制作";
- return '<section class="recipe-card '+(recipe.place==="tea"?"tea-recipe":"")+'" data-recipe-card="'+recipe.output+'"><div class="recipe-heading"><span class="recipe-result" aria-hidden="true">'+item.icon+'</span><div><span class="eyebrow">'+recipe.label+' · '+recipe.station+'</span><h3>'+item.name+'</h3><p>手工礼物：好感 +'+item.gift+'，偏好此礼物的居民 +'+item.favoriteGift+'</p></div></div><div class="recipe-ingredients">'+ingredients+'</div><p class="recipe-story">'+recipe.story+'</p><div class="actions"><button data-economy-go="'+recipe.place+'" '+(busy||playerTraveling()?"disabled":"")+'>前往'+recipe.station+'制作</button><button class="primary" data-economy="craft" data-recipe="'+recipe.output+'" '+(available?"":"disabled")+'>'+(recipe.place==="tea"?"冲泡":"制作")+item.name+' ×1</button></div><p class="recipe-status">'+message+'</p><p class="tiny">已拥有'+item.name+'：'+(bag[recipe.output]||0)+'/'+item.max+' · 选中附近居民即可赠送。</p></section>';
+ return '<section class="recipe-card '+(recipe.place==="tea"?"tea-recipe":"")+'" data-recipe-card="'+recipe.output+'"><div class="recipe-heading"><span class="recipe-result" aria-hidden="true">'+item.icon+'</span><div><span class="eyebrow">'+recipe.label+' · '+recipe.station+'</span><h3>'+item.name+'</h3><p>'+(recipe.output==="riverSoup"?"餐食援助：实际饱腹 +65（上限100） · 好感 +2":("手工礼物：好感 +"+item.gift+"，偏好此礼物的居民 +"+item.favoriteGift))+'</p></div></div><div class="recipe-ingredients">'+ingredients+'</div><p class="recipe-story">'+recipe.story+'</p><div class="actions"><button data-economy-go="'+recipe.place+'" '+(busy||playerTraveling()?"disabled":"")+'>前往'+recipe.station+'制作</button><button class="primary" data-economy="craft" data-recipe="'+recipe.output+'" '+(available?"":"disabled")+'>'+(recipe.place==="tea"?"冲泡":recipe.place==="cafe"?"熬制":"制作")+item.name+' ×1</button></div><p class="recipe-status">'+message+'</p><p class="tiny">已拥有'+item.name+'：'+(bag[recipe.output]||0)+'/'+item.max+(recipe.output==='riverSoup'?' · 在附近居民的餐食援助中分享。':' · 选中附近居民即可赠送。')+'</p></section>';
 }
 function bagHTML(){
  const bag=W.player.inventory||{},items=Object.entries(ITEMS).filter(([id])=>bag[id]>0);
@@ -272,6 +272,7 @@ function renderQuickResident(){
  if(log.renderedHTML!==markup){log.renderedHTML=markup;log.innerHTML=markup;log.scrollTop=log.scrollHeight}
  const company=travelerCompanyView(W,n);$("quickCompany").hidden=!n||(!company.served&&company.level>SOCIAL_NEED_LOW);$("quickCompany").disabled=!can||!company.eligible;$("quickCompany").textContent=company.served?"今日已收到陪伴问候":"陪伴问候 · 社交 +"+company.gain+"（免费）";
  const meal=shareMealView(W,n);$("quickMeal").hidden=!n||(!meal.served&&meal.satiety>SATIETY_HUNGRY);$("quickMeal").disabled=!can||!meal.eligible;$("quickMeal").textContent=meal.served?"今日已收到分享餐食":meal.held?"分享面包 ×1 · 饱腹 +"+meal.gain:"需要面包 · 背包为空";
+ const soup=shareMealView(W,n,"riverSoup");$("quickSoup").hidden=!n||soup.served||soup.satiety>SATIETY_HUNGRY;$("quickSoup").disabled=!can||!soup.eligible;$("quickSoup").textContent=soup.held?"分享鱼汤 ×1 · 饱腹 +"+soup.gain:"需要暖湾鱼汤 · 背包为空";
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
 }
 $("quickClose").onclick=()=>$("quickDialog").close();
@@ -282,12 +283,13 @@ $("quickBook").onclick=async()=>{
  if(nearbyLocked()||!c?.book)return;
  const ok=await act("quest",{npc:id});if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?(c.book==="accept"?"已接取送书任务。":"故事集已交付，获得20星币。"):"任务未执行，请检查距离与当前状态。";renderQuickResident()}
 };
-$("quickMeal").onclick=async()=>{
+async function quickShareMeal(item){
  const id=quickNPC,n=W?.npcs.find(a=>a.id===id);
- if(nearbyLocked()||!shareMealView(W,n).eligible)return;
- const ok=await act("shareMeal",{npc:id,item:"honeyBread"});
+ if(nearbyLocked()||!shareMealView(W,n,item).eligible)return;
+ const ok=await act("shareMeal",{npc:id,item});
  if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?"餐食已分享，居民实际恢复饱腹。":"分享未执行，请检查居民需求与背包。";renderQuickResident()}
-};
+}
+$("quickMeal").onclick=()=>quickShareMeal("honeyBread");$("quickSoup").onclick=()=>quickShareMeal("riverSoup");
 $("quickCompany").onclick=async()=>{
  const id=quickNPC,n=W?.npcs.find(a=>a.id===id);
  if(nearbyLocked()||!travelerCompanyView(W,n).eligible)return;
@@ -530,7 +532,10 @@ function residentSocialHTML(n){
  return '<section class="need-card '+(v.needsCompany?"hungry":"")+'"><div class="row"><b>💬 社交满足</b><strong>'+v.level+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民社交满足度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.level+'"><i style="width:'+v.level+'%"></i></div><small>'+(v.needsCompany?"想找邻居聊聊 · 双方有空且路线可行时主动会面":"实际双向交流或邻里问候可恢复满足度")+'</small>'+(meet?'<p class="tiny">'+(W.friendMeeting.origin==="aspiration"?"生活目标约见":"主动会面")+' · '+esc(sites[W.friendMeeting.destination]?.name||"小镇")+' · '+(W.friendMeeting.phase==="talking"?"正在交谈":"尚未抵达")+' · #'+W.friendMeeting.eventId+'</p>':'')+(m?.kind==="traveler"?'<p class="tiny">最近实际问候：一位旅人 · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':other?'<p class="tiny">最近实际'+(m.kind==="greeting"?"问候":"交流")+'：'+esc(other.name)+' · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+'</section>';
 }
 function residentNeedHTML(n){
- const v=residentNeedView(n),m=v.lastMeal,meal=shareMealView(W,n);return '<section class="need-card '+(v.hungry?"hungry":"")+'"><div class="row"><b>🍽 饱腹</b><strong>'+v.satiety+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.satiety+'"><i style="width:'+v.satiety+'%"></i></div><small>'+(v.hungry?"需要用餐 · 有库存、星币和空闲时间才会采购":"饱腹会随活动下降，实际用餐后恢复")+'</small>'+(m?'<p class="tiny">最近用餐：'+(m.source==="bread"?"购买蜜果面包":m.source==="travelMeal"?"旅人分享蜜果面包":m.source==="bakerySelf"?"自己烘焙的蜜果面包":m.source==="neighborBread"?"面包房公益蜜果面包":m.source==="cafeBread"?"咖啡馆代售蜜果面包":"每日家中简餐")+' · +'+m.gained+' 饱腹 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+(meal.served?'<p class="tiny">今日已收到旅人餐食。</p>':v.hungry?'<div class="actions"><button class="primary" data-share-meal="'+esc(n.id)+'" '+(!meal.eligible||busy||playerTraveling()?"disabled":"")+' >分享面包 ×1 · 饱腹 +'+meal.gain+'</button></div><p class="tiny">'+(!meal.held?"背包暂无蜜果面包；可在面包房购买。":!meal.stationary?"待居民停下后再分享。":!meal.nearby?"走到居民附近再分享。":"直接消耗你的一份面包，实际恢复居民饱腹；每位每日一次。")+'</p>':'')+'</section>';
+ const v=residentNeedView(n),m=v.lastMeal,meals=Object.keys(TRAVELER_MEALS).map(id=>shareMealView(W,n,id)),meal=meals[0],held=meals.reduce((sum,a)=>sum+a.held,0);
+ const actions=meals.map(a=>'<button data-share-meal="'+esc(n.id)+'" data-meal-item="'+esc(a.item)+'" '+(!a.eligible||busy||playerTraveling()?"disabled":"")+'>'+("分享"+ITEMS[a.item].name)+' ×1 · 饱腹 +'+a.gain+'</button>').join("");
+ const last=m?(m.source==="bread"?"购买蜜果面包":m.source==="travelMeal"?"旅人分享"+travelerMealName(m):m.source==="bakerySelf"?"自己烘焙的蜜果面包":m.source==="neighborBread"?"面包房公益蜜果面包":m.source==="cafeBread"?"咖啡馆代售蜜果面包":"每日家中简餐"):"";
+ return '<section class="need-card '+(v.hungry?"hungry":"")+'"><div class="row"><b>🍽 饱腹</b><strong>'+v.satiety+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.satiety+'"><i style="width:'+v.satiety+'%"></i></div><small>'+(v.hungry?"需要用餐 · 有库存、星币和空闲时间才会采购":"饱腹会随活动下降，实际用餐后恢复")+'</small>'+(m?'<p class="tiny">最近用餐：'+esc(last)+' · +'+m.gained+' 饱腹 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+(meal.served?'<p class="tiny">今日已收到旅人餐食。</p>':v.hungry?'<div class="actions">'+actions+'</div><p class="tiny">'+(!held?"背包暂无餐食；可购买面包或熬制鱼汤。":!meal.stationary?"待居民停下后再分享。":!meal.nearby?"走到居民附近再分享。":"直接消耗选定的一份餐食，实际恢复饱腹；两种餐食共用每位居民每日一次上限。")+'</p>':'')+'</section>';
 }
 function residentMarketHTML(w,n){
  const branch=cafeStockView(w),m=residentMarketView(n),day=Math.floor(w.minute/1440),latest=m.lastTradeEventId&&n.memory.find(v=>v.eventId===m.lastTradeEventId&&v.type==="npcTrade"),supply=m.lastSupplyEventId&&n.memory.find(v=>v.eventId===m.lastSupplyEventId&&v.type==="npcTrade"),batch=m.lastBatchEventId&&n.memory.find(v=>v.eventId===m.lastBatchEventId&&v.type==="npcTrade");
@@ -557,16 +562,16 @@ function updateMealNeedsHUD(){
 }
 function renderMealNeeds(){
  const view=mealNeedsBoard(W),locked=busy||playerTraveling()||heldKeys.size>0;
- const title='<div class="meal-head"><h3>🍞 居民餐食需求</h3><p>当前世界：'+ (worldMode==="public"?"共享小镇":"个人小镇")+' · '+esc(dt(W.minute))+'</p><p>饥饿 '+view.residents.length+' 位 · 尚未收到今日旅人餐食 '+view.unserved+' 位<br>你的蜜果面包 ×'+view.held+' · 位置与库存满足 '+view.eligible+' 位</p><p>基于实际饱腹值 ≤45。居民会自己寻找食物；援助自愿，不是强制任务，也不会自动消耗金币、面包或AI额度。前往按钮按最新坐标规划，抵达后再次点击即可互动。</p><button id="needsBag">查看背包与购买面包</button></div>';
+ const title='<div class="meal-head"><h3>🍞 居民餐食需求</h3><p>当前世界：'+ (worldMode==="public"?"共享小镇":"个人小镇")+' · '+esc(dt(W.minute))+'</p><p>饥饿 '+view.residents.length+' 位 · 尚未收到今日旅人餐食 '+view.unserved+' 位<br>你的餐食：'+view.food.map(f=>ITEMS[f.id].name+' ×'+f.held).join(' · ')+'<br>位置与库存满足 '+view.eligible+' 位</p><p>基于实际饱腹值 ≤45。居民会自己寻找食物；援助自愿，不是强制任务，也不会自动消耗金币、餐食或AI额度。前往按钮按最新坐标规划，抵达后再次点击即可互动。</p><button id="needsBag">查看背包与制作餐食</button></div>';
  const rows=view.residents.map(r=>{
-  const n=W.npcs.find(a=>a.id===r.id),state=r.served?"今日已收到旅人餐食":!r.stationary?"正在移动，停下后才能分享":!r.held?"需要面包，背包暂无":r.eligible?"已在附近，可分享一份面包":"靠近后可分享";
+  const n=W.npcs.find(a=>a.id===r.id),state=r.served?"今日已收到旅人餐食":!r.stationary?"正在移动，停下后才能分享":!r.held?"需要餐食，背包暂无":r.eligible?"已在附近，可选择一份餐食":"靠近后可分享";
   const range=r.steps===null?"暂不可达":r.steps===0?"已在3格内":r.steps+"格路线至互动范围";
-  return '<article class="meal-card '+(r.satiety<=15&&!r.served?"urgent":"")+'"><div class="row"><b>'+esc(r.name)+' · '+esc(r.role)+'</b><span class="pill">'+(r.served?"已受助":r.satiety<=15?"很饿":"饥饿")+'</span></div><div class="meter">饱腹<div class="bar" role="progressbar" aria-label="'+esc(r.name)+' 饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.satiety+'"><i style="width:'+r.satiety+'%"></i></div>'+r.satiety+'/100</div><small>'+esc(npcLocation(n))+' · '+range+'</small><small class="meal-note">'+state+'</small><button data-meal-go="'+esc(r.id)+'" '+(locked||r.steps===null?"disabled":"")+'>'+(r.steps===0?(r.eligible?"打开分享餐食":"快捷交谈"):"前往 "+esc(r.name)+" 当前附近")+'</button></article>';
+  return '<article class="meal-card '+(r.satiety<=15&&!r.served?"urgent":"")+'"><div class="row"><b>'+esc(r.name)+' · '+esc(r.role)+'</b><span class="pill">'+(r.served?"已受助":r.satiety<=15?"很饿":"饥饿")+'</span></div><div class="meter">饱腹<div class="bar" role="progressbar" aria-label="'+esc(r.name)+' 饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.satiety+'"><i style="width:'+r.satiety+'%"></i></div>'+r.satiety+'/100</div><small>'+esc(npcLocation(n))+' · '+range+'</small><small class="meal-note">'+state+'</small><button data-meal-go="'+esc(r.id)+'" '+(locked||r.steps===null?"disabled":"")+'>'+(r.steps===0?(r.eligible?"打开分享餐食":"餐食 · 快捷交谈"):"前往 "+esc(r.name)+" · 餐食")+'</button></article>';
  }).join("");
  const social=companyNeedsBoard(W);
  const socialRows=social.residents.map(r=>{
   const n=W.npcs.find(a=>a.id===r.id),status=r.served?"今日已收到旅人陪伴":!r.available?"正在移动、休息或交谈，请稍后再来":r.eligible?"在附近，可免费问候":"靠近后可问候",range=r.steps===null?"暂不可达":r.steps===0?"已在3格内":r.steps+"格路线至互动范围";
-  return '<article class="meal-card '+(r.level<=15&&!r.served?"urgent":"")+'"><div class="row"><b>'+esc(r.name)+' · '+esc(r.role)+'</b><span class="pill">'+(r.served?"已受助":"想交流")+'</span></div><div class="meter">社交<div class="bar" role="progressbar" aria-label="'+esc(r.name)+' 社交满足" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.level+'"><i style="width:'+r.level+'%"></i></div>'+r.level+'/100</div><small>'+esc(npcLocation(n))+' · '+range+'</small><small class="meal-note">'+status+'</small><button data-company-go="'+esc(r.id)+'" '+(locked||r.steps===null?"disabled":"")+'>'+(r.steps===0?(r.eligible?"打开陪伴问候":"快捷交谈"):"前往 "+esc(r.name)+" 当前附近")+'</button></article>';
+  return '<article class="meal-card '+(r.level<=15&&!r.served?"urgent":"")+'"><div class="row"><b>'+esc(r.name)+' · '+esc(r.role)+'</b><span class="pill">'+(r.served?"已受助":"想交流")+'</span></div><div class="meter">社交<div class="bar" role="progressbar" aria-label="'+esc(r.name)+' 社交满足" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.level+'"><i style="width:'+r.level+'%"></i></div>'+r.level+'/100</div><small>'+esc(npcLocation(n))+' · '+range+'</small><small class="meal-note">'+status+'</small><button data-company-go="'+esc(r.id)+'" '+(locked||r.steps===null?"disabled":"")+'>'+(r.steps===0?(r.eligible?"打开陪伴问候":"陪伴 · 快捷交谈"):"前往 "+esc(r.name)+" · 陪伴")+'</button></article>';
  }).join("");
  const host=$("content"),html=title+'<div class="meal-grid">'+(rows||'<div class="empty">现在没有饥饿居民，大家暂时不需要餐食援助。</div>')+'</div><div class="meal-head" style="margin-top:14px"><h3>💬 居民陪伴需求</h3><p>社交满足 ≤35 · '+social.unserved+' 位今日尚未受助。靠近后明确选择一次免费、固定规则的双向问候，恢复25点社交满足；不打断正在进行的居民会话，不增加金币或好感。</p></div><div class="meal-grid">'+(socialRows||'<div class="empty">目前没有低社交满足的居民。</div>')+'</div>';
  if(host.innerHTML!==html)host.innerHTML=html;
@@ -628,7 +633,7 @@ document.querySelectorAll("[data-nature-observe]").forEach(b=>b.onclick=()=>act(
 document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour",{place:b.dataset.tourStop}));
 document.querySelectorAll("[data-guide-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.guideGo];if(W&&p&&!busy&&!playerTraveling()){setView("follow");act("move",{x:p.x,y:p.y})}});
 document.querySelectorAll("[data-guide-observe]").forEach(b=>b.onclick=()=>observeResident(b.dataset.guideObserve));
-document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="teaRecipe"){setTab("bag");document.querySelector('[data-recipe-card="starberryTea"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
+document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="teaRecipe"||t==="soupRecipe"){setTab("bag");document.querySelector(t==="teaRecipe"?'[data-recipe-card="starberryTea"]':'[data-recipe-card="riverSoup"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
 if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:sites.plaza.x,y:sites.plaza.y})};
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
 document.querySelectorAll("[data-observe-npc]").forEach(b=>b.onclick=()=>{if(mapView==="resident"&&observedNPC===b.dataset.observeNpc){setView("follow");renderPanel()}else observeResident(b.dataset.observeNpc)});
@@ -640,7 +645,7 @@ document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.
 if($("go"))$("go").onclick=()=>act("move",{x:n.x,y:n.y});if($("questAction"))$("questAction").onclick=()=>act("quest",{npc:n.id});if($("questGo"))$("questGo").onclick=()=>{trackQuest("book");goTracked()};
 document.querySelectorAll("[data-tea-recipe]").forEach(b=>b.onclick=()=>{setTab("bag");document.querySelector('[data-recipe-card="starberryTea"]')?.scrollIntoView({block:"nearest"})});
 document.querySelectorAll("[data-economy-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.economyGo];if(playerTraveling())return;if(tab==="quests"){trackQuest("fruit");goTracked()}else act("move",{x:p.x,y:p.y})});
-document.querySelectorAll("[data-share-meal]").forEach(b=>b.onclick=()=>{const n=W?.npcs.find(n=>n.id===b.dataset.shareMeal);if(!busy&&!playerTraveling()&&shareMealView(W,n).eligible)act("shareMeal",{npc:n.id,item:"honeyBread"})});
+document.querySelectorAll("[data-share-meal]").forEach(b=>b.onclick=()=>{const n=W?.npcs.find(n=>n.id===b.dataset.shareMeal),item=b.dataset.mealItem;if(!busy&&!playerTraveling()&&shareMealView(W,n,item).eligible)act("shareMeal",{npc:n.id,item})});
 document.querySelectorAll("[data-economy]").forEach(b=>b.onclick=()=>act("economy",{operation:b.dataset.economy,item:b.dataset.item||"honeyBread",recipe:b.dataset.recipe,npc:selected}));
 document.querySelectorAll("[data-track-quest]").forEach(b=>b.onclick=()=>trackQuest(trackedQuest===b.dataset.trackQuest?"off":b.dataset.trackQuest));
 document.querySelectorAll("[data-open-farm]").forEach(b=>b.onclick=()=>setTab("farm"));

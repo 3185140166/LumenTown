@@ -64,7 +64,7 @@ function economyAction(w,data){
  const write=(next,inventory,coins,text)=>{
   recordCollection(p,op==="buy"?"honeyBread":op==="craft"?RECIPES[data.recipe].output:null,op==="buy"?1:op==="craft"?RECIPES[data.recipe].quantity:0);
   p.fruitErrand=next;p.inventory=inventory;p.coins=coins;
-  event(w,"economy",text);return text;
+  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:recipe.place,itemId:recipe.output,quantity:recipe.quantity});}return text;
  };
  if(op==="accept"){
   at("bakery");if(stage!=="available")throw Error("此支线已经接取。");
@@ -89,7 +89,7 @@ function economyAction(w,data){
  if(op==="craft"){
   if(typeof data.recipe!=="string"||!Object.hasOwn(RECIPES,data.recipe)||(data.quantity!==undefined&&data.quantity!==1))throw Error("配方或制作数量无效。");
   const recipe=RECIPES[data.recipe],item=ITEMS[recipe.output];at(recipe.place);
-  if(recipe.place==="tea"&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到林间茶亭附近。");
+  if(["tea","cafe"].includes(recipe.place)&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到"+PLACES[recipe.place].name+"附近。");
   const state=recipeStatus(bag,recipe);
   if(state.missing.length)throw Error("缺少制作原料："+state.missing.map(([id,count])=>ITEMS[id].name+" ×"+count).join("、"));
   if(state.full)throw Error(item.name+"已达背包上限。");
@@ -140,27 +140,27 @@ function travelerCompanyAction(w,data,shared=w){
  return contribution.text;
 }
 function shareMealAction(w,data,shared=w){
- const own=w.npcs.find(n=>n.id===data.npc),n=shared.npcs.find(n=>n.id===data.npc);
- if(!n||!own||data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("分享餐食或居民无效。");
- const v=shareMealView(w,n);
+ const own=w.npcs.find(n=>n.id===data.npc),n=shared.npcs.find(n=>n.id===data.npc),id=data.item;
+ if(!n||!own||typeof id!=="string"||!Object.hasOwn(TRAVELER_MEALS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("分享餐食或居民无效。");
+ const v=shareMealView({...shared,player:w.player},n,id),item=ITEMS[id];
  if(!v.nearby)throw Error("请走到需要帮助的居民附近。");
  if(!v.stationary)throw Error("请等居民实际停下再分享餐食。");
  if(v.served)throw Error("这位居民今日已收到旅人餐食。");
  if(v.satiety>SATIETY_HUNGRY)throw Error("居民目前不需要餐食。");
- if(!v.held)throw Error("背包中没有蜜果面包。");
+ if(!v.held)throw Error("背包中没有"+item.name+"。");
  const day=Math.floor(shared.minute/1440),bag={...w.player.inventory};
- if(--bag.honeyBread===0)delete bag.honeyBread;
+ if(--bag[id]===0)delete bag[id];
  n.satiety=v.satiety+v.gain;n.lastTravelerMealDay=day;
- const meal=event(shared,"meal",n.name+" 收到一位旅人分享的蜜果面包 ×1 并实际用餐，饱腹 +"+v.gain+"。");
- Object.assign(meal,{eventType:"travelerMeal",npcId:n.id,itemId:"honeyBread",satietyGained:v.gain,mealDay:day});
- n.lastMeal={source:"travelMeal",at:shared.minute,eventId:meal.id,gained:v.gain};remember(n,meal);
+ const meal=event(shared,"meal",n.name+" 收到一位旅人分享的"+item.name+" ×1 并实际用餐，饱腹 +"+v.gain+"。");
+ Object.assign(meal,{eventType:"travelerMeal",npcId:n.id,itemId:id,satietyGained:v.gain,mealDay:day});
+ n.lastMeal={source:"travelMeal",itemId:id,at:shared.minute,eventId:meal.id,gained:v.gain};remember(n,meal);
  progressResidentAspirations(shared,[meal]);
- w.player.inventory=bag;
+ recordCollection(w.player);w.player.inventory=bag;
  const before=own.relationships.player||0;changeRelationship(own,"player",2);
  const affinity=own.relationships.player-before;
- const text="你给"+own.name+"分享了蜜果面包 ×1，饱腹 +"+v.gain+"，好感 +"+affinity+"。";
- const contribution=event(w,"economy",text);Object.assign(contribution,{eventType:"mealContribution",npcId:own.id,itemId:"honeyBread",satietyGained:v.gain,evidenceIds:[meal.id]});
- remember(own,contribution,"旅行者给我分享了一份蜜果面包，我实际吃了，饱腹 +"+v.gain+"。");
+ const text="你给"+own.name+"分享了"+item.name+" ×1，饱腹 +"+v.gain+"，好感 +"+affinity+"。";
+ const contribution=event(w,"economy",text);Object.assign(contribution,{eventType:"mealContribution",npcId:own.id,itemId:id,satietyGained:v.gain,evidenceIds:[meal.id]});
+ remember(own,contribution,"旅行者给我分享了一份"+item.name+"，我实际吃了，饱腹 +"+v.gain+"。");
  return text;
 }
 // All money, timing, capacity and range decisions are authoritative.
@@ -1370,7 +1370,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的"+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:月湾)?水族(?:馆|展柜)(?:进度|怎么样|有几种鱼|完成了吗)?[？?。!！]*$/.test(q)){const v=aquariumView(w);return {reply:"当前小镇的月湾水族展柜已入驻 "+v.count+"/"+v.total+" 种鱼。"+(v.count?v.entries.filter(e=>e.record).map(e=>ITEMS[e.id].name).join("、")+"。":"还没有展品。")+"旅人可以自愿捐赠实际背包中的鱼获，每种仅需一条，不发额外星币。"};}
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
