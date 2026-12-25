@@ -148,3 +148,5 @@
 - **v0.67.0 暖湾鱼汤与居民援助**：参考 [Farmer’s Delight](https://github.com/vectorwing/farmersdelight/wiki/getting-started) 的跨原料料理机制。原创钓鱼+农田→咖啡馆料理→真实居民饱腹恢复，保留独立钱袋、居民市场与既有每日共享餐食限量；221项测试及完整自然浏览器验证。下一步优先探索其他玩家经济循环或长期可玩目标。
 
 - **v0.68.0 四季风物册**：参考 [Stardew Valley 季节节庆](https://stardewvalleywiki.com/Festivals) 的日历活动与可选参与概念。原创每季后两日开放的四个特产登记点及地图彩旗，连接种植、钓鱼、烘焙、暖汤；永久个人纪念、实际扣库存、历史日期和地点、公共玩家隐私隔离。224项测试及实际浏览器种植→步行→登记→切换世界验证。下一步探索节庆中的真实NPC活动或玩家可见的新生活场景，避免把计划装饰当成真实居民参与。
+
+- **v0.69.0 居民节庆见闻**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的引擎权威行为证据与 [ScheduleViewer](https://github.com/BinaryLip/ScheduleViewer) 的实际NPC位置呈现。原创不改道节庆驻留、全年四季真实记录、居民档案及问答证据。在28日自然仿真11次参与，职业交易、饥饿与社交指标保持；228项测试及浏览器实际完成、询问、保存验证。下一步可考虑以实际共同参与为依据的节庆聊天，或新居民可玩互动，让节庆更具生活感。

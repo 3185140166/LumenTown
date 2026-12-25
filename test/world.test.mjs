@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2819,4 +2819,54 @@ test("public seasonal collections are private and concurrent duplicate submissio
  assert.equal(fairView(after.world).count,1);assert.equal(after.world.player.inventory.sunroot,1);assert.equal(after.model.globalUsed,0);assert.equal(fairView(guest.world).count,0);assert.equal(guest.world.player.inventory.sunroot,2);
  assert.ok(!guest.world.events.some(e=>e.eventType==="seasonFairCollected"));assert.ok(guest.world.visitors.every(v=>!("seasonFairs" in v)));assert.equal(fairView((await call("/api/state","owner")).j.world).count,0);
  assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),raw);
+});
+
+test("resident fair requires full stationary leisure interval at an open location, not arrival, work, rest or a plan",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.npcs=[n];w.minute=5*1440+480;
+ const plan=(dest="plaza",action="wander")=>[{id:n.id,destination:dest,action,goal:"原有日程",say:""}];
+ Object.assign(n,{x:12,y:11,location:"plaza",action:"wander",energy:90,satiety:90});
+ advance(w,plan(),"rule");assert.equal(residentFairHistory(n).length,0);assert.equal(residentFairView(w,"spring").participants[0].onSite,true);
+ advance(w,plan("plaza","work"),"rule");assert.equal(residentFairHistory(n).length,0);
+ advance(w,plan(),"rule");assert.equal(residentFairHistory(n).length,0);
+ advance(w,plan("plaza","rest"),"rule");assert.equal(residentFairHistory(n).length,0);
+ advance(w,plan(),"rule");assert.equal(residentFairHistory(n).length,0);
+ advance(w,plan(),"rule");const e=w.events.find(e=>e.eventType==="residentFairVisited");
+ assert.equal(e.minutes,30);assert.equal(e.placeId,"plaza");assert.equal(residentFairView(w,"spring").completed,1);assert.equal(n.goal,"原有日程");assert.equal(w.player.coins,30);
+ assert.equal(navigationFixture().classifyLifeEvent(e,true).label,"居民节庆见闻");assert.equal(navigationFixture().lifeEventSite(e).placeId,"plaza");
+ assert.equal(ruleReply(w,n,"今年参加过什么节庆").evidenceIds[0],e.id);assert.match(ruleReply(w,n,"今年参加过什么节庆").reply,/春芽花会/);
+ advance(w,plan(),"rule");assert.equal(w.events.filter(x=>x.eventType==="residentFairVisited").length,1);
+ const r=JSON.parse(JSON.stringify(w));r.events=[];assert.equal(residentFairView(r,"spring").completed,1);
+ r.minute=33*1440+480;assert.equal(residentFairView(r,"spring").completed,0);advance(r,plan(),"rule");assert.equal(residentFairView(r,"spring").completed,1);assert.equal(residentFairHistory(r.npcs[0]).length,1);
+});
+test("resident fair does not credit time crossing opening or season boundaries, unknown or invalid receipts",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.npcs=[n];Object.assign(n,{x:12,y:10,location:"plaza",action:"wander",energy:90,satiety:90});
+ const plan=[{id:n.id,destination:"plaza",action:"wander",goal:"散步",say:""}];
+ w.minute=5*1440-30;advance(w,plan,"rule");assert.equal(residentFairHistory(n).length,0);
+ w.minute=7*1440-30;advance(w,plan,"rule");assert.equal(residentFairHistory(n).length,0);
+ n.fairVisits=[{id:"spring",at:5*1440,eventId:1},{id:"bad",at:5*1440+30,eventId:2}];assert.equal(residentFairHistory(n).length,0);assert.equal(residentFairView(w,"spring").completed,0);
+ assert.match(ruleReply(w,n,"今年参加过什么节庆").reply,/没有核实/);
+});
+test("one year of natural resident festivals covers every season without sacrificing work, trade or needs",()=>{
+ const w=initialWorld(),seen=new Set(),attendance={},counts={};let hunger=0,zero=0,low=0,chat=0;
+ for(let i=0;i<1344;i++){
+  advanceLife(w,1000+i*7000);
+  for(const n of w.npcs){hunger+=+(n.satiety<=45);zero+=+(n.socialLevel===0);low+=+(n.socialLevel<=35)}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);counts[e.eventType]=(counts[e.eventType]||0)+1;if(e.kind==="social"&&e.sessionId)chat++;
+   if(e.eventType==="residentFairVisited"){const n=w.npcs.find(n=>n.id===e.npcId);assert.equal(n.location,e.placeId);assert.equal(n.destination,undefined);assert.ok(["wander","socialize","read"].includes(n.action));(attendance[e.season]||=[]).push(e.npcId);}
+  }
+ }
+ assert.deepEqual(attendance,{spring:["bai","cheng","lan"],summer:["ye"],autumn:["hui","mi","post"],winter:["cheng","lan","post","bai"]});
+ assert.equal(hunger,3890);assert.equal(zero,1539);assert.equal(low,4350);assert.equal(counts.professionComplete,264);assert.equal(counts.npcTrade,116);assert.equal(counts.homeMeal,251);assert.equal(counts.neighborGreeting,99);assert.equal(counts.hobbyCompleted,6);assert.equal(counts.aspirationCompleted,73);assert.ok(chat>250);
+ assert.equal(w.player.coins,30);assert.equal(fairView(w).count,0);assert.equal(residentFairHistory(w.npcs[0]).length,2);
+});
+test("shared resident fair attendance is visible to both accounts without creating personal traveler stamps or spending API",async()=>{
+ const {db,call}=cadenceFixture();for(const id of ["owner","guest"])await call("/api/state?world=public",id);
+ const w=initialWorld();for(let i=0;i<240;i++)advanceLife(w,1000+i*7000);
+ delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
+ const a=(await call("/api/state?world=public","owner")).j;
+ const r=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:a.revision,playerRevision:a.playerRevision});assert.equal(r.status,200);
+ const b=(await call("/api/state?world=public","guest")).j;
+ const v=residentFairView(b.world,"spring");assert.equal(v.completed,1);assert.equal(v.participants.find(n=>n.record).id,"bai");assert.equal(residentFairView(r.j.world,"spring").completed,1);assert.equal(fairView(b.world).count,0);assert.equal(fairView(r.j.world).count,0);assert.equal(b.model.globalUsed,0);
+ assert.equal(residentFairView((await call("/api/state","owner")).j.world,"spring").completed,0);
 });

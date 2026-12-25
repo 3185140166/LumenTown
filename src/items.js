@@ -254,6 +254,30 @@ function fairView(w){
  return {history,entries,count:history.length,total:SEASON_FAIRS.length,current:entries.find(s=>s.id===c.season),daysUntil:Math.max(0,c.seasonDays-1-c.seasonDay)};
 }
 
+// Resident participation is independent of personal traveler contributions.
+function residentFairHistory(n){
+ const seen=new Set(),out=[];
+ for(const r of Array.isArray(n?.fairVisits)?n.fairVisits:[]){
+  const s=r&&SEASON_FAIRS.find(f=>f.id===r.id);
+  if(!s||seen.has(r.id)||!Number.isSafeInteger(r.eventId)||r.eventId<1||!fairCondition(s.id,r.at)||!fairCondition(s.id,r.at-30))continue;
+  seen.add(r.id);out.push({id:r.id,at:r.at,eventId:r.eventId});
+ }
+ return out;
+}
+function residentFairAt(n,s){
+ const p=s&&MAP_CONFIG.places[s.place];
+ return !!(p&&n&&!n.destination&&!n.recovery&&n.location===s.place&&n.x===p.x&&n.y===p.y&&["wander","socialize","read"].includes(n.action));
+}
+function residentFairView(w,id){
+ const s=SEASON_FAIRS.find(f=>f.id===id);if(!s)return null;
+ const c=climateAt(w?.minute),open=fairCondition(id,w?.minute);
+ const participants=(w?.npcs||[]).map(n=>{
+  const record=residentFairHistory(n).find(r=>r.id===id&&climateAt(r.at).year===c.year)||null;
+  return {id:n.id,name:n.name,record,onSite:open&&residentFairAt(n,s)};
+ }).filter(n=>n.record||n.onSite);
+ return {id,year:c.year,open,participants,completed:participants.filter(n=>n.record).length};
+}
+
 // In-game, fictional letters. Fixed original text and conditions grounded in
 // the current player's authenticated game save. No external mail or messages.
 const TOWN_LETTERS=Object.freeze([

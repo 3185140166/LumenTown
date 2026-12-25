@@ -1263,11 +1263,29 @@ function hobbyTick(w,wasAt,previousMinute){
   n.lastHobby={place:t.place,at:w.minute,eventId:e.id};remember(n,e);delete w.hobbyTrip;
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+// Only an uninterrupted half-hour of an existing leisure visit qualifies.
+// No teleport, forced schedule, extra need gain, item or wage is granted.
+function fairResidentBefore(w){
+ const s=SEASON_FAIRS.find(f=>fairCondition(f.id,w.minute));
+ return s?{id:s.id,ids:new Set(w.npcs.filter(n=>residentFairAt(n,s)).map(n=>n.id))}:null;
+}
+function fairResidentTick(w,before,previousMinute,traces){
+ if(!before||w.minute-previousMinute!==30||!fairCondition(before.id,previousMinute)||!fairCondition(before.id,w.minute))return;
+ const s=SEASON_FAIRS.find(f=>f.id===before.id),year=climateAt(w.minute).year;
+ for(const n of w.npcs){
+  const history=residentFairHistory(n);
+  if(!before.ids.has(n.id)||!residentFairAt(n,s)||traces.get(n.id)?.length!==1||history.some(r=>r.id===s.id&&climateAt(r.at).year===year))continue;
+  const e=event(w,"residentFair",n.name+" 在"+PLACES[s.place].name+"的「"+s.name+"」现场休闲半小时，欣赏了当季节庆布置。");
+  Object.assign(e,{eventType:"residentFairVisited",npcId:n.id,placeId:s.place,season:s.id,minutes:30});
+  n.fairVisits=[{id:s.id,at:w.minute,eventId:e.id},...history.filter(r=>r.id!==s.id)];
+  remember(n,e);
+ }
+}
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -1386,6 +1404,10 @@ function ruleReply(w,n,q){
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的"+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+ }
+ if(/^(?:你)?(?:今年|这次|刚刚|最近)?(?:参加过|参加了|参加)?(?:什么|哪场|哪些)?(?:四季节庆|节庆|花会|水岸会|炉边会|节日)(?:了吗|吗|怎么样|见闻|有哪些|去了没)?[？?。!！]*$/.test(q)){
+  const year=climateAt(w.minute).year,history=residentFairHistory(n).filter(r=>climateAt(r.at).year===year);
+  return {reply:history.length?"今年我实际参加过："+history.map(r=>SEASON_FAIRS.find(s=>s.id===r.id).name+"（"+clockDisplay(r.at)+"，现场休闲半小时）").join("、")+"。":"今年我还没有核实的节庆现场休闲记录。",evidenceIds:history.filter(r=>n.memory.some(m=>m.eventId===r.eventId)).map(r=>r.eventId).slice(0,3)};
  }
  if(/^(?:月湾)?水族(?:馆|展柜)(?:进度|怎么样|有几种鱼|完成了吗)?[？?。!！]*$/.test(q)){const v=aquariumView(w);return {reply:"当前小镇的月湾水族展柜已入驻 "+v.count+"/"+v.total+" 种鱼。"+(v.count?v.entries.filter(e=>e.record).map(e=>ITEMS[e.id].name).join("、")+"。":"还没有展品。")+"旅人可以自愿捐赠实际背包中的鱼获，每种仅需一条，不发额外星币。"};}
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
