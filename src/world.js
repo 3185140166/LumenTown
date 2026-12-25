@@ -313,6 +313,7 @@ function fishAction(w,data){
   const id=op==="cast"?(data.item===undefined?spot.item:data.item):line.item;
   if(typeof id!=="string"||!Object.hasOwn(FISH_SPECIES,id)||FISH_SPECIES[id].spot!==data.spot||op==="reel"&&data.item!==undefined&&data.item!==id)throw Error("鱼种无效或与本次鱼线不符。");
   const spec=FISH_SPECIES[id],item=ITEMS[id],count=bag[id]||0;
+  if(id==="summerGlow"&&(mapRoute(p,spot)?.length??Infinity)>3)throw Error("请沿可通行路线走到钓点3格内。");
   if(count>=item.max)throw Error(item.name+"已达背包上限，请先出售。");
   if(op==="cast"){
    if(!fishAvailableAt(id,w.minute))throw Error(item.name+"的出现条件尚未满足："+spec.hint+"。");
@@ -354,7 +355,7 @@ function aquariumDonate(w,data,shared=w){
  shared.aquarium=[...view.entries.filter(a=>a.record).map(a=>a.record),{item:id,at:shared.minute,eventId:e.id}];
  const own=event(w,"fish","你捐赠了"+ITEMS[id].name+" ×1，水族展柜永久新增一份展品。");
  Object.assign(own,{eventType:"aquariumContribution",placeId:"harbor",itemId:id,quantity:1,evidenceIds:[e.id]});
- p.aquariumDonations=[...(Array.isArray(p.aquariumDonations)?p.aquariumDonations.filter(r=>r?.item!==id&&Object.hasOwn(FISH_SPECIES,r?.item)):[]).slice(0,3),{item:id,at:shared.minute,eventId:own.id,exhibitEventId:e.id}];
+ p.aquariumDonations=[...(Array.isArray(p.aquariumDonations)?p.aquariumDonations.filter(r=>r?.item!==id&&Object.hasOwn(FISH_SPECIES,r?.item)):[]).slice(0,Object.keys(FISH_SPECIES).length-1),{item:id,at:shared.minute,eventId:own.id,exhibitEventId:e.id}];
  recordCollection(p);p.inventory=next;
  return own.text;
 }

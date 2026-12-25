@@ -9,6 +9,7 @@ const ITEMS=Object.freeze({
  moonbass:Object.freeze({name:"月湾鲈鱼",icon:"🐠",description:"月湾码头的河鱼，可在集市出售或与松泉薄荷制作香草鱼煲。",sellPrice:6,max:20}),
  raincarp:Object.freeze({name:"雨纹鲤",icon:"🐟",description:"雨天才在星海池塘活跃，可在集市出售。",sellPrice:6,max:20}),
  stareel:Object.freeze({name:"星夜鳗",icon:"🌙",description:"夜晚在月湾码头出没，可在集市出售。",sellPrice:9,max:20}),
+ summerGlow:Object.freeze({name:"夏萤鱼",icon:"🐠",description:"夏季晴朗或多云的初夜在星海池塘游动的虚构金绿色鱼，可出售或捐赠展柜。",sellPrice:8,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])}),
  starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"用星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])}),
  fallenwood:Object.freeze({name:"银杏落枝",icon:"🪵",description:"银杏公园地面自然落下的小枝，可用于工坊制作，不砍伐树木。",max:20}),
@@ -94,12 +95,13 @@ const FISH_SPECIES=Object.freeze({
  silverfish:Object.freeze({spot:"pond",minutes:FISHING.pond.minutes,window:"all",hint:"全天可钓"}),
  moonbass:Object.freeze({spot:"harbor",minutes:FISHING.harbor.minutes,window:"all",hint:"全天可钓"}),
  raincarp:Object.freeze({spot:"pond",minutes:60,window:"rain",hint:"雨天可抛竿"}),
- stareel:Object.freeze({spot:"harbor",minutes:90,window:"night",hint:"19:00–次日06:00前可抛竿"})
+ stareel:Object.freeze({spot:"harbor",minutes:90,window:"night",hint:"19:00–次日06:00前可抛竿"}),
+ summerGlow:Object.freeze({spot:"pond",minutes:60,window:"summerGlow",hint:"夏季晴天或多云19:00–22:00前可抛竿"})
 });
 function fishAvailableAt(id,minute){
  if(!Object.hasOwn(FISH_SPECIES,id)||!Number.isSafeInteger(minute)||minute<0)return false;
  const condition=FISH_SPECIES[id].window,c=climateAt(minute);
- return condition==="all"||condition==="rain"&&c.weather==="rain"||condition==="night"&&c.night;
+ return condition==="all"||condition==="rain"&&c.weather==="rain"||condition==="night"&&c.night||condition==="summerGlow"&&c.season==="summer"&&["clear","cloud"].includes(c.weather)&&minute%1440>=1140&&minute%1440<1320;
 }
 // One actual starberry shortens a long wait by one engine step. It does not
 // alter fish species, weather or price; ordinary 30-minute lines need no bait.
@@ -197,6 +199,7 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"moonbass",group:"鱼类",hint:"在月湾码头抛竿，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"raincarp",group:"鱼类",hint:"雨天到星海池塘选择雨纹鲤，等待 60 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"stareel",group:"鱼类",hint:"夜间到月湾码头选择星夜鳗，等待 90 游戏分钟。",tab:"fish",action:"打开钓鱼"}),
+ Object.freeze({id:"summerGlow",group:"鱼类",hint:"夏季晴天或多云19:00–22:00前到星海池塘抛竿，等待60游戏分钟。",tab:"fish",action:"打开钓鱼"}),
  Object.freeze({id:"honeyBread",group:"料理",hint:"在蜜糖面包坊花 3 星币购买。",tab:"bag",action:"打开商店"}),
  Object.freeze({id:"starberryTart",group:"料理",hint:"使用 1 星莓和 1 蜜果面包烘焙。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"starberryTea",group:"料理",hint:"带 1 星莓到林间茶亭冲泡。",tab:"bag",action:"打开制作"}),

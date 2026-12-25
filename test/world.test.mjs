@@ -913,7 +913,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,21);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,22);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -2819,7 +2819,8 @@ test("aquarium actual exhibit consumes one owned fish, preserves discovery, no r
  const after=structuredClone(w);assert.throws(()=>aquariumDonate(w,{item:"silverfish"}),/已经入驻/);assert.deepEqual(w,after);
  assert.equal(navigationFixture().classifyLifeEvent(e,false).label,"水族展品入驻");assert.equal(navigationFixture().lifeEventSite(e).placeId,"harbor");
  for(const id of ["moonbass","raincarp","stareel"]){w.player.inventory[id]=1;aquariumDonate(w,{item:id});assert.equal(w.player.inventory[id],undefined)}
- assert.equal(aquariumView(w).count,4);assert.equal(aquariumView(w).contributed,4);assert.equal(w.player.coins,30);assert.match(ruleReply(w,w.npcs[0],"水族展柜进度").reply,/4\/4/);
+ assert.equal(aquariumView(w).count,4);assert.equal(aquariumView(w).contributed,4);assert.equal(w.player.coins,30);assert.match(ruleReply(w,w.npcs[0],"水族展柜进度").reply,/4\/5/);
+ w.player.inventory.summerGlow=1;aquariumDonate(w,{item:"summerGlow"});assert.equal(aquariumView(w).count,5);assert.equal(aquariumView(w).contributed,5);assert.equal(w.player.inventory.summerGlow,undefined);assert.match(ruleReply(w,w.npcs[0],"水族展柜进度").reply,/5\/5/);
 });
 test("public aquarium commits one actual donation under competing accounts without revealing identity or private receipt",async()=>{
  const {db,call}=cadenceFixture(),ids=["owner","guest"];for(const id of ids){await call("/api/state?world=public",id);await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',17,'$.player.y',25,'$.player.inventory.raincarp',1) WHERE user_id=?").bind(id).run()}
@@ -5157,4 +5158,16 @@ test("public shell friendship letter and leisure moment remain private to the gi
  const race=await Promise.all([call("/api/action","owner",body),call("/api/action","owner",body)]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
  a=await state("owner");const b=await state("guest");assert.equal(friendshipMomentView(a.world,a.world.npcs.find(n=>n.id==="xi")).record.choice,"boat");assert.equal(friendshipMomentView(b.world,b.world.npcs.find(n=>n.id==="xi")).record,null);assert.equal(mailLetter(b.world,"xi-friend").status,"locked");
  assert.ok(!b.world.events.some(e=>e.letterId==="xi-friend"||e.eventType==="friendshipMoment"));assert.equal(a.model.globalUsed,0);
+});
+
+
+test("summer glow fish requires actual summer fair dusk, preserves cast and collectible evidence",()=>{
+ const w=initialWorld(),act=(operation,data={})=>fishAction(w,{operation,...data});
+ movePlayer(w,{x:12,y:17});const day=7*1440;
+ for(const minute of [480,day+1139,day+1320,9*1440+1140,14*1440+1140]){w.minute=minute;assert.equal(fishAvailableAt("summerGlow",minute),false);assert.throws(()=>act("cast",{spot:"pond",item:"summerGlow"}),/条件/)}
+ for(const minute of [day+1140,8*1440+1319])assert.equal(fishAvailableAt("summerGlow",minute),true);
+ w.minute=day+1290;movePlayer(w,{x:12,y:14});assert.throws(()=>act("cast",{spot:"pond",item:"summerGlow"}),/可通行路线/);movePlayer(w,{x:12,y:17});act("cast",{spot:"pond",item:"summerGlow"});assert.equal(fishingView(w).remaining,60);
+ w.minute+=30;assert.equal(fishAvailableAt("summerGlow",w.minute),false);assert.throws(()=>act("reel",{spot:"pond"}),/等待/);
+ w.minute+=30;act("reel",{spot:"pond",item:"summerGlow"});assert.equal(w.player.inventory.summerGlow,1);assert.throws(()=>act("reel",{spot:"pond"}));
+ movePlayer(w,{x:29,y:8});act("sell",{item:"summerGlow"});assert.equal(w.player.coins,38);assert.equal(w.player.inventory.summerGlow,undefined);assert.equal(collectionView(w).entries.find(e=>e.id==="summerGlow").count,1);
 });

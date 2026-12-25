@@ -300,3 +300,5 @@
 - **v0.143.0 AI规划回执透明化**：参考 [AI Town 异步模型操作与游戏引擎分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创实际通过校验的居民意图数量、规则补全、辅助建议/锁定委托、执行状态与提供方用量分开展示，保持调用次数和生命周期不变。406项测试及模拟浏览器0/10、1/10、仅委托有效、免费继续和切换隔离验收。下一轮优先真实生活玩法。
 
 - **v0.144.0 汐舟潮音来信与小聚**：参考 [Mail Framework Mod](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/ContentPackTemplate/mail.json) 的好感条件与一次性邮件机制，原创真实潮音贝赠礼/独立证据保留、第8封来信、实际空闲小聚及特定角色回忆。408项测试，实际浏览器拾贝、赠礼达22、读信、13:30银杏公园小聚+5、回忆刷新。下一轮可扩充生活行为而非连续来信。
+
+- **v0.145.0 夏萤鱼与水族展柜扩展**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的差异化鱼种生态和 [Lookup Anything](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/DataParser.cs) 的鱼种季节/时间条件，原创夏季晴或多云19:00–22:00前限定鱼种、60分钟可收竿、8星币/条、金绿展鱼、五种展柜和22项生活收藏；合法钓点导航、旧捐赠证据保留。409项测试，实际浏览器捕捞捐赠及刷新通过，真实API0次。
