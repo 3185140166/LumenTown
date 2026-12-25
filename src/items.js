@@ -355,6 +355,7 @@ function libraryTrailView(w){
 
 // A field guide of original, weather/time-gated scenic observations.
 // These are simulated scenery notes, not sightings of real animals.
+const GARDEN_FIREFLY_NOTE=Object.freeze({id:"garden-fireflies",place:"garden",icon:"✨",title:"萤火夜舞",weather:Object.freeze(["clear","cloud"]),seasons:Object.freeze(["spring","summer"]),from:1140,to:1320,hint:"春夏晴天或多云 19:00–22:00",note:"金绿微光在花丛间轻轻浮动，夜风穿过石径。静静欣赏小镇的萤火时光，不捕捉任何昆虫。"});
 const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"pond-light",place:"pond",icon:"☀",title:"晴日水波",weather:"clear",from:360,to:1140,hint:"晴天 06:00–19:00",note:"日光映在池塘水面，水波与绿岸形成明亮的画面。"}),
  Object.freeze({id:"park-rain",place:"park",icon:"🌧",title:"雨中银杏",weather:"rain",from:360,to:1140,hint:"雨天 06:00–19:00",note:"雨幕落在银杏小径，树叶与石径显得格外湿润。"}),
@@ -363,12 +364,21 @@ const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"observatory-stars",place:"observatory",icon:"✦",title:"晴夜星空",weather:"clear",from:1140,to:360,hint:"晴天 19:00–次日06:00",note:"晴朗夜空与观星台的剪影相映，适合记下一页观星笔记。"}),
  Object.freeze({id:"spring-mist",place:"spring",icon:"💧",title:"松泉晨光",weather:["clear","cloud"],from:360,to:660,hint:"晴天或多云 06:00–11:00",note:"清泉从松林石壁间涌出，清晨的光映在泉水上。"}),
  Object.freeze({id:"forest-chimes",place:"forest",icon:"🎐",title:"林间风铃",weather:["clear","cloud"],from:360,to:1140,hint:"晴天或多云 06:00–19:00",note:"林间木架上的风铃与花草相映，树影随风摇曳。"}),
- Object.freeze({id:"coast-dusk",place:"lighthouse",icon:"🌅",title:"潮岸暮色",weather:["clear","cloud"],from:1050,to:1140,hint:"晴天或多云 17:30–19:00",note:"赤白灯塔渐渐点亮，暮色映在潮岸水面。沿木栈道看着海风吹过芦苇。"})
+ Object.freeze({id:"coast-dusk",place:"lighthouse",icon:"🌅",title:"潮岸暮色",weather:["clear","cloud"],from:1050,to:1140,hint:"晴天或多云 17:30–19:00",note:"赤白灯塔渐渐点亮，暮色映在潮岸水面。沿木栈道看着海风吹过芦苇。"}),
+ GARDEN_FIREFLY_NOTE
 ]);
 function natureCondition(spec,minute){
  if(!spec||!Number.isSafeInteger(minute)||minute<0)return false;
  const c=climateAt(minute),m=minute%1440,weather=Array.isArray(spec.weather)?spec.weather:[spec.weather];
- return weather.includes(c.weather)&&(spec.from<spec.to?m>=spec.from&&m<spec.to:m>=spec.from||m<spec.to);
+ return weather.includes(c.weather)&&(!spec.seasons||spec.seasons.includes(c.season))&&(spec.from<spec.to?m>=spec.from&&m<spec.to:m>=spec.from||m<spec.to);
+}
+// Original tiny points of light derived from the very same authoritative
+// observation window. Frame changes are cosmetic; no random saved entities.
+function gardenFireflies(minute,frame=0,reduced=false){
+ if(!natureCondition(GARDEN_FIREFLY_NOTE,minute))return [];
+ const p=MAP_CONFIG.places.garden,t=reduced||!Number.isFinite(frame)?0:frame/70;
+ const anchors=[[-1.7,-.6],[-1.4,.8],[-.9,1.4],[-.5,-1.2],[.3,1.6],[.7,-1.3],[1.1,.7],[1.7,-.6],[2.1,.8],[.7,2]];
+ return anchors.map(([dx,dy],i)=>({x:p.x+.5+dx+.24*Math.sin(t+i*1.23),y:p.y+.5+dy+.18*Math.cos(t*.74+i*1.91),light:.55+.4*(.5+.5*Math.sin(t*1.7+i*2.1))}));
 }
 function natureHistory(player){
  const rows=Array.isArray(player?.natureNotes)?player.natureNotes:[],seen=new Set(),history=[];
@@ -381,7 +391,7 @@ function natureHistory(player){
 }
 function natureView(w){
  const history=natureHistory(w?.player),seen=new Map(history.map(r=>[r.id,r]));
- return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
+ return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),coastComplete:NATURE_NOTES.slice(0,8).every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
   entries:NATURE_NOTES.map(s=>({...s,name:MAP_CONFIG.places[s.place].name,record:seen.get(s.id)||null,available:natureCondition(s,w?.minute),near:landmarkNear(w?.player,s.place)}))};
 }
 

@@ -553,7 +553,7 @@ function natureAction(w,data){
  const c=climateAt(w.minute),e=event(w,"nature","旅行者在"+s.name+"记录了「"+s.title+"」 · "+c.seasonName+" · "+c.weatherName+"。");
  Object.assign(e,{eventType:"natureObserved",observationId:s.id,placeId:s.place,weather:c.weather,season:c.season});
  w.player.natureNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,weather:c.weather,season:c.season}];
- return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(natureView(w).complete?" · 东境自然观察扩展集齐":natureView(w).classicComplete?" · 自然观察家徽章已达成":"");
+ return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(natureView(w).complete?" · 全部自然景象集齐":natureView(w).classicComplete?" · 自然观察家徽章已达成":"");
 }
 // Private seasonal collection: do not mutate shared NPCs, economy or events.
 function fairAction(w,data){

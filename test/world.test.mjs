@@ -3135,7 +3135,9 @@ test("postcard guide uses eligible actual observations, waits without fake marke
  assert.equal(target().id,options[0].id);
  movePlayer(w,{x:12,y:16});natureAction(w,{id:"pond-light"});assert.equal(target().id,"meadow");
  w.minute=21*1440+1140;assert.equal(target(),null);assert.equal(nav.questRoute(w,"postcard"),null);assert.match(guide().wait.detail,/1\/2/);assert.equal(guide().wait.tab,"nature");
- w.minute=28*1440+1140;assert.equal(target().id,"observatory");movePlayer(w,nav.questRoute(w,"postcard").destination);natureAction(w,{id:"observatory-stars"});
+ w.minute=28*1440+1140;assert.equal(target().id,"garden");assert.equal(target().tab,"nature");
+ // After the new evening observation window closes, the legacy starry-sky route remains.
+ w.minute=28*1440+1320;assert.equal(target().id,"observatory");movePlayer(w,nav.questRoute(w,"postcard").destination);natureAction(w,{id:"observatory-stars"});
  assert.equal(target().id,"atelier");movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"draft",scenes:["pond-light","observatory-stars"]});assert.equal(target().id,"hui");
  Object.assign(hui,{x:29,y:8});assert.equal(target().x,29);movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"finish"});assert.equal(guide(),null);assert.equal(target(),null);
 });
@@ -5042,4 +5044,39 @@ test("scenic album retains the expanded history panel during ordinary world rere
  assert.match(context.render(v),/<details id="scenicAlbumDetails" ><summary>/);
  open=true;assert.match(context.render(v),/<details id="scenicAlbumDetails" open><summary>/);
  assert.match(context.render(v),/星海池塘 · 480/);
+});
+
+test("garden fireflies share exact seasonal weather and night window with the ninth observation, with reduced-motion still art",()=>{
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nthis.field=gardenFireflies",ctx);
+ const w=initialWorld(),field=ctx.field,entry=()=>natureView(w).entries.find(s=>s.id==="garden-fireflies");
+ assert.equal(natureView(w).total,9);
+ for(let day=0;day<28;day++)for(let min of [0,1139,1140,1200,1319,1320,1439]){
+  w.minute=day*1440+min;
+  const c=climateAt(w.minute),expected=["spring","summer"].includes(c.season)&&["clear","cloud"].includes(c.weather)&&min>=1140&&min<1320;
+  assert.equal(entry().available,expected);assert.equal(field(w.minute,0).length,expected?10:0);
+ }
+ const a=field(1140,0),b=field(1140,70);assert.notDeepEqual(a,b);
+ assert.deepEqual(field(1140,0,true),field(1140,70,true));assert.ok(a.every(p=>p.x>16&&p.x<22&&p.y>13&&p.y<19&&p.light>=.5&&p.light<=1));
+ w.minute=1140;assert.throws(()=>natureAction(w,{id:"garden-fireflies"}),/3 格内/);
+ movePlayer(w,{x:18,y:15});w.minute=1139;assert.throws(()=>natureAction(w,{id:"garden-fireflies"}),/条件/);
+ w.minute=1440+1140;assert.throws(()=>natureAction(w,{id:"garden-fireflies"}),/条件/);
+ w.minute=1140;natureAction(w,{id:"garden-fireflies"});assert.equal(natureView(w).count,1);assert.equal(w.events.at(-1).placeId,"garden");assert.ok(postcardView(w).records.some(r=>r.id==="garden-fireflies"));
+ natureAction(w,{id:"garden-fireflies"});assert.equal(natureView(w).count,1);assert.equal(w.player.coins,30);
+ const restored=JSON.parse(JSON.stringify(w));assert.equal(natureView(restored).entries.find(s=>s.id==="garden-fireflies").record.at,1140);
+});
+test("public firefly observation is private and valid only on the shared clock",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
+ let a=await state("owner");await state("guest");
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',1140) WHERE id=1").bind().run();
+ a=await state("owner");const req=(s,type,extra={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let r=await call("/api/action","owner",req(a,"move",{x:18,y:15}));assert.equal(r.status,200);a=r.j;
+ r=await call("/api/action","owner",req(a,"nature",{id:"garden-fireflies"}));assert.equal(r.status,200);a=r.j;
+ const b=await state("guest");assert.equal(natureView(a.world).count,1);assert.equal(natureView(b.world).count,0);assert.ok(!b.world.events.some(e=>e.observationId==="garden-fireflies"));
+ assert.equal(a.model.globalUsed,0);assert.equal(natureView((await call("/api/state","owner")).j.world).count,0);assert.equal(a.world.player.coins,30);
+ // Old eight observations remain recognizable after expanding the guide.
+ const w=initialWorld();const notes=[
+  ["pond-light",480],["park-rain",1440+480],["park-snow",21*1440+480],["meadow-morning",480],
+  ["observatory-stars",1140],["spring-mist",480],["forest-chimes",480],["coast-dusk",1050]];
+ w.player.natureNotes=notes.map(([id,at],i)=>({id,at,eventId:i+1}));const v=natureView(w);
+ assert.equal(v.coastComplete,true);assert.equal(v.classicComplete,true);assert.equal(v.count,8);assert.equal(v.complete,false);
 });
