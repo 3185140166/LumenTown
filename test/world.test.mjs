@@ -793,9 +793,9 @@ test("free cottage works with old saves; furniture purchase, placement, storage 
  const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),view=()=>houseView(w);
  assert.equal(w.player.house,undefined);assert.equal(view().count,0);assert.throws(()=>act("buy",{item:"lamp"}),/前往/);
  movePlayer(w,{x:36,y:8});act("buy",{item:"lamp",price:0});act("buy",{item:"table"});act("buy",{item:"plant"});assert.equal(w.player.coins,13);
- assert.deepEqual(view().available,{lamp:1,table:1,plant:1});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
+ assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
  movePlayer(w,{x:5,y:15});act("place",{item:"lamp",x:1,y:1});act("place",{item:"table",x:2,y:1});act("place",{item:"plant",x:4,y:2});assert.equal(view().count,3);
- assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1});
+ assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0});
  act("remove",{x:1,y:1});assert.equal(view().available.lamp,1);act("place",{item:"lamp",x:3,y:2});assert.equal(view().placements["3,2"],"lamp");assert.equal(view().placements["1,1"],undefined);assert.equal(view().count,3);assert.equal(w.player.coins,13);
 });
 test("housing rejects illegal position, occupied cells, insufficient inventory, unknown product and forged pricing",()=>{
@@ -2906,4 +2906,43 @@ test("shared festival evidence is available to both accounts, never records a tr
  const a=(await call("/api/state?world=public","owner")).j,r=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:a.revision,playerRevision:a.playerRevision});assert.equal(r.status,200);
  const b=(await call("/api/state?world=public","guest")).j;assert.deepEqual(fairSocialView(r.j.world,"autumn"),fairSocialView(b.world,"autumn"));assert.equal(fairSocialView(b.world,"autumn").eventId,2652);assert.equal(fairView(b.world).count,0);assert.equal(b.model.globalUsed,0);
  assert.equal(fairSocialView((await call("/api/state","owner")).j.world,"autumn"),null);
+});
+
+test("functional cottage chest conserves real bag items and discovery; placed chest, distance, limits and empty removal are enforced",()=>{
+ const w=initialWorld(),act=(operation,item,quantity=1)=>houseAction(w,{operation,item,quantity}),view=()=>houseView(w);
+ w.player.inventory={sunroot:20,silverfish:20,moonflower:1,fruitBasket:1};
+ assert.equal(view().stored,0);assert.equal(view().chestPlaced,false);
+ assert.throws(()=>act("deposit","sunroot"),/小屋/);movePlayer(w,{x:5,y:15});assert.throws(()=>act("deposit","sunroot"),/摆放/);
+ movePlayer(w,{x:36,y:8});act("buy","chest");assert.equal(w.player.coins,20);assert.throws(()=>act("buy","chest"),/上限/);
+ movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"chest",x:1,y:1});assert.equal(view().chestPlaced,true);
+ for(const extra of [{item:"fruitBasket",quantity:1},{item:"__proto__",quantity:1},{item:"sunroot",quantity:0},{item:"sunroot",quantity:21},{item:"sunroot",quantity:"1"},{item:"sunroot",quantity:1.5}])assert.throws(()=>houseAction(w,{operation:"deposit",...extra}),/无效/);
+ act("deposit","sunroot",20);act("deposit","silverfish",20);assert.equal(view().stored,40);assert.equal(w.player.inventory.sunroot,undefined);assert.equal(w.player.inventory.silverfish,undefined);
+ const receipt=w.events.at(-1);assert.equal(receipt.eventType,"chestDeposited");assert.equal(receipt.quantity,20);assert.equal(navigationFixture().classifyLifeEvent(receipt,false).scope,"mine");assert.equal(navigationFixture().lifeEventSite(receipt).placeId,"cottage");
+ const before=structuredClone(w);assert.throws(()=>act("deposit","moonflower"),/空间/);assert.throws(()=>act("withdraw","moonflower"),/不足/);assert.throws(()=>houseAction(w,{operation:"remove",x:1,y:1}),/取空/);assert.deepEqual(w,before);
+ // A purchased new furniture item cannot erase chest contents.
+ movePlayer(w,{x:36,y:8});act("buy","lamp");assert.equal(view().stored,40);assert.throws(()=>act("withdraw","sunroot",20),/小屋/);movePlayer(w,{x:5,y:15});
+ act("withdraw","sunroot",20);assert.equal(view().stored,20);assert.equal(w.player.inventory.sunroot,20);assert.equal(collectionView(w).entries.find(e=>e.id==="sunroot").count,20);
+ act("withdraw","silverfish",20);assert.equal(w.player.inventory.silverfish,20);assert.equal(view().stored,0);assert.equal(collectionView(w).entries.find(e=>e.id==="silverfish").count,20);
+ houseAction(w,{operation:"remove",x:1,y:1});assert.equal(view().available.chest,1);assert.equal(view().chestPlaced,false);assert.equal(w.player.coins,15);
+});
+test("stored goods cannot be used from a distance and withdraw never exceeds per-item bag cap; old saves unchanged",()=>{
+ const w=initialWorld();movePlayer(w,{x:36,y:8});houseAction(w,{operation:"buy",item:"chest"});movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"chest",x:1,y:1});
+ w.player.inventory={sunroot:20,silverfish:2};
+ houseAction(w,{operation:"deposit",item:"sunroot",quantity:20});w.player.inventory.sunroot=19;
+ const snapshot=structuredClone(w);assert.throws(()=>houseAction(w,{operation:"withdraw",item:"sunroot",quantity:2}),/背包空间/);assert.deepEqual(w,snapshot);
+ houseAction(w,{operation:"withdraw",item:"sunroot",quantity:1});assert.equal(w.player.inventory.sunroot,20);assert.equal(houseView(w).storage.sunroot,19);
+ houseAction(w,{operation:"deposit",item:"silverfish",quantity:2});movePlayer(w,{x:19,y:7});assert.throws(()=>economyAction(w,{operation:"craft",recipe:"riverSoup"}),/原料/);assert.equal(houseView(w).storage.silverfish,2);
+ const restored=JSON.parse(JSON.stringify(w));assert.deepEqual(houseView(restored).storage,{sunroot:19,silverfish:2});assert.equal(houseView(initialWorld()).stored,0);
+});
+test("shared-town personal chest transactions are isolated and simultaneous duplicate transfer is applied at most once",async()=>{
+ const {call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const act=async(type,extra)=>{const r=await call("/api/action","owner",body(a,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:28,y:15});await act("economy",{operation:"buy",item:"honeyBread"});await act("economy",{operation:"buy",item:"honeyBread"});
+ await act("move",{x:36,y:8});await act("house",{operation:"buy",item:"chest"});await act("move",{x:5,y:15});await act("house",{operation:"place",item:"chest",x:1,y:1});
+ const req=body(a,"house",{operation:"deposit",item:"honeyBread",quantity:1}),r=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;assert.equal(a.world.player.inventory.honeyBread,1);assert.equal(houseView(a.world).storage.honeyBread,1);
+ assert.equal(houseView(b.world).stored,0);assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.eventType==="chestDeposited"));assert.ok(b.world.visitors.every(v=>!("house" in v)));
+ await act("house",{operation:"withdraw",item:"honeyBread",quantity:1});assert.equal(a.world.player.inventory.honeyBread,2);assert.equal(houseView(a.world).stored,0);assert.equal(a.model.globalUsed,0);
+ assert.equal(houseView((await call("/api/state","owner")).j.world).owned.chest,0);
 });

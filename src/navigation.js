@@ -129,7 +129,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited"]);
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted","fishCaught","fishSold","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;
@@ -157,7 +157,7 @@ const PLACE_GUIDES=Object.freeze({
  library:{icon:"📚",desc:"白曦平日研读故事集的地方。",services:[["quests","送书主线","找到白曦接取任务，实际交付给橙璃"],["memory","居民记忆","查询居民已发生的真实经历"]]},
  cafe:{icon:"☕",desc:"橙璃整理笔记、居民交流和休息的场所。",services:[["people","居民档案","观察或走到附近居民身边"],["soupRecipe","暖湾鱼汤","使用银鱼和日光萝卜熬制，分享给饥饿居民"]]},
  garden:{icon:"🌷",desc:"蓝团喜欢的花园，邻居会在这里散步。",services:[["people","居民档案","查看当前居民的行动"]]},
- cottage:{icon:"🏠",desc:"旅行者自己的小屋，家具独立保存。",services:[["house","布置我的小屋","到小屋附近后摆放和收回已拥有的家具"]]},
+ cottage:{icon:"🏠",desc:"旅行者自己的小屋，家具独立保存。",services:[["house","布置我的小屋","到小屋附近后布置家具或存取生活物品"]]},
  pond:{icon:"🎣",desc:"星池银鱼和雨天雨纹鲤的淡水钓点。",services:[["fish","休闲钓鱼","普通银鱼30分钟，雨天雨纹鲤60分钟"]]},
  market:{icon:"🧺",desc:"玩家出售收成和鱼获的集市。",services:[["farm","出售作物","在集市柜台出售已收获的作物"],["fish","出售鱼获","在集市柜台按鱼种出售个人鱼获"]]},
  workshop:{icon:"⚙️",desc:"砾石的工作场所，也是玩家家具柜台。",services:[["house","购买家具","到工坊3格内购买已有款式"]]},

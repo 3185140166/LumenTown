@@ -352,8 +352,11 @@ const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",r
 const FURNITURE=Object.freeze({
  lamp:Object.freeze({name:"星灯台灯",price:5,max:3,style:"lamp",description:"琥珀色灯罩，照亮温暖的小屋。"}),
  table:Object.freeze({name:"橡木茶桌",price:8,max:3,style:"table",description:"手工木桌，适合放一杯热茶。"}),
- plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"})
+ plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"}),
+ chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"})
 });
+const CHEST_CAPACITY=40;
+const CHEST_ITEMS=Object.freeze(COLLECTION.map(e=>e.id));
 function houseCell(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<HOUSE.width&&y>=0&&y<HOUSE.height?x+","+y:null}
 function houseView(w){
  const h=w?.player?.house||{},owned={},placements={},available={};
@@ -364,7 +367,11 @@ function houseView(w){
   const key=houseCell(x,y),id=h.placements?.[key];
   if(!Object.hasOwn(HOUSE.reserved,key)&&typeof id==="string"&&Object.hasOwn(FURNITURE,id)&&available[id]>0){placements[key]=id;available[id]--}
  }
- return {owned,placements,available,count:Object.keys(placements).length};
+ const storage={};let stored=0;
+ for(const id of CHEST_ITEMS){
+  const n=h.storage?.[id];if(Number.isSafeInteger(n)&&n>0&&stored<CHEST_CAPACITY){storage[id]=Math.min(n,CHEST_CAPACITY-stored);stored+=storage[id]}
+ }
+ return {owned,placements,available,count:Object.keys(placements).length,storage,stored,capacity:CHEST_CAPACITY,chestPlaced:Object.values(placements).includes("chest")};
 }
 
 // One concrete profession-based request per in-game day, per personal save.

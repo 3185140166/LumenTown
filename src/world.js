@@ -329,9 +329,28 @@ function townMailAction(w,data){
 // Housing changes write only to the current player's save.
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
+ // Real inventory transfers are atomic with the current authenticated save.
+ // Furniture inventory and quest-only goods never enter this chest.
+ if(op==="deposit"||op==="withdraw"){
+  const id=data.item,q=data.quantity;
+  if(typeof id!=="string"||!CHEST_ITEMS.includes(id)||!Number.isSafeInteger(q)||q<1||q>ITEMS[id].max)throw Error("储藏物品或数量无效。");
+  if(!landmarkNear(p,HOUSE.location))throw Error("请先沿可通行路线走到居民小屋3格内。");
+  if(!h.chestPlaced)throw Error("请先摆放橡木储藏箱。");
+  const held=p.inventory?.[id]||0,stored=h.storage[id]||0;
+  if(!Number.isSafeInteger(held)||held<0||held>ITEMS[id].max)throw Error("背包数量无效。");
+  if(op==="deposit"&&(held<q||h.stored+q>h.capacity))throw Error(held<q?"背包物品不足。":"储藏箱空间不足。");
+  if(op==="withdraw"&&(stored<q||held+q>ITEMS[id].max))throw Error(stored<q?"储藏箱物品不足。":"背包空间不足。");
+  const bag={...p.inventory},storage={...h.storage},delta=op==="deposit"?q:-q;
+  if((bag[id]=held-delta)===0)delete bag[id];if((storage[id]=stored+delta)===0)delete storage[id];
+  // Preserve prior discoveries, but do not count a transfer as a new acquisition.
+  recordCollection(p);p.inventory=bag;p.house={owned:h.owned,placements:h.placements,storage};
+  const e=event(w,"house",(op==="deposit"?"在橡木储藏箱存放":"从橡木储藏箱取出")+ITEMS[id].name+" ×"+q+"。");
+  Object.assign(e,{eventType:op==="deposit"?"chestDeposited":"chestWithdrawn",placeId:HOUSE.location,itemId:id,quantity:q});
+  return e.text;
+ }
  if(data.quantity!==undefined&&data.quantity!==1)throw Error("家具数量无效。");
  const at=place=>{if(distance(p,PLACES[place])>3)throw Error("请先前往"+PLACES[place].name+"附近。")};
- const receipt=text=>{p.house={owned:h.owned,placements:h.placements};event(w,"house",text);return text};
+ const receipt=text=>{p.house={owned:h.owned,placements:h.placements,storage:h.storage};event(w,"house",text);return text};
  if(op==="buy"){
   at(HOUSE.shop);
   if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");
@@ -345,6 +364,7 @@ function houseAction(w,data){
   if(key===null||Object.hasOwn(HOUSE.reserved,key))throw Error("这个位置不可布置家具。");
   if(op==="remove"){
    const id=h.placements[key];if(!id)throw Error("这里没有可收回的家具。");
+   if(id==="chest"&&h.stored>0)throw Error("请先取空橡木储藏箱，再收回家具。");
    delete h.placements[key];return receipt("收回"+FURNITURE[id].name+"，家具存入储物箱。");
   }
   if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");
