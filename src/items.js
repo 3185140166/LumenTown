@@ -472,7 +472,8 @@ const TOWN_LETTERS=Object.freeze([
  Object.freeze({id:"atelier-note",sender:"hui",title:"画室的一张小小邀请",condition:"收集彩云画室的地标印章",text:"亲爱的旅行者：你的旅行图鉴里已经有了彩云画室的印章。下次路过，可以再来这里看看小镇的色彩。愿你也把喜欢的风景记在自己的画册里。"}),
  Object.freeze({id:"qing-friend",sender:"qing",title:"青禾的花笺",condition:"与青禾好感达到20，并实际赠送过风铃花",friendship:Object.freeze({threshold:20,item:"windflower"}),text:"亲爱的旅行者：谢谢你送来的风铃花。这份心意让我想到果园里慢慢长大的花，也让我期待下一次相遇。愿你的田地里总有新芽，累了就来果园歇一会儿。"}),
  Object.freeze({id:"mi-friend",sender:"mi",title:"蜜芽的甜点便笺",condition:"与蜜芽好感达到20，并实际赠送过星莓挞",friendship:Object.freeze({threshold:20,item:"starberryTart"}),text:"亲爱的旅行者：收到你送来的星莓挞，我很开心。平时总是我给别人准备点心，这次也体会到了你的心意。下次来到面包房，欢迎和我聊聊你喜欢的味道。"}),
- Object.freeze({id:"cheng-friend",sender:"cheng",title:"橙璃的一盏茶",condition:"与橙璃好感达到20，并实际赠送过星莓茶",friendship:Object.freeze({threshold:20,item:"starberryTea"}),text:"亲爱的旅行者：谢谢你送来的星莓茶。看到这份茶礼，我觉得在小镇结识朋友本身也是一种收获。下次路过咖啡馆，让我们再慢慢聊一聊吧。"})
+ Object.freeze({id:"cheng-friend",sender:"cheng",title:"橙璃的一盏茶",condition:"与橙璃好感达到20，并实际赠送过星莓茶",friendship:Object.freeze({threshold:20,item:"starberryTea"}),text:"亲爱的旅行者：谢谢你送来的星莓茶。看到这份茶礼，我觉得在小镇结识朋友本身也是一种收获。下次路过咖啡馆，让我们再慢慢聊一聊吧。"}),
+ Object.freeze({id:"xi-friend",sender:"xi",title:"汐舟的潮音来信",condition:"与汐舟好感达到20，并实际赠送过潮音贝",friendship:Object.freeze({threshold:20,item:"tideShell"}),text:"亲爱的旅行者：谢谢你送来的潮音贝。它让我想起月湾静静的水面和船靠岸时的微风。我很珍惜你特地去潮岸拾取的心意。等我忙完码头的工作，有空一起聊聊海边的生活吧。"})
 ]);
 function mailHistory(player){
  const list=Array.isArray(player?.mailbox)?player.mailbox:[],known=new Map();
@@ -567,7 +568,8 @@ function mailContext(w,n){
 const FRIENDSHIP_MOMENTS=Object.freeze({
  qing:Object.freeze({letter:"qing-friend",title:"青禾的花草小聚",choices:Object.freeze({seed:Object.freeze({question:"你最期待什么样的新芽？",reply:"我喜欢那些慢慢冒出来的小芽。种植不一定要急着看成果，照顾它们的过程也值得珍惜。"}),color:Object.freeze({question:"你喜欢怎样搭配花朵的颜色？",reply:"淡紫和浅黄放在一起总让我想到春日的风。你也可以按自己的喜好尝试，不必只追求最贵的花。"})})}),
  mi:Object.freeze({letter:"mi-friend",title:"蜜芽的甜点小聚",choices:Object.freeze({taste:Object.freeze({question:"你想试试什么样的新口味？",reply:"我想试试清甜的莓果和一点点香草。甜味不必太重，能让人想起果园就很好。"}),color:Object.freeze({question:"你会从花朵得到甜点装饰灵感吗？",reply:"当然！柔和的粉色和淡紫色适合小小的花形点缀。我喜欢把季节的颜色放进点心里。"})})}),
- cheng:Object.freeze({letter:"cheng-friend",title:"橙璃的茶话小聚",choices:Object.freeze({notes:Object.freeze({question:"你平时怎样整理自己的笔记？",reply:"我会先记下观察到的事实，再把猜想放在单独一页。这样回头看时，不容易把推测当成已经知道的东西。"}),tea:Object.freeze({question:"你觉得喝茶时适合聊什么？",reply:"我喜欢聊一天中令人好奇的小事情。不必急着得出结论，认真听对方说完就已经很好。"})})})
+ cheng:Object.freeze({letter:"cheng-friend",title:"橙璃的茶话小聚",choices:Object.freeze({notes:Object.freeze({question:"你平时怎样整理自己的笔记？",reply:"我会先记下观察到的事实，再把猜想放在单独一页。这样回头看时，不容易把推测当成已经知道的东西。"}),tea:Object.freeze({question:"你觉得喝茶时适合聊什么？",reply:"我喜欢聊一天中令人好奇的小事情。不必急着得出结论，认真听对方说完就已经很好。"})})}),
+ xi:Object.freeze({letter:"xi-friend",title:"汐舟的潮岸小聚",choices:Object.freeze({tide:Object.freeze({question:"你最喜欢海岸的哪个时刻？",reply:"我喜欢潮水退去后慢慢露出的浅滩。空贝壳和水波像是小镇写给旅人的小纸条，静静看就很好。"}),boat:Object.freeze({question:"忙完码头的工作，你怎样放松？",reply:"我会沿着岸边慢慢散步，听一听水声，等天色变柔和。船工的生活不只有赶路，也需要停下来看看风景。"})})})
 });
 function friendshipMomentRecord(w,id){
  const spec=Object.hasOwn(FRIENDSHIP_MOMENTS,id)?FRIENDSHIP_MOMENTS[id]:null,r=w?.player?.friendshipMoments?.[id],letter=mailHistory(w?.player).find(l=>l.id===spec?.letter);

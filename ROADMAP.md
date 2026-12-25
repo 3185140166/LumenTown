@@ -298,3 +298,5 @@
 - **v0.142.0 萤火夜舞**：参考 [Minetest Game](https://github.com/luanti-org/minetest_game) 的自然环境微光理念，原创花园动态像素光点、同步季节/天气/时段的真实观察校验、原有8项完成状态及故事兼容。403项测试，28日NPC指标完全一致，浏览器黄昏→夜间萤火→22点消失及观察存档验证。下一轮优先纠正AI计划结果提示，区分实际接受的居民意图和提供方请求用量。
 
 - **v0.143.0 AI规划回执透明化**：参考 [AI Town 异步模型操作与游戏引擎分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创实际通过校验的居民意图数量、规则补全、辅助建议/锁定委托、执行状态与提供方用量分开展示，保持调用次数和生命周期不变。406项测试及模拟浏览器0/10、1/10、仅委托有效、免费继续和切换隔离验收。下一轮优先真实生活玩法。
+
+- **v0.144.0 汐舟潮音来信与小聚**：参考 [Mail Framework Mod](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/ContentPackTemplate/mail.json) 的好感条件与一次性邮件机制，原创真实潮音贝赠礼/独立证据保留、第8封来信、实际空闲小聚及特定角色回忆。408项测试，实际浏览器拾贝、赠礼达22、读信、13:30银杏公园小聚+5、回忆刷新。下一轮可扩充生活行为而非连续来信。

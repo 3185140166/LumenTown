@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,retail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftOther:4,friendship:1,courier:3};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,retail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,courier:3};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -20,7 +20,7 @@ function memoryTier(m){
  if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
  if(m?.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId)return "friendship";
- if(m?.type==="gift"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(ITEMS,m.itemId)&&ITEMS[m.itemId].gift)return m.itemId==="windflower"?"gift":m.itemId==="starberryTart"?"giftTart":m.itemId==="starberryTea"?"giftTea":"giftOther";
+ if(m?.type==="gift"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(ITEMS,m.itemId)&&ITEMS[m.itemId].gift)return m.itemId==="windflower"?"gift":m.itemId==="starberryTart"?"giftTart":m.itemId==="starberryTea"?"giftTea":m.itemId==="tideShell"?"giftShell":"giftOther";
  if(m?.type==="daily"&&m.sourceSnapshot&&typeof m.requestId==="string")return "daily";
  if(m?.type==="aspiration"&&m.sourceSnapshot)return "aspiration";
  if(m?.type==="residentFair"&&m.sourceSnapshot)return "fair";
@@ -129,8 +129,8 @@ function isBookQuery(query){
 function isStoryQuery(q){return /月光标本|月光花.{0,18}(?:标本|观星日记)|(?:标本|观星日记).{0,18}月光花|观星日记/.test(normalizeMemoryText(q))}
 function isPostcardQuery(q){return /风景明信片|明信片|绘溪.{0,8}故事/.test(normalizeMemoryText(q))}
 function isHomeStoryQuery(q){return /暖心小屋|家园认证|砾石.{0,8}(?:故事|家园委托)/.test(normalizeMemoryText(q))}
-function isFriendshipMomentQuery(q){return /友谊小聚|花草小聚|甜点小聚|茶话小聚/.test(q)&&/记得|记不记得|上次|聊过|见过|经历|回忆/.test(q)}
-function friendshipMomentMemories(n,q=""){const named=[["花草小聚","qing"],["甜点小聚","mi"],["茶话小聚","cheng"]].filter(([label])=>q.includes(label));if(named.length&&!named.some(([,id])=>id===n.id))return [];return (n.memory||[]).filter(m=>m.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
+function isFriendshipMomentQuery(q){return /友谊小聚|花草小聚|甜点小聚|茶话小聚|潮岸小聚/.test(q)&&/记得|记不记得|上次|聊过|见过|经历|回忆/.test(q)}
+function friendshipMomentMemories(n,q=""){const named=[["花草小聚","qing"],["甜点小聚","mi"],["茶话小聚","cheng"],["潮岸小聚","xi"]].filter(([label])=>q.includes(label));if(named.length&&!named.some(([,id])=>id===n.id))return [];return (n.memory||[]).filter(m=>m.type==="friendshipMoment"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
 function isWindflowerGiftQuery(q){return /风铃花/.test(q)&&/送|赠|礼物|收过|收到|收下/.test(q)&&/记得|记不记得|曾经|以前|上次|收过|收到|我送|我赠|收下|送过/.test(q)&&!/怎么|如何|哪里|在哪|能不能|可以|想送|送什么|种子/.test(q)}
 function windflowerGiftMemories(n){return (n.memory||[]).filter(m=>m.type==="gift"&&m.itemId==="windflower"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse()}
 function isSoupStoryQuery(q){return /蓝团.{0,8}暖汤|暖汤故事|一碗暖汤/.test(normalizeMemoryText(q))}

@@ -1460,7 +1460,7 @@ test("private passport independently persists without charge or public state dis
 
 const mailLetter=(w,id)=>mailView(w).letters.find(l=>l.id===id);
 test("fictional post office welcomes the player, requires actual collection, permits reading anywhere, and never pays twice",()=>{
- const w=initialWorld(),before=w.seq,view=mailView(w);assert.equal(view.ready,1);assert.equal(view.unread,0);assert.equal(view.read,0);assert.equal(view.total,7);
+ const w=initialWorld(),before=w.seq,view=mailView(w);assert.equal(view.ready,1);assert.equal(view.unread,0);assert.equal(view.read,0);assert.equal(view.total,8);
  assert.equal(mailLetter(w,"welcome-post").status,"ready");assert.equal(mailLetter(w,"welcome-post").text,undefined);assert.equal(mailLetter(w,"book-thanks").status,"locked");
  assert.throws(()=>townMailAction(w,{id:"welcome-post",operation:"collect",x:43,y:16}),/邮局/);
  assert.throws(()=>townMailAction(w,{id:"welcome-post",operation:"read"}),/先到/);
@@ -5124,4 +5124,37 @@ test("plan outcome text labels zero, partial, auxiliary candidate and expired re
  assert.match(ctx.format(j),/未生成有效居民行动.*已锁定明日委托.*暂存会面／对话建议，仍须引擎核验/);
  assert.match(ctx.format({usage:j.usage,skipped:"stale"}),/结果未应用.*2500 tokens/);
  assert.match(ctx.format({planReady:true,usage:{total:null}}),/采纳数未确认.*总量未返回/);
+});
+
+test("Xizhou tide letter requires genuine shell gift and affinity; actual leisure meetup links a personal memory",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="xi"),letter=()=>mailLetter(w,"xi-friend"),moment=()=>friendshipMomentView(w,n);
+ assert.equal(letter().status,"locked");n.relationships.player=20;recordChat(w,n,{reply:"谢谢！"},"我送过潮音贝","rule");assert.equal(letter().status,"locked");n.relationships.player=0;
+ movePlayer(w,{x:44,y:38});gatherAction(w,{node:"shell"});assert.equal(w.player.inventory.tideShell,1);
+ movePlayer(w,n);economyAction(w,{operation:"gift",npc:n.id,item:"tideShell"});const gift=w.events.at(-1);assert.equal(n.relationships.player,7);assert.equal(letter().status,"locked");
+ movePlayer(w,{x:28,y:15});for(let i=0;i<5;i++)economyAction(w,{operation:"buy",item:"honeyBread"});movePlayer(w,n);for(let i=0;i<5;i++)economyAction(w,{operation:"gift",npc:n.id,item:"honeyBread"});
+ assert.equal(n.relationships.player,22);assert.equal(letter().status,"ready");assert.equal(letter().sourceEventId,gift.id);assert.equal(letter().text,undefined);
+ movePlayer(w,{x:43,y:16});townMailAction(w,{id:"xi-friend",operation:"collect"});assert.equal(moment().unlocked,false);townMailAction(w,{id:"xi-friend",operation:"read"});assert.equal(moment().unlocked,true);assert.match(letter().text,/潮音贝/);
+ movePlayer(w,n);assert.throws(()=>friendshipMomentAction(w,{npc:"xi",choice:"tide"}),/空闲/);
+ for(let i=0;i<11;i++)advanceLife(w,1000+i*7000);assert.equal(w.minute,810);assert.equal(moment().free,true);
+ movePlayer(w,n);const before=n.relationships.player,position=[n.x,n.y];assert.match(friendshipMomentAction(w,{npc:"xi",choice:"tide"}),/好感 \+5/);
+ const record=moment().record;assert.equal(record.place,"park");assert.equal(n.relationships.player,before+5);assert.deepEqual([n.x,n.y],position);assert.equal(w.player.coins,15);
+ assert.throws(()=>friendshipMomentAction(w,{npc:"xi",choice:"boat"}),/已经记录/);
+ assert.deepEqual(ruleReply(w,n,"你记得我们的潮岸小聚吗？").evidenceIds,[record.eventId]);assert.deepEqual(ruleReply(w,w.npcs.find(x=>x.id==="bai"),"你记得我们的潮岸小聚吗？").evidenceIds,[]);
+ const saved=JSON.parse(JSON.stringify(w));assert.deepEqual(friendshipMomentView(saved,saved.npcs.find(x=>x.id==="xi")).record,record);
+});
+test("public shell friendship letter and leisure moment remain private to the gifting traveler",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
+ let a=await state("owner");await state("guest");
+ const act=async(type,extra={})=>{const r=await call("/api/action","owner",{type,world:"public",revision:a.revision,playerRevision:a.playerRevision,...extra});assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:44,y:38});await act("gather",{node:"shell"});
+ const n=a.world.npcs.find(n=>n.id==="xi");await act("move",{x:n.x,y:n.y});await act("economy",{operation:"gift",npc:"xi",item:"tideShell"});
+ await act("move",{x:28,y:15});for(let i=0;i<5;i++)await act("economy",{operation:"buy",item:"honeyBread"});await act("move",{x:n.x,y:n.y});for(let i=0;i<5;i++)await act("economy",{operation:"gift",npc:"xi",item:"honeyBread"});
+ assert.equal(mailLetter(a.world,"xi-friend").status,"ready");assert.equal(mailLetter((await state("guest")).world,"xi-friend").status,"locked");
+ await act("move",{x:43,y:16});await act("mail",{id:"xi-friend",operation:"collect"});await act("mail",{id:"xi-friend",operation:"read"});
+ for(let i=0;i<11;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();await act("ruleStep")}
+ const current=a.world.npcs.find(n=>n.id==="xi");await act("move",{x:current.x,y:current.y});
+ const body={type:"friendshipMoment",world:"public",revision:a.revision,playerRevision:a.playerRevision,npc:"xi",choice:"boat"};
+ const race=await Promise.all([call("/api/action","owner",body),call("/api/action","owner",body)]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+ a=await state("owner");const b=await state("guest");assert.equal(friendshipMomentView(a.world,a.world.npcs.find(n=>n.id==="xi")).record.choice,"boat");assert.equal(friendshipMomentView(b.world,b.world.npcs.find(n=>n.id==="xi")).record,null);assert.equal(mailLetter(b.world,"xi-friend").status,"locked");
+ assert.ok(!b.world.events.some(e=>e.letterId==="xi-friend"||e.eventType==="friendshipMoment"));assert.equal(a.model.globalUsed,0);
 });
