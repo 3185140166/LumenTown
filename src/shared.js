@@ -243,7 +243,7 @@ async function publicAction(env,uid,body){
  else if(type==="farm")extra.receipt=farmAction(w,body);
  else if(type==="fish")extra.receipt=fishAction(w,body);
  else if(type==="starLink"){if(body.revision!==row.revision)throw Object.assign(Error("居民状态已变化，请重新同步。"),{status:409});extra.receipt=starLinkAction(w,body)}
- else if(type==="gather"){if(seasonalGatherNode(body.node)&&body.revision!==row.revision)throw Object.assign(Error("小镇季节和天气已同步，请重新确认采集时机。"),{status:409});extra.receipt=gatherAction(w,body)}
+ else if(type==="gather"){if(seasonalGatherNode(body.node)&&body.revision!==row.revision)throw Object.assign(Error("小镇季节和天气或潮汐已同步，请重新确认采集时机。"),{status:409});extra.receipt=gatherAction(w,body)}
  else if(type==="house")extra.receipt=houseAction(w,body);
  else if(type==="explore")extra.receipt=explorationAction(w,body);
  else if(type==="tour")extra.receipt=tourAction(w,body);

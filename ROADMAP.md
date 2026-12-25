@@ -274,3 +274,5 @@
 - **v0.130.0 雨雪动态装扮**：参考 [Stardew Outfit Manager](https://github.com/liminalwarmth/StardewOutfitManager) 的服饰与角色状态分离及 [Cozy clothing](https://github.com/CompSciLauren/stardew-valley-cozy-clothing-mod) 的环境感知换装，原创像素伞、围巾、水花，按真实天气/实际步态/户外状态渲染，保持职业道具与标签。378项测试，实际绑定雨天→多云和雪天浏览器视觉、连续移动验证。下一轮优先真实区域玩法或NPC生活行为。
 
 - **v0.131.0 南境潮岸扩建**：参考 [AI Town 的地图和图层配置](https://github.com/a16z-infra/ai-town/blob/main/README.md) 与 [权威地图路径](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创60×42地形、灯塔和芦苇滩、两枚旅行印章、潮岸暮色、旧坐标/徽章兼容及等比例小地图。380项测试、28日NPC统计完全一致及浏览器走访/暮色/刷新验证。下一轮考虑南境实际居民活动或其他区域玩法，不连续扩张空地图。
+
+- **v0.132.0 南境潮汐与拾贝**：参考 [Shells Collection](https://github.com/itsbenter/ShellsCollection) 的海滩拾贝与居民礼物，以及 [Bountiful Valley](https://github.com/Yagisan/Stardew_Valley) 的自然物品按时间与地点出现的理念。原创交替潮汐预报、真实近距采集、独立私人库存与赠礼记忆、像素贝壳和水线，不改变碰撞或居民日程。 382项测试、28日NPC统计不变及隔离浏览器完整采集、涨潮、赠礼与持久化验收通过。下一轮优先新的居民自主行为或多人互动。

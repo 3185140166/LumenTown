@@ -20,6 +20,7 @@ const ITEMS=Object.freeze({
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20}),
  rainMushroom:Object.freeze({name:"雨露菇",icon:"🍄",description:"银杏公园南侧的虚构食材，春秋雨天白天可采集；可储藏并熬汤。",max:20}),
  mushroomSoup:Object.freeze({name:"雨露菇汤",icon:"🍲",description:"雨露菇与日光萝卜熬成的原创暖汤，可分享给实际饥饿的居民，恢复55饱腹。",max:20}),
+ tideShell:Object.freeze({name:"潮音贝",icon:"🐚",description:"南境月影芦苇滩退潮时留下的空贝壳，可珍藏或赠礼；汐舟和绘溪尤其喜爱。",max:20,gift:4,favoriteGift:7,favorites:Object.freeze(["xi","hui"])}),
  herbFishStew:Object.freeze({name:"月湾香草鱼煲",icon:"🍲",description:"用月湾鲈鱼与松泉薄荷熬成的原创鱼煲，分享给实际饥饿的居民最多恢复75饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
@@ -208,6 +209,7 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"pineMintTea",group:"料理",hint:"在林间茶亭用一份松泉薄荷和一颗星莓冲泡。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"rainMushroom",group:"自然材料",hint:"春秋雨天白天，在银杏公园南侧采集。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"mushroomSoup",group:"料理",hint:"在云朵咖啡馆熬制一份雨露菇和一根日光萝卜。",tab:"bag",action:"打开制作"}),
+ Object.freeze({id:"tideShell",group:"自然材料",hint:"南境月影芦苇滩退潮时拾取空贝壳，汐舟和绘溪尤其喜爱。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"herbFishStew",group:"料理",hint:"将月湾鲈鱼与松泉薄荷带到咖啡馆熬制香草鱼煲。",tab:"bag",action:"打开制作"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
@@ -595,12 +597,21 @@ const GATHER_NODES=Object.freeze({
  stone:Object.freeze({x:19,y:27,place:"harbor",item:"riverstone"}),
  fiber:Object.freeze({x:57,y:31,place:"forest",item:"windfiber"}),
  mint:Object.freeze({x:56,y:12,place:"spring",item:"pineMint",seasonal:true}),
- mushroom:Object.freeze({x:8,y:28,place:"park",item:"rainMushroom",seasonal:true})
+ mushroom:Object.freeze({x:8,y:28,place:"park",item:"rainMushroom",seasonal:true}),
+ shell:Object.freeze({x:44,y:39,place:"reedbank",item:"tideShell",seasonal:true})
 });
 function seasonalGatherNode(id){return typeof id==="string"&&Object.hasOwn(GATHER_NODES,id)&&!!GATHER_NODES[id].seasonal}
+// Fictional game tide. The safe walking grid is unchanged at high tide.
+function coastTide(minute){
+ const day=Math.floor(minute/1440),time=minute-day*1440;
+ const span=d=>d%2===0?{from:360,to:600,label:"06:00–10:00"}:{from:900,to:1140,label:"15:00–19:00"};
+ const today=span(day),tomorrow=span(day+1),low=time>=today.from&&time<today.to;
+ return {low,today:today.label,tomorrow:tomorrow.label,next:time<today.from?day*1440+today.from:time<today.to?day*1440+today.to:(day+1)*1440+tomorrow.from};
+}
 function gatherAvailability(id,minute){
  if(!Object.hasOwn(GATHER_NODES,id))return {available:false,reason:"未知采集点"};
  if(!GATHER_NODES[id].seasonal)return {available:true,reason:""};
+ if(id==="shell"){const t=coastTide(minute);return {available:t.low,reason:t.low?"":"涨潮 · 今日退潮 "+t.today+" · 明日 "+t.tomorrow}}
  const c=climateAt(minute);if(id==="mushroom"){const reason=!["spring","autumn"].includes(c.season)?"夏冬休眠 · 等待春秋":c.night?"夜间休眠 · 白天再来":c.weather!=="rain"?"雨露菇只在雨天长出 · 等待雨天":"";return {available:!reason,reason}}
  const reason=!["spring","summer"].includes(c.season)?"秋冬休眠 · 等待春夏":c.night?"夜间休眠 · 白天再来":!["clear","cloud"].includes(c.weather)?"雨雪天气 · 晴天或多云再来":"";
  return {available:!reason,reason};

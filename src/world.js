@@ -617,7 +617,7 @@ function gatherAction(w,data){
  recordCollection(p,v.item,1);
  p.inventory={...p.inventory,[v.item]:held+1};
  const e=event(w,"house","在"+PLACES[v.place].name+"采集"+ITEMS[v.item].name+" ×1。");
- Object.assign(e,{eventType:"naturalMaterialGathered",placeId:v.place,nodeId:v.id,itemId:v.item,quantity:1,...(v.seasonal?{season:climateAt(w.minute).season,weather:climateAt(w.minute).weather}:{})});
+ Object.assign(e,{eventType:"naturalMaterialGathered",placeId:v.place,nodeId:v.id,itemId:v.item,quantity:1,...(v.seasonal?{season:climateAt(w.minute).season,weather:climateAt(w.minute).weather}:{}),...(v.id==="shell"?{tide:"low"}:{})});
  p.gathered={...Object.fromEntries(gatherView(w).filter(r=>r.record).map(r=>[r.id,r.record])),[v.id]:{day:Math.floor(w.minute/1440),at:w.minute,eventId:e.id}};
  return e.text;
 }

@@ -788,14 +788,14 @@ function gatheringHTML(){
   const ingredientText=Object.entries(item.inputs).map(([material,n])=>ITEMS[material].icon+" "+ITEMS[material].name+" "+(bag[material]||0)+"/"+n).join(" · ");
   return '<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>'+ingredientText+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+' · 无星币费用</p></div><button class="primary" data-house-craft="'+id+'" '+(allow&&atShop&&hasMaterials&&h.owned[id]<item.max?"":"disabled")+'>制作'+item.name+'</button></div><p class="tiny">'+(h.owned[id]>=item.max?"已经拥有最多"+item.max+"件"+item.name+"。":!hasMaterials?"请先收齐材料。":atShop?"材料齐全，已到工坊附近。":"材料齐全，前往工坊3格内即可制作。")+'</p>';
  }).join("")+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊制作</button></div>';
- return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝、松泉薄荷和雨露菇。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱；松泉薄荷仅春夏晴天或多云白天可采，可到茶亭制作松泉清茶，也能与钓到的月湾鲈鱼在咖啡馆熬制香草鱼煲；雨露菇在春秋雨天的白天长出，可制作暖汤。</p>'+gatherView(W).map(v=>{
+ return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝、松泉薄荷和雨露菇。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱；松泉薄荷仅春夏晴天或多云白天可采，可到茶亭制作松泉清茶，也能与钓到的月湾鲈鱼在咖啡馆熬制香草鱼煲；雨露菇在春秋雨天的白天长出，可制作暖汤。南境潮音贝只在退潮时出现，汐舟与绘溪尤其喜爱。</p><div class="collection-overview"><b>🌊 南境潮汐 · '+(coastTide(W.minute).low?"退潮，可拾贝":"涨潮，等待退潮")+'</b><p>今日退潮 '+coastTide(W.minute).today+' · 明日 '+coastTide(W.minute).tomorrow+'。游戏潮汐不会改变安全步行路线。</p></div>'+gatherView(W).map(v=>{
   const item=ITEMS[v.item],status=v.record?"今日已采集 · 下次开放日恢复":!v.available?v.reason:v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
-  return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow&&v.available?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.available&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
+  return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow&&(v.available||v.id==="shell")?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.available&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
  }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'<div class="actions"><button data-collection-tab="coop">查看月湾灯道共建</button></div></section>';
 }
 async function goGather(id){
  if(!W||busy||playerTraveling()||!Object.hasOwn(GATHER_NODES,id))return;
- const v=GATHER_NODES[id],availability=gatherAvailability(id,W.minute);if(!availability.available){show(availability.reason);return}const path=mapLegalRadiusRoute(W.player,v,3);
+ const v=GATHER_NODES[id],availability=gatherAvailability(id,W.minute);if(!availability.available&&id!=="shell"){show(availability.reason);return}const path=mapLegalRadiusRoute(W.player,v,3);
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已到采集点附近");return}
  const d=path.at(-1);setView("follow");await act("move",d);
 }
@@ -1803,11 +1803,17 @@ function drawGatherNodes(){
   const el=gatherLabels[id],sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
   el.hidden=tab!=="house"||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
   if(!el.hidden){el.style.left="clamp(80px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 80px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"今日已采集":!available?"暂未开放":"可采集");if(el.textContent!==name)el.textContent=name}
+  if(id==="shell"){
+   // The foam line stays in the blocked sea row: only visuals change.
+   const low=coastTide(W.minute).low;
+   for(let tx=40;tx<=48;tx++){const xx=tx*T,yy=40*T;rect(ctx,xx,yy,T,low?12:3,low?"#cdb783":"#6fa9b5");rect(ctx,xx,yy+(low?12:3),T,3,"#d3ece0")}
+  }
   rect(ctx,x+2,y+22,28,8,empty?"#78836b":"#516246");rect(ctx,x+4,y+24,24,4,empty?"#88917a":"#a5cea0");
   if(empty)continue;
   if(id==="wood"){rect(ctx,x+8,y+12,5,12,"#9c6843");rect(ctx,x+12,y+9,6,15,"#c8985a");rect(ctx,x+17,y+13,5,9,"#846148")}
   else if(id==="mushroom"){rect(ctx,x+9,y+13,4,11,"#e7d6a4");rect(ctx,x+4,y+9,14,6,"#a85f62");rect(ctx,x+7,y+7,8,3,"#e2b186");rect(ctx,x+20,y+17,3,7,"#e7d6a4");rect(ctx,x+17,y+13,9,5,"#bd8973");rect(ctx,x+9,y+9,3,2,"#f4d8a2")}
   else if(id==="mint"){rect(ctx,x+12,y+10,4,14,"#45784f");rect(ctx,x+7,y+8,9,5,"#8fdbba");rect(ctx,x+16,y+13,8,5,"#74c591");rect(ctx,x+10,y+4,8,4,"#c2f2ca");rect(ctx,x+7,y+16,7,4,"#9ee0bd")}
+  else if(id==="shell"){rect(ctx,x+7,y+13,20,11,"#aa706f");rect(ctx,x+11,y+8,12,14,"#f2b6a6");rect(ctx,x+7,y+12,20,6,"#f9d9bb");rect(ctx,x+13,y+10,2,12,"#d99589");rect(ctx,x+19,y+10,2,12,"#d99589");rect(ctx,x+12,y+22,10,3,"#eab3a0")}
   else if(id==="fiber"){rect(ctx,x+6,y+17,20,5,"#7c6544");rect(ctx,x+8,y+8,4,12,"#b4c47b");rect(ctx,x+14,y+6,4,14,"#7cc4a1");rect(ctx,x+20,y+10,4,11,"#b8db95");rect(ctx,x+5,y+6,10,4,"#d7ddb0");rect(ctx,x+18,y+7,9,4,"#d7ddb0");rect(ctx,x+7,y+15,18,3,"#d9bb83")}
   else{rect(ctx,x+5,y+15,19,9,"#667d9a");rect(ctx,x+9,y+11,12,12,"#aac4d8");rect(ctx,x+12,y+13,5,3,"#eef7fa")}
   rect(ctx,x+14,y+3,4,6,"#fff0a8");rect(ctx,x+12,y+5,8,2,"#fff0a8");
