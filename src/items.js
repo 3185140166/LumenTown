@@ -227,6 +227,33 @@ function natureView(w){
   entries:NATURE_NOTES.map(s=>({...s,name:MAP_CONFIG.places[s.place].name,record:seen.get(s.id)||null,available:natureCondition(s,w?.minute),near:landmarkNear(w?.player,s.place)}))};
 }
 
+// An optional four-season collection of original town celebrations. Every
+// stamp costs one real item, records an actual visit, and survives future years.
+const SEASON_FAIRS=Object.freeze([
+ Object.freeze({id:"spring",icon:"🌷",name:"春芽花会",place:"plaza",item:"sunroot",tab:"farm"}),
+ Object.freeze({id:"summer",icon:"🌊",name:"夏汐水岸会",place:"harbor",item:"moonbass",tab:"fish"}),
+ Object.freeze({id:"autumn",icon:"🍂",name:"秋实集市",place:"market",item:"starberryTart",tab:"bag"}),
+ Object.freeze({id:"winter",icon:"❄",name:"冬暖炉边会",place:"cafe",item:"riverSoup",tab:"bag"})
+]);
+function fairCondition(id,minute){
+ if(!Number.isSafeInteger(minute)||minute<0)return false;
+ const c=climateAt(minute);return c.season===id&&c.seasonDay>=c.seasonDays-1;
+}
+function fairHistory(player){
+ const seen=new Set(),history=[];
+ for(const r of Array.isArray(player?.seasonFairs)?player.seasonFairs:[]){
+  const spec=r&&SEASON_FAIRS.find(s=>s.id===r.id);
+  if(!spec||seen.has(r.id)||r.item!==spec.item||!fairCondition(r.id,r.at)||!Number.isSafeInteger(r.eventId)||r.eventId<1)continue;
+  seen.add(r.id);history.push({id:r.id,item:r.item,at:r.at,eventId:r.eventId});
+ }
+ return history;
+}
+function fairView(w){
+ const history=fairHistory(w?.player),c=climateAt(w?.minute),seen=new Map(history.map(r=>[r.id,r]));
+ const entries=SEASON_FAIRS.map(s=>({...s,record:seen.get(s.id)||null,open:fairCondition(s.id,w?.minute),near:landmarkNear(w?.player,s.place),held:w?.player?.inventory?.[s.item]||0,placeName:MAP_CONFIG.places[s.place].name}));
+ return {history,entries,count:history.length,total:SEASON_FAIRS.length,current:entries.find(s=>s.id===c.season),daysUntil:Math.max(0,c.seasonDays-1-c.seasonDay)};
+}
+
 // In-game, fictional letters. Fixed original text and conditions grounded in
 // the current player's authenticated game save. No external mail or messages.
 const TOWN_LETTERS=Object.freeze([

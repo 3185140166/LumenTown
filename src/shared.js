@@ -169,6 +169,7 @@ async function publicAction(env,uid,body){
  else if(type==="explore")extra.receipt=explorationAction(w,body);
  else if(type==="tour")extra.receipt=tourAction(w,body);
  else if(type==="nature")extra.receipt=natureAction(w,body);
+ else if(type==="seasonFair")extra.receipt=fairAction(w,body);
  else if(type==="mail")extra.receipt=townMailAction(w,body);
  else if(type==="story")extra.receipt=storyAction(w,body);
  else if(type==="daily")extra.receipt=dailyAction(w,body);

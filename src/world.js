@@ -287,6 +287,21 @@ function natureAction(w,data){
  w.player.natureNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,weather:c.weather,season:c.season}];
  return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(w.player.natureNotes.length===v.total?" · 自然观察家徽章已达成":"");
 }
+// Private seasonal collection: do not mutate shared NPCs, economy or events.
+function fairAction(w,data){
+ const v=fairView(w),s=v.entries.find(s=>s.id===data.id),p=w.player;
+ if(!s||(data.quantity!==undefined&&data.quantity!==1))throw Error("未知四季风物或数量无效。");
+ if(s.record)throw Error("该季风物已登记，不会重复消耗物品。");
+ if(!s.open)throw Error("仅当季第6至7游戏日开放登记。");
+ if(!s.near)throw Error("请先沿可通行路线走到"+s.placeName+" 3 格内。");
+ if(!Number.isSafeInteger(s.held)||s.held<1)throw Error("背包缺少"+ITEMS[s.item].name+" ×1。");
+ const next={...p.inventory};if(--next[s.item]===0)delete next[s.item];
+ const e=event(w,"seasonFair","旅行者在"+s.placeName+"的「"+s.name+"」贡献了"+ITEMS[s.item].name+" ×1，收集四季风物印章。");
+ Object.assign(e,{eventType:"seasonFairCollected",placeId:s.place,itemId:s.item,quantity:1,season:s.id});
+ p.seasonFairs=[...v.history,{id:s.id,item:s.item,at:w.minute,eventId:e.id}];
+ recordCollection(p);p.inventory=next;
+ return "已收录「"+s.name+"」！"+p.seasonFairs.length+"/"+v.total+(p.seasonFairs.length===v.total?" · 四季风物册已集齐":"");
+}
 // Collection is restricted to the fictional post office, reading travels
 // with the player. All records/events enter only that player's save.
 function townMailAction(w,data){
