@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2075,4 +2075,36 @@ test("public scenic reward is personal and atomic under repeated final-stop subm
  assert.equal(tourView(a.world).complete,true);assert.equal(a.world.player.coins,42);assert.equal(tourView(b.world).count,0);assert.equal(b.world.player.coins,30);
  assert.equal(tourView((await call("/api/state","owner")).j.world).count,0);assert.ok(!b.world.events.some(e=>e.kind==="tour"));assert.ok(b.world.visitors.every(v=>!("tour" in v)));
  assert.equal(a.model.globalUsed,0);assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),raw);
+});
+
+test("nature field guide requires actual reachable location and current clock/weather, records once and no coin reward",()=>{
+ const w=initialWorld();const entry=id=>natureView(w).entries.find(x=>x.id===id);
+ assert.equal(natureView(w).count,0);assert.equal(entry("pond-light").available,true);assert.equal(entry("pond-light").near,false);
+ assert.throws(()=>natureAction(w,{id:"pond-light",x:12,y:16,minute:480}),/3 格内/);
+ movePlayer(w,{x:12,y:16});const seq=w.seq;natureAction(w,{id:"pond-light",reward:999});assert.equal(w.seq,seq+1);
+ const v=natureView(w),e=w.events.find(x=>x.eventType==="natureObserved");assert.equal(v.count,1);assert.equal(e.placeId,"pond");assert.equal(e.weather,"clear");assert.equal(e.season,"spring");assert.equal(v.history[0].eventId,e.id);
+ natureAction(w,{id:"pond-light"});assert.equal(w.seq,seq+1);assert.equal(w.player.coins,30);
+ movePlayer(w,{x:6,y:25});assert.throws(()=>natureAction(w,{id:"park-rain",minute:1920,weather:"rain"}),/条件/);
+ assert.equal(natureView(w).count,1);assert.equal(navigationFixture().classifyLifeEvent(e,false).scope,"mine");
+});
+test("all five observations use exclusive seasonal clock boundaries and survive history rotation",()=>{
+ const w=initialWorld();
+ movePlayer(w,{x:12,y:16});w.minute=1140;assert.throws(()=>natureAction(w,{id:"pond-light"}),/条件/);w.minute=360;natureAction(w,{id:"pond-light"});
+ movePlayer(w,{x:6,y:25});w.minute=1440+720;natureAction(w,{id:"park-rain"});w.minute=21*1440+720;natureAction(w,{id:"park-snow"});
+ movePlayer(w,{x:43,y:31});w.minute=28*1440+660;assert.throws(()=>natureAction(w,{id:"meadow-morning"}),/条件/);w.minute=28*1440+600;natureAction(w,{id:"meadow-morning"});
+ movePlayer(w,{x:32,y:28});w.minute=28*1440+1139;assert.throws(()=>natureAction(w,{id:"observatory-stars"}),/条件/);w.minute=28*1440+1140;natureAction(w,{id:"observatory-stars"});
+ w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.equal(natureView(restored).complete,true);assert.equal(natureView(restored).history.length,5);assert.equal(restored.player.coins,30);assert.equal(explorationView(restored).count,0);
+ restored.player.natureNotes.push({id:"park-rain",at:480,eventId:999});assert.equal(natureView(restored).count,5);
+ const malformed=initialWorld();malformed.player.natureNotes=[{id:"park-snow",at:480,eventId:10}];assert.equal(natureView(malformed).count,0);
+});
+test("public nature observations are isolated and duplicate concurrent request grants one record only",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const raw=await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first();
+ a=(await call("/api/action","owner",body(a,"move",{x:12,y:16}))).j;
+ const req=body(a,"nature",{id:"pond-light"}),rs=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(natureView(a.world).count,1);assert.equal(natureView(b.world).count,0);assert.equal(a.world.player.coins,30);
+ assert.ok(!b.world.events.some(e=>e.kind==="nature"));assert.ok(b.world.visitors.every(v=>!("natureNotes" in v)));assert.equal(natureView((await call("/api/state","owner")).j.world).count,0);assert.equal(a.model.globalUsed,0);
+ assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),raw);
 });

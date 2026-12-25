@@ -202,6 +202,18 @@ function tourAction(w,data){
  if(completed)player.coins+=v.reward;
  return completed?"水岸漫游全部完成！获得 "+v.reward+" 星币。":"已记录第 "+(v.count+1)+" / "+v.total+" 站："+v.next.name;
 }
+// Record a real in-game position, weather and clock; no synthetic historical entries.
+function natureAction(w,data){
+ const v=natureView(w),s=v.entries.find(s=>s.id===data.id);
+ if(!s)throw Error("未知自然观察记录。");
+ if(s.record)return "这项观察已经收录，不会重复登记。";
+ if(!s.near)throw Error("请先沿可通行路线走到"+s.name+" 3 格内。");
+ if(!s.available)throw Error("现在不符合观察条件："+s.hint+"。");
+ const c=climateAt(w.minute),e=event(w,"nature","旅行者在"+s.name+"记录了「"+s.title+"」 · "+c.seasonName+" · "+c.weatherName+"。");
+ Object.assign(e,{eventType:"natureObserved",observationId:s.id,placeId:s.place,weather:c.weather,season:c.season});
+ w.player.natureNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,weather:c.weather,season:c.season}];
+ return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(w.player.natureNotes.length===v.total?" · 自然观察家徽章已达成":"");
+}
 // Collection is restricted to the fictional post office, reading travels
 // with the player. All records/events enter only that player's save.
 function townMailAction(w,data){

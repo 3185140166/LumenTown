@@ -141,6 +141,35 @@ function tourView(w){
   stops:SCENIC_TOUR.stops.map((s,i)=>({...s,name:MAP_CONFIG.places[s.id].name,record:history[i]||null}))};
 }
 
+// A field guide of five original, weather/time-gated scenic observations.
+// These are simulated scenery notes, not sightings of real animals.
+const NATURE_NOTES=Object.freeze([
+ Object.freeze({id:"pond-light",place:"pond",icon:"☀",title:"晴日水波",weather:"clear",from:360,to:1140,hint:"晴天 06:00–19:00",note:"日光映在池塘水面，水波与绿岸形成明亮的画面。"}),
+ Object.freeze({id:"park-rain",place:"park",icon:"🌧",title:"雨中银杏",weather:"rain",from:360,to:1140,hint:"雨天 06:00–19:00",note:"雨幕落在银杏小径，树叶与石径显得格外湿润。"}),
+ Object.freeze({id:"park-snow",place:"park",icon:"❄",title:"雪中银杏",weather:"snow",from:360,to:1140,hint:"雪天 06:00–19:00",note:"雪色覆盖银杏公园的草地与小径，南岸安静下来。"}),
+ Object.freeze({id:"meadow-morning",place:"meadow",icon:"🌼",title:"晨风花影",weather:["clear","cloud"],from:360,to:660,hint:"晴天或多云 06:00–11:00",note:"清晨的花径铺满柔和色彩，沿小路慢慢走，记录这一刻。"}),
+ Object.freeze({id:"observatory-stars",place:"observatory",icon:"✦",title:"晴夜星空",weather:"clear",from:1140,to:360,hint:"晴天 19:00–次日06:00",note:"晴朗夜空与观星台的剪影相映，适合记下一页观星笔记。"})
+]);
+function natureCondition(spec,minute){
+ if(!spec||!Number.isSafeInteger(minute)||minute<0)return false;
+ const c=climateAt(minute),m=minute%1440,weather=Array.isArray(spec.weather)?spec.weather:[spec.weather];
+ return weather.includes(c.weather)&&(spec.from<spec.to?m>=spec.from&&m<spec.to:m>=spec.from||m<spec.to);
+}
+function natureHistory(player){
+ const rows=Array.isArray(player?.natureNotes)?player.natureNotes:[],seen=new Set(),history=[];
+ for(const r of rows){
+  const spec=r&&NATURE_NOTES.find(s=>s.id===r.id);
+  if(!spec||seen.has(r.id)||!Number.isSafeInteger(r.eventId)||r.eventId<1||!natureCondition(spec,r.at))continue;
+  const c=climateAt(r.at);seen.add(r.id);history.push({id:r.id,at:r.at,eventId:r.eventId,weather:c.weather,season:c.season});
+ }
+ return history;
+}
+function natureView(w){
+ const history=natureHistory(w?.player),seen=new Map(history.map(r=>[r.id,r]));
+ return {count:history.length,total:NATURE_NOTES.length,complete:history.length===NATURE_NOTES.length,history,
+  entries:NATURE_NOTES.map(s=>({...s,name:MAP_CONFIG.places[s.place].name,record:seen.get(s.id)||null,available:natureCondition(s,w?.minute),near:landmarkNear(w?.player,s.place)}))};
+}
+
 // In-game, fictional letters. Fixed original text and conditions grounded in
 // the current player's authenticated game save. No external mail or messages.
 const TOWN_LETTERS=Object.freeze([

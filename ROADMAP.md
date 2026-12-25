@@ -106,3 +106,5 @@
 - **v0.47.0 水岸漫游三站**：参考 [Flare 任务状态及探索奖励](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)，原创有序实际到访、事件时间进度与一次性奖励；与地标图鉴独立，公共角色并发及私人记录隔离。163项测试与真实浏览器三站跨桥、刷新验证。下一步丰富景点的可玩小活动或居民专属故事。
 
 - **v0.47.1 开源贡献者验证**：参考 [AI Town 本地运行说明](https://github.com/a16z-infra/ai-town/blob/main/README.md)，明确本地免费预览与真实生产认证的差异，去除构建 Bash 依赖、默认安全回环监听、全新无密钥 HTTP smoke 和公开仓库只读离线 CI。164项本地测试。下一轮继续玩家可见玩法，例如居民故事或景点活动。
+
+- **v0.48.0 自然观察手册**：参考 [CALMQUEST](https://github.com/dkiplikurniawan/calmquest) 的低压力自然探索思路，原创基于实际时段、天气与地标位置的五种景象日志，地点与探索入口、长期收集、零额外请求，167项测试和真实浏览器跨日雨天验证。下一步丰富居民专属故事或角色个性与生活目标。
