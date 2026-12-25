@@ -177,8 +177,9 @@ function layoutHarness({wide=true,loaded=true,storedFlow=false,storedFeed=false}
  const content={scrollTop:1337},frame={getBoundingClientRect:()=>({top:200,bottom:700}),scrollIntoView:o=>calls.push(o)};
  const head={getBoundingClientRect:()=>({bottom:145})},pane={getBoundingClientRect:()=>({top:88,bottom:890}),querySelector:s=>s===".mapframe"?frame:head};
  const strip={scrollLeft:0,getBoundingClientRect:()=>({left:875,right:1338}),querySelector:()=>({getBoundingClientRect:()=>({left:1350,right:1410})})},resident={querySelector:()=>strip};
+ const tabNodes=[["people","residents"],["house","living"],["coop","multiplayer"]].map(([tab,group])=>({dataset:{tab,group},classList:{toggle(){}},setAttribute(){}}));
  const ctx=vm.createContext({W:loaded?{}:null,tab:"people",worldMode:"private",renderPanel(){},pollPresence(){},pollPublicChat(){},window:{matchMedia:()=>({matches:wide})},
-  sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},document:{body:{classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k)}},querySelectorAll:()=>[]},
+  sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},document:{body:{classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k)}},querySelectorAll:s=>s==="[data-tab]"?tabNodes:[]},
   $:id=>({layoutToggle:button,feedToggle:feed,content,mapPane:pane,residentPanel:resident})[id]
  });
  vm.runInContext(code,ctx);return {ctx,run:s=>vm.runInContext(s,ctx),classes,storage,calls,buttonAttrs,feedAttrs,button,feed,content,frame,strip};
@@ -194,7 +195,7 @@ test("actual desktop controller reveals clipped map frame only on demand and res
  const h=layoutHarness();h.run("revealMapForMove()");assert.equal(h.calls.length,0);
  h.frame.getBoundingClientRect=()=>({top:60,bottom:660});h.run("revealMapForMove()");assert.equal(h.calls.length,1);assert.equal(h.calls[0].block,"nearest");
  h.run('setTab("people")');assert.equal(h.content.scrollTop,1337);
- h.run('setTab("house")');assert.equal(h.content.scrollTop,0);assert.equal(h.strip.scrollLeft,78);
+ h.run('setTab("house")');assert.equal(h.content.scrollTop,0);assert.equal(h.strip.scrollLeft,0);
  h.run("applyDesktopLayout(true)");h.content.scrollTop=500;h.run('setTab("coop");revealMapForMove()');assert.equal(h.content.scrollTop,500);assert.equal(h.calls.length,1);
 });
 test("desktop independent scroll styles are scoped to nonpending wide layout, with aspect-safe map and accessible controls",()=>{
@@ -204,4 +205,37 @@ test("desktop independent scroll styles are scoped to nonpending wide layout, wi
  assert.match(html,/body:not\(\.world-pending\):not\(\.desktop-flow\)>main>#mapPane\{[^}]*overflow-y:auto/);
  assert.match(html,/body:not\(\.world-pending\):not\(\.desktop-flow\) #content,body:not\(\.world-pending\):not\(\.desktop-flow\) #worldFeedBody\{[^}]*overflow-y:auto/);
  assert.match(html,/\.world-pending main>\.panel/);assert.match(html,/canvas\{width:100%;height:auto;/);assert.match(html,/aria-controls="worldFeedBody"/);assert.match(html,/id="content" tabindex="0" role="region"/);
+});
+
+test("every playable panel has exactly one discoverable category, including previously nested exploration pages",()=>{
+ const markup=readFileSync("src/index.html","utf8");
+ const groups=[...markup.matchAll(/data-tab-group="([^"]+)"/g)].map(m=>m[1]);
+ const entries=[...markup.matchAll(/data-tab="([^"]+)" data-group="([^"]+)"/g)].map(m=>[m[1],m[2]]);
+ const expected=["people","schedule","needs","relations","memory","quests","mail","journal","bag","farm","fish","market","house","explore","place","collection","aquarium","witness","nature","fair","players","coop"];
+ assert.equal(new Set(groups).size,5);assert.equal(entries.length,expected.length);
+ assert.deepEqual(entries.map(e=>e[0]).sort(),expected.sort());
+ assert.ok(entries.every(([,g])=>groups.includes(g)));
+ for(const group of groups)assert.ok(entries.some(([,g])=>g===group));
+ assert.equal((markup.match(/data-tab="[^"]+" data-group="[^"]+" aria-pressed="true"/g)||[]).length,1);
+});
+
+test("category navigation remembers each last panel and follows cross-category shortcuts without stale selection",()=>{
+ const markup=readFileSync("src/index.html","utf8");
+ const make=dataset=>({dataset,hidden:false,active:false,pressed:null,classList:{toggle(_key,value){this.owner.active=value}},setAttribute(_key,value){this.pressed=value}});
+ const tabs=[...markup.matchAll(/data-tab="([^"]+)" data-group="([^"]+)"/g)].map(m=>make({tab:m[1],group:m[2]}));
+ const groups=[...markup.matchAll(/data-tab-group="([^"]+)"/g)].map(m=>make({tabGroup:m[1]}));
+ for(const b of [...tabs,...groups])b.classList.owner=b;
+ const panel={scrollTop:45};let renders=0,polls=0;
+ const context=vm.createContext({tab:"people",desktopSplitLayout:()=>true,document:{querySelectorAll:s=>s==="[data-tab]"?tabs:groups},$:()=>panel,renderPanel:()=>renders++,pollPresence:()=>polls++,pollPublicChat:()=>polls++});
+ vm.runInContext(piece("const lastCategoryTab=","function renderClimate()"),context);
+ const run=s=>vm.runInContext(s,context);
+ const check=(id,group)=>{assert.equal(run("tab"),id);assert.deepEqual(tabs.filter(t=>!t.hidden).map(t=>t.dataset.group),tabs.filter(t=>t.dataset.group===group).map(()=>group));assert.deepEqual(tabs.filter(t=>t.active&&t.pressed==="true").map(t=>t.dataset.tab),[id]);assert.deepEqual(groups.filter(g=>g.active&&g.pressed==="true").map(g=>g.dataset.tabGroup),[group]);};
+ run('syncTabSelection(tab)');check("people","residents");
+ run('setTab("nature")');check("nature","discover");assert.equal(panel.scrollTop,0);
+ run('setCategory("residents")');check("people","residents");
+ run('setTab("schedule");setCategory("discover")');check("nature","discover");
+ run('setCategory("residents")');check("schedule","residents");
+ run('setCategory("multiplayer")');check("players","multiplayer");assert.equal(polls,2);
+ run('setTab("witness")');check("witness","discover");
+ const count=renders;run('setTab("no-such-panel");setCategory("no-such-category")');check("witness","discover");assert.equal(renders,count);
 });

@@ -284,17 +284,25 @@ function revealMapForMove(){
  const pane=$("mapPane"),frame=pane.querySelector(".mapframe"),box=frame.getBoundingClientRect(),area=pane.getBoundingClientRect(),head=pane.querySelector(".panelhead")?.getBoundingClientRect();
  if(box.top<(head?.bottom??area.top)+2||box.bottom>area.bottom-2)frame.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
 }
-function keepActiveTabVisible(){
- if(!desktopSplitLayout())return;
- const strip=$("residentPanel").querySelector(".tabs"),button=strip?.querySelector(".active");
- if(!button)return;
- const a=strip.getBoundingClientRect(),b=button.getBoundingClientRect();
- if(b.left<a.left)strip.scrollLeft-=a.left-b.left+6;
- else if(b.right>a.right)strip.scrollLeft+=b.right-a.right+6;
+// One category is visible at a time; shortcuts and map links use the same
+// selection path, so the highlighted category always matches actual content.
+const lastCategoryTab=new Map();
+function syncTabSelection(name){
+ const buttons=[...document.querySelectorAll("[data-tab]")],target=buttons.find(b=>b.dataset.tab===name);
+ if(!target)return false;
+ const group=target.dataset.group;lastCategoryTab.set(group,name);
+ for(const b of buttons){const active=b===target;b.hidden=b.dataset.group!==group;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active))}
+ for(const b of document.querySelectorAll("[data-tab-group]")){const active=b.dataset.tabGroup===group;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active))}
+ return true;
+}
+function setCategory(group){
+ const entries=[...document.querySelectorAll("[data-tab]")].filter(b=>b.dataset.group===group);
+ if(!entries.length)return;
+ const saved=lastCategoryTab.get(group);setTab(entries.find(b=>b.dataset.tab===saved)?.dataset.tab||entries[0].dataset.tab);
 }
 function setTab(name){
- const changed=tab!==name;tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();
- if(changed&&desktopSplitLayout()){$("content").scrollTop=0;keepActiveTabVisible()}
+ const changed=tab!==name;if(!syncTabSelection(name))return;tab=name;renderPanel();
+ if(changed&&desktopSplitLayout())$("content").scrollTop=0;
  if(tab==="players"){pollPresence();pollPublicChat()}
 }
 function renderClimate(){
@@ -1325,6 +1333,8 @@ window.addEventListener("pagehide",()=>{worldPageSuspended=true;clearWorldLoadRe
 window.addEventListener("pageshow",e=>{worldPageSuspended=false;if(e.persisted)visibleWorldResume()});
 $("addNpc").onclick=()=>{$("creationPrivacy").textContent=worldMode==="public"?"公共居民的名字和性格对其他玩家可见。请使用虚构设定，不要填写个人隐私信息。":"个人小镇居民仅你可见。";$("newDialog").showModal()};$("cancelNew").onclick=()=>$("newDialog").close();$("newForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),ok=await act("create",{name:f.get("name"),personality:f.get("personality")});if(ok){$("newDialog").close();e.target.reset()}};
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+document.querySelectorAll("[data-tab-group]").forEach(b=>b.onclick=()=>setCategory(b.dataset.tabGroup));
+syncTabSelection(tab);
 /* Pixel world, all art is drawn locally from original geometric primitives. */
 function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
 function rnd(x,y){let z=(x*92837111+y*689287499)>>>0;z=(z^(z>>>13))*1274126177;return ((z^(z>>>16))>>>0)%1000/1000}
@@ -1930,5 +1940,5 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("keyup",e=>stopDirection(e.key.toLowerCase()));
 window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
 setInterval(keyboardTick,105);
-applyDesktopLayout(desktopFlow);applyFeedLayout(feedCollapsed);$("feedToggle").onclick=()=>applyFeedLayout(!feedCollapsed,{persist:true});$("layoutToggle").onclick=()=>{applyDesktopLayout(!desktopFlow,{persist:true});if(desktopSplitLayout()){revealMapForMove();keepActiveTabVisible()}};
+applyDesktopLayout(desktopFlow);applyFeedLayout(feedCollapsed);$("feedToggle").onclick=()=>applyFeedLayout(!feedCollapsed,{persist:true});$("layoutToggle").onclick=()=>{applyDesktopLayout(!desktopFlow,{persist:true});if(desktopSplitLayout()){revealMapForMove()}};
 animate();loadPendingWorld();
