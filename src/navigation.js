@@ -226,8 +226,10 @@ const PLACE_GUIDES=Object.freeze({
  observatory:{icon:"🔭",desc:"夜铃整理星图和观星日记的地方。",services:[["quests","月光标本故事","找夜铃接取故事，收集月光花并制作标本"]]},
  atelier:{icon:"🎨",desc:"绘溪的画室；获得画室印章后可解锁一封游戏来信。",services:[["mail","查看游戏信箱","领取已解锁的游戏内来信需前往邮局"]]},
  postoffice:{icon:"✉️",desc:"小邮负责整理邮件的星光邮局。",services:[["mail","游戏信箱","到邮局附近领取已解锁的来信"]]},
- meadow:{icon:"🌼",desc:"南部花径的开放草地，适合漫步和旅行盖章。",services:[["explore","旅行图鉴","收集全镇17处地标印章"]]},
- tea:{icon:"🍵",desc:"南部树林里的茶亭，有常驻茶具与免费清泉。",services:[["teaRecipe","冲泡星莓茶","带1颗星莓到茶亭，用真实库存制作"]]}
+ meadow:{icon:"🌼",desc:"南部花径的开放草地，适合漫步和旅行盖章。",services:[["explore","旅行图鉴","收集全镇地标印章"]]},
+ tea:{icon:"🍵",desc:"南部树林里的茶亭，有常驻茶具与免费清泉。",services:[["teaRecipe","冲泡星莓茶","带1颗星莓到茶亭，用真实库存制作"]]},
+ spring:{icon:"💧",desc:"东境松林中的清泉，绕过岩池沿石径进入，晨间光线最美。",services:[["nature","自然观察手册","晴天或多云清晨收录松泉晨光"],["explore","旅行图鉴","真实抵达后收集松语泉印章"]]},
+ forest:{icon:"🎐",desc:"新东境南岸的风铃林地，穿过第四座木桥或沿花径前往。",services:[["nature","自然观察手册","晴天或多云白天收录林间风铃"],["explore","旅行图鉴","真实抵达后收集风铃林地印章"]]}
 });
 function placeBuildingAt(x,y){
  if(!Number.isInteger(x)||!Number.isInteger(y)||mapPassable(x,y))return null;

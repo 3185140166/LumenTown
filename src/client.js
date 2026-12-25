@@ -489,7 +489,7 @@ function natureCard(s,guide=false){
 function natureHTML(place=null){
  const v=natureView(W),entries=place?v.entries.filter(s=>s.place===place):v.entries;if(!entries.length)return "";
  const c=climateAt(W.minute);
- return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 已达成！":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
+ return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 东境扩展已集齐！":v.classicComplete?"🏅 自然观察家 · 已达成！东境新增两项尚待收录。":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。收录经典5项获得徽章。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
 }
 function placeGuideHTML(){
  const g=placeGuide(W,guidePlace);if(!g)return '<div class="empty">暂无有效地标</div>';
@@ -516,7 +516,7 @@ function explorationHTML(){
   const stamps=a.entries.map(e=>'<article class="passport-stamp '+(e.stamp?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+(e.stamp?"✓":"✧")+'</span><div><b>'+esc(e.name)+'</b><p>'+(e.stamp?'已盖章 · '+esc(dt(e.stamp.at))+' · 事件 #'+e.stamp.eventId:e.near?"已经靠近 · 可盖章":"尚未盖章 · 相距 "+e.distance+" 格")+'</p></div><div class="actions">'+(e.stamp?'<span class="pill">已收藏</span>':'<button data-explore-go="'+e.id+'" '+(disabled||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-explore-stamp="'+e.id+'" '+(disabled||!e.near?"disabled":"")+' aria-label="为'+esc(e.name)+'盖章">盖章</button>')+'<button data-place-guide="'+e.id+'" aria-label="查看'+esc(e.name)+'详情">地点详情</button>'+(e.id==="tea"?'<button data-tea-recipe>查看星莓茶配方</button>':'')+'</div></article>').join("");
   return '<section class="explore-section"><div class="passport-area-header"><h3>'+a.icon+' '+esc(a.name)+'</h3><span class="pill">'+a.count+'/'+a.total+(a.count===a.total?" ✓":"")+'</span></div><div class="passport-list">'+stamps+'</div></section>';
  }).join("");
- return tourHTML()+'<section class="collection-overview"><div class="row"><b>🌷 四季风物册 '+fairView(W).count+'/4</b><button data-collection-tab="fair">查看四季风物册</button></div><small>每季末的限定活动，实地贡献特产收集纪念印章。</small></section><section class="collection-overview"><div class="row"><b>🌿 自然观察 '+natureView(W).count+'/'+natureView(W).total+'</b><button data-collection-tab="nature">打开自然观察手册</button></div><small>晴天、雨天、雪天与清晨夜晚的不同小镇景象。</small></section><section class="collection-overview"><span class="eyebrow">个人旅行档案</span><h3>星灯旅行图鉴</h3><p>已收集 '+passport.count+' / '+passport.total+' 枚地标印章 · 区域 '+passport.completedAreas+'/3</p><div class="farm-progress" role="progressbar" aria-label="地标印章进度" aria-valuenow="'+passport.count+'" aria-valuemin="0" aria-valuemax="'+passport.total+'"><i style="width:'+Math.round(passport.count/passport.total*100)+'%"></i></div><small>'+ (passport.complete?"🏅 全镇漫游者 · 已达成！":"到地标 3 个可通行格内，点击盖章；集齐所有地点，获得「全镇漫游者」纪念徽章。")+'</small></section><div class="passport-filter" role="group" aria-label="地标区域">'+buttons+'</div>'+groups+'<p class="tiny">印章属于当前旅行者，公共/个人小镇分别记录。没有星币奖励、不消耗 API；旧档不会自动补记以前的旅行。</p>';
+ return tourHTML()+'<section class="collection-overview"><div class="row"><b>🌷 四季风物册 '+fairView(W).count+'/4</b><button data-collection-tab="fair">查看四季风物册</button></div><small>每季末的限定活动，实地贡献特产收集纪念印章。</small></section><section class="collection-overview"><div class="row"><b>🌿 自然观察 '+natureView(W).count+'/'+natureView(W).total+'</b><button data-collection-tab="nature">打开自然观察手册</button></div><small>晴天、雨天、雪天与清晨夜晚的不同小镇景象。</small></section><section class="collection-overview"><span class="eyebrow">个人旅行档案</span><h3>星灯旅行图鉴</h3><p>已收集 '+passport.count+' / '+passport.total+' 枚地标印章 · 区域 '+passport.completedAreas+'/'+passport.areas.length+'</p><div class="farm-progress" role="progressbar" aria-label="地标印章进度" aria-valuenow="'+passport.count+'" aria-valuemin="0" aria-valuemax="'+passport.total+'"><i style="width:'+Math.round(passport.count/passport.total*100)+'%"></i></div><small>'+ (passport.complete?"🏅 全镇漫游者 · 东境扩展已集齐！":passport.classicComplete?"🏅 全镇漫游者 · 已达成！东境新印章待探索。":"到地标 3 个可通行格内盖章；集齐经典17处地点获得全镇漫游者徽章，另有东境2处印章。")+'</small></section><div class="passport-filter" role="group" aria-label="地标区域">'+buttons+'</div>'+groups+'<p class="tiny">印章属于当前旅行者，公共/个人小镇分别记录。没有星币奖励、不消耗 API；旧档不会自动补记以前的旅行。</p>';
 }
 async function goExplore(place){
  if(!W||busy||playerTraveling()||!Object.hasOwn(sites,place))return;
@@ -1046,6 +1046,26 @@ for(const [x,y] of [[39,2],[47,2],[47,9],[39,12],[47,17],[40,25],[47,25],[40,32]
 for(const [x,y] of [[40,8],[47,16],[40,29],[46,33],[7,33],[14,33],[19,34],[26,34],[35,34]]){
  const xx=x*T,yy=y*T;rect(ctx,xx+4,yy+14,24,7,"#704f3b");rect(ctx,xx+4,yy+8,24,5,"#c29564");rect(ctx,xx+6,yy+21,3,5,"#4f483c");rect(ctx,xx+22,yy+21,3,5,"#4f483c");
 }
+// Eastern forest: original stone spring, pines, wildflower border and wind chime clearing.
+for(let x=49;x<=58;x++)for(let y=1;y<=34;y++){
+ if(pathTile(x,y)||y===21||y===22)continue;
+ const xx=x*T,yy=y*T;
+ if(!mapPassable(x,y)&&!(x>=53&&x<=56&&y>=6&&y<=8)){
+  rect(ctx,xx,yy,T,T,land.leaf[0]);tree(xx,yy-7);continue;
+ }
+ if(x>=53&&x<=56&&y>=6&&y<=8){
+  rect(ctx,xx,yy,T,T,"#738c82");const l=x===53?5:0,r=x===56?5:0,t=y===6?5:0,b=y===8?5:0;rect(ctx,xx+l,yy+t,T-l-r,T-t-b,"#3c7f92");rect(ctx,xx+6,yy+8,20,2,"#9fd1cd");
+  if(rnd(x,y)>.45)rect(ctx,xx+11,yy+20,12,2,"#b8e8df");continue;
+ }
+ if(rnd(x,y)<.30&&!(x===54&&(y===10||y===29)))tree(xx,yy-8);
+ else if(rnd(x,y)<.72){for(let k=0;k<3;k++){rect(ctx,xx+6+k*6,yy+12+(k%2)*5,3,4,["#e9cf93","#b5d4d2","#d9b8e9"][k]);rect(ctx,xx+7+k*6,yy+16+(k%2)*5,1,4,land.tuft)}}
+}
+const sx=54*T+16,sy=9*T+8;
+rect(ctx,sx-29,sy-10,58,15,"#506c68");rect(ctx,sx-24,sy-9,48,6,"#afc0ad");rect(ctx,sx-9,sy-10,18,26,"#81bfc4");rect(ctx,sx-6,sy-6,12,18,"#b4dcd5");
+const wx=54*T+16,wy=28*T+16;
+rect(ctx,wx-40,wy+12,80,12,"#9caa7a");rect(ctx,wx-32,wy-25,5,45,"#795b42");rect(ctx,wx+27,wy-25,5,45,"#795b42");rect(ctx,wx-34,wy-28,68,7,"#b18a63");
+for(const [k,h] of [[-19,14],[-8,20],[3,12],[14,18]]){rect(ctx,wx+k,wy-21,1,8,"#f0dfb8");rect(ctx,wx+k-1,wy-13,4,h,"#b4dcd5");rect(ctx,wx+k,wy-13,1,h,"#f2faf0")}
+rect(ctx,wx-6,wy+9,12,4,"#ceb37e");
 for(const [x,y] of [[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28],[44,8],[43,16],[42,20],[42,23],[43,31],[11,34]]){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
@@ -1085,7 +1105,7 @@ function updateMapLabels(){
   }
  }
 }
-const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",resident:"viewResident"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与茶亭",resident:"居民观察模式"};
+const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",resident:"viewResident"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与茶亭",forest:"东境森林与松语泉",resident:"居民观察模式"};
 function setView(view){
  if(!VIEW_BUTTONS[view])return;
  if(view==="resident"){if(!W?.npcs.some(n=>n.id===selected))return;observedNPC=selected}else observedNPC=null;
@@ -1158,9 +1178,9 @@ $("eventMapClear").onclick=clearLifeEvent;
 $("eventMapGo").onclick=()=>{if(!W||!eventPin||busy||playerTraveling()||heldKeys.size)return;const route=currentEventRoute();if(!route?.path.length)return;setView("follow");act("move",route.destination)};
 function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id===observedNPC),p=actor?(renderPos[actor.id]||{x:actor.x*T+16,y:actor.y*T+16}):renderPos.player||(W?{x:W.player.x*T+16,y:W.player.y*T+16}:{x:12*T+16,y:10*T+16});
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
- else if(mapView==="east"||mapView==="south"){
-  const east=mapView==="east",scale=east ? .85 : .65,x=(east?43:27.5)*T,y=(east?10.5:31)*T;
-  camera={x:clamp(x-canvas.width/scale/2,0,ground.width-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
+ else if(["east","south","forest"].includes(mapView)){
+  const east=mapView==="east",forest=mapView==="forest",scale=forest ? .70 : east ? .85 : .65,x=(forest?54:east?43:27.5)*T,y=(forest?19.5:east?10.5:31)*T;
+  camera={x:clamp(x-canvas.width/scale/2,0,(forest?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
  }else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}

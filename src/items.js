@@ -154,7 +154,8 @@ function starterView(w){
 const EXPLORATION_AREAS=Object.freeze([
  Object.freeze({id:"center",name:"旧城生活区",icon:"🏘️",places:Object.freeze(["plaza","library","cafe","garden","cottage","pond"])}),
  Object.freeze({id:"east",name:"东部生活区",icon:"🎨",places:Object.freeze(["market","workshop","bakery","orchard","atelier","postoffice"])}),
- Object.freeze({id:"south",name:"南部花径",icon:"🌿",places:Object.freeze(["park","harbor","observatory","meadow","tea"])})
+ Object.freeze({id:"south",name:"南部花径",icon:"🌿",places:Object.freeze(["park","harbor","observatory","meadow","tea"])}),
+ Object.freeze({id:"forest",name:"东境森林",icon:"🌲",places:Object.freeze(["spring","forest"])})
 ]);
 function explorationHistory(player){
  const entries=Array.isArray(player?.exploration)?player.exploration:[],found=new Map();
@@ -178,7 +179,7 @@ function explorationView(w){
   return {...area,entries,count:entries.filter(e=>e.stamp).length,total:entries.length};
  });
  const total=areas.reduce((sum,a)=>sum+a.total,0),count=areas.reduce((sum,a)=>sum+a.count,0);
- return {areas,total,count,complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
+ return {areas,total,count,classicComplete:areas.filter(a=>a.id!=="forest").every(a=>a.count===a.total),complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
 }
 
 // A fixed, one-time scenic route. Completing a stamp alone does not advance it.
@@ -202,14 +203,16 @@ function tourView(w){
   stops:SCENIC_TOUR.stops.map((s,i)=>({...s,name:MAP_CONFIG.places[s.id].name,record:history[i]||null}))};
 }
 
-// A field guide of five original, weather/time-gated scenic observations.
+// A field guide of original, weather/time-gated scenic observations.
 // These are simulated scenery notes, not sightings of real animals.
 const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"pond-light",place:"pond",icon:"☀",title:"晴日水波",weather:"clear",from:360,to:1140,hint:"晴天 06:00–19:00",note:"日光映在池塘水面，水波与绿岸形成明亮的画面。"}),
  Object.freeze({id:"park-rain",place:"park",icon:"🌧",title:"雨中银杏",weather:"rain",from:360,to:1140,hint:"雨天 06:00–19:00",note:"雨幕落在银杏小径，树叶与石径显得格外湿润。"}),
  Object.freeze({id:"park-snow",place:"park",icon:"❄",title:"雪中银杏",weather:"snow",from:360,to:1140,hint:"雪天 06:00–19:00",note:"雪色覆盖银杏公园的草地与小径，南岸安静下来。"}),
  Object.freeze({id:"meadow-morning",place:"meadow",icon:"🌼",title:"晨风花影",weather:["clear","cloud"],from:360,to:660,hint:"晴天或多云 06:00–11:00",note:"清晨的花径铺满柔和色彩，沿小路慢慢走，记录这一刻。"}),
- Object.freeze({id:"observatory-stars",place:"observatory",icon:"✦",title:"晴夜星空",weather:"clear",from:1140,to:360,hint:"晴天 19:00–次日06:00",note:"晴朗夜空与观星台的剪影相映，适合记下一页观星笔记。"})
+ Object.freeze({id:"observatory-stars",place:"observatory",icon:"✦",title:"晴夜星空",weather:"clear",from:1140,to:360,hint:"晴天 19:00–次日06:00",note:"晴朗夜空与观星台的剪影相映，适合记下一页观星笔记。"}),
+ Object.freeze({id:"spring-mist",place:"spring",icon:"💧",title:"松泉晨光",weather:["clear","cloud"],from:360,to:660,hint:"晴天或多云 06:00–11:00",note:"清泉从松林石壁间涌出，清晨的光映在泉水上。"}),
+ Object.freeze({id:"forest-chimes",place:"forest",icon:"🎐",title:"林间风铃",weather:["clear","cloud"],from:360,to:1140,hint:"晴天或多云 06:00–19:00",note:"林间木架上的风铃与花草相映，树影随风摇曳。"})
 ]);
 function natureCondition(spec,minute){
  if(!spec||!Number.isSafeInteger(minute)||minute<0)return false;
@@ -227,7 +230,7 @@ function natureHistory(player){
 }
 function natureView(w){
  const history=natureHistory(w?.player),seen=new Map(history.map(r=>[r.id,r]));
- return {count:history.length,total:NATURE_NOTES.length,complete:history.length===NATURE_NOTES.length,history,
+ return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.filter(s=>s.place!=="spring"&&s.place!=="forest").every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
   entries:NATURE_NOTES.map(s=>({...s,name:MAP_CONFIG.places[s.place].name,record:seen.get(s.id)||null,available:natureCondition(s,w?.minute),near:landmarkNear(w?.player,s.place)}))};
 }
 

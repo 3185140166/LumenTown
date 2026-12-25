@@ -320,7 +320,7 @@ function natureAction(w,data){
  const c=climateAt(w.minute),e=event(w,"nature","旅行者在"+s.name+"记录了「"+s.title+"」 · "+c.seasonName+" · "+c.weatherName+"。");
  Object.assign(e,{eventType:"natureObserved",observationId:s.id,placeId:s.place,weather:c.weather,season:c.season});
  w.player.natureNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,weather:c.weather,season:c.season}];
- return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(w.player.natureNotes.length===v.total?" · 自然观察家徽章已达成":"");
+ return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(natureView(w).complete?" · 东境自然观察扩展集齐":natureView(w).classicComplete?" · 自然观察家徽章已达成":"");
 }
 // Private seasonal collection: do not mutate shared NPCs, economy or events.
 function fairAction(w,data){
@@ -594,7 +594,7 @@ const SCHEDULES={
 const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
 // Rain and snow redirect only optional outdoor leisure. Work, rest,
 // in-progress journeys and valid model intentions keep their existing semantics.
-const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow"]);
+const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest"]);
 const SHELTER_PLANS=Object.freeze({
  bai:["library","read","阅读故事"],cheng:["library","read","整理资料"],
  lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],
@@ -636,7 +636,7 @@ function rulesDecisions(w){
 }
 // Optional friend visit, using only actual reciprocal resident affinity and
 // short, legal routes. No new model request, and no compulsory social time.
-const MEETING_PLACES=new Set(["plaza","library","cafe","garden","market","bakery","workshop","park","observatory","atelier","postoffice","meadow","tea"]);
+const MEETING_PLACES=new Set(["plaza","library","cafe","garden","market","bakery","workshop","park","observatory","atelier","postoffice","meadow","tea","spring","forest"]);
 const FRIEND_MAX_ROUTE=10,FRIEND_INTERVAL=10,FRIEND_PAIR_COOLDOWN=6;
 function freePlan(d){return d&&["socialize","wander"].includes(d.action)}
 function remainingBlock(w,n){

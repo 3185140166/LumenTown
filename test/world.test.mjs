@@ -1328,9 +1328,9 @@ test("ten defaults plus three custom residents retain all gift discovery and sta
  }finally{globalThis.fetch=origin}
 });
 
-test("50x36 map retains the exact old interior collision map, all 17 destinations, and the new river corridor",()=>{
+test("60x36 map retains the exact old interior collision map, all 19 destinations, and four bridges",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.map=MAP_CONFIG;this.pass=mapPassable;this.route=mapRoute;",ctx);
- assert.equal(ctx.map.width,50);assert.equal(ctx.map.height,36);assert.equal(Object.keys(ctx.map.places).length,17);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41]);
+ assert.equal(ctx.map.width,60);assert.equal(ctx.map.height,36);assert.equal(Object.keys(ctx.map.places).length,19);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53]);
  const oldBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],[26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],[1,21,10,22],[14,21,26,22],[30,21,38,22]];
  for(let y=1;y<=28;y++)for(let x=1;x<=38;x++){
   const expected=!oldBlocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
@@ -1338,9 +1338,9 @@ test("50x36 map retains the exact old interior collision map, all 17 destination
  }
  const origin={x:12,y:12},queue=[origin],seen=new Set(["12,12"]);
  for(let i=0;i<queue.length;i++){const a=queue[i];for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=a.x+dx,y=a.y+dy,k=x+","+y;if(ctx.pass(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y})}}}
- for(let y=1;y<=34;y++)for(let x=1;x<=48;x++)if(ctx.pass(x,y))assert.ok(seen.has(x+","+y),"unreachable tile "+x+","+y);
+ for(let y=1;y<=34;y++)for(let x=1;x<=58;x++)if(ctx.pass(x,y))assert.ok(seen.has(x+","+y),"unreachable tile "+x+","+y);
  for(const [id,p] of Object.entries(ctx.map.places)){assert.ok(ctx.pass(p.x,p.y),id);assert.ok(ctx.route(origin,p)?.length,id)}
- for(let x=1;x<=48;x++)for(const y of [21,22])assert.equal(ctx.pass(x,y),[11,27,41].some(a=>x>=a&&x<=a+2));
+ for(let x=1;x<=58;x++)for(const y of [21,22])assert.equal(ctx.pass(x,y),[11,27,41,53].some(a=>x>=a&&x<=a+2));
  for(const b of ctx.map.buildings)for(let y=b[1];y<b[1]+b[3];y++)for(let x=b[0];x<b[0]+b[2];x++)assert.equal(ctx.pass(x,y),false);
  const route=ctx.route(ctx.map.places.postoffice,ctx.map.places.meadow);
  assert.ok(route.some(p=>p.y===21&&p.x>=41&&p.x<=43));assert.ok(route.every(p=>ctx.pass(p.x,p.y)));
@@ -1378,29 +1378,29 @@ test("AI social invitations can actually reach a new district, while rain blocks
 
 test("travel passport starts empty, requires real nearby walkable position and records only one actual stamp",()=>{
  const w=initialWorld(),v=explorationView(w);
- assert.equal(v.count,0);assert.equal(v.total,17);assert.deepEqual(v.areas.map(a=>a.total),[6,6,5]);assert.equal(v.completedAreas,0);
+ assert.equal(v.count,0);assert.equal(v.total,19);assert.deepEqual(v.areas.map(a=>a.total),[6,6,5,2]);assert.equal(v.completedAreas,0);
  const old=structuredClone(w.player),seq=w.seq;
  for(const place of ["__proto__","constructor","outside",12,undefined])assert.throws(()=>explorationAction(w,{place}));
  assert.throws(()=>explorationAction(w,{place:"atelier",x:44,y:8,player:{x:44,y:8}}),/3 格内/);
  movePlayer(w,{x:12,y:14});assert.equal(landmarkNear(w.player,"pond"),false);assert.throws(()=>explorationAction(w,{place:"pond"}),/可通行路线/);
  assert.equal(w.seq,seq);assert.equal(w.player.exploration,undefined);assert.equal(w.player.coins,old.coins);
  movePlayer(w,{x:12,y:12});assert.equal(landmarkNear(w.player,"plaza"),true);
- assert.match(explorationAction(w,{place:"plaza",at:999,eventId:999,reward:1000}),/1\/17/);
+ assert.match(explorationAction(w,{place:"plaza",at:999,eventId:999,reward:1000}),/1\/19/);
  const [stamp]=w.player.exploration,e=w.events.find(e=>e.id===stamp.eventId);
  assert.equal(stamp.id,"plaza");assert.equal(stamp.at,w.minute);assert.equal(e.eventType,"landmarkVisited");assert.equal(e.placeId,"plaza");
  const count=w.events.length;assert.match(explorationAction(w,{place:"plaza"}),/已经收集/);assert.equal(w.events.length,count);assert.equal(explorationView(w).count,1);
  assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});assert.equal(w.quest.status,"available");
 });
-test("all 17 landmark stamps and area milestones persist through save reload and recent event rotation",()=>{
+test("all 19 landmark stamps and area milestones persist through save reload and recent event rotation",()=>{
  const w=initialWorld(),v=explorationView(w);const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.places=MAP_CONFIG.places;",ctx);
  const seen=new Set();for(const area of v.areas){
   for(const place of area.places){
    assert.ok(!seen.has(place));seen.add(place);const p=ctx.places[place];movePlayer(w,p);explorationAction(w,{place});
   }
  }
- assert.equal(seen.size,17);const completed=explorationView(w);
- assert.equal(completed.count,17);assert.equal(completed.completedAreas,3);assert.equal(completed.complete,true);assert.equal(w.player.coins,30);
- const history=structuredClone(w.player.exploration);assert.equal(new Set(history.map(x=>x.eventId)).size,17);
+ assert.equal(seen.size,19);const completed=explorationView(w);
+ assert.equal(completed.count,19);assert.equal(completed.completedAreas,4);assert.equal(completed.complete,true);assert.equal(w.player.coins,30);
+ const history=structuredClone(w.player.exploration);assert.equal(new Set(history.map(x=>x.eventId)).size,19);
  for(let i=0;i<120;i++)advance(w,rulesDecisions(w),"rule");
  assert.ok(!w.events.some(e=>e.id===history[0].eventId));
  const reloaded=JSON.parse(JSON.stringify(w));assert.deepEqual(explorationView(reloaded).history,history);assert.equal(explorationView(reloaded).complete,true);
@@ -2025,9 +2025,9 @@ test("seven-day benchmark reduces isolation exposure while preserving work and b
  assert.ok(zero<=328);assert.ok(meanSum/3360>=55.4);assert.ok(greetings>=20);assert.ok([...needed].every(id=>participants.has(id)));assert.equal(allSocial.size,10);
 });
 
-test("place directory covers all 17 actual map sites, reachable by legal paths with no mutation or invented stamp",()=>{
+test("place directory covers all 19 actual map sites, reachable by legal paths with no mutation or invented stamp",()=>{
  const w=initialWorld(),nav=navigationFixture(),snapshot=JSON.stringify(w);
- const ids=["plaza","library","cafe","garden","cottage","pond","market","workshop","bakery","orchard","park","harbor","observatory","atelier","postoffice","meadow","tea"];
+ const ids=["plaza","library","cafe","garden","cottage","pond","market","workshop","bakery","orchard","park","harbor","observatory","atelier","postoffice","meadow","tea","spring","forest"];
  for(const id of ids){
   const g=nav.placeGuide(w,id);assert.equal(g.id,id);assert.ok(g.services.length);assert.ok(nav.mapPassable(g.x,g.y));assert.equal(g.distance,nav.mapRoute(w.player,g).length);assert.equal(g.stamp,null);
  }
@@ -2095,8 +2095,9 @@ test("all five observations use exclusive seasonal clock boundaries and survive 
  movePlayer(w,{x:6,y:25});w.minute=1440+720;natureAction(w,{id:"park-rain"});w.minute=21*1440+720;natureAction(w,{id:"park-snow"});
  movePlayer(w,{x:43,y:31});w.minute=28*1440+660;assert.throws(()=>natureAction(w,{id:"meadow-morning"}),/条件/);w.minute=28*1440+600;natureAction(w,{id:"meadow-morning"});
  movePlayer(w,{x:32,y:28});w.minute=28*1440+1139;assert.throws(()=>natureAction(w,{id:"observatory-stars"}),/条件/);w.minute=28*1440+1140;natureAction(w,{id:"observatory-stars"});
- w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.equal(natureView(restored).complete,true);assert.equal(natureView(restored).history.length,5);assert.equal(restored.player.coins,30);assert.equal(explorationView(restored).count,0);
+ w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.equal(natureView(restored).classicComplete,true);assert.equal(natureView(restored).complete,false);assert.equal(natureView(restored).history.length,5);assert.equal(restored.player.coins,30);assert.equal(explorationView(restored).count,0);
  restored.player.natureNotes.push({id:"park-rain",at:480,eventId:999});assert.equal(natureView(restored).count,5);
+ restored.minute=28*1440+480;movePlayer(restored,{x:54,y:10});natureAction(restored,{id:"spring-mist"});movePlayer(restored,{x:54,y:29});natureAction(restored,{id:"forest-chimes"});assert.equal(natureView(restored).classicComplete,true);assert.equal(natureView(restored).complete,true);assert.equal(natureView(restored).count,7);
  const malformed=initialWorld();malformed.player.natureNotes=[{id:"park-snow",at:480,eventId:10}];assert.equal(natureView(malformed).count,0);
 });
 test("public nature observations are isolated and duplicate concurrent request grants one record only",async()=>{
@@ -3043,13 +3044,13 @@ test("home story guide tracks actual missing furniture, placement, resources, br
 test("postcard guide uses eligible actual observations, waits without fake marker, then points to atelier and current Hui",()=>{
  const nav=navigationFixture(),w=initialWorld(),hui=w.npcs.find(n=>n.id==="hui"),guide=()=>nav.advancedStoryGuide(w,"postcard"),target=()=>nav.questTarget(w,"postcard");
  assert.equal(target().id,"hui");movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"accept"});
- assert.ok(["pond","meadow"].includes(target().id));assert.equal(target().tab,"nature");
- // Verify the closest of the two actual available routes is chosen.
- const options=[{id:"pond",x:12,y:16},{id:"meadow",x:43,y:31}].map(p=>({id:p.id,size:nav.mapLegalRadiusRoute(w.player,p,3).length})).sort((a,b)=>a.size-b.size||a.id.localeCompare(b.id));
+ assert.ok(["pond","meadow","spring","forest"].includes(target().id));assert.equal(target().tab,"nature");
+ // Verify the closest of the four actual available routes is chosen.
+ const options=[{id:"pond",x:12,y:16},{id:"meadow",x:43,y:31},{id:"spring",x:54,y:10},{id:"forest",x:54,y:29}].map(p=>({id:p.id,size:nav.mapLegalRadiusRoute(w.player,p,3).length})).sort((a,b)=>a.size-b.size||a.id.localeCompare(b.id));
  assert.equal(target().id,options[0].id);
  movePlayer(w,{x:12,y:16});natureAction(w,{id:"pond-light"});assert.equal(target().id,"meadow");
- w.minute=720;assert.equal(target(),null);assert.equal(nav.questRoute(w,"postcard"),null);assert.match(guide().wait.detail,/1\/2/);assert.equal(guide().wait.tab,"nature");
- w.minute=1140;assert.equal(target().id,"observatory");movePlayer(w,nav.questRoute(w,"postcard").destination);natureAction(w,{id:"observatory-stars"});
+ w.minute=21*1440+1140;assert.equal(target(),null);assert.equal(nav.questRoute(w,"postcard"),null);assert.match(guide().wait.detail,/1\/2/);assert.equal(guide().wait.tab,"nature");
+ w.minute=28*1440+1140;assert.equal(target().id,"observatory");movePlayer(w,nav.questRoute(w,"postcard").destination);natureAction(w,{id:"observatory-stars"});
  assert.equal(target().id,"atelier");movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"draft",scenes:["pond-light","observatory-stars"]});assert.equal(target().id,"hui");
  Object.assign(hui,{x:29,y:8});assert.equal(target().x,29);movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"finish"});assert.equal(guide(),null);assert.equal(target(),null);
 });
@@ -3243,4 +3244,31 @@ test("public residents share grounded lantern observations; private chat evidenc
   const ai=await call("/api/action","guest",body(guestMoved.j,"chat",{npc:"xi",message:"月湾东岸夜晚见过拾光灯吗",mode:"ai"}));assert.equal(ai.status,200,JSON.stringify(ai.j));assert.equal(ai.j.model.globalUsed,1);
   assert.equal(captured.relevantMemories.length,1);const m=captured.relevantMemories[0];assert.equal(m.type,"trailSight");assert.equal(m.slotId,"east");assert.equal(m.phase,"night");assert.deepEqual([m.observedX,m.observedY,m.traceStep],[17,25,0]);assert.ok(m.evidenceIds.length);assert.equal(captured.previousChat.length,0);assert.deepEqual(xi(ai.j).chat.at(-1).retrievedIds,[m.eventId]);
  }finally{globalThis.fetch=original}
+});
+
+test("forest expansion preserves every prior interior collision, passport badge and natural observation badge",()=>{
+ const nav=navigationFixture(),w=initialWorld();
+ const oldBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],[26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],[1,21,10,22],[14,21,26,22],[30,21,40,22],[44,21,48,22],[41,3,46,6],[41,11,46,14],[8,30,13,32]];
+ for(let x=1;x<=48;x++)for(let y=1;y<=34;y++)assert.equal(nav.mapPassable(x,y),!oldBlocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d),x+","+y);
+ for(const area of explorationView(w).areas.filter(a=>a.id!=="forest"))for(const e of area.entries){const p=nav.placeGuide(w,e.id);movePlayer(w,p);explorationAction(w,{place:e.id})}
+ const reloaded=JSON.parse(JSON.stringify(w));assert.equal(explorationView(reloaded).classicComplete,true);assert.equal(explorationView(reloaded).complete,false);assert.equal(explorationView(reloaded).count,17);
+ const a=nav.placeGuide(reloaded,"spring"),b=nav.placeGuide(reloaded,"forest");
+ movePlayer(reloaded,a);explorationAction(reloaded,{place:"spring"});natureAction(reloaded,{id:"spring-mist"});
+ const route=movePlayer(reloaded,b);assert.ok(route.some(p=>p.y===21&&p.x>=53&&p.x<=55));assert.ok(route.every(p=>nav.mapPassable(p.x,p.y)));
+ explorationAction(reloaded,{place:"forest"});natureAction(reloaded,{id:"forest-chimes"});
+ assert.equal(explorationView(reloaded).count,19);assert.equal(explorationView(reloaded).complete,true);assert.equal(natureView(reloaded).count,2);assert.equal(reloaded.player.coins,30);
+ assert.throws(()=>movePlayer(reloaded,{x:54,y:7}));assert.throws(()=>movePlayer(reloaded,{x:57,y:22}));
+});
+test("new nature notes require actual location and daylight; persist private evidence, no rewards or paid calls",async()=>{
+ const {call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ assert.equal((await call("/api/action","owner",body(a,"nature",{id:"spring-mist",x:54,y:10}))).status,400);
+ a=(await call("/api/action","owner",body(a,"move",{x:54,y:10}))).j;
+ a=(await call("/api/action","owner",body(a,"explore",{place:"spring"}))).j;
+ a=(await call("/api/action","owner",body(a,"nature",{id:"spring-mist"}))).j;
+ assert.equal(natureView(a.world).count,1);assert.equal(explorationView(a.world).count,1);assert.equal(a.world.player.coins,30);assert.equal(a.model.globalUsed,0);
+ const dup=await call("/api/action","owner",body(a,"nature",{id:"spring-mist"}));assert.equal(dup.status,200);assert.equal(natureView(dup.j.world).count,1);
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(natureView(b.world).count,0);assert.equal(explorationView(b.world).count,0);assert.ok(!b.world.events.some(e=>e.observationId==="spring-mist"));
+ const w=initialWorld();movePlayer(w,{x:54,y:29});w.minute=1140;assert.throws(()=>natureAction(w,{id:"forest-chimes"}),/条件/);w.minute=1440+480;assert.throws(()=>natureAction(w,{id:"forest-chimes"}),/条件/);
+ const fresh=(await call("/api/state?world=public","owner")).j;assert.equal(natureView(fresh.world).history[0].id,"spring-mist");assert.ok(fresh.world.events.some(e=>e.eventType==="natureObserved"&&e.placeId==="spring"));
 });
