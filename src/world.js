@@ -180,6 +180,7 @@ function farmAction(w,data){
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
  const receipt=text=>{event(w,"farm",text);return text};
  if(op==="plant"){
+  if(!cropUnlocked(w,id))throw Error("请先完成青禾的林间育种计划，解锁风铃花种子。");
   at(FARM,"我的田地");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
   if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");
   p.coins-=spec.seedCost;p.crop={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
@@ -544,7 +545,32 @@ function homeStoryAction(w,data){
  }
  throw Error("未知家园故事操作。");
 }
+function forestStoryAction(w,data){
+ const p=w.player,v=forestStoryView(w),n=w.npcs.find(n=>n.id===v.npc);
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("故事数量无效。");
+ if(!n||!postcardNear(w,n))throw Error("请沿可通行道路走到青禾身边3格内。");
+ if(data.operation==="accept"){
+  if(v.status!=="available")throw Error("育种计划已经接取。");
+  const e=event(w,"story","接取「"+v.title+"」："+v.opening);Object.assign(e,{eventType:"storyAccepted",storyId:v.id,npcId:n.id});
+  p.forestStory={id:v.id,status:"accepted",acceptedEventId:e.id,acceptedAt:e.at};remember(n,e,"我请旅行者记录东境两处景象，并带回一份风铃藤丝，期待培育风铃花。");
+  return "已接取林间育种计划。实地记录两种东境景象，并收集风铃藤丝。";
+ }
+ if(data.operation==="finish"){
+  if(v.status!=="accepted")throw Error("请先接取育种计划，奖励只可领取一次。");
+  if(v.count!==2)throw Error("请先实际收录松泉晨光和林间风铃两项自然观察。");
+  const held=p.inventory?.[v.item]??0;if(!Number.isSafeInteger(held)||held<1||held>ITEMS[v.item].max)throw Error("背包需要风铃藤丝 ×1。");
+  const next={...p.inventory};if(--next[v.item]===0)delete next[v.item];recordCollection(p);p.inventory=next;
+  const before=n.relationships.player||0;p.coins+=v.reward;changeRelationship(n,"player",v.relation);
+  const notes=v.notes.map(s=>s.record.eventId),e=event(w,"story","完成「"+v.title+"」：旅人带回松泉晨光、林间风铃的实际记录和风铃藤丝 ×1。青禾解锁风铃花种子，奖励 "+v.reward+" 星币。");
+  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,npcId:n.id,itemId:v.item,quantity:1,reward:v.reward,cropUnlocked:v.crop,evidenceIds:[v.acceptedEventId,...notes]});
+  p.forestStory={...p.forestStory,status:"complete",completionEventId:e.id,completedAt:e.at,noteEventIds:notes};
+  remember(n,e,"旅行者带回了松泉晨光和林间风铃的实际自然记录，又交给我一份风铃藤丝。我完成了林间育种调查，为旅行者解锁风铃花种子。");
+  return "青禾的林间育种计划已完成！解锁风铃花种子，获得 "+v.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
+ }
+ throw Error("未知育种计划操作。");
+}
 function storyAction(w,data){
+ if(data.id===FOREST_STORY.id)return forestStoryAction(w,data);
  if(data.id===HOME_STORY.id)return homeStoryAction(w,data);
  if(data.id===POSTCARD_STORY.id)return postcardAction(w,data);
  const p=w.player,s=storyView(w),n=w.npcs.find(n=>n.id===STORY.npc),op=data.operation;
@@ -1612,6 +1638,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isForestStoryQuery(q)){
+  if(n.id!==FOREST_STORY.npc)return {reply:"那是青禾的林间育种计划，我没有参与调查，可以去问青禾。"};
+  const v=forestStoryView(w),m=retrieve(n,q).find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted")),ids=m?[m.eventId]:[];
+  return {reply:v.status==="complete"?"我记得你带回松泉晨光、林间风铃的真实记录与风铃藤丝。风铃花种子已经为你解锁，可以去农田播种。":v.status==="accepted"?"我们的育种调查已记录 "+v.count+"/2 页东境景象，还需要一份背包中的风铃藤丝。":"我们还没开始林间育种计划，欢迎来果园找我。",evidenceIds:ids};
+ }
  if(isForestExperienceQuery(q)){
   const history=residentForestHistory(n).filter(r=>forestQueryMatches(r.place,q)&&n.memory.some(m=>m.type==="forestVisit"&&m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
   return history.length?{reply:history.map(r=>clockDisplay(r.at)+"，我在"+PLACES[r.place].name+"实际休闲了半小时，记录了"+(r.place==="spring"?"松泉与树影":"林间风铃")+"。").join(" "),evidenceIds:history.map(r=>r.eventId)}:{reply:"我还没有这部分东境森林的实际休闲见闻记录，不会把计划当成亲历。",evidenceIds:[]};

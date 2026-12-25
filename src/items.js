@@ -14,6 +14,7 @@ const ITEMS=Object.freeze({
  fallenwood:Object.freeze({name:"银杏落枝",icon:"🪵",description:"银杏公园地面自然落下的小枝，可用于工坊制作，不砍伐树木。",max:20}),
  riverstone:Object.freeze({name:"月湾圆石",icon:"🪨",description:"码头岸边的光滑鹅卵石，可用于工坊制作。",max:20}),
  windfiber:Object.freeze({name:"风铃藤丝",icon:"🌿",description:"风铃林地中自然脱落的柔韧藤丝，用于制作林语风铃，不伤害植株。",max:20}),
+ windflower:Object.freeze({name:"风铃花",icon:"🪻",description:"青禾在东境育种计划中培育的观赏花卉，成熟后集市收购。",sellPrice:5,max:20}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
@@ -23,7 +24,8 @@ const FARM=Object.freeze({x:34,y:18,seedCost:4,growMinutes:90,yield:2,market:"ma
 const CROPS=Object.freeze({
  starberry:Object.freeze({seedCost:FARM.seedCost,growMinutes:FARM.growMinutes,yield:FARM.yield,color:"#7987d5",highlight:"#c6d7fa",hint:"适合烘焙"}),
  sunroot:Object.freeze({seedCost:3,growMinutes:60,yield:2,color:"#ef9e49",highlight:"#ffd093",hint:"快速周转"}),
- moonflower:Object.freeze({seedCost:8,growMinutes:180,yield:2,color:"#e9c568",highlight:"#fff4b3",hint:"高价值花礼"})
+ moonflower:Object.freeze({seedCost:8,growMinutes:180,yield:2,color:"#e9c568",highlight:"#fff4b3",hint:"高价值花礼"}),
+ windflower:Object.freeze({seedCost:6,growMinutes:120,yield:2,color:"#a5b8e3",highlight:"#eee3ff",hint:"东境培育品种"})
 });
 function cropView(w){
  const planted=w?.player?.crop;
@@ -107,7 +109,8 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"riverSoup",group:"料理",hint:"带 1 星池银鱼和 1 日光萝卜到咖啡馆熬制。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"fallenwood",group:"自然材料",hint:"在银杏公园捡拾自然落枝。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"riverstone",group:"自然材料",hint:"在月湾码头拾取圆石。",tab:"house",action:"打开采集"}),
- Object.freeze({id:"windfiber",group:"自然材料",hint:"到东境风铃林地东南侧采集自然脱落的藤丝。",tab:"house",action:"打开采集"})
+ Object.freeze({id:"windfiber",group:"自然材料",hint:"到东境风铃林地东南侧采集自然脱落的藤丝。",tab:"house",action:"打开采集"}),
+ Object.freeze({id:"windflower",group:"农作物",hint:"完成青禾的林间育种计划后，在个人农田播种。",tab:"farm",action:"前往农田"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -128,7 +131,7 @@ function collectionView(w){
   badge("friend","暖心邻居","从本版起赠礼给 3 位不同居民","💝",history.gifted.length,3,"people"),
   badge("errand","热心旅人","完成送书和晨露果篮委托","📜",Number(w?.quest?.status==="complete")+Number(w?.player?.fruitErrand==="complete"),2,"quests"),
   badge("collector","生活收藏家","发现 5 种基础生活物品","🏅",["starberry","silverfish","moonbass","honeyBread","starberryTart"].filter(id=>n(id)>0).length,5,"collection"),
-  badge("gardener","丰收园艺师","发现三种不同农作物","🌼",Object.keys(CROPS).filter(id=>n(id)>0).length,3,"farm"),
+  badge("gardener","丰收园艺师","发现三种基础农作物","🌼",["starberry","sunroot","moonflower"].filter(id=>n(id)>0).length,3,"farm"),
   badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag"),
   badge("specialFishing","逐雨追星","收集雨纹鲤与星夜鳗","🌙",Number(n("raincarp")>0)+Number(n("stareel")>0),2,"fish"),
   badge("windArtisan","林间工匠","亲手制作第一件林语风铃","🎐",houseView(w).owned.windChime,1,"house")
@@ -516,10 +519,20 @@ function homeStoryView(w){
  const status=complete?"complete":brewed&&r.status==="brewed"?"brewed":accepted?"accepted":"available";
  return {...HOME_STORY,status,chestPlaced:h.chestPlaced,stovePlaced:h.stovePlaced,held:w.player.inventory?.[HOME_STORY.item]||0,...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(brewed?{craftEventId:r.craftEventId,brewedAt:r.brewedAt,layout:r.layout}:{}),...(complete?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
 }
+const FOREST_STORY=Object.freeze({id:"forest-breeding",npc:"qing",title:"青禾的林间育种计划",item:"windfiber",crop:"windflower",notes:Object.freeze(["spring-mist","forest-chimes"]),reward:8,relation:6,opening:"青禾想选育一种新的观赏风铃花。请记录松语泉和风铃林地的实际景象，再带一份自然脱落的藤丝回来，完成育种调查。"});
+function forestStoryView(w){
+ if(!w?.player)return null;
+ const r=w.player.forestStory,entries=natureView(w).entries,notes=FOREST_STORY.notes.map(id=>entries.find(s=>s.id===id)),known=notes.filter(s=>s.record&&s.record.at<=w.minute),validId=id=>Number.isSafeInteger(id)&&id>0;
+ const accepted=r?.id===FOREST_STORY.id&&["accepted","complete"].includes(r.status)&&validId(r.acceptedEventId)&&Number.isSafeInteger(r.acceptedAt)&&r.acceptedAt>=0&&r.acceptedAt<=w.minute;
+ const complete=accepted&&r.status==="complete"&&known.length===2&&validId(r.completionEventId)&&r.completionEventId>r.acceptedEventId&&Number.isSafeInteger(r.completedAt)&&r.completedAt>=r.acceptedAt&&r.completedAt<=w.minute&&Array.isArray(r.noteEventIds)&&r.noteEventIds.length===2&&notes.every((s,i)=>s.record.eventId===r.noteEventIds[i]&&s.record.at<=r.completedAt&&s.record.eventId<r.completionEventId);
+ return {...FOREST_STORY,status:complete?"complete":accepted?"accepted":"available",notes,count:known.length,held:collectionCount(w.player.inventory?.[FOREST_STORY.item]),npcName:w.npcs?.find(n=>n.id===FOREST_STORY.npc)?.name||"青禾",...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(complete?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
+}
+function cropUnlocked(w,id){return id!=="windflower"||forestStoryView(w)?.status==="complete"}
 function postcardNear(w,n){
  const route=w?.player&&n&&mapRoute(w.player,n);return !!route&&route.length<=3;
 }
 function storyContext(w,n){
+ if(n.id===FOREST_STORY.npc){const v=forestStoryView(w);return v?{id:v.id,title:v.title,status:v.status,observed:v.count,seedUnlocked:v.status==="complete",...(v.completionEventId?{completionEventId:v.completionEventId}:{})}:undefined;}
  if(n.id===HOME_STORY.npc){const v=homeStoryView(w);return v?{id:v.id,title:v.title,status:v.status,...(v.craftEventId?{craftEventId:v.craftEventId}:{}),...(v.completionEventId?{completionEventId:v.completionEventId}:{})}:undefined;}
  if(n.id===POSTCARD_STORY.npc){const p=postcardView(w);return p?{id:p.id,title:p.title,status:p.status,...(p.status==="complete"?{scenes:p.selected.map(s=>({title:s.title,place:s.name,observedAt:s.record.at,eventId:s.record.eventId}))}:{})}:undefined;}
 

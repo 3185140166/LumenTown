@@ -178,3 +178,5 @@
 - **v0.82.0 东境居民真实出游和见闻**：参考 [AI Town Agent 活动与移动分离](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 和 [Generative Agents 计划及执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)，原创可选近距离建议、真实路线、职业及需求保护、天气日照限制、完整半小时见闻、长期证据记忆及地点档案。试验直接改动固有日程引发14项原回归失败，因此保留自主日程，采用受约束建议与对真实行程的被动观察；278项测试及浏览器实地交互通过。下一步连接森林采集、可制作的装饰或新生活内容。
 
 - **v0.83.0 东境指定资源与家居制作**：参考 [Ethereal 生物群系资源](https://github.com/AntumLuanti/mod-ethereal) 和 [Luanti Minetest Game 物品/制作配方](https://github.com/luanti-org/minetest_game/blob/master/game_api.txt) 的区域资源及独立制作思路，原创风铃藤丝、每日个人采集、两配方工坊卡、林语风铃微动家具、收回与重新布置、14项图鉴和10项成就。281项测试，浏览器实际采集至制作布置及刷新。下一步丰富东境完整可玩支线或多人共同设施，保持私密材料与共享世界的边界。
+
+- **v0.84.0 东境育种解锁**：参考 [QuestFramework 的条件和实际物品交付](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 与 [Ethereal 的区域植物资源](https://github.com/AntumLuanti/mod-ethereal)，原创连接两项东境实际观察、藤丝消耗、居民回访证据及永久风铃花种植解锁；导航动态且支持等待状态，原经典徽章和经济不变。284项测试，隔离浏览器完成全部链条、回忆、种植4节拍、交易和刷新。下一步优先扩充多人互动（玩家间自愿合作、无跨户物品损失）或提升地图视觉层次。

@@ -13,12 +13,25 @@ function mapLegalRadiusRoute(from,to,radius=3){
  return null;
 }
 function advancedStoryGuide(w,track){
- if(!w?.player||!["postcard","home"].includes(track))return null;
+ if(!w?.player||!["postcard","home","forest"].includes(track))return null;
  const target=(id,p,label,tab)=>({target:{kind:track,id,x:p.x,y:p.y,label,name:p.name||"我的田地",radius:3,legal:true,tab}});
  const place=(id,label,tab)=>target(id,MAP_CONFIG.places[id],label,tab);
  const farm=label=>target("farm",FARM,label,"farm");
  const resident=(id,label)=>{const n=w.npcs.find(n=>n.id===id);return n&&mapPassable(n.x,n.y)?target(n.id,n,label,"people"):null};
  const wait=(label,detail,tab)=>({wait:{label,detail,tab}});
+ if(track==="forest"){
+  const v=forestStoryView(w);if(!v||v.status==="complete")return null;
+  if(v.status==="available")return resident(v.npc,"找青禾接取林间育种计划");
+  const choices=v.notes.filter(s=>!s.record&&s.available).map(s=>({s,path:mapLegalRadiusRoute(w.player,MAP_CONFIG.places[s.place],3)})).filter(r=>r.path!==null).sort((a,b)=>a.path.length-b.path.length||a.s.id.localeCompare(b.s.id));
+  if(choices.length){const s=choices[0].s;return place(s.place,"记录"+s.title+" · "+s.name,"nature")}
+  if(!v.held){
+   if((houseView(w).storage.windfiber||0)>0)return place("cottage","回小屋取出风铃藤丝","house");
+   const node=GATHER_NODES.fiber;if(!gatherRecord(w.player,"fiber",w.minute))return target("fiber",{...node,name:ITEMS.windfiber.name},"前往风铃藤丝采集点","house");
+   return wait("林间育种 · 等待藤丝恢复","今天已采集且背包没有藤丝；明天再来，或从储藏箱取出。","house");
+  }
+  if(v.count<2)return wait("林间育种 · 等待观察条件","已收录 "+v.count+"/2 页；查看东境两种景象的天气及时段。","nature");
+  return resident(v.npc,"向青禾提交育种调查");
+ }
  if(track==="postcard"){
   const v=postcardView(w);if(!v||v.status==="complete")return null;
   if(v.status==="available"||v.status==="drafted")return resident(v.npc,v.status==="available"?"找绘溪接取明信片故事":"找绘溪分享风景明信片");
@@ -54,7 +67,7 @@ function advancedStoryGuide(w,track){
 }
 function questTarget(w,track){
  if(!w?.player)return null;
- if(["postcard","home"].includes(track))return advancedStoryGuide(w,track)?.target||null;
+ if(["postcard","home","forest"].includes(track))return advancedStoryGuide(w,track)?.target||null;
  if(track==="book"){
   const q=w.quest;if(!q||!["available","accepted"].includes(q.status))return null;
   const n=w.npcs.find(n=>n.id===(q.status==="available"?q.from:q.to));
