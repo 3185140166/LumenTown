@@ -151,3 +151,50 @@ function memoryProjection(m){
  const status=bookStatus(m);
  return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="friendshipMoment"?{placeId:m.placeId,choice:m.choice}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(m.type==="forestVisit"?{placeId:m.placeId,weather:m.weather}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
 }
+
+
+// Temporal questions have a hard date and evidence-type filter before lexical retrieval.
+// Never infer a visit from a departure, a model utterance, or a player's assertion.
+function todayRecallIntent(q){
+ const t=String(q??"").trim().replace(/[？?。!！]+$/u,"").replace(/\s+/gu,"");
+ if(/^(?:请问)?(?:你)?(?:今天|今日)(?:去过(?:哪些|什么)地方|去了(?:哪里|哪儿|哪些地方)|到过(?:哪里|哪儿|哪些地方)|去过哪里)$/.test(t))return "places";
+ if(/^(?:请问)?(?:你)?(?:今天|今日)(?:和|跟|与)(?:谁|哪些人|哪位居民)(?:聊过天|聊天了|聊了天|聊过|交流过|交流了|见过|说过话)$/.test(t))return "social";
+ if(/^(?:请问)?(?:你)?(?:今天|今日)(?:吃了什么|吃过什么|吃了些什么|用过什么餐)$/.test(t))return "meal";
+ if(/^(?:请问)?(?:你)?(?:今天|今日)(?:的)?(?:做了(?:些|哪些)?什么(?:事)?|做了哪些事|经历了什么|有什么经历|生活实况|日记|过得怎么样)$/.test(t))return "activity";
+ return null;
+}
+function todayRecallContext(w,n,q){
+ const intent=todayRecallIntent(q);if(!intent)return null;
+ const day=Math.floor(w.minute/1440),names=new Map(w.npcs.map(p=>[p.id,p.name])),places=MAP_CONFIG.places,meal=residentNeedView(n).lastMeal,social=residentSocialView(n).lastSocial,rows=[];
+ for(const m of retainMemory(n.memory||[])){
+  if(!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||!Number.isSafeInteger(m.at)||m.at>w.minute||Math.floor(m.at/1440)!==day)continue;
+  const place=Object.hasOwn(places,m.placeId)?places[m.placeId].name:null,snapshot=m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at;
+  let kind="",text="";
+  if(m.type==="arrival"&&place){kind="places";text="实际抵达"+place}
+  if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成今日职业活动"}
+  if(m.type==="hobby"&&place&&snapshot){kind="leisure";text="在"+place+"实际完成休闲爱好"}
+  if(m.type==="forestVisit"&&place&&snapshot){kind="leisure";text="在"+place+"实际休闲半小时"}
+  if(m.type==="residentFair"&&place&&snapshot){kind="leisure";text="在"+place+"实际参加节庆活动"}
+  if(m.type==="chat"&&snapshot&&typeof m.sessionId==="string"){
+   const ids=m.sessionId.match(/^social-\d+-([^|]+)\|([^|]+)$/)?.slice(1)||[];
+   if(ids.length===2&&ids[0]!==ids[1]&&ids.includes(n.id)&&ids.every(id=>names.has(id))){kind="social";text="与"+names.get(ids.find(id=>id!==n.id))+"完成居民会话"}
+  }
+  if(m.type==="greeting"&&snapshot&&social?.kind==="greeting"&&social.eventId===m.eventId&&social.at===m.at&&names.has(social.otherId)&&social.otherId!==n.id){kind="social";text="与"+names.get(social.otherId)+"互相问候"}
+  if(snapshot&&["meal","npcTrade"].includes(m.type)&&meal?.eventId===m.eventId&&meal.at===m.at&&Number.isSafeInteger(meal.gained)&&meal.gained>=0){
+   const food=meal.source==="home"?"家中简餐":meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread"].includes(meal.source)?"蜜果面包":null;
+   if(food){kind="meal";text="实际吃了"+food+"，饱腹 +"+meal.gained}
+  }
+  if(kind&&(intent==="activity"||kind===intent))rows.push({eventId:m.eventId,at:m.at,type:kind,text});
+ }
+ rows.sort((a,b)=>b.at-a.at||b.eventId-a.eventId);
+ // In an overview choose distinct activity types first; targeted questions use recency.
+ const selected=[],kinds=new Set();
+ if(intent==="activity")for(const r of rows){if(!kinds.has(r.type)&&selected.length<3){selected.push(r);kinds.add(r.type)}}
+ for(const r of rows){if(selected.length>=3)break;if(!selected.some(x=>x.eventId===r.eventId))selected.push(r)}
+ return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
+}
+function chatMemorySelection(w,n,q){
+ const today=todayRecallContext(w,n,q);
+ if(today)return {candidates:today.records,relevantMemories:today.records,todayActivity:{day:today.day+1,kind:today.intent,retainedOnly:true}};
+ const candidates=retrieve(n,q);return {candidates,relevantMemories:candidates.map(memoryProjection),todayActivity:null};
+}

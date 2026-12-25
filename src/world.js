@@ -1705,6 +1705,13 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ const today=todayRecallContext(w,n,q);
+ if(today){
+  const scope={activity:"生活活动",places:"实际到达地点",social:"与其他居民实际交流",meal:"实际用餐"}[today.intent];
+  if(!today.records.length)return {reply:"我今天还没有可核实的"+scope+"记录。当前计划或之前聊过的话不能算作今天的经历。",evidenceIds:[]};
+  return {reply:"我今天保留的"+scope+"记录有："+today.records.map(r=>clockDisplay(r.at)+"，我"+r.text+"。").join(" ")+" 这只是目前保留的真实记录。",evidenceIds:today.records.map(r=>r.eventId)};
+ }
+
  if(isChronicleQuery(q)){
   const count=chronicleChapters(w).filter(c=>c.status==="published").length,deliveries=cafeChronicleHistory(w).length;
   return {reply:"月影图书馆的「月影镇志」目前有 "+count+"/3 页月湾灯道见闻、"+deliveries+" 次已实际送达的面包供货纪事。靠近图书馆即可阅览。每页署名实际目击者，不能把档案当作我自己的亲身经历。"};
