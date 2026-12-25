@@ -58,6 +58,36 @@ function updateVisitorMarker(){
 $("visitorMeetupGo").onclick=goVisitorMeetup;$("visitorMapPin").onclick=goVisitorMeetup;
 $("visitorMeetupOverview").onclick=()=>{if(currentVisitorMeetup()?.state==="fresh"){setView("overview");revealMapForMove()}};
 $("visitorMeetupClear").onclick=()=>{clearVisitorMeetup();if(tab==="players")renderPlayerPanel()};
+let emoteEffects=[],emoteCooldownUntil=0,lastEmoteHUD=0;
+const emoteBubbles=new Map();
+function clearEmoteEffects(){
+ emoteEffects=[];emoteCooldownUntil=0;
+ for(const el of emoteBubbles.values())el.remove();emoteBubbles.clear();updateEmoteControls();
+}
+function updateEmoteControls(){
+ const bar=$("publicEmoteBar");bar.hidden=!W||worldMode!=="public";if(bar.hidden)return;
+ const remaining=Math.max(0,Math.ceil((emoteCooldownUntil-Date.now())/1000));
+ for(const b of bar.querySelectorAll("[data-map-emote]"))b.disabled=socialBusy||remaining>0||document.hidden;
+ const label=remaining?"等待 "+remaining+" 秒":"公开可见 · 6秒消失";
+ if($("emoteStatus").textContent!==label)$("emoteStatus").textContent=label;
+}
+function updateMapEmotes(rows,serverAt,anchor,now=Date.now()){
+ if(!W||worldMode!=="public")return;
+ emoteEffects=mergePublicEmotes(emoteEffects,rows,serverAt,anchor,now);
+}
+function drawActorEmote(n,x,y){
+ const sender=n.id==="player"?"remote-"+W.player.publicId:n.id;
+ const effect=worldMode==="public"&&sender.startsWith("remote-")?emoteEffects.find(e=>e.senderId===sender&&e.expiresAt>Date.now()):null;
+ let el=emoteBubbles.get(n.id);
+ if(!effect){if(el){el.remove();emoteBubbles.delete(n.id)}return}
+ if(!el){el=document.createElement("span");el.className="actor-emote";el.setAttribute("aria-hidden","true");el.dataset.actorEmote=n.id;$("mapLabels").parentElement.append(el);emoteBubbles.set(n.id,el)}
+ const symbol=PUBLIC_EMOTES[effect.emote].icon;if(el.textContent!==symbol)el.textContent=symbol;
+ const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale-18;
+ el.hidden=sx<10||sx>canvas.width-10||sy<12||sy>canvas.height-12;if(el.hidden)return;
+ const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";
+ if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top;
+}
+$("publicEmoteBar").querySelectorAll("[data-map-emote]").forEach(b=>b.onclick=()=>{if(W&&worldMode==="public"&&!socialBusy&&Date.now()>=emoteCooldownUntil)social("emote",{emote:b.dataset.mapEmote})});
 function remoteRoute(old,n){
  if(!old||old.x===n.x&&old.y===n.y)return;
  const remaining=walkRoutes[n.id]||[];
@@ -69,18 +99,18 @@ function updatePresence(j){
  if(!W||worldMode!=="public")return;
  const previous=W.visitors||[];
  for(const n of j.visitors)remoteRoute(previous.find(p=>p.id===n.id),n);
- W.visitors=j.visitors;presenceData=j;if(selectedVisitor&&!j.visitors.some(v=>v.id===selectedVisitor))clearVisitorMeetup("所选旅人已不在当前在线名单，定位已结束。");updatePresenceLabel();updateVisitorHUD();if(tab==="players")renderPlayerPanel();
+ W.visitors=j.visitors;presenceData=j;updateMapEmotes(j.emotes,j.at,j.sentAt??j.receivedAt,j.receivedAt);updateEmoteControls();if(selectedVisitor&&!j.visitors.some(v=>v.id===selectedVisitor))clearVisitorMeetup("所选旅人已不在当前在线名单，定位已结束。");updatePresenceLabel();updateVisitorHUD();if(tab==="players")renderPlayerPanel();
 }
 function updatePresenceLabel(){
  $("worldHint").textContent=worldMode==="public"?(presenceData?("公共小镇 · "+presenceData.online+" 位在线 · "+(Date.now()-presenceData.receivedAt>5000?"重连中":"约 1 秒位置同步")):"公共小镇 · 正在同步玩家…"):"个人小镇 · 独立旧存档";
 }
 async function pollPresence(){
  if(!W||worldMode!=="public"||document.hidden||presenceBusy)return;
- const epoch=worldEpoch;presenceBusy=true;
+ const epoch=worldEpoch,sentAt=Date.now();presenceBusy=true;
  try{
   const r=await fetch("/api/presence",{cache:"no-store",signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error("同步失败");const j=await r.json();
   if(worldMode!=="public"||epoch!==worldEpoch||document.hidden)return;
-  updatePresence({...j,receivedAt:Date.now()});
+  updatePresence({...j,sentAt,receivedAt:Date.now()});
  }catch{if(epoch===worldEpoch){if(presenceData&&Date.now()-presenceData.receivedAt>30000){W.visitors=[];presenceData=null;clearVisitorMeetup();if(tab==="players")renderPlayerPanel()}updatePresenceLabel();updateVisitorHUD()}}finally{presenceBusy=false}
 }
 async function pollPublicChat(){
@@ -91,8 +121,8 @@ async function pollPublicChat(){
  }catch{}finally{chatPolling=false}
 }
 async function social(type,data={}){
- if(worldMode!=="public"||socialBusy)return false;const epoch=worldEpoch;socialBusy=true;socialGeneration++;
- try{const r=await fetch("/api/public-chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,...data})}),j=await r.json();if(!r.ok)throw Error(j.error||"发送失败");if(epoch===worldEpoch){publicMessages=j.messages;renderPlayerPanel();show(type==="wave"?"已向玩家打招呼！":"消息已发到公共频道。")}return true}catch(e){show(e.message);return false}finally{socialBusy=false}
+ if(!W||worldMode!=="public"||socialBusy||document.hidden)return false;const epoch=worldEpoch,sentAt=Date.now();socialBusy=true;socialGeneration++;updateEmoteControls();
+ try{const r=await fetch("/api/public-chat",{method:"POST",signal:AbortSignal.timeout(10000),headers:{"Content-Type":"application/json"},body:JSON.stringify({type,...data})}),j=await r.json();if(!r.ok)throw Error(j.error||"发送失败");if(epoch===worldEpoch&&worldMode==="public"){publicMessages=j.messages;emoteCooldownUntil=Date.now()+3000;updateMapEmotes(j.emotes,j.at,sentAt);if(tab==="players")renderPlayerPanel();if(type==="emote"||type==="wave")revealMapForMove();show(type==="wave"?"已向玩家打招呼！":type==="emote"?"已发送地图表情 · "+PUBLIC_EMOTES[data.emote].label:"消息已发到公共频道。")}return true}catch(e){if(epoch===worldEpoch)show(e.message);return false}finally{socialBusy=false;updateEmoteControls()}
 }
 function renderPlayerPanel(){
  const host=$("content");if(!W)return;
@@ -272,7 +302,7 @@ function renderClimate(){
  const withFair=markup+'<div class="row"><small>'+fair.current.icon+' '+esc(fair.current.name)+' · '+(fair.current.record?"已收录":fair.current.open?"风物登记开放":"还有 "+fair.daysUntil+" 游戏日开放")+'</small><button id="calendarFair">四季风物册 '+fair.count+'/'+fair.total+'</button></div>';
  if(host.renderedHTML!==withFair){host.renderedHTML=withFair;host.innerHTML=withFair;$("calendarFair").onclick=()=>setTab("fair")}
 }
-function renderUI(){if(!W)return;updateResidentLocator();if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateVisitorHUD();updateExplorationHUD();updateStarterHUD();updateNearbyHUD();updateMealNeedsHUD();updateEventLocationHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}renderLifeFeed();renderPanel()}
+function renderUI(){if(!W)return;updateResidentLocator();if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateVisitorHUD();updateEmoteControls();updateExplorationHUD();updateStarterHUD();updateNearbyHUD();updateMealNeedsHUD();updateEventLocationHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}renderLifeFeed();renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -1028,7 +1058,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;model={};draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;clearEmoteEffects();model={};draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -1410,15 +1440,15 @@ let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
 if(!W){farmLabel.hidden=true;for(const el of [...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();layoutMapLabels(now);return}drawFarmPlot();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);if(climate.night){rect(ctx,0,0,ground.width,ground.height,"rgba(24,39,87,.29)")}drawTrail(climate);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
-drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}
+drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];
-const activeIds=new Set(all.map(n=>n.id));for(const [id,el] of actorLabels)if(!activeIds.has(id)){el.remove();actorLabels.delete(id);delete renderPos[id];delete walkRoutes[id]}
+const activeIds=new Set(all.map(n=>n.id));for(const [id,el] of emoteBubbles)if(!activeIds.has(id)){el.remove();emoteBubbles.delete(id)}for(const [id,el] of actorLabels)if(!activeIds.has(id)){el.remove();actorLabels.delete(id);delete renderPos[id];delete walkRoutes[id]}
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}
 all.sort((a,b)=>a.y-b.y);for(const n of all){const dst={x:n.x*T+16,y:n.y*T+16};let p=renderPos[n.id]||(renderPos[n.id]={...dst});let route=walkRoutes[n.id]||[],target=route[0]||dst,dx=target.x-p.x,dy=target.y-p.y,dist=Math.hypot(dx,dy),speed=(n.id==="player"||n.id.startsWith("remote-")?5.5:0.85)*frame;if(dist>speed){p.x+=dx/dist*speed;p.y+=dy/dist*speed}else{p.x=target.x;p.y=target.y;if(route.length)route.shift()}if(n.id===selected||n.id==="player"||n.id===selectedVisitor||mapView==="resident"&&n.id===observedNPC){ctx.strokeStyle=mapView==="resident"&&n.id===observedNPC?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
 const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length||dist>speed?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale);
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y};
-sprite(ctx,p.x+spread,p.y-3+Math.sin(tick/30)*.9,n,size,dist>speed?tick/5:0);actorLabel(n,p.x+spread,p.y-size*21-6)}
+sprite(ctx,p.x+spread,p.y-3+Math.sin(tick/30)*.9,n,size,dist>speed?tick/5:0);actorLabel(n,p.x+spread,p.y-size*21-6);drawActorEmote(n,p.x+spread,p.y-size*21-6)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}

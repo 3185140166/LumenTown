@@ -20,7 +20,7 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
  const state=(revision,minute=480,worldMode=world)=>({world:{minute,player:{x:12,y:12},npcs:[{id:"bai",x:5,y:7}],quest:{status:"available"},events:[]},revision,playerRevision:revision,worldMode,model:{configured:true,canUseAI:true,quotaReached:false}});
  const reply=(data,status=200)=>({status,ok:status>=200&&status<300,json:async()=>data});
  const c=vm.createContext({
-  W:initialLoaded?state(0).world:null,rev:0,playerRev:0,worldMode:world,worldEpoch:0,mode:initialMode,busy:false,auto:null,model:state(0).model,keyPosition:null,heldKeys:new Map(),mapView:"overview",draft:"",presenceData:null,publicMessages:[],selectedVisitor:null,chatFetchTime:0,journalResident:"all",trackedQuest:"book",navKey:"",navCache:null,wasWalking:false,renderPos:{},walkRoutes:{},
+  W:initialLoaded?state(0).world:null,rev:0,playerRev:0,worldMode:world,worldEpoch:0,mode:initialMode,socialBusy:false,busy:false,auto:null,model:state(0).model,keyPosition:null,heldKeys:new Map(),mapView:"overview",draft:"",presenceData:null,publicMessages:[],selectedVisitor:null,chatFetchTime:0,journalResident:"all",trackedQuest:"book",navKey:"",navCache:null,wasWalking:false,renderPos:{},walkRoutes:{},
   Date:{now:()=>clock},AbortSignal,
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},

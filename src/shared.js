@@ -72,14 +72,25 @@ async function otherVisitors(db,uid,now=Date.now()){
  const r=await db.prepare("SELECT json_extract(state_json,'$.player.publicId') AS publicId,json_extract(state_json,'$.player.name') AS name,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y,json_extract(state_json,'$.player.style') AS style FROM public_players WHERE user_id<>? AND active_at_ms>=? ORDER BY active_at_ms DESC LIMIT 24").bind(uid,now-PRESENCE_TTL_MS).all();
  return (r.results||[]).flatMap(p=>{if(!p.publicId||!mapPassable(p.x,p.y))return [];return [{id:"remote-"+p.publicId,name:p.name,x:p.x,y:p.y,style:playerStyle(p),role:"其他玩家"}]});
 }
+const EMOTE_MARKERS=Object.values(PUBLIC_EMOTES).map(e=>e.marker);
+function serverEmote(row){
+ const preset=Object.entries(PUBLIC_EMOTES).find(([,e])=>e.marker===row.text)?.[0]||"wave";
+ return {id:row.id,senderId:"remote-"+row.public_id,emote:preset,at:row.created_at_ms};
+}
+async function recentPublicEmotes(db,publicId,visitors,now){
+ const allowed=new Set(["remote-"+publicId,...visitors.map(v=>v.id)]),seen=new Set(),out=[];
+ const rows=await db.prepare("SELECT id,public_id,text,created_at_ms FROM public_messages WHERE kind='wave' AND created_at_ms>? AND created_at_ms<=? ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(now-PUBLIC_EMOTE_TTL_MS,now).all();
+ for(const row of rows.results||[]){const e=serverEmote(row);if(allowed.has(e.senderId)&&!seen.has(e.senderId)){seen.add(e.senderId);out.push(e)}if(out.length>=25)break}
+ return out;
+}
 async function presence(env,uid){
  const db=env.DB,p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const now=Date.now(),visitors=await otherVisitors(db,uid,now);
  const count=await db.prepare("SELECT COUNT(*) AS n FROM public_players WHERE active_at_ms>=?").bind(now-PRESENCE_TTL_MS).first();
- return {visitors,online:Number(count?.n||0),at:now};
+ return {visitors,online:Number(count?.n||0),at:now,emotes:await recentPublicEmotes(db,p.personal.player.publicId,visitors,now)};
 }
 async function publicMessages(db){
- const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000).all();
+ const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? AND NOT(kind='wave' AND text IN (?,?,?)) ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000,...EMOTE_MARKERS).all();
  return (rows.results||[]).reverse().map(r=>({id:r.id,senderId:"remote-"+r.public_id,name:r.display_name,kind:r.kind,text:r.text,at:r.created_at_ms}));
 }
 async function publicSocial(env,uid,body){
@@ -88,14 +99,17 @@ async function publicSocial(env,uid,body){
   const target=(await otherVisitors(db,uid,now)).find(x=>x.id===body.target);
   if(!target||Math.abs(me.x-target.x)+Math.abs(me.y-target.y)>3)throw Object.assign(Error("请先靠近仍在线的玩家。"),{status:400});
   kind="wave";text="向 "+target.name+" 挥了挥手 👋";
+ }else if(body.type==="emote"){
+  if(typeof body.emote!=="string"||!Object.hasOwn(PUBLIC_EMOTES,body.emote))throw Error("无效地图表情。");
+  kind="wave";text=PUBLIC_EMOTES[body.emote].marker;
  }else if(body.type==="message"){
   kind="message";text=sText(body.message,160);if(!text)throw Error("请填写公开消息");
  }else throw Error("未知互动");
  // Atomic per-account cooldown; user IDs never returned by the public read API.
  const inserted=await db.prepare("INSERT INTO public_messages(id,user_id,public_id,display_name,kind,text,created_at_ms) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM public_messages WHERE user_id=? AND created_at_ms>?) RETURNING id").bind(crypto.randomUUID(),uid,me.publicId,me.name,kind,text,now,uid,now-3000).first();
  if(!inserted)throw Object.assign(Error("请间隔 3 秒再发送。"),{status:429});
- await db.prepare("DELETE FROM public_messages WHERE created_at_ms<?").bind(now-86400000).run();
- await touchPublicPlayer(db,uid,p);return {messages:await publicMessages(db)};
+ await db.prepare("DELETE FROM public_messages WHERE created_at_ms<? OR (kind='wave' AND text IN (?,?,?) AND created_at_ms<=?)").bind(now-86400000,...EMOTE_MARKERS,now-PUBLIC_EMOTE_TTL_MS).run();
+ await touchPublicPlayer(db,uid,p);return {messages:await publicMessages(db),...(kind==="wave"?{emotes:[serverEmote({id:inserted.id,public_id:me.publicId,text,created_at_ms:now})],at:now}:{})};
 }
 async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);

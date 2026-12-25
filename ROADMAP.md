@@ -182,3 +182,5 @@
 - **v0.84.0 东境育种解锁**：参考 [QuestFramework 的条件和实际物品交付](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 与 [Ethereal 的区域植物资源](https://github.com/AntumLuanti/mod-ethereal)，原创连接两项东境实际观察、藤丝消耗、居民回访证据及永久风铃花种植解锁；导航动态且支持等待状态，原经典徽章和经济不变。284项测试，隔离浏览器完成全部链条、回忆、种植4节拍、交易和刷新。下一步优先扩充多人互动（玩家间自愿合作、无跨户物品损失）或提升地图视觉层次。
 
 - **v0.85.0 多人实时会合导航**：参考 [AI Town 权威路径执行](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Colyseus 服务器权威多人同步](https://github.com/colyseus/colyseus)，复用现有位置轮询，共享合法半径查找，定位只预览且点击才实际前往，服务端取最新目标位置、过期与切换世界保护、地图绿线及独立任务路线。287项通过，双模拟旅人实际跨区定位和会合。下一步提升多人公共世界社交体验，例如附近公开表情、双方自愿共游或地图公共设施，不扩大隐私暴露或API消耗。
+
+- **v0.86.0 多人即时地图表情**：参考 [Luanti Emote](https://github.com/minetest-mods/emote) 的玩家快捷动作与 [Colyseus 聊天广播示例](https://github.com/colyseus/colyseus-examples/blob/master/src/rooms/01-chat-room.ts) 的轻量共享互动，原创固定三种表情、6秒有效期、现有3秒原子限频、位置同步携带的公共轻量投影。不修改历史聊天、NPC状态和模型使用。289项测试与双隔离模拟旅人实际联调。下一步让青禾培育的风铃花进入礼物和真实记忆循环。

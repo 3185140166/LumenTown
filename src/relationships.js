@@ -62,3 +62,23 @@ function companyNeedsBoard(w){
  }).sort((a,b)=>Number(a.served)-Number(b.served)||a.level-b.level||(a.steps??Infinity)-(b.steps??Infinity)||String(a.id).localeCompare(String(b.id)));
  return {residents,unserved:residents.filter(n=>!n.served).length};
 }
+
+// Fixed public expressions; database marker codes are server-authored wave rows
+// for compatibility with the existing message/wave schema, never chat inputs.
+const PUBLIC_EMOTES=Object.freeze({
+ wave:Object.freeze({icon:"👋",label:"挥手",marker:"@lumentown:emote:wave"}),
+ cheer:Object.freeze({icon:"🎉",label:"欢呼",marker:"@lumentown:emote:cheer"}),
+ thanks:Object.freeze({icon:"💚",label:"感谢",marker:"@lumentown:emote:thanks"})
+});
+const PUBLIC_EMOTE_TTL_MS=6000;
+function mergePublicEmotes(prior,rows,serverAt,anchor,now=anchor){
+ const latest=new Map();
+ for(const e of Array.isArray(prior)?prior:[])if(e?.expiresAt>now&&Object.hasOwn(PUBLIC_EMOTES,e.emote))latest.set(e.senderId,e);
+ if(Number.isFinite(serverAt)&&Number.isFinite(anchor))for(const e of Array.isArray(rows)?rows:[]){
+  if(!e||typeof e.id!=="string"||e.id.length>80||typeof e.senderId!=="string"||!e.senderId.startsWith("remote-")||e.senderId.length>80||!Object.hasOwn(PUBLIC_EMOTES,e.emote)||!Number.isSafeInteger(e.at)||e.at>serverAt||serverAt-e.at>=PUBLIC_EMOTE_TTL_MS)continue;
+  const earlier=latest.get(e.senderId),expiresAt=anchor+PUBLIC_EMOTE_TTL_MS-(serverAt-e.at);
+  if(expiresAt<=now||earlier&&(earlier.at>e.at||earlier.at===e.at&&earlier.id>e.id))continue;
+  latest.set(e.senderId,{id:e.id,senderId:e.senderId,emote:e.emote,at:e.at,expiresAt:earlier?.id===e.id?Math.min(earlier.expiresAt,expiresAt):expiresAt});
+ }
+ return [...latest.values()].sort((a,b)=>b.at-a.at||b.id.localeCompare(a.id)).slice(0,25);
+}
