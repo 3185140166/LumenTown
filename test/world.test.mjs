@@ -793,9 +793,9 @@ test("free cottage works with old saves; furniture purchase, placement, storage 
  const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),view=()=>houseView(w);
  assert.equal(w.player.house,undefined);assert.equal(view().count,0);assert.throws(()=>act("buy",{item:"lamp"}),/前往/);
  movePlayer(w,{x:36,y:8});act("buy",{item:"lamp",price:0});act("buy",{item:"table"});act("buy",{item:"plant"});assert.equal(w.player.coins,13);
- assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
+ assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
  movePlayer(w,{x:5,y:15});act("place",{item:"lamp",x:1,y:1});act("place",{item:"table",x:2,y:1});act("place",{item:"plant",x:4,y:2});assert.equal(view().count,3);
- assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0});
+ assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0});
  act("remove",{x:1,y:1});assert.equal(view().available.lamp,1);act("place",{item:"lamp",x:3,y:2});assert.equal(view().placements["3,2"],"lamp");assert.equal(view().placements["1,1"],undefined);assert.equal(view().count,3);assert.equal(w.player.coins,13);
 });
 test("housing rejects illegal position, occupied cells, insufficient inventory, unknown product and forged pricing",()=>{
@@ -2945,4 +2945,42 @@ test("shared-town personal chest transactions are isolated and simultaneous dupl
  assert.equal(houseView(b.world).stored,0);assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.eventType==="chestDeposited"));assert.ok(b.world.visitors.every(v=>!("house" in v)));
  await act("house",{operation:"withdraw",item:"honeyBread",quantity:1});assert.equal(a.world.player.inventory.honeyBread,2);assert.equal(houseView(a.world).stored,0);assert.equal(a.model.globalUsed,0);
  assert.equal(houseView((await call("/api/state","owner")).j.world).owned.chest,0);
+});
+
+test("home stove requires real owned and placed furniture and legal presence; three recipes preserve their exact ingredients, prices and evidence",()=>{
+ const w=initialWorld(),cook=recipe=>economyAction(w,{operation:"craft",recipe,station:"cottage"});
+ w.player.inventory={starberry:2,honeyBread:1,silverfish:1,sunroot:1};
+ assert.throws(()=>cook("starberryTart"),/小屋/);movePlayer(w,{x:5,y:15});assert.throws(()=>cook("starberryTart"),/摆放/);
+ movePlayer(w,{x:36,y:8});houseAction(w,{operation:"buy",item:"stove"});assert.equal(w.player.coins,18);assert.equal(houseView(w).stovePlaced,false);
+ assert.throws(()=>houseAction(w,{operation:"buy",item:"stove"}),/拥有上限/);
+ movePlayer(w,{x:5,y:15});assert.throws(()=>cook("starberryTea"),/摆放/);houseAction(w,{operation:"place",item:"stove",x:2,y:1});
+ assert.equal(houseView(w).stovePlaced,true);const before=structuredClone(w);
+ assert.throws(()=>economyAction(w,{operation:"craft",recipe:"starberryTea",station:"market"}),/地点无效/);assert.throws(()=>economyAction(w,{operation:"craft",recipe:"starberryTea",station:"cottage",quantity:2}),/数量无效/);assert.deepEqual(w,before);
+ for(const recipe of ["starberryTart","starberryTea","riverSoup"]){
+  cook(recipe);assert.equal(w.player.inventory[recipe],1);const e=w.events.at(-1);assert.equal(e.placeId,"cottage");assert.equal(e.stationKind,"homeStove");assert.equal(e.itemId,recipe);assert.equal(navigationFixture().lifeEventSite(e).placeId,"cottage");assert.equal(navigationFixture().classifyLifeEvent(e,false).scope,"mine");
+ }
+ assert.deepEqual(w.player.inventory,{starberryTart:1,starberryTea:1,riverSoup:1});assert.equal(w.player.coins,18);
+ assert.throws(()=>cook("riverSoup"),/缺少制作原料/);assert.equal(collectionView(w).entries.find(e=>e.id==="riverSoup").count,1);
+ houseAction(w,{operation:"remove",x:2,y:1});assert.equal(houseView(w).stovePlaced,false);assert.throws(()=>cook("starberryTea"),/摆放/);
+});
+test("stove cannot craft with stored ingredients or a full result stack, and original stations remain usable",()=>{
+ const w=initialWorld();movePlayer(w,{x:36,y:8});houseAction(w,{operation:"buy",item:"stove"});houseAction(w,{operation:"buy",item:"chest"});
+ movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"stove",x:2,y:1});houseAction(w,{operation:"place",item:"chest",x:1,y:1});w.player.inventory={starberry:1};
+ houseAction(w,{operation:"deposit",item:"starberry",quantity:1});const craft=()=>economyAction(w,{operation:"craft",recipe:"starberryTea",station:"cottage"});assert.throws(craft,/缺少制作原料/);
+ houseAction(w,{operation:"withdraw",item:"starberry",quantity:1});w.player.inventory.starberryTea=20;const before=structuredClone(w);assert.throws(craft,/背包上限/);assert.deepEqual(w,before);
+ delete w.player.inventory.starberryTea;movePlayer(w,{x:19,y:7});assert.throws(craft,/小屋/);
+ w.player.inventory.silverfish=1;w.player.inventory.sunroot=1;economyAction(w,{operation:"craft",recipe:"riverSoup"});assert.equal(w.events.at(-1).placeId,"cafe");assert.equal(w.events.at(-1).stationKind,undefined);assert.equal(w.player.inventory.riverSoup,1);assert.equal(w.player.coins,8);
+});
+test("public home stove is private and a concurrent craft consumes ingredients once",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const act=async(type,extra)=>{const r=await call("/api/action","owner",body(a,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:36,y:8});await act("house",{operation:"buy",item:"stove"});await act("move",{x:5,y:15});await act("house",{operation:"place",item:"stove",x:1,y:1});
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.inventory.starberry',2) WHERE user_id='owner'").bind().run();
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',15,'$.player.inventory.starberry',1) WHERE user_id='guest'").bind().run();
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const req=s=>body(s,"economy",{operation:"craft",recipe:"starberryTea",station:"cottage"}),rs=await Promise.all([call("/api/action","owner",req(a)),call("/api/action","owner",req(a))]);assert.deepEqual(rs.map(x=>x.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;assert.equal(a.world.player.inventory.starberry,1);assert.equal(a.world.player.inventory.starberryTea,1);
+ assert.equal(a.model.globalUsed,0);assert.equal(a.world.player.coins,18);assert.equal(houseView(b.world).stovePlaced,false);assert.equal(b.world.player.inventory.starberry,1);assert.equal((await call("/api/action","guest",req(b))).status,400);
+ assert.ok(!b.world.events.some(e=>e.stationKind==="homeStove"));assert.ok(b.world.visitors.every(v=>!("house" in v)));assert.equal(houseView((await call("/api/state","owner")).j.world).stovePlaced,false);
 });

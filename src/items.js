@@ -10,7 +10,7 @@ const ITEMS=Object.freeze({
  raincarp:Object.freeze({name:"雨纹鲤",icon:"🐟",description:"雨天才在星海池塘活跃，可在集市出售。",sellPrice:6,max:20}),
  stareel:Object.freeze({name:"星夜鳗",icon:"🌙",description:"夜晚在月湾码头出没，可在集市出售。",sellPrice:9,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])}),
- starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"林间茶亭以星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])}),
+ starberryTea:Object.freeze({name:"星莓茶",icon:"🍵",description:"用星莓和清泉水冲泡的茶，橙璃、绘溪和小邮尤其喜爱。",max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["cheng","hui","post"])}),
  riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
@@ -353,7 +353,8 @@ const FURNITURE=Object.freeze({
  lamp:Object.freeze({name:"星灯台灯",price:5,max:3,style:"lamp",description:"琥珀色灯罩，照亮温暖的小屋。"}),
  table:Object.freeze({name:"橡木茶桌",price:8,max:3,style:"table",description:"手工木桌，适合放一杯热茶。"}),
  plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"}),
- chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"})
+ chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"}),
+ stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙星莓挞、冲泡星莓茶和熬制暖湾鱼汤，原料配方不变。"})
 });
 const CHEST_CAPACITY=40;
 const CHEST_ITEMS=Object.freeze(COLLECTION.map(e=>e.id));
@@ -371,7 +372,7 @@ function houseView(w){
  for(const id of CHEST_ITEMS){
   const n=h.storage?.[id];if(Number.isSafeInteger(n)&&n>0&&stored<CHEST_CAPACITY){storage[id]=Math.min(n,CHEST_CAPACITY-stored);stored+=storage[id]}
  }
- return {owned,placements,available,count:Object.keys(placements).length,storage,stored,capacity:CHEST_CAPACITY,chestPlaced:Object.values(placements).includes("chest")};
+ return {owned,placements,available,count:Object.keys(placements).length,storage,stored,capacity:CHEST_CAPACITY,chestPlaced:Object.values(placements).includes("chest"),stovePlaced:Object.values(placements).includes("stove")};
 }
 
 // One concrete profession-based request per in-game day, per personal save.

@@ -64,7 +64,7 @@ function economyAction(w,data){
  const write=(next,inventory,coins,text)=>{
   recordCollection(p,op==="buy"?"honeyBread":op==="craft"?RECIPES[data.recipe].output:null,op==="buy"?1:op==="craft"?RECIPES[data.recipe].quantity:0);
   p.fruitErrand=next;p.inventory=inventory;p.coins=coins;
-  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:recipe.place,itemId:recipe.output,quantity:recipe.quantity});}return text;
+  const e=event(w,"economy",text);if(op==="craft"){const recipe=RECIPES[data.recipe];Object.assign(e,{eventType:"recipeCrafted",placeId:data.station===HOUSE.location?HOUSE.location:recipe.place,itemId:recipe.output,quantity:recipe.quantity,...(data.station===HOUSE.location?{stationKind:"homeStove"}:{})});}return text;
  };
  if(op==="accept"){
   at("bakery");if(stage!=="available")throw Error("此支线已经接取。");
@@ -88,8 +88,16 @@ function economyAction(w,data){
  }
  if(op==="craft"){
   if(typeof data.recipe!=="string"||!Object.hasOwn(RECIPES,data.recipe)||(data.quantity!==undefined&&data.quantity!==1))throw Error("配方或制作数量无效。");
-  const recipe=RECIPES[data.recipe],item=ITEMS[recipe.output];at(recipe.place);
-  if(["tea","cafe"].includes(recipe.place)&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到"+PLACES[recipe.place].name+"附近。");
+  const recipe=RECIPES[data.recipe],item=ITEMS[recipe.output],station=data.station===undefined?recipe.place:data.station;
+  if(station!==recipe.place&&station!==HOUSE.location)throw Error("制作地点无效。");
+  const home=station===HOUSE.location;
+  if(home){
+   if(!landmarkNear(p,HOUSE.location))throw Error("请沿可通行路径走到居民小屋3格内。");
+   if(!houseView(w).stovePlaced)throw Error("请先在小屋摆放暖炉料理台。");
+  }else{
+   at(recipe.place);
+   if(["tea","cafe"].includes(recipe.place)&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到"+PLACES[recipe.place].name+"附近。");
+  }
   const state=recipeStatus(bag,recipe);
   if(state.missing.length)throw Error("缺少制作原料："+state.missing.map(([id,count])=>ITEMS[id].name+" ×"+count).join("、"));
   if(state.full)throw Error(item.name+"已达背包上限。");
@@ -97,7 +105,7 @@ function economyAction(w,data){
    next[id]-=needed;if(next[id]===0)delete next[id];
   }
   next[recipe.output]=(next[recipe.output]||0)+recipe.quantity;
-  return write(stage,next,p.coins,recipe.verb+item.name+" ×"+recipe.quantity+"，消耗"+Object.entries(recipe.inputs).map(([id,count])=>ITEMS[id].name+" ×"+count).join("、")+"。");
+  return write(stage,next,p.coins,(home?"在小屋暖炉料理台":"")+recipe.verb+item.name+" ×"+recipe.quantity+"，消耗"+Object.entries(recipe.inputs).map(([id,count])=>ITEMS[id].name+" ×"+count).join("、")+"。");
  }
  if(op==="gift"){
   if(typeof data.item!=="string"||!Object.hasOwn(ITEMS,data.item)||!ITEMS[data.item].gift||(data.quantity!==undefined&&data.quantity!==1))throw Error("赠送商品或数量无效。");

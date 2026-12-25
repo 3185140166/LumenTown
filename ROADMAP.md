@@ -154,3 +154,5 @@
 - **v0.70.0 真实节庆交流**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的会话与记忆，以及 [Generative Agents 感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 的邻近实际观察去重。原创在已经发生的规则会话后续/实际问候中加入双方真实参与证据，固定年度四槽（无额外社交调度），28日3组真实主题，保持全部原有活动计数。232项测试、浏览器自然秋实集市问候及持久档案验证。下一步优先增加新的玩家可交互生活场景或长期目标，而非仅扩写季节台词。
 
 - **v0.71.0 可用家园储藏箱**：参考 [My Voxel Game](https://github.com/Abdullah-Qatan-AQ/my-voxel-game) 的交互家具理念，原创私人橡木储藏箱像素家具与40份库存存取，实际玩家位置、双容量、资源守恒及重复提交校验；图鉴不因转移重复计数，非空不能收回。235项测试及浏览器购买→放置→批量存放→刷新→取回完整验证。下一步考虑原料生产与家园实际功能衔接（例如厨房设备或陈列展示），优先增加真实玩法。
+
+- **v0.72.0 小屋暖炉料理台**：参考 [Farmer’s Delight Cooking Pot](https://github.com/vectorwing/farmersdelight/wiki/Cooking-Pot) 的独立料理工作站。原创家园暖炉，实际购置和摆放后允许现有三款菜在家制作，资源守恒、服务端地点校验、精确日志地点；238项测试和浏览器实种、实钓、三道料理完整验证。下一步考虑家园长期建设或居民任务，而不是继续重复购买功能家具。
