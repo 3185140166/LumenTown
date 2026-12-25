@@ -899,7 +899,7 @@ function recoveryPlan(w,n){
 function rulesDecisions(w){
  return w.npcs.map(n=>{
   const recovery=recoveryPlan(w,n);if(recovery)return recovery;
-  const routine=residentRoutineAt(n,w.minute);
+  const routine=residentRoutineAt(n,w.minute,w);
   return {id:n.id,destination:routine.place,action:routine.action,goal:routine.goal,say:""};
  });
 }
@@ -1917,6 +1917,21 @@ function residentForestTick(w,before,previousMinute){
   n.forestVisits=[...history,{place,at:e.at,eventId:e.id,weather:c.weather}];remember(n,e);
  }
 }
+function coastRestingPlace(w,n){
+ const place=n?.location,p=PLACES[place];
+ return coastLeisurePlace(place)&&p&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&n.x===p.x&&n.y===p.y&&!w.conversation?.participants.some(x=>x.id===n.id)?place:null;
+}
+function residentCoastTick(w,before,previousMinute){
+ if(w.minute-previousMinute!==30||!coastLeisureWeather(previousMinute)||!coastLeisureWeather(w.minute)||Math.floor(previousMinute/1440)!==Math.floor(w.minute/1440))return;
+ const day=Math.floor(w.minute/1440);
+ for(const n of w.npcs){
+  const place=coastRestingPlace(w,n);if(!place||before.get(n.id)!==place)continue;
+  const history=residentCoastHistory(n);if(history.some(r=>Math.floor(r.at/1440)===day))continue;
+  const c=climateAt(w.minute),e=event(w,"hobby",n.name+" 在"+PLACES[place].name+"实际休闲半小时，观察了"+(place==="lighthouse"?"赤白灯塔与海面":"岸道与芦苇")+"（"+c.weatherName+"）。");
+  Object.assign(e,{eventType:"residentCoastVisited",npcId:n.id,placeId:place,weather:c.weather,minutes:30});
+  n.coastVisits=[{place,at:e.at,eventId:e.id,weather:c.weather},...history].slice(0,4);remember(n,e,"我在"+PLACES[place].name+"实际休闲半小时，观察了"+(place==="lighthouse"?"赤白灯塔与海面":"岸道与芦苇")+"。");
+ }
+}
 function cancelHobby(w,t,n,reason){
  const spec=hobbySpec(n);
  if(n?.destination===t.place&&spec&&n.arrivalGoal===hobbyGoal(spec)){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin;}
@@ -2039,11 +2054,11 @@ function residentGardenHarvestWitness(w){
  const v=communityGardenView(w,null);if(!v.harvestEventId||w.communityGardenRecord?.harvestedAt!==w.minute)return;
  for(const n of w.npcs)if(n.action!=="rest"&&!n.recovery&&gardenSightDistance(n)!==null)recordResidentGardenSight(w,n,"harvested",{x:n.x,y:n.y,step:0},v);
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -2227,6 +2242,10 @@ function ruleReply(w,n,q){
   if(n.id!==FOREST_STORY.npc)return {reply:"那是青禾的林间育种计划，我没有参与调查，可以去问青禾。"};
   const v=forestStoryView(w),m=retrieve(n,q).find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted")),ids=m?[m.eventId]:[];
   return {reply:v.status==="complete"?"我记得你带回松泉晨光、林间风铃的真实记录与风铃藤丝。风铃花种子已经为你解锁，可以去农田播种。":v.status==="accepted"?"我们的育种调查已记录 "+v.count+"/2 页东境景象，还需要一份背包中的风铃藤丝。":"我们还没开始林间育种计划，欢迎来果园找我。",evidenceIds:ids};
+ }
+ if(isCoastExperienceQuery(q)){
+  const records=coastExperienceMemories(n,q);
+  return records.length?{reply:records.map(m=>clockDisplay(m.at)+"，"+m.text).join(" "),evidenceIds:records.map(m=>m.eventId)}:{reply:"我还没有这处南境潮岸的实际休闲见闻，不会把日程计划当成亲身经历。",evidenceIds:[]};
  }
  if(isForestExperienceQuery(q)){
   const history=residentForestHistory(n).filter(r=>forestQueryMatches(r.place,q)&&n.memory.some(m=>m.type==="forestVisit"&&m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));

@@ -28,10 +28,22 @@ const SHELTER_PLANS=Object.freeze({
 });
 // Pure routine forecast shared by the world engine and client. It never
 // predicts actual arrival or overrides recovery, conversations or AI plans.
-function residentRoutineAt(n,minute){
+// The completed public artwork inspires one scheduled fair-day trip in each
+// seven-day period, starting after construction. No artwork means no change.
+function coastMosaicOutingDay(world,day){
+ const v=world?.coastMosaic?.complete?world.coastMosaic:world&&!world.player?coastMosaicView(world,null):null;
+ if(!v?.complete||!Number.isSafeInteger(v.completedAt))return false;
+ const first=Math.floor(v.completedAt/1440)+(v.completedAt%1440>=600?1:0);
+ if(day<first)return false;const start=first+Math.floor((day-first)/7)*7;
+ for(let d=start;d<start+7;d++)if(["clear","cloud"].includes(climateAt(d*1440+720).weather))return d===day;
+ return false;
+}
+function residentRoutineAt(n,minute,world){
  const day=Math.floor(minute/1440),m=minute-day*1440,schedule=Object.hasOwn(SCHEDULES,n?.id)?SCHEDULES[n.id]:CUSTOM_SCHEDULE;
  const index=schedule.findIndex((row,i)=>m>=row[0]*60&&m<(schedule[i+1]?.[0]??24)*60);
  let [start,place,action,task]=schedule[index],basePlace=place,baseAction=action,c=climateAt(minute),sheltered=false;
+ // Public artwork inspires a low-frequency morning visit, subject to existing life priorities.
+ if(n?.id==="ye"&&start===10&&coastMosaicOutingDay(world,c.day)){place=basePlace="reedbank";task="沿南境潮岸散步，观察贝壳画与芦苇"}
  let goal=MAP_CONFIG.places[place].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]));
  if(["rain","snow"].includes(c.weather)&&OUTDOOR_LEISURE.has(place)&&["wander","socialize"].includes(action)){
   const [shelter,activity,label]=Object.hasOwn(SHELTER_PLANS,n?.id)?SHELTER_PLANS[n.id]:SHELTER_PLANS.custom;
@@ -42,7 +54,7 @@ function residentRoutineAt(n,minute){
 function residentScheduleView(w,minute=w.minute){
  if(!Number.isSafeInteger(minute)||minute<0)return null;
  return {minute,weather:climateAt(minute).weather,rows:(w.npcs||[]).map(n=>{
-  const current=residentRoutineAt(n,minute),next=residentRoutineAt(n,current.until);
+  const current=residentRoutineAt(n,minute,w),next=residentRoutineAt(n,current.until,w);
   return {id:n.id,current,next};
  })};
 }
@@ -233,4 +245,17 @@ function localHobbyInviteChoices(w,n){
   const available=!!safe&&place!==block[1]&&steps!==null&&steps>0&&steps<=10&&m+(Math.ceil(steps/5)+1)*30<=until;
   return {place,steps,available,ready:available&&near};
  });
+}
+
+
+// Actual coastal leisure evidence, independent of the schedule or player stamps.
+const coastLeisurePlace=id=>id==="lighthouse"||id==="reedbank";
+function coastLeisureWeather(minute){const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather)}
+function residentCoastHistory(n){
+ const seen=new Set(),out=[];
+ for(const r of Array.isArray(n?.coastVisits)?n.coastVisits:[]){
+  if(!r||!coastLeisurePlace(r.place)||!Number.isSafeInteger(r.at)||r.at<30||!coastLeisureWeather(r.at-30)||!coastLeisureWeather(r.at)||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>=1000000000||seen.has(Math.floor(r.at/1440)))continue;
+  seen.add(Math.floor(r.at/1440));out.push({place:r.place,at:r.at,eventId:r.eventId,weather:climateAt(r.at).weather});
+ }
+ return out.sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,4);
 }
