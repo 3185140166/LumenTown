@@ -337,12 +337,30 @@ const SHELTER_PLANS=Object.freeze({
  hui:["atelier","read","整理雨雪写生画稿"],post:["library","socialize","整理邮路故事"],
  custom:["cafe","socialize","和邻居聊聊天"]
 });
+// A low-energy resident commits to an actual recovery break. Hysteresis avoids
+// leaving the moment energy passes 25 and immediately becoming exhausted again.
+const RECOVERY_START=25,RECOVERY_END=60;
+const RECOVERY_STATIONS=["cafe","bakery","tea"];
+function recoveryPlan(w,n){
+ const home=PLACES[n.home]?n.home:"cottage",existing=n.recovery;
+ const valid=existing&&[home,...RECOVERY_STATIONS].includes(existing.place);
+ if(n.energy>=RECOVERY_START&&(!valid||n.energy>=RECOVERY_END))return null;
+ let place=valid?existing.place:home;
+ if(!valid&&w.minute%1440>=7*60&&w.minute%1440<20*60){
+  let shortest=pathTo(n,PLACES[home])?.length??Infinity;
+  for(const id of RECOVERY_STATIONS){
+   const len=pathTo(n,PLACES[id])?.length??Infinity;
+   if(len<shortest){place=id;shortest=len}
+  }
+ }
+ return {id:n.id,destination:place,action:"rest",goal:PLACES[place].name+" · 恢复体力至 "+RECOVERY_END,say:""};
+}
 function rulesDecisions(w){
  const climate=climateAt(w.minute),wet=["rain","snow"].includes(climate.weather);
  return w.npcs.map(n=>{
   const block=Math.floor(w.minute/60)%24,schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE;
   let [,destination,action,task]=schedule.slice().reverse().find(([start])=>block>=start);
-  if(n.energy<25){destination=PLACES[n.home]?n.home:"cottage";action="rest";task=null}
+  const recovery=recoveryPlan(w,n);if(recovery)return recovery;
   if(wet&&OUTDOOR_LEISURE.has(destination)&&["wander","socialize"].includes(action)){
    const [shelter,activity,goal]=SHELTER_PLANS[n.id]||SHELTER_PLANS.custom;
    return {id:n.id,destination:shelter,action:activity,goal:climate.weatherName+" · "+goal,say:""};
@@ -434,7 +452,7 @@ function mergeModelDecisions(w,result){
  const seen=new Map();
  if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
  const fallbackIds=[];
- const decisions=rulesDecisions(w).map(d=>{if(seen.has(d.id))return seen.get(d.id);fallbackIds.push(d.id);return d});
+ const decisions=rulesDecisions(w).map(d=>{const n=w.npcs.find(n=>n.id===d.id);if(seen.has(d.id)&&!recoveryPlan(w,n))return seen.get(d.id);fallbackIds.push(d.id);return d});
  return {decisions,fallbackIds};
 }
 function normalizeDecisions(w,result){if(!result||!Array.isArray(result.decisions))throw Error("模型返回的行动列表不完整");
@@ -444,7 +462,7 @@ if(arr.length!==w.npcs.length)throw Error("模型没有返回每位居民的有�
 // two cheap ticks later the single completed transcript becomes a shared memory.
 const SOCIAL_COOLDOWN=3, TOPIC_COOLDOWN=12, INVITE_TURNS=3, INVITE_MS=25000;
 function pairKey(a,b){return [a,b].sort().join("|")}
-function canTalk(n){return n&&n.action!=="rest"&&n.arrivalAction!=="rest"&&n.energy>=25}
+function canTalk(n){return n&&!n.recovery&&n.action!=="rest"&&n.arrivalAction!=="rest"&&n.energy>=RECOVERY_START}
 function eligiblePair(a,b){return canTalk(a)&&canTalk(b)&&distance(a,b)<=2}
 function topicAvailable(history,key,turn){return !Number.isFinite(history?.topics?.[key])||turn-history.topics[key]>=TOPIC_COOLDOWN}
 function socialTopic(w,a,b,key){
@@ -604,9 +622,15 @@ function socialExchange(w,proposal,source){
 const NPC_STEP_TILES=5;
 function moveNPC(w,n,d,source){
  const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
- // Finish a planned journey rather than repeatedly replacing its destination.
- if(continuing&&!(n.energy<25&&n.destination!==n.home))d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};
- if(n.energy<25)d={id:n.id,destination:PLACES[n.home]?n.home:"cottage",action:"rest",goal:"回到住处休息",say:""};
+ const recovery=recoveryPlan(w,n);
+ // Finish an ordinary planned journey unless urgent recovery requires a detour.
+ if(recovery){
+  if(!n.recovery||n.recovery.place!==recovery.destination)n.recovery={place:recovery.destination};
+  d=recovery;source="rule";
+ }else{
+  delete n.recovery;
+  if(continuing)d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};
+ }
  const p=PLACES[d.destination],route=pathTo(n,p);
  if(route===null)throw Error("居民目的地不可达");
  const wasJourney=n.destination===d.destination;
@@ -624,7 +648,18 @@ function moveNPC(w,n,d,source){
   delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;
   if(arrived){const e=event(w,source,n.name+" 抵达"+p.name+"："+n.goal);Object.assign(e,{eventType:"arrival",npcId:n.id,placeId:d.destination});remember(n,e)}
  }
+ if(recovery&&n.action==="rest"&&!n.destination&&n.location===n.recovery.place){
+  if(!n.recovery.eventId){
+   const e=event(w,"rule",n.name+" 在"+PLACES[n.location].name+"开始休整（体力 "+n.energy+"）。");
+   Object.assign(e,{eventType:"recoveryStarted",npcId:n.id,placeId:n.location});n.recovery.eventId=e.id;remember(n,e);
+  }
+ }
  n.energy=bound(n.energy+({rest:14,work:-3,walk:-3,read:-1,wander:-2,socialize:-1}[n.action]??-2),0,100);
+ if(recovery&&n.action==="rest"&&!n.destination&&n.energy>=RECOVERY_END){
+  const e=event(w,"rule",n.name+" 在"+PLACES[n.location].name+"恢复体力至 "+n.energy+"，下个时段继续生活。");
+  Object.assign(e,{eventType:"recoveryComplete",npcId:n.id,placeId:n.location,evidenceIds:[n.recovery.eventId],evidenceSnapshots:w.events.filter(x=>x.id===n.recovery.eventId&&x.eventType==="recoveryStarted"&&x.npcId===n.id).map(eventSnapshot)});
+  remember(n,e);delete n.recovery;n.goal=PLACES[n.location].name+" · 休整完成，下一时段继续生活";
+ }
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
 }
@@ -742,6 +777,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
 function ruleReply(w,n,q){
  const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
+ if(/^(?:你)?(?:现在|目前)?(?:体力(?:怎么样|如何|多少)|累不累|累吗|在休整吗)[？?。!！]*$/.test(q))return {reply:"我现在的体力是 "+n.energy+"/100。"+(n.recovery?(n.destination?"正在前往":"正在")+" "+PLACES[n.recovery.place].name+" 休整，恢复到 "+RECOVERY_END+" 才继续今天的安排。":n.energy<RECOVERY_START?"有些累，接下来需要休息。":"目前没有紧急休整安排。")};
  if(/邮局.{0,6}(?:在哪|哪里|怎么走)/.test(q))return {reply:"星光邮局位于小镇东区，在探索地点选「星光邮局」前往即可。"};
  if(/来信|信箱|信件|感谢信|欢迎信|便笺|寄.{0,4}信/.test(q)){
   const box=mailView(w);

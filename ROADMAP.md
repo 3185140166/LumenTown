@@ -72,3 +72,5 @@
 - **v0.30.0 游戏内星光邮局**：参考 [Mail Framework Mod 的条件信件](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/Letter.cs) 与 [Luanti 游戏内个人邮件存储](https://github.com/mt-mods/mail)，原创四封真实进度解锁的虚构居民信件、邮局实际领取/私人已读状态、事件依据与聊天状态，修复 AI 私聊后 quota 显示。115 项测试及浏览器完整两封信件流程。下一轮可扩展林间茶亭的独立互动与料理。
 
 - **v0.31.0 林间茶亭与星莓茶**：参考 [Custom Crafting Stations 的地点绑定配方](https://github.com/ChroniclerCherry/stardew-valley-mods/blob/master/CustomCraftingStations/docs/README.md)，复用现有权威原料/容量/库存、近距离工位和收藏；原创茶饮与角色偏好，南区图鉴入口，8 项生活物品与 8 项成就。117 项测试、浏览器种植→冲泡→赠礼→刷新成功，真实模型 0 次。后续优先让更多居民拥有可实际观察到的日常活动、任务和独立生活需求。
+
+- **v0.32.0 居民自主休整**：参考 [Agora 的需求驱动居民](https://github.com/nicolagheza/Agora) 与 [agent-city 的体力和房屋恢复](https://github.com/ErikBjare/agent-city)，原创就近休整、低阈值触发和高阈值恢复，权威位置、实际开始/完成记忆及进度卡；真实模型计划仍由引擎保护，120 项测试和自然一天浏览器验证通过。下一轮考虑更多天气、工作与居民需求之间的可观察联动。

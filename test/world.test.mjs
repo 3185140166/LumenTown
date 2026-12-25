@@ -1541,3 +1541,43 @@ test("public tea crafting and gift evidence stay personal and concurrent brews c
  assert.equal(b.world.player.inventory.starberryTea,undefined);assert.equal(b.world.player.coins,30);assert.equal(b.world.npcs.find(n=>n.id==="post").relationships.player,0);assert.ok(!b.world.events.some(e=>e.text.includes("星莓茶")));assert.equal(a.model.globalUsed,0);
  assert.equal(collectionView(a.world).entries.find(e=>e.id==="starberryTea").count,1);assert.equal(collectionView(b.world).entries.find(e=>e.id==="starberryTea").count,0);
 });
+
+test("exhausted resident travels to nearest safe rest station, stays until recovered and records actual milestones once",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.minute=720;w.npcs=[n];
+ Object.assign(n,{x:6,y:25,location:"park",energy:20,action:"wander",destination:"library",arrivalAction:"read",arrivalGoal:"原计划"});
+ const plan=()=>rulesDecisions(w)[0];
+ assert.equal(plan().destination,"tea");assert.equal(plan().action,"rest");assert.equal(w.events.length,1);assert.equal(n.recovery,undefined);
+ const tick=()=>advance(w,rulesDecisions(w),"rule");
+ tick();assert.equal(n.destination,"tea");assert.equal(n.energy,17);assert.equal(n.recovery.place,"tea");assert.equal(w.events.filter(e=>e.eventType==="recoveryStarted").length,0);
+ assert.match(ruleReply(w,n,"你现在体力怎么样").reply,/17\/100.*正在前往.*林间茶亭/);
+ tick();tick();assert.equal(n.location,"tea");assert.equal(n.energy,28);assert.equal(n.action,"rest");assert.equal(plan().destination,"tea");const start=w.events.find(e=>e.eventType==="recoveryStarted");
+ assert.ok(start);assert.ok(n.memory.some(m=>m.eventId===start.id&&m.type==="recovery"));assert.equal(w.events.filter(e=>e.eventType==="recoveryComplete").length,0);
+ tick();assert.equal(n.energy,42);assert.equal(plan().destination,"tea");tick();assert.equal(n.energy,56);assert.equal(plan().destination,"tea");
+ tick();assert.equal(n.energy,70);assert.equal(n.recovery,undefined);assert.match(n.goal,/休整完成/);const end=w.events.find(e=>e.eventType==="recoveryComplete");assert.deepEqual(end.evidenceIds,[start.id]);
+ assert.ok(n.memory.some(m=>m.eventId===end.id&&m.evidenceSnapshots[0].eventId===start.id));tick();assert.notEqual(n.destination,"tea");assert.equal(w.events.filter(e=>e.eventType==="recoveryStarted").length,1);assert.equal(w.events.filter(e=>e.eventType==="recoveryComplete").length,1);
+});
+
+test("urgent recovery overrides new or continuing model intents, persists across reload, and nighttime chooses home",()=>{
+ const w=initialWorld(),n=w.npcs[0];w.npcs=[n];w.minute=21*60;
+ Object.assign(n,{x:11,y:34,location:"tea",energy:20,action:"wander"});
+ assert.equal(rulesDecisions(w)[0].destination,"library");
+ w.minute=720;const plan={id:n.id,destination:"atelier",action:"work",goal:"不合理地继续长途工作",say:"我已经在画室完成工作"};
+ assert.equal(mergeModelDecisions(w,{decisions:[plan]}).fallbackIds[0],n.id);
+ installLifePlan(w,{decisions:[plan]},"mock",1000);advanceLife(w,1000);
+ assert.equal(n.location,"tea");assert.equal(n.action,"rest");assert.equal(n.energy,34);assert.ok(n.recovery.eventId);assert.ok(!w.events.some(e=>e.text.includes(plan.say)));
+ const saved=JSON.parse(JSON.stringify(w));const resident=saved.npcs[0];advanceLife(saved,8000);assert.equal(resident.energy,48);assert.ok(resident.recovery);assert.equal(resident.location,"tea");
+ advanceLife(saved,15000);assert.equal(resident.energy,62);assert.equal(resident.recovery,undefined);assert.equal(saved.events.filter(e=>e.eventType==="recoveryComplete").length,1);assert.equal(saved.events.filter(e=>e.eventType==="recoveryStarted").length,1);
+});
+
+test("shared recovery state and real completion are synchronized across public players without model calls or private town changes",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',720,'$.npcs[0].x',11,'$.npcs[0].y',34,'$.npcs[0].location','tea','$.npcs[0].energy',20), last_step_ms=0 WHERE id=1").bind().run();
+ for(let i=0;i<3;i++){
+  await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();
+  a=(await call("/api/state?world=public","owner")).j;
+  const r=await call("/api/action","owner",{world:"public",type:"ruleStep",revision:a.revision,playerRevision:a.playerRevision});assert.equal(r.status,200);a=r.j;
+  b=(await call("/api/state?world=public","guest")).j;assert.deepEqual(a.world.npcs[0].recovery,b.world.npcs[0].recovery);assert.equal(a.world.npcs[0].energy,b.world.npcs[0].energy);
+ }
+ assert.equal(a.world.npcs[0].energy,62);assert.ok(!a.world.npcs[0].recovery);assert.equal(a.world.events.filter(e=>e.eventType==="recoveryComplete").length,1);assert.equal(b.world.events.filter(e=>e.eventType==="recoveryComplete").length,1);
+ assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal((await call("/api/state","owner")).j.world.npcs[0].energy,85);
+});
