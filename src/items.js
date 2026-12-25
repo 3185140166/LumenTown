@@ -501,20 +501,24 @@ function chronicleChapters(w){
  });
 }
 function libraryChronicleView(w){
- const chapters=chronicleChapters(w),near=!!w?.player&&landmarkNear(w.player,"library"),available=chapters.filter(c=>c.status==="published").length;
- return {near,available,total:chapters.length,chapters:chapters.map(c=>({id:c.id,title:c.title,status:c.status,count:c.observations.length,...(near?{observations:c.observations}:{})}))};
+ const chapters=chronicleChapters(w),deliveries=cafeChronicleHistory(w),near=!!w?.player&&landmarkNear(w.player,"library"),available=chapters.filter(c=>c.status==="published").length;
+ return {near,available,total:chapters.length,deliveryCount:deliveries.length,...(near?{deliveries}:{}),chapters:chapters.map(c=>({id:c.id,title:c.title,status:c.status,count:c.observations.length,...(near?{observations:c.observations}:{})}))};
 }
 function chronicleSite(w,eventId){
  const v=libraryChronicleView(w);if(!v.near||!Number.isSafeInteger(eventId))return null;
  const r=v.chapters.flatMap(c=>c.observations||[]).find(r=>r.eventId===eventId);
- if(!r)return null;
+ if(!r){
+  const d=v.deliveries?.find(d=>[d.loadEventId,d.arrivalEventId,d.sale?.eventId].includes(eventId));if(!d)return null;
+  const load=eventId===d.loadEventId,arrival=eventId===d.arrivalEventId,placeId=load?"bakery":"cafe",p=MAP_CONFIG.places[placeId];
+  return {eventId,at:load?d.loadedAt:arrival?d.arrivedAt:d.sale.at,x:p.x,y:p.y,placeId,name:p.name,precision:"镇志保留的实际交易地标中心"};
+ }
  const slot=TRAIL_SLOTS[r.slot];
  return {eventId:r.eventId,at:r.at,x:r.x,y:r.y,placeId:slot.place,name:slot.name+"附近",precision:"镇志保留的实际观察坐标",step:r.step};
 }
 function isChronicleQuery(q){return /月影镇志|小镇镇志|图书馆.{0,8}镇志|镇志/.test(q)}
 function chronicleContext(w,n,q){
  if(n.id!=="bai"||!isChronicleQuery(q))return undefined;
- return {kind:"worldArchive",chapters:chronicleChapters(w).filter(c=>c.status==="published").map(c=>({title:c.title,observations:c.observations.map(r=>({observer:r.observerName,phase:r.phase,at:r.at,eventId:r.eventId}))})),note:"公开档案来源于署名居民实际见闻；不是白曦的亲历或与观察者直接交流。"};
+ return {kind:"worldArchive",deliveries:cafeChronicleHistory(w).map(r=>({loadedAt:r.loadedAt,loadEventId:r.loadEventId,arrivedAt:r.arrivedAt,arrivalEventId:r.arrivalEventId,...(r.sale?{sale:{at:r.sale.at,eventId:r.sale.eventId,buyer:CHRONICLE_RESIDENTS[r.sale.buyerId]||"一位居民",price:r.sale.price,satietyGained:r.sale.satietyGained}}:{})})),chapters:chronicleChapters(w).filter(c=>c.status==="published").map(c=>({title:c.title,observations:c.observations.map(r=>({observer:r.observerName,phase:r.phase,at:r.at,eventId:r.eventId}))})),note:"公开档案来源于署名居民实际见闻；不是白曦的亲历或与观察者直接交流；面包纪事仅为实际装载、送达及已证实交易，不把计划或未证实出售说成完成。"};
 }
 function trailView(w){
  const p=w.player,house=houseView(w),receipts=Array.isArray(p.trailContributions)?p.trailContributions:[];

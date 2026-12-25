@@ -67,3 +67,44 @@ function cafeStockView(w){
  const valid=p&&["transit","cafe"].includes(p.phase)&&Number.isSafeInteger(p.day)&&p.day>=0&&Number.isSafeInteger(p.loadedAt)&&Math.floor(p.loadedAt/1440)===p.day&&Number.isSafeInteger(p.loadEventId)&&p.loadEventId>0&&(p.phase==="transit"||Number.isSafeInteger(p.arrivalEventId)&&p.arrivalEventId>p.loadEventId);
  return {transit:valid&&p.phase==="transit"?1:0,cafe:valid&&p.phase==="cafe"?1:0,parcel:valid?p:null};
 }
+
+// A bounded world-only archive of *completed deliveries*, optionally followed
+// by a verified purchase. Dispatch intents, returns and player trades are not
+// publications. Only structured facts, never the original free-text logs.
+const CAFE_CHRONICLE_LIMIT=3;
+function cafeChronicleHistory(w){
+ const now=w?.minute,validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ const validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=now;
+ const safeBuyer=id=>Object.hasOwn(CHRONICLE_RESIDENTS,id)&&id!=="mi"?id:"resident";
+ const found=new Map();
+ const add=r=>{
+  if(!r||!validId(r.loadEventId)||!validId(r.arrivalEventId)||r.arrivalEventId<=r.loadEventId||!validTime(r.loadedAt)||!validTime(r.arrivedAt)||r.arrivedAt<=r.loadedAt)return;
+  const old=found.get(r.loadEventId);if(old&&(old.arrivalEventId!==r.arrivalEventId||old.loadedAt!==r.loadedAt||old.arrivedAt!==r.arrivedAt))return;
+  const next={loadEventId:r.loadEventId,loadedAt:r.loadedAt,arrivalEventId:r.arrivalEventId,arrivedAt:r.arrivedAt};
+  const sale=r.sale;
+  if(old?.sale)next.sale=old.sale;
+  else if(sale&&validId(sale.eventId)&&sale.eventId>r.arrivalEventId&&validTime(sale.at)&&sale.at>=r.arrivedAt&&sale.price===NPC_BREAD_PRICE&&Number.isSafeInteger(sale.satietyGained)&&sale.satietyGained>=0&&sale.satietyGained<=SATIETY_BREAD_MEAL&&typeof sale.buyerId==="string"&&sale.buyerId.length>0&&sale.buyerId!=="mi"){
+   next.sale={eventId:sale.eventId,at:sale.at,buyerId:safeBuyer(sale.buyerId),price:sale.price,satietyGained:sale.satietyGained};
+  }
+  found.set(r.loadEventId,next);
+ };
+ for(const r of Array.isArray(w?.cafeChronicle)?w.cafeChronicle:[])add(r);
+ // Old saves: reconstruct only exact typed delivery + loading events still
+ // present, or a real currently stored delivered parcel.
+ const events=(w?.events||[]).filter(e=>validId(e?.id)&&validTime(e.at)),byId=new Map(events.map(e=>[e.id,e]));
+ for(const e of events){
+  if(e.eventType!=="cafeDelivery"||e.npcId!=="lan"||e.placeId!=="cafe"||e.itemId!=="honeyBread"||e.evidenceIds?.length!==1)continue;
+  const load=byId.get(e.evidenceIds[0]);
+  if(load?.eventType!=="cafeDispatch"||load.npcId!=="lan"||load.placeId!=="bakery"||load.itemId!=="honeyBread")continue;
+  add({loadEventId:load.id,loadedAt:load.at,arrivalEventId:e.id,arrivedAt:e.at});
+ }
+ const parcel=cafeStockView(w).parcel;
+ if(parcel?.phase==="cafe")add(parcel);
+ for(const e of events){
+  if(e.eventType!=="npcTrade"||e.placeId!=="cafe"||e.itemId!=="honeyBread"||e.sellerId!=="mi"||e.evidenceIds?.length!==2)continue;
+  const r=found.get(e.evidenceIds[0]);
+  if(!r||e.evidenceIds[1]!==r.arrivalEventId)continue;
+  add({...r,sale:{eventId:e.id,at:e.at,buyerId:e.buyerId,price:e.price,satietyGained:e.satietyGained}});
+ }
+ return [...found.values()].sort((a,b)=>b.arrivedAt-a.arrivedAt||b.arrivalEventId-a.arrivalEventId).slice(0,CAFE_CHRONICLE_LIMIT);
+}

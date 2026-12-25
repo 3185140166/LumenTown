@@ -196,3 +196,5 @@
 - **v0.91.0 季节性东境香草与清茶**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的区域植物与原料配方，以及 [Professions](https://github.com/daleao/sdv/blob/main/Professions/README.md) 的采集物可见性，原创春夏晴/多云白天松泉薄荷、每角色每日一次、雨雪/夜间/秋冬状态、共享日历版本原子保护；松泉清茶用薄荷与星莓，白曦和汐舟偏好，图鉴17种与11项成就，存储兼容。296项测试，隔离浏览器采集、烘焙之外的茶饮制作赠礼、真实雨天限制。下一轮继续扩充季节性玩法或地图互动。
 
 - **v0.92.0 月影镇志**：参考 [DF Storyteller](https://github.com/Been012/df-storyteller) 的实际世界事件到可阅历史、[LegendsViewer-Next](https://github.com/maf6420/LegendsViewer-Next) 的事件与地点关联。原创图书馆三页灯道镇志，严格以实际居民见闻和保留源事件证据为准，逐灯位白天/夜间最早记录，署名观察者、近距离阅览、历史坐标定位、日志轮转可重建；公共世界共享而个人隔离，无私聊或旅人身份、无伪造馆员经历。297项测试及隔离浏览器真实捐建→居民昼夜见闻→图书馆阅览、旧日志定位与刷新。下一轮可增加真实公共职业或节庆纪事，或探索其他生活玩法。
+
+- **v0.93.0 自主经济纪事**：参考 [OpenTTD CargoPacket](https://github.com/OpenTTD/OpenTTD/blob/master/src/cargopacket.h) 的实物装载/运输/卸载链与 [DF Storyteller](https://github.com/Been012/df-storyteller) 的真实历史时间线，原创「一份面包的旅程」依照已有 NPC 代售面包真实送达和成交证据生成；最近3条世界级独立档案、旧档保守恢复、支付和饱腹真实数据、地标定位。299项测试及隔离浏览器原有NPC日程自然产生记录，日志轮转及刷新保持。下一轮增强玩家实际生活玩法或地图表现。

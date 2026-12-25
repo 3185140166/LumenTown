@@ -1263,13 +1263,15 @@ function depotAt(n,id){
 function cafeSupplyTick(w){
  const carrier=w.npcs.find(n=>n.id==="lan"),seller=w.npcs.find(n=>n.id==="mi"),day=Math.floor(w.minute/1440);
  if(!carrier||!seller)return;
+ // Backfill only retained exact evidence on older saves; no fictional history.
+ if(!Array.isArray(w.cafeChronicle)){const records=cafeChronicleHistory(w);if(records.length)w.cafeChronicle=records;}
  let parcel=cafeStockView(w).parcel;
  if(parcel?.phase==="transit"){
   if(!depotAt(carrier,"bakery"))parcel.departed=true;
   if(depotAt(carrier,"cafe")){
    const e=event(w,"npcMarket",carrier.name+" 实际抵达云朵咖啡馆，卸下代运蜜果面包 ×1。");
    Object.assign(e,{eventType:"cafeDelivery",npcId:carrier.id,placeId:"cafe",itemId:"honeyBread",evidenceIds:[parcel.loadEventId]});
-   w.cafeParcel={...parcel,phase:"cafe",arrivedAt:w.minute,arrivalEventId:e.id};recordNPCMarket(w,e);remember(carrier,e);remember(seller,e);
+   w.cafeParcel={...parcel,phase:"cafe",arrivedAt:w.minute,arrivalEventId:e.id};w.cafeChronicle=cafeChronicleHistory(w);recordNPCMarket(w,e);remember(carrier,e);remember(seller,e);
   }else if(depotAt(carrier,"bakery")&&(parcel.departed||day>parcel.day)&&residentMarketView(seller).bread<NPC_BREAD_CAP){
    const shop=residentMarketView(seller);seller.residentMarket={...shop,bread:shop.bread+1};
    const e=event(w,"npcMarket",carrier.name+" 实际返回蜜糖面包坊，将未送达的蜜果面包 ×1 归回库存。");
@@ -1289,7 +1291,7 @@ function cafeSupplyTick(w){
    Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"cafe",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-energy,satietyGained:buyer.satiety-before,evidenceIds:[parcel.loadEventId,parcel.arrivalEventId]});
    buyer.lastMeal={source:"cafeBread",at:w.minute,eventId:e.id,gained:e.satietyGained};
    buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,lastTradeEventId:e.id};
-   delete w.cafeParcel;recordNPCMarket(w,e);remember(buyer,e);remember(seller,e);
+   w.cafeChronicle=cafeChronicleHistory(w);delete w.cafeParcel;recordNPCMarket(w,e);remember(buyer,e);remember(seller,e);
   }
  }
  // Noon is the normal bakery-to-cafe shift, not an invented trip.
@@ -1673,8 +1675,8 @@ function recordChat(w,n,result,question,source,candidates=[]){
 }
 function ruleReply(w,n,q){
  if(isChronicleQuery(q)){
-  const count=chronicleChapters(w).filter(c=>c.status==="published").length;
-  return {reply:"月影图书馆的「月影镇志」目前有 "+count+"/3 页已收录的月湾灯道见闻。靠近图书馆即可阅览。每页署名实际目击者，不能把档案当作我自己的亲身经历。"};
+  const count=chronicleChapters(w).filter(c=>c.status==="published").length,deliveries=cafeChronicleHistory(w).length;
+  return {reply:"月影图书馆的「月影镇志」目前有 "+count+"/3 页月湾灯道见闻、"+deliveries+" 次已实际送达的面包供货纪事。靠近图书馆即可阅览。每页署名实际目击者，不能把档案当作我自己的亲身经历。"};
  }
  if(isFriendshipMomentQuery(q)){
   const v=friendshipMomentView(w,n),m=friendshipMomentMemories(n,q)[0];

@@ -601,13 +601,21 @@ function natureHTML(place=null){
  const c=climateAt(W.minute);
  return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 东境扩展已集齐！":v.classicComplete?"🏅 自然观察家 · 已达成！东境新增两项尚待收录。":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。收录经典5项获得徽章。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
 }
+function cafeChronicleHTML(v,reading){
+ const delivery=r=>{
+  const buyer=r.sale?(CHRONICLE_RESIDENTS[r.sale.buyerId]||"一位居民"):"";
+  const stop=(label,detail,eventId)=>'<li><b>'+esc(label)+'</b><p>'+esc(detail)+'</p><div class="row"><small>真实事件 #'+eventId+'</small><button data-chronicle-locate="'+eventId+'" '+(busy?"disabled":"")+' aria-label="定位镇志记录 '+eventId+'">📍 定位地标</button></div></li>';
+  return '<article class="letter-paper chronicle-page"><span class="eyebrow">一份蜜果面包 · '+esc(dt(r.loadedAt))+'</span><ol class="chronicle-route">'+stop("① 蜜糖面包坊 · 实际装载",dt(r.loadedAt)+"，蓝团领取蜜芽的1份代售面包。",r.loadEventId)+stop("② 云朵咖啡馆 · 实际送达",dt(r.arrivedAt)+"，蓝团抵达并卸下这份面包。",r.arrivalEventId)+(r.sale?stop("③ 实际成交与食用",dt(r.sale.at)+"，"+buyer+"购买并食用，向蜜芽支付 "+r.sale.price+" 星币，实际饱腹 +"+r.sale.satietyGained+"。",r.sale.eventId):'<li><b>③ 交易尚未核实</b><p>已送达；没有这份面包的真实成交记录。</p></li>')+'</ol></article>';
+ };
+ return '<section class="chronicle-entry"><div class="row"><h4>🍞 一份面包的旅程</h4><span class="pill">最近 '+v.deliveryCount+' 次实际送达</span></div><p class="tiny">居民独立库存中的面包沿蓝团的日程运输；只有实际送达才收录。售出后补记真实支付和用餐，未送达或退回不算完成。</p>'+(!v.deliveryCount?'<small>目前尚无可核实的送达纪事，等待居民自主生活。</small>':!reading?'<small>前往图书馆阅览完整供货与成交时间线。</small>':v.deliveries.map(delivery).join(""))+'</section>';
+}
 function chronicleHTML(){
  const v=libraryChronicleView(W),reading=v.near&&!playerTraveling();
  const chapter=c=>{
   const status={published:"已收录",unseen:"已建灯位 · 等待居民目击",unbuilt:"灯位尚未建成"}[c.status];
   return '<article class="chronicle-entry"><div class="row"><b>'+esc(c.title)+'</b><span class="pill">'+esc(status)+'</span></div>'+(c.status!=="published"?'<small>只有实际建成并被居民亲眼看见后才会加入镇志。</small>':!reading?'<small>到月影图书馆附近阅览 '+c.count+' 条署名记录。</small>':c.observations.map(r=>'<div class="letter-paper chronicle-page"><span class="eyebrow">'+(r.phase==="night"?"☾ 夜间见闻":"☀ 白天见闻")+' · '+esc(dt(r.at))+'</span><p>'+esc(r.observerName)+' '+(r.step?"经过此处时":"在附近活动时")+'，亲眼看见'+(r.phase==="night"?"拾光灯的蓝色光晕":"新建的拾光灯")+'。</p><small>目击者：'+esc(r.observerName)+' · 真实记录 #'+esc(r.eventId)+' · 灯道建设 #'+esc(r.buildEventId)+'</small><div class="actions"><button data-chronicle-locate="'+r.eventId+'" '+(busy?"disabled":"")+' aria-label="定位镇志记录 '+r.eventId+'">📍 定位历史见闻</button></div></div>').join(""))+'</article>';
  };
- return '<section class="quest chronicle-book" id="libraryChronicle"><div class="row"><h3>📚 月影镇志 · 月湾灯道</h3><span class="pill">'+v.available+'/'+v.total+' 页已收录</span></div><p class="tiny">图书馆收录小镇实际发生的公共见闻。每页署名真实观察者；不记录私人聊天、旅人身份或虚构经历，不代表馆员白曦亲眼见过。</p>'+(!reading?'<p class="tiny">到月影图书馆3个可通行格内阅读正文。</p>':'<p class="tiny">已到图书馆 · 开放阅览</p>')+v.chapters.map(chapter).join("")+'</section>';
+ return '<section class="quest chronicle-book" id="libraryChronicle"><div class="row"><h3>📚 月影镇志</h3><span class="pill">灯道 '+v.available+'/'+v.total+' 页已收录</span></div><p class="tiny">图书馆收录小镇实际发生的公共见闻。每页署名真实观察者；不记录私人聊天、旅人身份或虚构经历，不代表馆员白曦亲眼见过。</p>'+(!reading?'<p class="tiny">到月影图书馆3个可通行格内阅读正文。</p>':'<p class="tiny">已到图书馆 · 开放阅览</p>')+'<h4>✦ 月湾灯道见闻</h4>'+v.chapters.map(chapter).join("")+cafeChronicleHTML(v,reading)+'</section>';
 }
 function locateChronicleEvent(id){
  if(!W||busy||playerTraveling())return;
@@ -983,7 +991,7 @@ document.querySelectorAll("[data-guide-go]").forEach(b=>b.onclick=()=>{const p=s
 document.querySelectorAll("[data-forest-invite]").forEach(b=>b.onclick=()=>act("forestInvite",{npc:selected,place:b.dataset.forestInvite}));
 document.querySelectorAll("[data-guide-observe]").forEach(b=>b.onclick=()=>observeResident(b.dataset.guideObserve));
 document.querySelectorAll("[data-chronicle-locate]").forEach(b=>b.onclick=()=>locateChronicleEvent(Number(b.dataset.chronicleLocate)));
-document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="chronicle"){document.querySelector("#libraryChronicle")?.scrollIntoView({block:"nearest"});return}if(t==="teaRecipe"||t==="soupRecipe"||t==="mintRecipe"){setTab("bag");document.querySelector(t==="teaRecipe"?'[data-recipe-card="starberryTea"]':t==="mintRecipe"?'[data-recipe-card="pineMintTea"]':'[data-recipe-card="riverSoup"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
+document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="chronicle"){if(guidePlace!=="library")openPlaceGuide("library");document.querySelector("#libraryChronicle")?.scrollIntoView({block:"nearest"});return}if(t==="teaRecipe"||t==="soupRecipe"||t==="mintRecipe"){setTab("bag");document.querySelector(t==="teaRecipe"?'[data-recipe-card="starberryTea"]':t==="mintRecipe"?'[data-recipe-card="pineMintTea"]':'[data-recipe-card="riverSoup"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
 if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:sites.plaza.x,y:sites.plaza.y})};
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
 document.querySelectorAll("[data-observe-npc]").forEach(b=>b.onclick=()=>{if(mapView==="resident"&&observedNPC===b.dataset.observeNpc){setView("follow");renderPanel()}else observeResident(b.dataset.observeNpc)});
