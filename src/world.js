@@ -856,7 +856,9 @@ function installAIMeeting(w,m,plans){
  w.lastFriendMeetingTurn=w.turn;
 }
 function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&ACTIONS.includes(d.action)}
-function cleanPlan(d){return {id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)}}
+// "walk" is an engine transit state, not an activity to remain in on arrival.
+function settledAction(action){return action==="walk"?"wander":action}
+function cleanPlan(d){return {id:d.id,destination:d.destination,action:settledAction(d.action),goal:sText(d.goal,90),say:sText(d.say,120)}}
 function mergeModelDecisions(w,result){
  const seen=new Map();
  if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
@@ -986,7 +988,7 @@ function closeConversation(w,reason){
  if(w.friendMeeting?.key===key)delete w.friendMeeting;
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
- Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.farewellEncounter?{farewellEncounter:session.farewellEncounter}:{}),...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(Number.isSafeInteger(session.continuityProtectedTicks)&&session.continuityProtectedTicks>0&&session.continuityProtectedTicks<=2?{continuityProtectedTicks:session.continuityProtectedTicks}:{}),...(session.farewellEncounter?{farewellEncounter:session.farewellEncounter}:{}),...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
  if(session.fairExchange){
   const f=session.fairExchange,lines=session.dialogue.filter(l=>l.at===f.at&&l.source==="rule");
   if(lines.length===2&&new Set(lines.map(l=>l.id)).size===2){
@@ -1162,7 +1164,7 @@ function moveNPC(w,n,d,source,homeLunch=false){
   d=recovery;source="rule";origin="recovery";
  }else{
   delete n.recovery;
-  if(continuing){d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};origin=JOURNEY_ORIGINS.has(n.routeOrigin)?n.routeOrigin:"unknown"}
+  if(continuing){d={id:n.id,destination:n.destination,action:settledAction(n.arrivalAction),goal:n.arrivalGoal,say:""};origin=JOURNEY_ORIGINS.has(n.routeOrigin)?n.routeOrigin:"unknown"}
  }
  const p=PLACES[d.destination],route=pathTo(n,p);
  if(route===null)throw Error("居民目的地不可达");
@@ -1707,7 +1709,7 @@ const AGENDA_ACTIONS=new Set(["read","work","socialize","wander"]),AGENDA_LIMIT=
 const agendaLabel={read:"阅读",work:"工作",socialize:"社交",wander:"散步"};
 function cleanAgenda(w,d,first){
  const next=d?.next&&{id:first.id,...d.next};
- if(!next||next.id!==first.id||!validPlan(w,next)||!AGENDA_ACTIONS.has(first.action)||!AGENDA_ACTIONS.has(next.action)||first.destination===next.destination||
+ if(!next||next.id!==first.id||!validPlan(w,next)||!AGENDA_ACTIONS.has(first.action)||!AGENDA_ACTIONS.has(settledAction(next.action))||first.destination===next.destination||
   typeof next.goal!=="string"||!sText(next.goal,24))return null;
  const n=w.npcs.find(n=>n.id===first.id),paths=[pathTo(n,PLACES[first.destination]),pathTo(PLACES[first.destination],PLACES[next.destination])];
  if(paths.some(p=>!p||p.length>AGENDA_ROUTE_MAX))return null;
@@ -1736,6 +1738,25 @@ function agendaDecisions(w,plan,decisions,fallbackIds){
   if(a.stage==="second")return a.next;
   return {...a.first,say:d.say};
  });
+}
+// A model replan may postpone optional travel while a real co-located
+// leisure conversation is finishing. We never freeze a traveling resident,
+// a person with work/rest/urgent needs, or a session past its original TTL.
+function protectModelConversation(w,plans,fallbackIds){
+ const c=w.conversation;
+ if(!c||!["participating","continuing"].includes(c.phase)||!Number.isSafeInteger(c.expiresTurn)||w.turn>=c.expiresTurn||c.continuityProtectedTicks>=2||c.participants?.length!==2)return {plans,heldIds:[]};
+ const pair=c.participants.map(p=>w.npcs.find(n=>n.id===p.id)),routine=new Map(rulesDecisions(w).map(d=>[d.id,d]));
+ if(!eligiblePair(...pair)||!pair[0].location||pair[0].location!==pair[1].location||!Object.hasOwn(PLACES,pair[0].location))return {plans,heldIds:[]};
+ const place=PLACES[pair[0].location];
+ if(pair.some(n=>{
+  const d=plans.find(d=>d.id===n.id);
+  return n.destination||distance(n,place)!==0||n.recovery||n.energy<35||residentSatiety(n)<=30||
+   !freePlan({action:n.action})||!freePlan(routine.get(n.id))||!freePlan(d)||
+   w.shoppingTrip?.id===n.id||w.hobbyTrip?.id===n.id||n.id==="lan"&&cafeStockView(w).transit;
+ }))return {plans,heldIds:[]};
+ if(!pair.some(n=>!fallbackIds.includes(n.id)&&plans.find(d=>d.id===n.id).destination!==n.location))return {plans,heldIds:[]};
+ const heldIds=pair.map(n=>n.id);c.continuityProtectedTicks=(c.continuityProtectedTicks||0)+1;
+ return {plans:plans.map(d=>{const n=pair.find(n=>n.id===d.id);return n?{id:n.id,destination:n.location,action:n.action,goal:n.goal,say:""}:d}),heldIds};
 }
 // A valid model intent can change plans, but needlessly abandoning a real
 // half-finished one-hour career interval destroys the work already done.
@@ -1799,15 +1820,17 @@ function advanceLife(w,now=Date.now()){
  const shopping=shoppingPlans(w,activePlans,plan.shopping,false);if(w.shoppingTrip?.origin==="rule"&&!fallbackIds.includes(w.shoppingTrip.id))fallbackIds.push(w.shoppingTrip.id);
  const lunch=homeLunchPlans(w,hobbyPlans(w,shopping,false));
  if(lunch.id&&!fallbackIds.includes(lunch.id))fallbackIds.push(lunch.id);
- const protectedWork=protectModelWork(w,lunch.plans,fallbackIds);
+ const protectedConversation=protectModelConversation(w,lunch.plans,fallbackIds);
+ for(const id of protectedConversation.heldIds)if(!fallbackIds.includes(id))fallbackIds.push(id);
+ const protectedWork=protectModelWork(w,protectedConversation.plans,fallbackIds);
  for(const id of protectedWork.protectedIds)if(!fallbackIds.includes(id))fallbackIds.push(id);
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  advance(w,protectedWork.plans,source,plan.exchange,fallbackIds,lunch.id,protectedWork.protectedIds);
- updateAgendas(w,plan,protectedWork.protectedIds);
+ updateAgendas(w,plan,[...protectedWork.protectedIds,...protectedConversation.heldIds]);
  // Never replay old speech even if the original plan spans several movement ticks.
  plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;plan.shopping=null;
- w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;w.lastDecision.protectedWorkCount=protectedWork.protectedIds.length;
- w.lastDecision.reason=protectedWork.protectedIds.length?"保护已实际完成半小时的职业活动，随后仍可执行有效 AI 意图。":source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
+ w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;w.lastDecision.protectedWorkCount=protectedWork.protectedIds.length;w.lastDecision.protectedConversation=protectedConversation.heldIds.length>0;
+ w.lastDecision.reason=protectedWork.protectedIds.length?"保护已实际完成半小时的职业活动，随后仍可执行有效 AI 意图。":w.lastDecision.protectedConversation?"暂缓可选的 AI 走路计划，先完成正在进行的真实闲聊。":source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
  return w;
 }
 function recordChat(w,n,result,question,source,candidates=[]){

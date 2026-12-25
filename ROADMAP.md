@@ -220,3 +220,5 @@
 - **v0.103.0 社区原料援助进入实际居民供货链**：参考 [Unknown Horizons](https://github.com/unknown-horizons/unknown-horizons) 的资源生产/库存核算，以及 [town-zero](https://github.com/caasi/town-zero) 的玩家与居民生产设施互动。原料不足才接收实际个人星莓2份，一日全镇最多一批且未消耗前不收新批；蜜芽正常实际工作消耗后产出2份居民面包，援助→烘焙事件链接、账本守恒、私有凭证/公共匿名分离。323项测试、真实浏览器农业到居民烘焙链及刷新验证，真实API0次。下一轮可进一步改善可互动的职业或共同生活，而非单纯增加菜单。
 
 - **v0.104.0 AI 职业连续性保护**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的意图输入与权威状态执行分离，以及 [Generative Agents](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 的规划执行循环。保留已经真实完成前半小时且仍在正确工作时段的职业，仅保护剩余30分钟，随后恢复原有效AI计划；不跨日、不强制额外职业，不打断已有会话及紧急需要。325项测试与隔离本地模拟模型浏览器实际完成职业和继续原路径，0真实API。模型行为质量仍需真实供应商验证，不宣称实测生成质量。
+
+- **v0.105.0 AI闲聊连续性和实际移动状态**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的会话内移动约束、[Needs-based utility AI](https://github.com/Portponky/ponky-needs-ai) 的需求与行动分离。仅双方实地闲暇且原会话未到期时暂缓可选AI离开意图，最多2节拍，结束后继续原计划；兼容旧 walk 意图并在真实抵达后归为散步。327项测试及本地模拟模型浏览器真实会话收尾和抵达验证，0真实API。

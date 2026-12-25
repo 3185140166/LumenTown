@@ -3943,3 +3943,31 @@ test("AI continuity guard does not force a career when routine ended, urgent nee
  const {w,n}=setup();installLifePlan(w,{decisions:[{id:n.id,destination:"bakery",action:"work",goal:"继续烘焙"}]},"mock",1000);advanceLife(w,1000);
  assert.equal(w.lastDecision.protectedWorkCount,0);assert.ok(w.events.some(e=>e.eventType==="professionComplete"));assert.ok(!w.events.some(e=>e.completionOrigin==="modelWorkContinuity"));
 });
+
+test("AI replans keep a physical leisure conversation for its original two ticks, preserve actual four-line memory, then continue travel",()=>{
+ const w=cafeFixture();w.npcs=w.npcs.slice(0,2);w.minute=12*60;
+ const a=w.npcs[0],b=w.npcs[1];for(const n of w.npcs)Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",energy:80,satiety:80});
+ advance(w,w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"午间聊天"})),"ai",[{id:a.id,text:"我想分享一本书。"}, {id:b.id,text:"好呀，请说。"}]);
+ const session=w.conversation.id,expires=w.conversation.expiresTurn,decisions=[{id:a.id,destination:"plaza",action:"walk",goal:"逛广场",say:"我马上走"},{id:b.id,destination:"garden",action:"wander",goal:"去花园"}];
+ installLifePlan(w,{decisions},"mock",1000);assert.equal(w.lifePlan.decisions[0].action,"wander");
+ advanceLife(w,1000);assert.equal(w.conversation.id,session);assert.equal(w.conversation.dialogue.length,4);assert.equal(w.conversation.expiresTurn,expires);assert.equal(w.conversation.continuityProtectedTicks,1);
+ assert.ok(w.npcs.every(n=>n.x===19&&n.y===7&&!n.destination));assert.equal(w.lastDecision.protectedConversation,true);
+ advanceLife(w,8000);assert.equal(w.conversation,undefined);const e=socials(w)[0];assert.equal(e.closeReason,"话题聊完");assert.equal(e.continuityProtectedTicks,2);assert.equal(e.dialogue.length,4);assert.equal(e.source,"mixed");
+ assert.ok(w.npcs.every(n=>n.memory.some(m=>m.eventId===e.id)));assert.ok(!w.events.some(e=>e.text.includes("我马上走")));
+ advanceLife(w,15000);assert.equal(w.lastDecision.protectedConversation,false);assert.equal(a.destination,"plaza");assert.ok(b.location==="garden"||b.destination==="garden");
+ assert.equal(a.arrivalAction,"wander");assert.equal(a.action,"walk");
+ for(let i=0;i<5&&a.destination;i++)advanceLife(w,22000+i*7000);
+ assert.equal(a.destination,undefined);assert.equal(a.location,"plaza");assert.equal(a.action,"wander");assert.ok(w.events.some(e=>e.eventType==="arrival"&&e.npcId==="bai"&&e.journeyOrigin==="ai"));
+});
+test("conversation priority never delays work, rest, hunger or a real trip, and legacy walk arrivals settle",()=>{
+ function fixture(){const w=cafeFixture();w.npcs=w.npcs.slice(0,2);w.minute=12*60;for(const n of w.npcs)Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",energy:80,satiety:80});advance(w,w.npcs.map(n=>({id:n.id,destination:"cafe",action:"socialize",goal:"午间聊聊"})),"rule");return w;}
+ for(const alter of [w=>w.minute=14*60,w=>w.npcs[0].energy=20,w=>w.npcs[0].satiety=30,w=>{w.npcs[0].destination="plaza";w.npcs[0].arrivalAction="wander";w.npcs[0].arrivalGoal="在途"}]){
+  const w=fixture();alter(w);installLifePlan(w,{decisions:[{id:"bai",destination:"plaza",action:"wander",goal:"散步"},{id:"cheng",destination:"garden",action:"wander",goal:"散步"}]},"mock",1000);advanceLife(w,1000);
+  assert.equal(w.lastDecision.protectedConversation,false);assert.ok(!w.events.some(e=>e.continuityProtectedTicks));
+ }
+ const w=fixture();installLifePlan(w,{decisions:[{id:"bai",destination:"library",action:"rest",goal:"回家休息"},{id:"cheng",destination:"garden",action:"wander",goal:"散步"}]},"mock",1000);advanceLife(w,1000);assert.equal(w.lastDecision.protectedConversation,false);
+ const legacy=initialWorld(),n=legacy.npcs[0];legacy.npcs=[n];Object.assign(n,{x:10,y:7,destination:"plaza",arrivalAction:"walk",arrivalGoal:"旧模型走路",action:"walk",routeOrigin:"ai"});
+ advance(legacy,rulesDecisions(legacy),"rule");assert.equal(n.location,"plaza");assert.equal(n.destination,undefined);assert.equal(n.action,"wander");
+ const plan={id:n.id,destination:"plaza",action:"walk",goal:"在广场散步",next:{destination:"library",action:"walk",goal:"去图书馆走走"}};installLifePlan(legacy,{decisions:[plan]},"mock",1000);
+ assert.equal(legacy.lifePlan.agendas[0].first.action,"wander");assert.equal(legacy.lifePlan.agendas[0].next.action,"wander");
+});
