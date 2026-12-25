@@ -48,6 +48,22 @@ function movePlayerPath(w,data){
  }
  Object.assign(w.player,pos);return path;
 }
+// Only an accepted movement ending near a free resident can trigger this.
+// Strictly personal, with no need/affinity reward or simulation changes.
+function travelerArrivalGreeting(w,from,path){
+ if(!path?.length||!from||climateAt(w.minute).night)return null;
+ const history=travelerGreetingHistory(w);if(history.length>=3)return null;
+ const heard=new Set(history.map(r=>r.npcId)),p=w.player;
+ const candidates=w.npcs.filter(n=>!heard.has(n.id)&&!n.destination&&!n.recovery&&["wander","socialize","read"].includes(n.action)&&!professionAt(n,professionSpec(n))&&n.energy>=25&&residentSatiety(n)>=30&&!w.conversation?.participants?.some(a=>a.id===n.id)&&distance(p,n)<=2&&(mapRoute(p,n)?.length??Infinity)<=2&&(mapRoute(from,n)?.length??Infinity)>2);
+ candidates.sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id));const n=candidates[0];if(!n)return null;
+ const line=TRAVELER_GREETING_LINES[n.id]||"你好，旅人！祝你今天愉快。";
+ const e=event(w,"encounter",n.name+" 主动向走近的你打招呼："+line);
+ Object.assign(e,{eventType:"travelerGreeting",npcId:n.id,playerX:p.x,playerY:p.y,residentX:n.x,residentY:n.y});
+ const receipt={npcId:n.id,at:w.minute,eventId:e.id,line};
+ p.travelerGreetings=[receipt,...history];remember(n,e,"我遇见实际走近的旅行者，主动问候："+line);
+ n.chat.push({at:w.minute,from:n.id,text:line,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+ return receipt;
+}
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");e.eventType="questAccepted";remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");e.eventType="questCompleted";for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
 // Commit discovery only after the action is validated and before inventory changes.

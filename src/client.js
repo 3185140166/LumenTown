@@ -486,7 +486,9 @@ function updateNearbyHUD(){
  updateFriendshipHUD();
  const host=$("nearbyChips");if(!host)return;
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
- const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>'<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'">'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span></button>').join("");
+ const greeting=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).find(r=>candidates.some(n=>n.id===r.npcId)):null;
+ const greetingMarkup=greeting?'<span class="pill" role="status">👋 '+esc(W.npcs.find(n=>n.id===greeting.npcId).name)+'：'+esc(greeting.line)+'</span>':"";
+ const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>'<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'">'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span></button>').join("")+greetingMarkup;
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc))}
  if($("quickDialog").open)renderQuickResident();
 }

@@ -224,14 +224,13 @@ async function publicAction(env,uid,body){
  // Personal activities read the current public NPC positions but write only this player's data.
  if(body.playerRevision!==p.revision)throw Object.assign(Error("你的存档已变化，请重新同步。"),{status:409});
  const w=playerView(row.world,p.personal,false);let extra={};
- if(type==="move")extra.path=movePlayer(w,body);
+ if(type==="move"||type==="movePath"){const from={x:w.player.x,y:w.player.y};extra.path=type==="move"?movePlayer(w,body):movePlayerPath(w,body);if(type==="movePath")extra.keyboard=true;const greet=travelerArrivalGreeting(w,from,extra.path);if(greet)extra.greeting=greet}
  else if(type==="meetup"){
   const plan=visitorMeetupRoute(w.player,await otherVisitors(db,uid,now),body.target);
   if(!plan||!plan.path||!plan.destination)throw Error("该旅人不在当前在线名单或没有可通行的会合路线。");
   extra.path=movePlayer(w,plan.destination);extra.meetup={id:plan.target.id,x:plan.target.x,y:plan.target.y};
   extra.receipt=plan.path.length?"已按最新位置规划会合路线。对方继续移动时，请再次点击前往。":"你已在该旅人的2个可通行格内。";
  }
- else if(type==="movePath"){extra.path=movePlayerPath(w,body);extra.keyboard=true}
  else if(type==="profile"){
   const name=sText(body.name,12);
   if(!name||name!==String(body.name||"").trim()||!Number.isInteger(body.style)||body.style<0||body.style>=PLAYER_STYLES.length)throw Error("请填写 1–12 字的昵称并选择外观。");
@@ -269,6 +268,6 @@ async function publicAction(env,uid,body){
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const selection=chatMemorySelection(w,n,q),candidates=selection.candidates,m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:selection.relevantMemories,todayActivity:selection.todayActivity,gardenRecall:selection.gardenRecall===true,previousChat:selection.todayActivity||selection.gardenRecall?[]:n.chat.slice(-6),quest:w.quest,story:storyContext(w,n),daily:dailyContext(w,n),letters:mailContext(w,n),chronicle:chronicleContext(w,n,q),world:selection.todayActivity||selection.gardenRecall?[]:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
- await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(["friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder","starLink"].includes(type)||type==="gather"&&seasonalGatherNode(body.node))?row.revision:undefined);
+ await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(extra.greeting||["friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder","starLink"].includes(type)||type==="gather"&&seasonalGatherNode(body.node))?row.revision:undefined);
  return publicResponse(env,uid,extra);
 }
