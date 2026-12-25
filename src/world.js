@@ -1276,7 +1276,7 @@ function moveNPC(w,n,d,source,homeLunch=false){
 function npcLedgerDay(w,previousMinute=w.minute){
  const day=Math.floor(w.minute/1440),history=Array.isArray(w.npcLedger)?w.npcLedger:[],existing=history.find(d=>d.day===day);
  if(existing)return existing;
- const total=npcMarketTotals(w),d={day,from:Math.max(day*1440,previousMinute),start:total,end:{...total},stats:Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,0])),records:[],lastEventId:0};
+ const total=npcMarketTotals(w),d={day,from:Math.max(day*1440,previousMinute),start:total,end:{...total},cookedStart:cafePantryCookedStock(w),cookedEnd:cafePantryCookedStock(w),stats:Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,0])),records:[],lastEventId:0};
  w.npcLedger=[d,...history.filter(x=>x.day<day).sort((a,b)=>b.day-a.day)].slice(0,NPC_LEDGER_LIMIT);return d;
 }
 function bakeryDonate(w,data,shared=w){
@@ -1299,32 +1299,34 @@ function bakeryDonate(w,data,shared=w){
  return "已捐赠星莓 ×"+v.quantity+"，进入居民原料库存；等待蜜芽实际烘焙。";
 }
 function cafePantryDonate(w,data,shared=w){
- const v=cafePantryView({...shared,player:w.player});
+ const v=cafePantryView({...shared,player:w.player}),id=data.item===undefined?"honeyBread":data.item;
  if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==1)throw Error("捐赠日期或数量已变化，请重新查看。");
+ if(typeof id!=="string"||!Object.hasOwn(TRAVELER_MEALS,id))throw Error("无效餐食，仅可存放已制作的餐食或面包。");
  if(v.reason)throw Error(v.reason);
  if(!v.near)throw Error("请走到云朵咖啡馆3个可通行格内。");
- if(v.held<1)throw Error("背包需要实际蜜果面包 ×1。");
- const ledger=npcLedgerDay(shared),bag={...w.player.inventory};if(--bag.honeyBread===0)delete bag.honeyBread;
- const e=event(shared,"npcMarket","一位旅人在云朵咖啡馆爱心餐架存放蜜果面包 ×1，尚未有人取用。");
- Object.assign(e,{eventType:"cafePantryStocked",placeId:"cafe",itemId:"honeyBread",quantity:1});
- shared.cafePantry={day:v.day,at:shared.minute,eventId:e.id};recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);
+ const entry=v.entries.find(q=>q.id===id),name=ITEMS[id].name;
+ if(entry.held<1)throw Error("背包需要实际"+name+" ×1。");
+ const ledger=npcLedgerDay(shared),bag={...w.player.inventory};if(--bag[id]===0)delete bag[id];
+ const e=event(shared,"npcMarket","一位旅人在云朵咖啡馆爱心餐架存放"+name+" ×1，尚未有人取用。");
+ Object.assign(e,{eventType:"cafePantryStocked",placeId:"cafe",itemId:id,quantity:1});
+ shared.cafePantry={day:v.day,at:shared.minute,eventId:e.id,itemId:id};recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);ledger.cookedEnd=cafePantryCookedStock(shared);
  w.player.inventory=bag;
- const own=event(w,"economy","你向云朵咖啡馆爱心餐架捐赠蜜果面包 ×1。");
- Object.assign(own,{eventType:"cafePantryReceipt",placeId:"cafe",quantity:1,evidenceIds:[e.id]});
- w.player.cafePantryReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id};
- return "已存放爱心面包 ×1；实际饥饿居民到咖啡馆后可自主取用。";
+ const own=event(w,"economy","你向云朵咖啡馆爱心餐架捐赠"+name+" ×1。");
+ Object.assign(own,{eventType:"cafePantryReceipt",placeId:"cafe",itemId:id,quantity:1,evidenceIds:[e.id]});
+ w.player.cafePantryReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id,itemId:id};
+ return "已存放"+name+" ×1；实际饥饿居民到咖啡馆后可自主取用。";
 }
 // Only an already-present, awake and hungry resident can consume the one
-// donated loaf. No automatic invitation, paid sale, coins, or forced travel.
+// actual meal. No automatic invitation, paid sale, coins, or forced travel.
 function cafePantryTick(w){
  const r=cafePantryRecord(w);if(!r||r.mealEventId)return;
  const day=Math.floor(w.minute/1440),n=w.npcs.filter(n=>depotAt(n,"cafe")&&!n.recovery&&["socialize","wander","read"].includes(n.action)&&residentHungry(n)&&n.lastTravelerMealDay!==day&&n.lastMeal?.at!==w.minute)
   .sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];if(!n)return;
- const before=residentSatiety(n);n.satiety=Math.min(100,before+SATIETY_BREAD_MEAL);n.lastTravelerMealDay=day;
- const e=event(w,"meal",n.name+" 在云朵咖啡馆从爱心餐架自主取用一份旅人捐赠的蜜果面包，实际用餐，饱腹 +"+(n.satiety-before)+"（免费）。");
- Object.assign(e,{eventType:"travelerMeal",mealOrigin:"cafePantry",npcId:n.id,placeId:"cafe",itemId:"honeyBread",satietyGained:n.satiety-before,mealDay:day,evidenceIds:[r.eventId]});
- n.lastMeal={source:"travelMeal",itemId:"honeyBread",pantry:true,at:w.minute,eventId:e.id,gained:e.satietyGained};
- w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id};recordNPCMarket(w,e);remember(n,e);
+ const ledger=npcLedgerDay(w),before=residentSatiety(n),id=r.itemId,name=ITEMS[id].name;n.satiety=Math.min(100,before+TRAVELER_MEALS[id]);n.lastTravelerMealDay=day;
+ const e=event(w,"meal",n.name+" 在云朵咖啡馆从爱心餐架自主取用一份旅人捐赠的"+name+"，实际用餐，饱腹 +"+(n.satiety-before)+"（免费）。");
+ Object.assign(e,{eventType:"travelerMeal",mealOrigin:"cafePantry",npcId:n.id,placeId:"cafe",itemId:id,satietyGained:n.satiety-before,mealDay:day,evidenceIds:[r.eventId]});
+ n.lastMeal={source:"travelMeal",itemId:id,pantry:true,at:w.minute,eventId:e.id,gained:e.satietyGained};
+ w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id};recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);ledger.cookedEnd=cafePantryCookedStock(w);remember(n,e);
 }
 function recordNPCMarket(w,e){
  const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
@@ -1333,9 +1335,9 @@ function recordNPCMarket(w,e){
  }else if(e.eventType==="bakeryIngredientDonation"){
   s.berriesDonated=(s.berriesDonated||0)+e.quantity;
  }else if(e.eventType==="cafePantryStocked"){
-  s.breadDonated=(s.breadDonated||0)+e.quantity;
+  if(e.itemId==="honeyBread")s.breadDonated=(s.breadDonated||0)+e.quantity;else s.pantryCookedDonated=(s.pantryCookedDonated||0)+e.quantity;
  }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"){
-  s.breadEaten++;s.pantryMealCount=(s.pantryMealCount||0)+1;
+  if(e.itemId==="honeyBread")s.breadEaten++;else s.pantryCookedEaten=(s.pantryCookedEaten||0)+1;s.pantryMealCount=(s.pantryMealCount||0)+1;
  }else if(e.eventType==="npcSupply"){
   s.berriesDelivered+=e.quantity;s.supplyPaid+=e.price;s.supplyCount++;
  }else if(e.eventType==="npcBatch"){

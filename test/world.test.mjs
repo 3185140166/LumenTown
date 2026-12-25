@@ -1860,7 +1860,7 @@ test("economic ledger records actual day deltas and verifies conservation indepe
  const w=initialWorld();assert.deepEqual(npcLedgerView(w),{now:{coins:0,berries:0,bread:0},days:[],currentDay:0});
  for(let i=0;i<16;i++)advanceLife(w,1000+i*7000);
  const view=npcLedgerView(w),d=view.days[0];assert.equal(d.from,480);assert.ok(d.partial);assert.ok(d.balanced);
- assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDonated:0,berriesDelivered:2,berriesUsed:2,breadBaked:5,breadDonated:0,breadEaten:3,pantryMealCount:0,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0});
+ assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDonated:0,berriesDelivered:2,berriesUsed:2,breadBaked:5,breadDonated:0,breadEaten:3,pantryCookedDonated:0,pantryCookedEaten:0,pantryMealCount:0,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0});
  assert.deepEqual(view.now,{coins:28,berries:2,bread:2});assert.ok(d.records.some(r=>r.type==="npcBatch"&&r.id===75));assert.equal(d.records.length,12);
  w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.deepEqual(npcLedgerView(restored),view);restored.player.coins=999;restored.player.inventory={starberry:20,honeyBread:20};assert.deepEqual(npcLedgerView(restored),view);
 });
@@ -4197,4 +4197,33 @@ test("public herb fish stew recipe is private and competing meal types share the
  const states=await Promise.all(ids.map(state)),items=["herbFishStew","honeyBread"],results=await Promise.all(ids.map((id,i)=>call("/api/action",id,body(states[i],"shareMeal",{npc:"bai",item:items[i]}))));
  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);const winner=results[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(state));
  assert.equal(views[winner].world.npcs[0].satiety,winner===0?85:50);assert.equal(views[winner].world.player.inventory[items[winner]],undefined);assert.equal(views[loser].world.player.inventory[items[loser]],1);assert.equal(views[loser].world.events.filter(e=>e.eventType==="mealContribution").length,0);assert.equal(views[winner].model.globalUsed,0);
+});
+
+test("cafe meal shelf stores actual prepared meals, consumes across day boundary once, and reconciles cooked stock separately from bread",()=>{
+ const w=initialWorld(),day=Math.floor(w.minute/1440),n=w.npcs.find(n=>n.id==="lan");movePlayer(w,{x:19,y:7});
+ w.player.inventory={herbFishStew:1,moonbass:1,honeyBread:1};
+ assert.throws(()=>cafePantryDonate(w,{day,item:"moonbass"}),/无效餐食/);
+ assert.throws(()=>cafePantryDonate(w,{day,item:"riverSoup"}),/背包需要/);
+ cafePantryDonate(w,{day,item:"herbFishStew"});let view=cafePantryView(w),stockId=view.record.eventId;
+ assert.equal(view.record.itemId,"herbFishStew");assert.equal(view.stock,1);assert.equal(view.breadStock,0);assert.equal(view.cookedStock,1);assert.equal(w.player.inventory.herbFishStew,undefined);assert.equal(view.personal.itemId,"herbFishStew");
+ assert.equal(npcLedgerView(w).now.bread,0);let d=npcLedgerView(w).days[0];assert.equal(d.stats.pantryCookedDonated,1);assert.equal(d.stats.breadDonated,0);assert.equal(d.cookedEnd,1);assert.ok(d.balanced);
+ assert.throws(()=>cafePantryDonate(w,{day,item:"honeyBread"}),/餐架已有/);
+ w.minute+=1440;assert.throws(()=>cafePantryDonate(w,{day:1,item:"honeyBread"}),/餐架已有/);
+ Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",satiety:12,lastTravelerMealDay:1});delete n.destination;cafePantryTick(w);assert.equal(cafePantryView(w).stock,1);
+ delete n.lastTravelerMealDay;cafePantryTick(w);view=cafePantryView(w);assert.equal(view.stock,0);assert.equal(n.satiety,87);assert.equal(n.lastMeal.itemId,"herbFishStew");assert.equal(n.lastTravelerMealDay,1);assert.equal(n.relationships.player,0);
+ const meal=w.events.find(e=>e.id===view.record.mealEventId);assert.deepEqual(meal.evidenceIds,[stockId]);assert.equal(meal.itemId,"herbFishStew");assert.equal(meal.satietyGained,75);
+ const ds=npcLedgerView(w).days;assert.equal(ds[0].cookedStart,1);assert.equal(ds[0].cookedEnd,0);assert.equal(ds[0].stats.pantryCookedEaten,1);assert.equal(ds[0].stats.breadEaten,0);assert.equal(ds[0].stats.pantryMealCount,1);assert.ok(ds.every(d=>d.balanced));
+ assert.match(ruleReply(w,n,"你饿吗").reply,/爱心餐架.*月湾香草鱼煲/);
+ cafePantryTick(w);assert.equal(n.satiety,87);assert.equal(w.player.inventory.honeyBread,1);
+ const legacy=initialWorld();legacy.cafePantry={day:0,at:480,eventId:1};assert.equal(cafePantryView(legacy).record.itemId,"honeyBread");assert.equal(npcLedgerView(legacy).now.bread,1);
+});
+
+test("public mixed pantry contributions compete for one slot, preserve actual selected meal and isolate receipts",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest"];for(const id of ids)await call("/api/state?world=public",id);
+ const items=["herbFishStew","riverSoup"],state=async id=>(await call("/api/state?world=public",id)).j;
+ for(const [i,id] of ids.entries())await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',19,'$.player.y',7,?,1) WHERE user_id=?").bind("$.player.inventory."+items[i],id).run();
+ const states=await Promise.all(ids.map(state)),r=await Promise.all(ids.map((id,i)=>call("/api/action",id,{type:"cafePantryDonate",world:"public",day:0,item:items[i],revision:states[i].revision,playerRevision:states[i].playerRevision})));
+ assert.deepEqual(r.map(q=>q.status).sort(),[200,409]);const winner=r[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(state));
+ assert.equal(cafePantryView(views[0].world).record.itemId,items[winner]);assert.equal(cafePantryView(views[1].world).record.itemId,items[winner]);assert.equal(views[winner].world.player.inventory[items[winner]],undefined);assert.equal(views[loser].world.player.inventory[items[loser]],1);assert.equal(cafePantryView(views[loser].world).personal,null);assert.equal(views[loser].model.globalUsed,0);
+ assert.ok(npcLedgerView(views[0].world).days[0].balanced);assert.equal(npcLedgerView(views[0].world).now.bread,0);
 });
