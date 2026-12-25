@@ -765,19 +765,6 @@ function storyAction(w,data){
  throw Error("未知故事操作。");
 }
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有十位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});if(!w.player)delete n.relationships.player;w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
-// Schedules are attached to character identity, not roster index. Long local work blocks
-// allow residents to settle in the new districts instead of spending the day commuting.
-// Rain and snow redirect only optional outdoor leisure. Work, rest,
-// in-progress journeys and valid model intentions keep their existing semantics.
-const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest"]);
-const SHELTER_PLANS=Object.freeze({
- bai:["library","read","阅读故事"],cheng:["library","read","整理资料"],
- lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],
- shi:["workshop","socialize","聊聊手工制作"],qing:["bakery","socialize","聊聊果园近况"],
- xi:["cafe","socialize","讲讲河道故事"],ye:["observatory","read","整理观星笔记"],
- hui:["atelier","read","整理雨雪写生画稿"],post:["library","socialize","整理邮路故事"],
- custom:["cafe","socialize","和邻居聊聊天"]
-});
 // A low-energy resident commits to an actual recovery break. Hysteresis avoids
 // leaving the moment energy passes 25 and immediately becoming exhausted again.
 const RECOVERY_START=25,RECOVERY_END=60;
@@ -797,16 +784,10 @@ function recoveryPlan(w,n){
  return {id:n.id,destination:place,action:"rest",goal:PLACES[place].name+" · 恢复体力至 "+RECOVERY_END,say:""};
 }
 function rulesDecisions(w){
- const climate=climateAt(w.minute),wet=["rain","snow"].includes(climate.weather);
  return w.npcs.map(n=>{
-  const block=Math.floor(w.minute/60)%24,schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE;
-  let [,destination,action,task]=schedule.slice().reverse().find(([start])=>block>=start);
   const recovery=recoveryPlan(w,n);if(recovery)return recovery;
-  if(wet&&OUTDOOR_LEISURE.has(destination)&&["wander","socialize"].includes(action)){
-   const [shelter,activity,goal]=SHELTER_PLANS[n.id]||SHELTER_PLANS.custom;
-   return {id:n.id,destination:shelter,action:activity,goal:climate.weatherName+" · "+goal,say:""};
-  }
-  return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action])),say:""};
+  const routine=residentRoutineAt(n,w.minute);
+  return {id:n.id,destination:routine.place,action:routine.action,goal:routine.goal,say:""};
  });
 }
 // Optional friend visit, using only actual reciprocal resident affinity and

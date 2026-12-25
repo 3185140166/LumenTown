@@ -252,3 +252,5 @@
 - **v0.119.0 居民本地短途休闲建议**：参考 [AI Town 活动意图与步行](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 与 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的实际日程窗口。原创复用同一日程和既有休闲引擎，合法3格建议、最多10格路程、需求/天气/职业保护、共享日限和真正停留证据。353项测试和浏览器真实建议、步行、完成、回忆与刷新。下一轮优先不同类型的可玩内容或居民自主经济/邻里行为，不重复建议入口。
 
 - **v0.120.0 每日料理订单**：参考 [Esca's Modding Plugins 自定义订单板](https://github.com/Esca-MMC/EscasModdingPlugins) 与 [DailySpecialOrders](https://github.com/shekurika/DailySpecialOrders) 的可重复订单刷新，原创三种固定菜单、实际成品交付、私人游戏星币结算与近7笔凭证，双版本原子保护，居民账目不变。355项测试及浏览器种植→购买→制作→步行交付→刷新→实际午夜轮换。下一轮优先居民自主生活反馈或区域探索互动，不连续扩写订单配方。
+
+- **v0.121.0 居民基础日程查询**：参考 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的当前/下一时段及 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的实际定位。原创全镇今日/明日时段表、规则/天气共享函数、计划与实况分离、点击地点和真实观察，既有自主模拟行为不变。357项测试，浏览器今日、明日雨天、地点详情、真实镜头及推进验证。下一轮优先实际可玩活动或丰富公共区域，避免连续只增加查询面板。

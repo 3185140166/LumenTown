@@ -1,3 +1,4 @@
+// Schedules are attached to character identity, not roster index.
 const SCHEDULES={
  bai:[[0,"library","rest"],[7,"plaza","wander"],[9,"library","read"],[12,"cafe","socialize"],[15,"library","read"],[19,"plaza","wander"],[21,"library","rest"]],
  cheng:[[0,"cafe","rest"],[7,"garden","wander"],[9,"cafe","work"],[12,"cafe","socialize"],[14,"library","read"],[18,"plaza","socialize"],[21,"cafe","rest"]],
@@ -11,6 +12,40 @@ const SCHEDULES={
  post:[[0,"cottage","rest"],[7,"plaza","work","整理广场待送信件"],[9,"library","work","前往图书馆送信"],[11,"cafe","socialize","听邻居讲旅行故事"],[13,"postoffice","work","巡查邮路与整理信件"],[17,"bakery","work","给面包房送信"],[19,"market","socialize","和居民打招呼"],[21,"cottage","rest"]]
 };
 const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
+
+// Schedules are attached to character identity, not roster index. Long local work blocks
+// allow residents to settle in the new districts instead of spending the day commuting.
+// Rain and snow redirect only optional outdoor leisure. Work, rest,
+// in-progress journeys and valid model intentions keep their existing semantics.
+const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest"]);
+const SHELTER_PLANS=Object.freeze({
+ bai:["library","read","阅读故事"],cheng:["library","read","整理资料"],
+ lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],
+ shi:["workshop","socialize","聊聊手工制作"],qing:["bakery","socialize","聊聊果园近况"],
+ xi:["cafe","socialize","讲讲河道故事"],ye:["observatory","read","整理观星笔记"],
+ hui:["atelier","read","整理雨雪写生画稿"],post:["library","socialize","整理邮路故事"],
+ custom:["cafe","socialize","和邻居聊聊天"]
+});
+// Pure routine forecast shared by the world engine and client. It never
+// predicts actual arrival or overrides recovery, conversations or AI plans.
+function residentRoutineAt(n,minute){
+ const day=Math.floor(minute/1440),m=minute-day*1440,schedule=Object.hasOwn(SCHEDULES,n?.id)?SCHEDULES[n.id]:CUSTOM_SCHEDULE;
+ const index=schedule.findIndex((row,i)=>m>=row[0]*60&&m<(schedule[i+1]?.[0]??24)*60);
+ let [start,place,action,task]=schedule[index],basePlace=place,baseAction=action,c=climateAt(minute),sheltered=false;
+ let goal=MAP_CONFIG.places[place].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]));
+ if(["rain","snow"].includes(c.weather)&&OUTDOOR_LEISURE.has(place)&&["wander","socialize"].includes(action)){
+  const [shelter,activity,label]=Object.hasOwn(SHELTER_PLANS,n?.id)?SHELTER_PLANS[n.id]:SHELTER_PLANS.custom;
+  place=shelter;action=activity;goal=c.weatherName+" · "+label;sheltered=true;
+ }
+ return {from:day*1440+60*start,until:day*1440+60*(schedule[index+1]?.[0]??24),place,action,goal,basePlace,baseAction,sheltered};
+}
+function residentScheduleView(w,minute=w.minute){
+ if(!Number.isSafeInteger(minute)||minute<0)return null;
+ return {minute,weather:climateAt(minute).weather,rows:(w.npcs||[]).map(n=>{
+  const current=residentRoutineAt(n,minute),next=residentRoutineAt(n,current.until);
+  return {id:n.id,current,next};
+ })};
+}
 
 // Resident professional activities are shared world facts, not player rewards.
 // Arrival alone never counts as a whole work interval.
