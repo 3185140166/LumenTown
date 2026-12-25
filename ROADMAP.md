@@ -194,3 +194,5 @@
 - **v0.90.0 友谊机会导航**：参考 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的真实居民位置提示与 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的当前状态可见性，原创地图顶部紧凑机会卡、明确等待原因、实时合法步行距离、服务端双版本验证及手动前往；查看不移动，不干扰原任务及居民日程。294项测试、隔离浏览器从等待→实际空闲→主动前往→完成和隐藏。下一轮优先考虑地图探索及生活系统深度，而非重复增加相同类型的界面。
 
 - **v0.91.0 季节性东境香草与清茶**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的区域植物与原料配方，以及 [Professions](https://github.com/daleao/sdv/blob/main/Professions/README.md) 的采集物可见性，原创春夏晴/多云白天松泉薄荷、每角色每日一次、雨雪/夜间/秋冬状态、共享日历版本原子保护；松泉清茶用薄荷与星莓，白曦和汐舟偏好，图鉴17种与11项成就，存储兼容。296项测试，隔离浏览器采集、烘焙之外的茶饮制作赠礼、真实雨天限制。下一轮继续扩充季节性玩法或地图互动。
+
+- **v0.92.0 月影镇志**：参考 [DF Storyteller](https://github.com/Been012/df-storyteller) 的实际世界事件到可阅历史、[LegendsViewer-Next](https://github.com/maf6420/LegendsViewer-Next) 的事件与地点关联。原创图书馆三页灯道镇志，严格以实际居民见闻和保留源事件证据为准，逐灯位白天/夜间最早记录，署名观察者、近距离阅览、历史坐标定位、日志轮转可重建；公共世界共享而个人隔离，无私聊或旅人身份、无伪造馆员经历。297项测试及隔离浏览器真实捐建→居民昼夜见闻→图书馆阅览、旧日志定位与刷新。下一轮可增加真实公共职业或节庆纪事，或探索其他生活玩法。

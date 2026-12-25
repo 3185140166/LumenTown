@@ -483,6 +483,39 @@ function residentTrailHistory(w,n){
  }
  return out.sort((a,b)=>b.at-a.at||b.eventId-a.eventId);
 }
+// The library's public chronicle is a projection of retained world evidence,
+// never a copy of raw logs, player dialogue, contributor identities or guesses.
+// Select one earliest confirmed original resident per lamp/day-night pair.
+const CHRONICLE_RESIDENTS=Object.freeze({bai:"白曦",cheng:"橙璃",lan:"蓝团",mi:"蜜芽",shi:"砾石",qing:"青禾",xi:"汐舟",ye:"夜铃",hui:"绘溪",post:"小邮"});
+function chronicleChapters(w){
+ return Object.entries(TRAIL_SLOTS).map(([id,slot])=>{
+  const build=trailRecord(w,id),observations=[];
+  if(build&&build.eventId<1000000000){
+   const candidates=(w?.npcs||[]).filter(n=>Object.hasOwn(CHRONICLE_RESIDENTS,n.id)).flatMap(n=>residentTrailHistory(w,n).filter(r=>{
+    if(r.slot!==id||r.eventId>=1000000000)return false;
+    return (n.memory||[]).some(m=>m.type==="trailSight"&&m.eventId===r.eventId&&m.at===r.at&&m.sourceSnapshot?.eventId===r.eventId&&m.sourceSnapshot?.at===r.at&&m.slotId===r.slot&&m.phase===r.phase&&m.observedX===r.x&&m.observedY===r.y&&m.traceStep===r.step&&m.evidenceIds?.includes(r.buildEventId));
+   }).map(r=>({observerId:n.id,observerName:CHRONICLE_RESIDENTS[n.id],...r}))).sort((a,b)=>a.at-b.at||a.eventId-b.eventId||a.observerId.localeCompare(b.observerId));
+   for(const phase of ["day","night"]){const r=candidates.find(r=>r.phase===phase);if(r)observations.push(r);}
+  }
+  return {id,title:slot.name+"灯影",status:observations.length?"published":build?"unseen":"unbuilt",observations};
+ });
+}
+function libraryChronicleView(w){
+ const chapters=chronicleChapters(w),near=!!w?.player&&landmarkNear(w.player,"library"),available=chapters.filter(c=>c.status==="published").length;
+ return {near,available,total:chapters.length,chapters:chapters.map(c=>({id:c.id,title:c.title,status:c.status,count:c.observations.length,...(near?{observations:c.observations}:{})}))};
+}
+function chronicleSite(w,eventId){
+ const v=libraryChronicleView(w);if(!v.near||!Number.isSafeInteger(eventId))return null;
+ const r=v.chapters.flatMap(c=>c.observations||[]).find(r=>r.eventId===eventId);
+ if(!r)return null;
+ const slot=TRAIL_SLOTS[r.slot];
+ return {eventId:r.eventId,at:r.at,x:r.x,y:r.y,placeId:slot.place,name:slot.name+"附近",precision:"镇志保留的实际观察坐标",step:r.step};
+}
+function isChronicleQuery(q){return /月影镇志|小镇镇志|图书馆.{0,8}镇志|镇志/.test(q)}
+function chronicleContext(w,n,q){
+ if(n.id!=="bai"||!isChronicleQuery(q))return undefined;
+ return {kind:"worldArchive",chapters:chronicleChapters(w).filter(c=>c.status==="published").map(c=>({title:c.title,observations:c.observations.map(r=>({observer:r.observerName,phase:r.phase,at:r.at,eventId:r.eventId}))})),note:"公开档案来源于署名居民实际见闻；不是白曦的亲历或与观察者直接交流。"};
+}
 function trailView(w){
  const p=w.player,house=houseView(w),receipts=Array.isArray(p.trailContributions)?p.trailContributions:[];
  const entries=Object.entries(TRAIL_SLOTS).map(([id,slot])=>{

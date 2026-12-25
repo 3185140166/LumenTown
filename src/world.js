@@ -1672,6 +1672,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isChronicleQuery(q)){
+  const count=chronicleChapters(w).filter(c=>c.status==="published").length;
+  return {reply:"月影图书馆的「月影镇志」目前有 "+count+"/3 页已收录的月湾灯道见闻。靠近图书馆即可阅览。每页署名实际目击者，不能把档案当作我自己的亲身经历。"};
+ }
  if(isFriendshipMomentQuery(q)){
   const v=friendshipMomentView(w,n),m=friendshipMomentMemories(n,q)[0];
   return v?.record&&m?.eventId===v.record.eventId?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我们还没有可核实的友谊小聚记录。读过对应的友谊来信后，可以在我实际停下休闲时见面。",evidenceIds:[]};
