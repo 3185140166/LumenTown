@@ -268,3 +268,5 @@
 - **v0.127.0 星莓鱼饵**：参考 [MinetestForFun Fishing](https://github.com/MinetestForFun/fishing) 的实物鱼饵及 [Ethereal](https://github.com/minetest-mirrors/ethereal) 的缩短等待机制，原创真实资源投入和固定提前一节拍、已有鱼种条件/售价不变，取消不返还、普通鱼线兼容、两世界私人原子保存。371项测试，隔离浏览器真实农田→码头→钓鱼、取消与普通等待刷新验证。下一轮优先居民生活/探索，不连续增加相似配方。
 
 - **v0.128.0 自主寻找爱心餐**：参考 [Agora](https://github.com/nicolagheza/Agora) 的需求与真实库存决策及 [AI Town 权威移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创15格内合法步行、空闲窗口与职业/会话/休整保护、途中逐步复验与取消、实际食物与独立到达证据。373项测试，无捐赠28日指标完全相同，隔离浏览器自然世界快照实际捐赠→蓝团出行→用餐→刷新。下一步考虑不同居民活动或地图区域互动，避免连续增加同类餐食。
+
+- **v0.129.0 居民星灯连线小游戏**：参考 [Tic-Tac-Toe 规则和战术对手](https://github.com/celaldrg/tic-tac-toe) 与 [不同难度和独立游戏状态](https://github.com/jonslui/tictactoe_js)，独立原创星月视觉、实际在场限制、规则对手战术、服务端原子棋盘与私人记忆。376项测试及浏览器完整对弈、途中刷新、结果回忆与持久化。下一轮优先可探索区域或自主居民生活事件，而非连续加入同类小游戏。

@@ -810,3 +810,42 @@ function storyContext(w,n){
  if(n.id!==STORY.npc)return undefined;
  const s=storyView(w);return s?{id:s.id,title:s.title,status:s.status,...(s.status==="complete"?{journal:s.journal}:{})}:undefined;
 }
+
+
+// Star-link: original three-in-a-row rules. Client previews only; the server
+// reconstructs every saved board from legal alternating cell selections.
+const STAR_LINK_LINES=Object.freeze([[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]);
+function starLinkResult(cells){
+ const line=STAR_LINK_LINES.find(([a,b,c])=>cells[a]&&cells[a]===cells[b]&&cells[b]===cells[c]);
+ return line?{status:cells[line[0]]==="star"?"win":"loss",line}:cells.every(Boolean)?{status:"draw",line:[]}:{status:"playing",line:[]};
+}
+function starLinkBoard(moves){
+ if(!Array.isArray(moves)||moves.length>9)return null;
+ const cells=Array(9).fill(null);
+ for(let i=0;i<moves.length;i++){
+  const cell=moves[i];if(!Number.isInteger(cell)||cell<0||cell>=9||cells[cell]||starLinkResult(cells).status!=="playing")return null;
+  cells[cell]=i%2?"moon":"star";
+ }
+ const result=starLinkResult(cells);return result.status==="playing"&&moves.length%2!==0?null:{cells,...result};
+}
+function starLinkOpponentMove(cells,npcId){
+ const available=cells.map((p,i)=>p?null:i).filter(i=>i!==null);
+ if(!available.length)return null;
+ const tactical=mark=>available.find(i=>{const copy=cells.slice();copy[i]=mark;return starLinkResult(copy).status===(mark==="moon"?"loss":"win")});
+ const winning=tactical("moon"),blocking=tactical("star");if(winning!==undefined)return winning;if(blocking!==undefined)return blocking;
+ const corners=[0,2,8,6],offset=Array.from(npcId).reduce((s,c)=>s+c.codePointAt(0),0)%4;
+ return [4,...corners.slice(offset),...corners.slice(0,offset),1,3,5,7].find(i=>available.includes(i));
+}
+function starLinkAvailability(w,n){
+ if(!n||!w?.player)return "尚未选择居民。";
+ if(n.destination||n.recovery||!["socialize","wander"].includes(n.action)||n.energy<25||w.conversation?.participants?.some(p=>p.id===n.id)||w.friendMeeting?.ids?.includes(n.id)||w.hobbyTrip?.id===n.id||w.shoppingTrip?.id===n.id)return "居民正在忙碌，等对方实际停下休闲时再玩。";
+ const path=mapRoute(w.player,n);return path!==null&&path.length<=3?"":"请沿可通行路线走到居民3格内。";
+}
+function starLinkView(w,selected){
+ const raw=w?.player?.starLink,board=raw&&starLinkBoard(raw.moves),n=w?.npcs?.find(n=>n.id===raw?.npcId);
+ const valid=board&&n&&Number.isSafeInteger(raw.id)&&raw.id>0&&Number.isSafeInteger(raw.startedAt)&&raw.startedAt>=0&&raw.startedAt<=w.minute&&
+  (board.status==="playing"?!raw.completedId:Number.isSafeInteger(raw.completedId)&&raw.completedId>raw.id);
+ const record=valid?{id:raw.id,npcId:n.id,name:n.name,startedAt:raw.startedAt,moves:raw.moves.slice(),...board,...(raw.completedId?{completedId:raw.completedId}:{})}:null;
+ const target=w?.npcs?.find(n=>n.id===selected),opponent=record?.status==="playing"?n:target;
+ return {record,reason:starLinkAvailability(w,opponent),targetId:target?.id||null,targetName:target?.name||null};
+}

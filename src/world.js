@@ -237,6 +237,30 @@ function farmAction(w,data){
  }
  throw Error("未知农田操作。");
 }
+// Private board play. It never moves, pays, or reserves a resident in the
+// shared world. Each player move and deterministic response commit together.
+function starLinkAction(w,data){
+ const v=starLinkView(w,data.npc),r=v.record,p=w.player,op=data.operation;
+ if(op==="start"){
+  if(r?.status==="playing")throw Error("已有进行中的星灯连线，请先完成或结束本局。");
+  if(!v.targetId||v.reason)throw Error(v.reason||"请选择居民。");
+  const e=event(w,"boardGame","与"+v.targetName+"开始星灯连线。");Object.assign(e,{eventType:"starLinkStarted",npcId:v.targetId});
+  p.starLink={id:e.id,npcId:v.targetId,startedAt:w.minute,moves:[]};return "星灯连线开始。你先落星，居民落月。";
+ }
+ if(!r||r.status!=="playing"||data.game!==r.id)throw Error("当前对局已变化，请重新查看。");
+ if(op==="cancel"){delete p.starLink;return "已结束未完成的星灯连线，没有结果或奖励。"}
+ if(op!=="move")throw Error("未知星灯连线操作。");
+ if(v.reason)throw Error(v.reason);if(data.ply!==r.moves.length)throw Error("棋盘刚刚变化，请重新查看。");
+ const cell=data.cell;if(!Number.isInteger(cell)||cell<0||cell>=9||r.cells[cell])throw Error("请选择一个空格。");
+ const cells=r.cells.slice(),moves=[...r.moves,cell];cells[cell]="star";
+ let result=starLinkResult(cells);
+ if(result.status==="playing"){const next=starLinkOpponentMove(cells,r.npcId);cells[next]="moon";moves.push(next);result=starLinkResult(cells)}
+ p.starLink={id:r.id,npcId:r.npcId,startedAt:r.startedAt,moves};
+ if(result.status==="playing")return "居民已经落月，轮到你了。";
+ const n=w.npcs.find(n=>n.id===r.npcId),text=result.status==="win"?"旅行者获胜":result.status==="loss"?n.name+"获胜":"双方平局";
+ const e=event(w,"boardGame","旅行者与"+n.name+"完成星灯连线："+text+"。");Object.assign(e,{eventType:"starLinkCompleted",npcId:n.id,result:result.status,evidenceIds:[r.id]});
+ p.starLink.completedId=e.id;remember(n,e,"我和旅行者完成了一局星灯连线，"+text+"。");return "星灯连线结束："+text+"！";
+}
 // Catch and sale are personal transactions; a line cannot be reeled twice.
 function fishAction(w,data){
  const p=w.player,bag=p.inventory||{},line=fishingView(w),op=data.operation;
@@ -2140,6 +2164,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/星灯连线|三子棋/.test(q)&&/记得|上次|谁赢|结果|赢了/.test(q)){
+  const m=n.memory.filter(m=>m.type==="starLink"&&m.sourceSnapshot?.eventId===m.eventId).sort((a,b)=>b.eventId-a.eventId)[0];
+  return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有和你完成星灯连线的可核实记录。"};
+ }
  const today=todayRecallContext(w,n,q);
  if(today){
   const scope={activity:"生活活动",places:"实际到达地点",social:"与其他居民实际交流",meal:"实际用餐"}[today.intent];

@@ -170,7 +170,7 @@ function readableMapLabels(candidates,width,height,reserved=[],gap=3){
 
 // Classification of recorded events only, never inferred from generated text.
 const LIFE_FILTERS=Object.freeze({highlights:"生活亮点",all:"全部",social:"交流",activity:"职业与休整",market:"成交与生产",travel:"行走",plans:"计划",mine:"我的"});
-const LIFE_PERSONAL_KINDS=new Set(["quest","economy","farm","fish","house","daily","story","explore","mail","tour","nature","seasonFair"]);
+const LIFE_PERSONAL_KINDS=new Set(["quest","economy","farm","fish","house","daily","story","explore","mail","tour","nature","seasonFair","boardGame"]);
 function lifeEventScope(e,publicWorld){
  if(publicWorld)return Number.isSafeInteger(e.id)&&e.id>=1000000000?"mine":"town";
  if(e.eventType==="playerChat"||e.eventType==="friendshipMoment"||e.eventType==="companyContribution"||LIFE_PERSONAL_KINDS.has(e.kind)&&e.eventType!=="aiCommissionOpened")return "mine";
