@@ -765,26 +765,41 @@ function socialExchange(w,proposal,source){
 // A short reciprocal greeting uses only real proximity. It is deliberately
 // not a full conversation, never changes relationship scores or interrupts jobs.
 const GREETING_GAIN=20,GREETING_PAIR_COOLDOWN=12,GREETING_PERSON_COOLDOWN=6;
-function neighborGreeting(w){
+// Each trace is the exact sequence of tiles moved during this authoritative tick.
+// Compare equal microsteps, holding the final tile after a shorter route ends.
+// A spatial overlap at different times is not an encounter.
+function actualPathEncounter(a,b,traces){
+ const ap=traces?.get(a.id),bp=traces?.get(b.id);
+ if(!ap?.length||!bp?.length||(ap.length===1&&bp.length===1))return null;
+ for(let i=1;i<=Math.max(ap.length,bp.length)-1;i++){
+  const p=ap[Math.min(i,ap.length-1)],q=bp[Math.min(i,bp.length-1)];
+  if(distance(p,q)>2)continue;
+  const route=pathTo(p,q);if(route&&route.length<=2)return {step:i,a:{x:p.x,y:p.y},b:{x:q.x,y:q.y}};
+ }
+ return null;
+}
+function neighborGreeting(w,traces){
  const reserved=new Set([...(w.conversation?.participants||[]).map(p=>p.id),...(w.friendMeeting?.ids||[]),...(w.socialInvitation?.ids||[])]);
  const last=w.greetingCooldowns||{},choices=[];
  for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){
   const a=w.npcs[i],b=w.npcs[j],key=pairKey(a.id,b.id),level=Math.min(residentSocialLevel(a),residentSocialLevel(b));
-  if(level>SOCIAL_NEED_LOW||!eligiblePair(a,b)||mutualFriend(a,b)<0||w.turn-(last[key]??-GREETING_PAIR_COOLDOWN)<GREETING_PAIR_COOLDOWN)continue;
+  if(level>SOCIAL_NEED_LOW||!canTalk(a)||!canTalk(b)||mutualFriend(a,b)<0||w.turn-(last[key]??-GREETING_PAIR_COOLDOWN)<GREETING_PAIR_COOLDOWN)continue;
   if([a,b].some(n=>reserved.has(n.id)||n.lastSocial?.at===w.minute||w.turn-(n.lastGreetingTurn??-GREETING_PERSON_COOLDOWN)<GREETING_PERSON_COOLDOWN))continue;
-  choices.push({a,b,key,level,last:last[key]??-GREETING_PAIR_COOLDOWN});
+  const atEnd=eligiblePair(a,b),encounter=atEnd?null:actualPathEncounter(a,b,traces);
+  if(!atEnd&&!encounter)continue;
+  choices.push({a,b,key,level,last:last[key]??-GREETING_PAIR_COOLDOWN,encounter});
  }
- const choice=choices.sort((x,y)=>x.level-y.level||x.last-y.last||x.key.localeCompare(y.key))[0];
+ const choice=choices.sort((x,y)=>Number(!!x.encounter)-Number(!!y.encounter)||x.level-y.level||x.last-y.last||x.key.localeCompare(y.key))[0];
  if(!choice)return;
- const {a,b,key}=choice,nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2),place=nearby?PLACES[nearby].name:"小镇街道";
+ const {a,b,key,encounter}=choice,nearby=LOCS.find(k=>distance(encounter?.a||a,PLACES[k])<=2&&distance(encounter?.b||b,PLACES[k])<=2),place=nearby?PLACES[nearby].name:"小镇街道";
  const time=w.minute%1440/60,hello=time<11?"早上好":time<18?"你好":"晚上好";
  const lines=[{id:a.id,name:a.name,text:hello+"，"+b.name+"！见到你真好。",source:"rule",at:w.minute},{id:b.id,name:b.name,text:hello+"，"+a.name+"！今天也顺利呀。",source:"rule",at:w.minute}];
- const e=event(w,"greeting",a.name+" 与"+b.name+"在"+place+"碰面并互相问候。");
- Object.assign(e,{eventType:"neighborGreeting",participants:[a.id,b.id],location:nearby||null,locationLabel:place,dialogue:lines,source:"rule",socialGains:[]});
+ const e=event(w,"greeting",a.name+" 与"+b.name+"在"+place+(encounter?"途中擦肩":"碰面")+"并互相问候。");
+ Object.assign(e,{eventType:"neighborGreeting",participants:[a.id,b.id],location:nearby||null,locationLabel:place,dialogue:lines,source:"rule",socialGains:[],...(encounter?{encounter}: {})});
  for(const [n,other] of [[a,b],[b,a]]){
   const before=residentSocialLevel(n);n.socialLevel=bound(before+GREETING_GAIN,0,100);
   n.lastGreetingTurn=w.turn;n.lastSocial={eventId:e.id,at:w.minute,otherId:other.id,gained:n.socialLevel-before,kind:"greeting"};
-  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,"我在"+place+"和"+other.name+"互相问好。");
+  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,"我在"+place+(encounter?"途中与":"和")+other.name+(encounter?"擦肩并":"")+"互相问好。");
  }
  w.greetingCooldowns=Object.fromEntries(Object.entries({...last,[key]:w.turn}).filter(([,turn])=>Number.isSafeInteger(turn)&&w.turn-turn<GREETING_PAIR_COOLDOWN).sort((x,y)=>y[1]-x[1]).slice(0,78));
 }
@@ -804,7 +819,7 @@ function moveNPC(w,n,d,source){
  const p=PLACES[d.destination],route=pathTo(n,p);
  if(route===null)throw Error("居民目的地不可达");
  const wasJourney=n.destination===d.destination;
- const steps=route.slice(0,NPC_STEP_TILES);
+ const steps=route.slice(0,NPC_STEP_TILES),trace=[{x:n.x,y:n.y},...steps];
  if(steps.length){
   const end=steps[steps.length-1];n.x=end.x;n.y=end.y;
  }
@@ -834,6 +849,7 @@ function moveNPC(w,n,d,source){
  n.socialLevel=bound(residentSocialLevel(n)-residentSocialDecay(n),0,100);
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
+ return trace;
 }
 // Persist the actual deltas independently of the rotating general event log.
 // At most seven days, twelve recent receipts each; metrics never depend on
@@ -1199,11 +1215,11 @@ function hobbyTick(w,wasAt,previousMinute){
   n.lastHobby={place:t.place,at:w.minute,eventId:e.id};remember(n,e);delete w.hobbyTrip;
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source);neighborGreeting(w);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");

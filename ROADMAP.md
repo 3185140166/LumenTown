@@ -134,3 +134,5 @@
 - **v0.60.0 居民需求与餐食导航**：参考 [The Usual](https://github.com/jkeywo/the-usual-godot) 的居民需求HUD及 [autonomous_world](https://github.com/gddickinson/autonomous_world) 的真实需求提示。原创状态筛选、最新合法路径到互动范围、明确分享，不将需求伪装成任务；201项测试及浏览器完整援助验证通过。下一步优先考虑玩家对社交需求的真实互动。
 
 - **v0.61.0 旅人陪伴问候**：参考 [SimTale](https://github.com/cookieukw/SimTale) 的近距离互动/冷却和需要面板。原创当日共享一次、双向免费规则问候、实际社交恢复、原子共享与个人对话隔离；204项测试、自然场景浏览器验证。下一步考虑增强居民自主社交机会，而非让玩家成为维持世界运转的必要条件。
+
+- **v0.62.0 真实擦肩问候**：参考 [Agora](https://github.com/nicolagheza/Agora) 的邻近社交和 [AI Town](https://github.com/a16z-infra/ai-town) 的连续移动。平行多组步末问候试验无增益，改用实际合法路径同微步相遇；14日社交为零1138→815，长会话、职业与经济指标不降。207项测试与自然浏览器事件验证通过。下一步聚焦仍长期独处的夜铃、汐舟，考虑不影响日程的相处机会。

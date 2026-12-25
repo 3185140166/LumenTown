@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2013,15 +2013,16 @@ test("greetings never appear for distant, resting, hostile, currently planned or
  }
 });
 test("seven-day benchmark reduces isolation exposure while preserving work and bounded dialogue",()=>{
- const w=initialWorld(),seen=new Set(),participants=new Set();let zero=0,meanSum=0,works=0,full=0,greetings=0;
+ const w=initialWorld(),seen=new Set(),participants=new Set(),needed=new Set(),allSocial=new Set();let zero=0,meanSum=0,works=0,full=0,greetings=0;
  for(let i=0;i<336;i++){
   advanceLife(w,1000+i*7000);
-  for(const n of w.npcs){const level=residentSocialLevel(n);zero+=Number(level===0);meanSum+=level}
-  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")works++;if(e.kind==="social"&&e.sessionId)full++;if(e.eventType==="neighborGreeting"){greetings++;for(const id of e.participants)participants.add(id);}}
+  for(const n of w.npcs){const level=residentSocialLevel(n);zero+=Number(level===0);meanSum+=level;if(level<=35)needed.add(n.id)}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")works++;if(e.kind==="social"&&e.sessionId){full++;for(const l of e.dialogue)allSocial.add(l.id)}if(e.eventType==="neighborGreeting"){greetings++;for(const id of e.participants){participants.add(id);allSocial.add(id)}}}
  }
  // v0.44 fixed same 336-tick fixture: zero=813, mean=42.18, 60 work and 71 full chats.
  assert.ok(zero<650);assert.ok(meanSum/3360>48);assert.ok(works>=60);assert.ok(full>=70);
- assert.ok(greetings>=15);assert.equal(participants.size,10);
+ // v0.61: zero=483, mean=50.21; v0.62: well-socialized Bai/Cheng no longer need a short greeting.
+ assert.ok(zero<=328);assert.ok(meanSum/3360>=55.4);assert.ok(greetings>=20);assert.ok([...needed].every(id=>participants.has(id)));assert.equal(allSocial.size,10);
 });
 
 test("place directory covers all 17 actual map sites, reachable by legal paths with no mutation or invented stamp",()=>{
@@ -2285,7 +2286,7 @@ test("natural fourteen-day focus rescues career target without suppressing overa
   for(const n of w.npcs){const g=residentAspiration(w,n),old=last.get(n.id);if(old&&g&&old.startedAt!==g.startedAt&&old.kind==="craft"){career[1]++;career[0]+=+old.complete}if(g)last.set(n.id,g)}
   for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete"){work++;if(e.npcId==="lan")lanDays.push(e.professionDay+1)}if(e.kind==="social"&&e.sessionId){chat++;pairs.add([...new Set(e.dialogue.map(l=>l.id))].sort().join("|"))}if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;}
  }
- assert.ok(defer>=1);assert.ok(career[0]>=20);assert.equal(career[1],26);assert.ok(lanDays.includes(5));assert.ok(work>=120);assert.ok(chat>=140);assert.ok(pairs.size>=17);assert.ok(meal>=170);
+ assert.ok(defer>=1);assert.ok(career[1]>=26);assert.ok(career[0]>=24&&career[0]/career[1]>=24/26);assert.ok(lanDays.includes(5));assert.ok(work>=120);assert.ok(chat>=140);assert.ok(pairs.size>=17);assert.ok(meal>=170);
 });
 
 
@@ -2584,4 +2585,39 @@ test("company board uses actual social needs and route with no state mutation or
  const w=initialWorld();for(let i=0;i<46;i++)advanceLife(w);const before=structuredClone(w),v=companyNeedsBoard(w),mi=v.residents.find(n=>n.id==="mi");
  assert.equal(mi.level,34);assert.equal(mi.available,true);assert.equal(mi.steps,16);assert.deepEqual(w,before);
  movePlayer(w,mi.approach);assert.equal(companyNeedsBoard(w).residents.find(n=>n.id==="mi").eligible,true);travelerCompanyAction(w,{npc:"mi"});assert.equal(w.npcs.find(n=>n.id==="mi").socialLevel,59);assert.ok(!companyNeedsBoard(w).residents.some(n=>n.id==="mi"));
+});
+
+test("actual same-microstep path encounter restores social needs even when endpoints are far apart",()=>{
+ const w=initialWorld(),[a,b]=w.npcs;w.npcs=[a,b];
+ Object.assign(a,{x:10,y:7,location:"library",action:"work",socialLevel:10});
+ Object.assign(b,{x:15,y:7,location:"cafe",action:"work",socialLevel:10});
+ const pa=[{x:a.x,y:a.y},...pathTo(a,{x:19,y:7}).slice(0,5)],pb=[{x:b.x,y:b.y},...pathTo(b,{x:5,y:7}).slice(0,5)];
+ const plans=[{id:a.id,destination:"cafe",action:"work",goal:"原有工作",say:""},{id:b.id,destination:"library",action:"work",goal:"原有工作",say:""}];
+ advance(w,plans,"rule");const e=w.events.find(e=>e.eventType==="neighborGreeting"&&e.encounter);
+ assert.ok(e);assert.deepEqual(e.participants,[a.id,b.id]);assert.equal(e.encounter.step,2);assert.deepEqual(e.encounter.a,pa[2]);assert.deepEqual(e.encounter.b,pb[2]);
+ assert.ok(Math.abs(a.x-b.x)+Math.abs(a.y-b.y)>2);assert.equal(e.socialGains[0].gained,20);assert.equal(e.socialGains[1].gained,20);
+ assert.deepEqual([a.x,a.y,b.x,b.y],[15,7,10,7]);assert.equal(a.destination,"cafe");assert.equal(b.destination,"library");assert.equal(w.conversation,undefined);assert.equal(a.relationships[b.id],undefined);assert.equal(a.lastSocial.eventId,e.id);
+ assert.match(a.memory.find(m=>m.eventId===e.id).text,/擦肩/);
+ assert.equal(navigationFixture().classifyLifeEvent(e,false).label,"途中擦肩问候");
+ // The normal per-person and pair cooldown prevents an immediate duplicate.
+ neighborGreeting(w,new Map([[a.id,pa],[b.id,pb]]));assert.equal(w.events.filter(x=>x.eventType==="neighborGreeting").length,1);
+});
+test("path encounter excludes same tiles at different microsteps and proximity separated by blocked tiles",()=>{
+ const a={id:"a"},b={id:"b"},row=(x,y,len)=>Array.from({length:len},(_,i)=>({x:x+i,y}));
+ assert.equal(actualPathEncounter(a,b,new Map([[a.id,row(12,7,6)],[b.id,row(8,7,6)]])),null);
+ assert.equal(actualPathEncounter(a,b,new Map([[a.id,row(11,14,3)],[b.id,row(11,16,3)]])),null);
+ assert.equal(actualPathEncounter(a,b,new Map([[a.id,[{x:12,y:7}]],[b.id,[{x:12,y:7}]]])),null);
+});
+test("fourteen-day natural path encounters relieve isolation without sacrificing work, meals or long dialogue",()=>{
+ const w=initialWorld(),seen=new Set();let zero=0,low=0,hungry=0,work=0,chat=0,meal=0,greet=0,cross=0,goals=0,postal=0,hobby=0,cafe=0;
+ for(let i=0;i<672;i++){
+  advanceLife(w,1000+i*7000);
+  for(const n of w.npcs){const l=residentSocialLevel(n);zero+=+(l===0);low+=+(l<=35);hungry+=+(residentSatiety(n)<=45)}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);
+   if(e.eventType==="neighborGreeting"){greet++;if(e.encounter){cross++;assert.ok(e.encounter.step>=1&&e.encounter.step<=5);assert.ok(pathTo(e.encounter.a,e.encounter.b)?.length<=2)}}
+   if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="professionComplete"){work++;postal+=+(e.npcId==="post")}if(e.eventType==="hobbyCompleted")hobby++;if(e.eventType==="aspirationCompleted")goals++;
+   if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;if(e.eventType==="npcTrade"&&e.placeId==="cafe")cafe++;
+  }
+ }
+ assert.ok(zero<=815&&low<=2057);assert.equal(hungry,1673);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(postal,13);assert.equal(hobby,4);assert.equal(cafe,12);assert.equal(goals,40);assert.ok(greet>=46&&cross>=23);
 });
