@@ -353,11 +353,11 @@ test("cached bounded AI intents expire, one-shot speech never repeats, and inval
  ds.find(d=>d.id==="mi").say="只说一次";
  ds.find(d=>d.id==="bai").destination="invalid";
  assert.equal(installLifePlan(w,{decisions:ds},"mock",now),1);
- for(let i=0;i<6;i++)advanceLife(w,now+i*7000);
- assert.equal(w.events.filter(e=>e.text.includes("只说一次")).length,1);assert.equal(w.turn,6);assert.equal(w.lastDecision.fallbackCount,1);
- advanceLife(w,now+42000);assert.equal(w.lifePlan,undefined);assert.equal(w.lastDecision.source,"rule");
+ for(let i=0;i<18;i++)advanceLife(w,now+i*7000);
+ assert.equal(w.events.filter(e=>e.text.includes("只说一次")).length,1);assert.equal(w.turn,18);assert.equal(w.lastDecision.fallbackCount,1);
+ advanceLife(w,now+126000);assert.equal(w.lifePlan,undefined);assert.equal(w.lastDecision.source,"rule");
  installLifePlan(w,{decisions:ds},"mock",now);
- advanceLife(w,now+60001);assert.equal(w.lifePlan,undefined);
+ advanceLife(w,now+135001);assert.equal(w.lifePlan,undefined);
 });
 test("actual client cadence code starts no new paid request in hidden, paused or free mode and keeps cheap ticks during paid inference",async()=>{
  const code=readFileSync("src/client.js","utf8"),part=code.slice(code.indexOf("function canAutoLife()"),code.indexOf("function startAuto("));
@@ -422,7 +422,7 @@ test("expired invitation and model plan do not replay proposed text or force a r
  installLifePlan(w,{decisions:together(w),exchange:proposal},"mock",now);
  advanceLife(w,now);assert.ok(w.socialInvitation);
  w.socialInvitation.expiresAt=Date.now()-1;
- advanceLife(w,now+60001);assert.equal(w.lifePlan,undefined);assert.equal(w.socialInvitation,undefined);assert.doesNotMatch(JSON.stringify(w.events),/不应该出现的旧句子|过期模型回答/);if(w.conversation)assert.ok(w.conversation.dialogue.every(l=>l.source==="rule"));
+ advanceLife(w,now+135001);assert.equal(w.lifePlan,undefined);assert.equal(w.socialInvitation,undefined);assert.doesNotMatch(JSON.stringify(w.events),/不应该出现的旧句子|过期模型回答/);if(w.conversation)assert.ok(w.conversation.dialogue.every(l=>l.source==="rule"));
 });
 test("shared NPC sessions use raw shared evidence, never a participant's private NPC conversations",async()=>{
  const {db,call}=cadenceFixture(),a=(await call("/api/state?world=public","owner")).j;
@@ -1061,4 +1061,77 @@ test("public story stages and completion memory remain private and reject concur
  assert.equal(a.world.player.coins,38);assert.equal(storyView(a.world).status,"complete");assert.equal(storyView(b.world).status,"available");assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.kind==="story"));assert.ok(!b.world.npcs.find(n=>n.id==="ye").memory.some(m=>m.type==="story"));assert.ok(b.world.visitors.every(v=>!("story" in v)));
  const q="你还留着我那朵做标本的月光花吗？";b=await act("guest",b,"move",{x:n.x,y:n.y});b=await act("guest",b,"chat",{npc:"ye",mode:"rule",message:q});assert.match(b.reply,/还没有请你/);a=await act("owner",a,"chat",{npc:"ye",mode:"rule",message:q});assert.match(a.reply,/当然记得/);assert.equal(a.world.npcs.find(n=>n.id==="ye").chat.at(-1).evidenceIds[0],a.world.player.story.completionEventId);
  assert.equal(storyView((await call("/api/state","owner")).j.world).status,"available");assert.equal(a.model.globalUsed,0);
+});
+
+const aiMeetingFixture=()=>{
+ const w=initialWorld();w.minute=720;w.npcs=w.npcs.slice(0,2);const [a,b]=w.npcs;
+ Object.assign(a,{x:5,y:7,location:"library",action:"wander",energy:80});
+ Object.assign(b,{x:13,y:7,location:"library",action:"wander",energy:80});
+ const decisions=w.npcs.map(n=>({id:n.id,destination:"library",action:"socialize",goal:"交流"}));
+ return {w,a,b,decisions,meeting:{ids:["bai","cheng"],destination:"library",topic:"ideas"}};
+};
+test("AI creates a new social agenda between strangers, with verified travel, dialogue, memory, and no repeat",()=>{
+ const {w,a,b,decisions,meeting}=aiMeetingFixture(),now=Date.now();
+ assert.equal(a.relationships[b.id],undefined);installLifePlan(w,{decisions,meeting},"mock",now);
+ assert.equal(w.events.some(e=>e.eventType==="aiMeetingIntent"),false);
+ advanceLife(w,now);const intent=w.events.find(e=>e.eventType==="aiMeetingIntent");
+ assert.ok(intent);assert.equal(w.friendMeeting.origin,"ai");assert.equal(w.friendMeeting.topicLabel,"交流新想法");assert.equal(w.conversation,undefined);
+ assert.equal(pathTo(b,a).length,3);assert.equal(a.relationships[b.id],undefined);assert.equal(w.lifePlan.meeting,null);
+ advanceLife(w,now+7000);assert.equal(w.conversation.meetingOrigin,"ai");assert.equal(w.conversation.meetingEventId,intent.id);
+ assert.deepEqual(w.conversation.topic.evidenceIds,[intent.id]);assert.equal(w.conversation.topic.label,"交流新想法");assert.equal(w.conversation.location,"library");
+ assert.equal(a.relationships[b.id],undefined);
+ advanceLife(w,now+14000);advanceLife(w,now+21000);
+ const e=w.events.find(e=>e.meetingEventId===intent.id);assert.equal(e.meetingOrigin,"ai");assert.equal(e.dialogue.length,4);assert.equal(e.source,"rule");
+ assert.equal(a.relationships[b.id],2);assert.equal(b.relationships[a.id],2);assert.equal(w.friendMeeting,undefined);
+ for(const n of w.npcs)assert.ok(n.memory.some(m=>m.eventId===e.id&&m.evidenceIds.includes(intent.id)));
+ for(let i=4;i<18;i++)advanceLife(w,now+i*7000);
+ assert.equal(w.events.filter(e=>e.eventType==="aiMeetingIntent").length,1);
+});
+test("AI meeting rejects unknown topics, missing decisions, rest, work, long paths, weather and stale proposals",()=>{
+ const cases=[
+  ({meeting})=>{meeting.topic="made-up"},
+  ({meeting})=>{meeting.ids=["bai","bai"]},
+  ({meeting})=>{meeting.destination="outside"},
+  ({decisions})=>{decisions.pop()},
+  ({decisions})=>{decisions[0].action="rest"},
+  ({b})=>{b.energy=30},
+  ({b})=>{b.destination="cafe"},
+  ({w})=>{w.minute=9*60},
+  ({w})=>{w.minute=13*60+30},
+  ({w,meeting})=>{w.minute+=1440;meeting.destination="garden"},
+  ({a,b,meeting})=>{Object.assign(a,{x:20,y:20});Object.assign(b,{x:20,y:23});meeting.destination="park"},
+  ({w})=>{w.socialCooldowns={"bai|cheng":0}}
+ ];
+ for(const change of cases){
+  const f=aiMeetingFixture();change(f);installLifePlan(f.w,f,"mock",Date.now());advanceLife(f.w);
+  assert.equal(f.w.events.some(e=>e.eventType==="aiMeetingIntent"),false,change.toString());
+ }
+ const f=aiMeetingFixture(),now=Date.now();installLifePlan(f.w,f,"mock",now);advanceLife(f.w,now+135001);
+ assert.equal(f.w.events.some(e=>e.eventType==="aiMeetingIntent"),false);
+});
+test("public planning uses one shared two-minute gate, original 50/500 caps, one bounded request and no private data",async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;let count=0,request;
+ try {
+  const a=(await call("/api/state?world=public","owner")).j;await call("/api/state?world=public","guest");
+  const f=aiMeetingFixture(),w=f.w;delete w.player;delete w.quest;for(const n of w.npcs)delete n.relationships.player;
+  await db.prepare("UPDATE public_worlds SET state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+  const personal=await db.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("owner").first(),p=JSON.parse(personal.state_json);p.events.push({id:1000000001,kind:"rule",text:"owner-private"});await db.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(p),"owner").run();
+  globalThis.fetch=async(_,options)=>{count++;request=JSON.parse(options.body);return new Response(JSON.stringify({model:"mock",choices:[{message:{content:JSON.stringify({decisions:f.decisions,meeting:f.meeting})}}],usage:{prompt_tokens:2000,completion_tokens:500,total_tokens:2500}}),{status:200})};
+  const first=await call("/api/action","owner",{type:"aiPlan",world:"public",revision:a.revision});assert.equal(first.status,200);assert.equal(first.j.planReady,true);assert.equal(first.j.usage.total,2500);assert.equal(first.j.model.cap,50);assert.equal(first.j.model.globalCap,500);
+  assert.equal(request.max_tokens,1000);assert.equal(request.enable_thinking,false);assert.doesNotMatch(JSON.stringify(request),/owner-private/);const ctx=JSON.parse(request.messages[1].content);assert.equal(ctx.residents.length,2);assert.ok(ctx.residents.every(n=>typeof n.routineAction==="string"&&Number.isInteger(n.freeTimeHalfHours)));
+  await db.prepare("UPDATE public_worlds SET last_plan_ms=? WHERE id=1").bind(Date.now()-46000).run();
+  const early=await call("/api/action","guest",{type:"aiPlan",world:"public",revision:first.j.revision});assert.ok(early.j.skipped);assert.ok(early.j.retryAfterMs>=73000&&early.j.retryAfterMs<=74000);assert.equal(count,1);
+  const tick=await call("/api/action","guest",{type:"ruleStep",world:"public",revision:first.j.revision});assert.ok(tick.j.world.friendMeeting);assert.equal(tick.j.world.friendMeeting.origin,"ai");assert.equal(tick.j.model.globalUsed,1);
+  await db.prepare("UPDATE public_worlds SET last_plan_ms=? WHERE id=1").bind(Date.now()-120100).run();
+  const second=await call("/api/action","guest",{type:"aiPlan",world:"public",revision:tick.j.revision});assert.equal(second.j.planReady,true);assert.equal(count,2);assert.equal(second.j.model.globalUsed,2);
+ }finally{globalThis.fetch=original}
+});
+test("joining client aligns automatic retries with the server's remaining two-minute cooldown",async()=>{
+ const code=readFileSync("src/client.js","utf8"),part=code.slice(code.indexOf("function canAutoLife()"),code.indexOf("function startAuto("));
+ let now=1000000,calls=0;const ctx=vm.createContext({W:{},auto:1,busy:false,keyPosition:null,heldKeys:new Set(),document:{hidden:false},editing:()=>false,$:()=>({open:false}),mode:"ai",planTimer:1,planPending:false,model:{canUseAI:true,configured:true,quotaReached:false},lastPlanAttempt:0,Date:{now:()=>now},worldEpoch:1,autoGeneration:1,rev:0,playerRev:0,worldMode:"public",setControls:()=>{},show:()=>{},getState:async()=>{},renderUI:()=>{},stopPlanTimer:()=>{},fetch:async()=>{calls++;return {ok:true,json:async()=>calls===1?{skipped:"shared clock",retryAfterMs:74000}:{usage:{total:2500,input:2000,output:500},planReady:true}}}});
+ vm.runInContext(part,ctx);await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,1);
+ now+=73999;await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,1);
+ now++;await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,2);
+ now+=119999;await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,2);
+ now++;await vm.runInContext("autoPlanTick()",ctx);assert.equal(calls,3);
 });

@@ -1,7 +1,7 @@
 // A distinct shared town, never derived from any private towns row.
 // Shared residents/events are public to participants; their own positions, quests,
 // conversations, relationships and player memories are stored independently.
-const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PLAN_INTERVAL_MS=45000, PERSONAL_EVENT_BASE=MEMORY_PERSONAL_EVENT_BASE, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
+const PUBLIC_STEP_MS=7000, PLANNING_LEASE_MS=40000, PLAN_INTERVAL_MS=120000, PERSONAL_EVENT_BASE=MEMORY_PERSONAL_EVENT_BASE, PRESENCE_TTL_MS=30000, HEARTBEAT_MS=10000;
 const PLAYER_STYLES=[["#e7c98d","#a77945"],["#a8d7bb","#4e8d72"],["#b8b8f2","#7564b3"],["#f0aebf","#af627c"],["#93c8e8","#436f9e"],["#e7bb99","#b26743"]];
 function playerStyle(p){return Number.isInteger(p.style)&&p.style>=0&&p.style<PLAYER_STYLES.length?p.style:parseInt((p.publicId||"0").slice(0,2),16)%PLAYER_STYLES.length||0}
 function freshSharedWorld(){

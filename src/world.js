@@ -324,14 +324,15 @@ function friendMeetingCandidate(w,plans){
  }
  return choices.sort((a,b)=>b.score-a.score||a.last-b.last||a.steps-b.steps||a.key.localeCompare(b.key)||a.destination.localeCompare(b.destination))[0]||null;
 }
-function friendMeetingPlans(w,plans){
+function friendMeetingPlans(w,plans,allowCreate=true){
  let meet=w.friendMeeting;
  if(meet){
   const members=meet.ids.map(id=>w.npcs.find(n=>n.id===id)),matching=w.conversation&&pairKey(...w.conversation.participants.map(p=>p.id))===meet.key;
   const wet=["rain","snow"].includes(climateAt(w.minute).weather);
-  if((!matching&&w.turn>=meet.expiresTurn)||members.some(n=>!n||n.energy<25||!freePlan(plans.find(d=>d.id===n.id))||n.destination&&n.destination!==meet.destination)||wet&&OUTDOOR_LEISURE.has(meet.destination)||w.conversation&&!matching){delete w.friendMeeting;meet=null}
+  if((!matching&&w.turn>=meet.expiresTurn)||members.some(n=>!n||n.energy<25||!freePlan(plans.find(d=>d.id===n.id))||n.destination&&n.destination!==meet.destination||meet.origin==="ai"&&["work","rest"].includes(rulesDecisions(w).find(d=>d.id===n.id)?.action))||wet&&OUTDOOR_LEISURE.has(meet.destination)||w.conversation&&!matching){delete w.friendMeeting;meet=null}
  }
  if(!meet){
+  if(!allowCreate)return plans;
   const choice=friendMeetingCandidate(w,plans);if(!choice)return plans;
   const names=choice.ids.map(id=>w.npcs.find(n=>n.id===id).name);
   const e=event(w,"meeting",names.join("与")+" 想在"+PLACES[choice.destination].name+"见面。");
@@ -342,8 +343,34 @@ function friendMeetingPlans(w,plans){
  return plans.map(d=>{
   if(!meet.ids.includes(d.id))return d;
   const other=w.npcs.find(n=>n.id===meet.ids.find(id=>id!==d.id));
-  return {...d,destination:meet.destination,action:"socialize",goal:"与"+other.name+"在"+PLACES[meet.destination].name+"见面",say:""};
+  return {...d,destination:meet.destination,action:"socialize",goal:"与"+other.name+"在"+PLACES[meet.destination].name+"见面"+(meet.topicLabel?" · "+meet.topicLabel:""),say:""};
  });
+}
+const AI_MEETING_TOPICS=Object.freeze({ideas:"交流新想法",stories:"分享生活故事",plans:"讨论接下来的安排"});
+function cleanAIMeeting(w,m){
+ if(!m||!Array.isArray(m.ids)||m.ids.length!==2||m.ids[0]===m.ids[1]||
+    !m.ids.every(id=>typeof id==="string"&&w.npcs.some(n=>n.id===id))||
+    !MEETING_PLACES.has(m.destination)||typeof m.topic!=="string"||!Object.hasOwn(AI_MEETING_TOPICS,m.topic))return null;
+ return {ids:m.ids.slice(),destination:m.destination,topic:m.topic};
+}
+function installAIMeeting(w,m,plans){
+ if(!m||w.conversation||w.socialInvitation||w.friendMeeting||w.turn-(w.lastFriendMeetingTurn??-FRIEND_INTERVAL)<FRIEND_INTERVAL)return;
+ m=cleanAIMeeting(w,m);if(!m)return;
+ const [a,b]=m.ids.map(id=>w.npcs.find(n=>n.id===id)),key=pairKey(a.id,b.id),rule=rulesDecisions(w);
+ const wet=["rain","snow"].includes(climateAt(w.minute).weather);
+ if(wet&&OUTDOOR_LEISURE.has(m.destination)||w.turn-(w.socialCooldowns?.[key]??-FRIEND_PAIR_COOLDOWN)<FRIEND_PAIR_COOLDOWN||
+    !topicAvailable(w.socialHistory?.[key],"aiMeeting:"+m.topic,w.turn))return;
+ if([a,b].some(n=>n.energy<40||n.destination||!freePlan(plans.find(d=>d.id===n.id))||
+   ["work","rest"].includes(rule.find(d=>d.id===n.id)?.action)))return;
+ const paths=[a,b].map(n=>pathTo(n,PLACES[m.destination]));
+ if(paths.some(p=>!p||p.length>FRIEND_MAX_ROUTE))return;
+ const ticks=Math.max(1,Math.ceil(Math.max(...paths.map(p=>p.length))/NPC_STEP_TILES));
+ if(Math.min(remainingBlock(w,a),remainingBlock(w,b))<ticks+2)return;
+ const names=[a.name,b.name],topicLabel=AI_MEETING_TOPICS[m.topic];
+ const e=event(w,"meeting",names.join("与")+" 自主决定前往"+PLACES[m.destination].name+"，计划："+topicLabel+"。");
+ Object.assign(e,{eventType:"aiMeetingIntent",origin:"ai",participants:m.ids.slice(),placeId:m.destination,topic:m.topic});
+ w.friendMeeting={...m,key,names,origin:"ai",topicLabel,createdTurn:w.turn,expiresTurn:w.turn+ticks+1,eventId:e.id,phase:"walking"};
+ w.lastFriendMeetingTurn=w.turn;
 }
 function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&ACTIONS.includes(d.action)}
 function cleanPlan(d){return {id:d.id,destination:d.destination,action:d.action,goal:sText(d.goal,90),say:sText(d.say,120)}}
@@ -407,6 +434,8 @@ function ruleExchange(a,b){
  return [{id:a.id,text:openings[a.id]||"很高兴遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
 }
 function groundedOpening(topic,a,b){
+ if(topic.meetingTopic)return [{id:a.id,text:"很高兴在这里见到你！我们来"+topic.label+"吧。"},
+  {id:b.id,text:"好呀！我现在的安排是："+sText(b.goal,26)+"。"}];
  if(topic.weather==="rain"||topic.weather==="snow"){
   const weather=WEATHER[topic.weather].name;
   return [{id:a.id,text:"今天是"+weather+"，你有什么新的安排？"},{id:b.id,text:"我现在的计划是："+sText(b.goal,30)+"。路上注意安全！"}];
@@ -444,7 +473,7 @@ function closeConversation(w,reason){
  if(w.friendMeeting?.key===key)delete w.friendMeeting;
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
- Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{})});
+ Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(session.meetingOrigin==="ai"?{meetingOrigin:"ai"}:{})});
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -484,12 +513,17 @@ function socialExchange(w,proposal,source){
  const pairs=socialPairs(w),lines=source==="ai"?validExchange(w,proposal):null;
  const meet=w.friendMeeting;
  if(meet){
-  const match=pairs.find(p=>p.key===meet.key&&distance(p.a,PLACES[meet.destination])<=2&&distance(p.b,PLACES[meet.destination])<=2);
+  let match=pairs.find(p=>p.key===meet.key&&distance(p.a,PLACES[meet.destination])<=2&&distance(p.b,PLACES[meet.destination])<=2);
+  if(meet.origin==="ai"){
+   const [a,b]=meet.ids.map(id=>w.npcs.find(n=>n.id===id)),k="aiMeeting:"+meet.topic;
+   match=eligiblePair(a,b)&&[a,b].every(n=>distance(n,PLACES[meet.destination])<=2)&&w.turn-(w.socialCooldowns?.[meet.key]??-SOCIAL_COOLDOWN)>=SOCIAL_COOLDOWN&&topicAvailable(w.socialHistory?.[meet.key],k,w.turn)?
+    {a,b,key:meet.key,topic:{key:k,label:AI_MEETING_TOPICS[meet.topic],meetingTopic:meet.topic,evidenceIds:[]}}:null;
+  }
   if(match){
    // Only real proximity can open a conversation, not the intent itself.
-   const e=w.events.find(e=>e.id===meet.eventId&&e.eventType==="friendMeetingIntent");
+   const e=w.events.find(e=>e.id===meet.eventId&&(e.eventType==="friendMeetingIntent"||e.eventType==="aiMeetingIntent"));
    if(e)match.topic={...match.topic,evidenceIds:[...new Set([...match.topic.evidenceIds,e.id])].slice(0,3)};
-   startConversation(w,match);meet.phase="talking";if(e)w.conversation.meetingEventId=e.id;return;
+   startConversation(w,match);meet.phase="talking";if(e)w.conversation.meetingEventId=e.id;if(meet.origin==="ai")w.conversation.meetingOrigin="ai";return;
   }
   if(w.turn<meet.expiresTurn)return;
   delete w.friendMeeting;
@@ -545,14 +579,14 @@ socialExchange(w,exchange,source);
  w.lastDecision={source,reason:source==="ai"?"大模型基于每位居民的个性、最近事件和记忆作出决策。":"规则模拟：按生活作息和体力安排活动。"};return w}
 // A model result is a short-lived set of inputs, not a replacement world snapshot.
 // A free authoritative tick consumes those intents and revalidates the current roster.
-// Speech and optional exchange are one-shot; destinations may persist over six ticks.
-const PLAN_TURNS=6, PLAN_LIFETIME_MS=60000;
+// Speech and optional exchange are one-shot; destinations may persist over 18 ticks; group intent is one-shot.
+const PLAN_TURNS=18, PLAN_LIFETIME_MS=135000;
 function installLifePlan(w,result,model,now=Date.now()){
  const seen=new Map();
  if(Array.isArray(result?.decisions))for(const d of result.decisions)if(validPlan(w,d)&&!seen.has(d.id))seen.set(d.id,cleanPlan(d));
  const exchange=validExchange(w,result?.exchange);
  const fallbackCount=w.npcs.length-seen.size;
- w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange};
+ w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting)};
  return fallbackCount;
 }
 function advanceLife(w,now=Date.now()){
@@ -560,12 +594,14 @@ function advanceLife(w,now=Date.now()){
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
   delete w.lifePlan;return advance(w,friendMeetingPlans(w,rulesDecisions(w)),"rule");
  }
- if(w.friendMeeting?.phase!=="talking")delete w.friendMeeting;
+ if(w.friendMeeting?.phase!=="talking"&&w.friendMeeting?.origin!=="ai")delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
- advance(w,decisions,source,plan.exchange,fallbackIds);
+ installAIMeeting(w,plan.meeting,plan.decisions);
+ const activePlans=w.friendMeeting?.origin==="ai"?friendMeetingPlans(w,decisions,false):decisions;
+ advance(w,activePlans,source,plan.exchange,fallbackIds);
  // Never replay old speech even if the original plan spans several movement ticks.
- plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;
+ plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;
  w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;
  w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型计划不完整，规则引擎继续生活。";
  return w;

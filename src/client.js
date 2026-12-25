@@ -103,7 +103,7 @@ function renderClimate(){
  const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>'+(c.weather==="rain"||c.weather==="snow"?'<p class="weather-note">居民的规则日程会将部分户外休闲改为室内活动，工作与原有行程照常。</p>':'');
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}
 }
-function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 45 秒最多一次（公共世界共享节拍），不阻塞移动，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -120,15 +120,15 @@ function memoryCard(m){
 }
 function conversationHTML(w){
  const c=w.conversation,i=w.socialInvitation,m=w.friendMeeting;
- if(c)return '<div class="conversation-card"><div class="row"><b>💬 '+esc(c.participants.map(p=>p.name).join(" · "))+'</b><span class="pill">'+(c.phase==="continuing"?"继续交谈":"刚刚开始")+'</span></div><div class="social-place">'+esc(c.locationLabel)+' · '+esc(c.topic.label)+'</div>'+evidenceHTML(c.topic.evidenceIds)+dialogueHTML(c.dialogue)+'<div class="tiny">会话进行中 · 结束后形成一条共同记忆</div></div>';
- if(m&&m.phase==="walking"&&m.expiresTurn>=w.turn)return '<div class="conversation-card invitation"><b>🤝 '+esc(m.names.join(" · "))+'</b><div class="tiny">好友会面计划 · '+esc(sites[m.destination]?.name||"小镇")+' · 等待实际抵达，尚未开始交谈</div></div>';
+ if(c)return '<div class="conversation-card"><div class="row"><b>💬 '+esc(c.participants.map(p=>p.name).join(" · "))+'</b><span class="pill">'+(c.phase==="continuing"?"继续交谈":"刚刚开始")+'</span></div><div class="social-place">'+esc(c.locationLabel)+' · '+(c.meetingOrigin==="ai"?"AI 自主安排 · ":"")+esc(c.topic.label)+'</div>'+evidenceHTML(c.topic.evidenceIds)+dialogueHTML(c.dialogue)+'<div class="tiny">会话进行中 · 结束后形成一条共同记忆</div></div>';
+ if(m&&m.phase==="walking"&&m.expiresTurn>=w.turn)return '<div class="conversation-card invitation"><b>🤝 '+esc(m.names.join(" · "))+'</b><div class="tiny">'+(m.origin==="ai"?"AI 自主会面 · "+esc(m.topicLabel)+" · ":"好友会面计划 · ")+esc(sites[m.destination]?.name||"小镇")+' · 等待实际抵达，尚未开始交谈</div></div>';
  if(i&&i.expiresAt>Date.now()&&i.expiresTurn>=w.turn)return '<div class="conversation-card invitation"><b>🤝 '+esc(i.names.join(" · "))+'</b><div class="tiny">计划交流 · 等待实际走近，未开始对话</div></div>';
  return "";
 }
 function eventHTML(e){
  const social=e.kind==="social"&&e.dialogue;
- const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",festival:"多人活动",weather:"天气日历",meeting:"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
- const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
+ const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
+ const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
 }
 
@@ -342,7 +342,7 @@ async function autoTick(){
  if(!ok&&mode==="rule"){setFreePaused(true);stopAuto()}
 }
 async function autoPlanTick(){
- if(!canAutoLife()||mode!=="ai"||!planTimer||planPending||!model.canUseAI||!model.configured||model.quotaReached||Date.now()-lastPlanAttempt<45000)return;
+ if(!canAutoLife()||mode!=="ai"||!planTimer||planPending||!model.canUseAI||!model.configured||model.quotaReached||Date.now()-lastPlanAttempt<120000)return;
  const epoch=worldEpoch,generation=autoGeneration;lastPlanAttempt=Date.now();planPending=true;setControls();
  try{
   const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"aiPlan",revision:rev,playerRevision:playerRev,world:worldMode})});
@@ -350,8 +350,11 @@ async function autoPlanTick(){
   if(epoch!==worldEpoch||generation!==autoGeneration||document.hidden)return;
   if(!r.ok){
    mode="rule";stopPlanTimer();show(r.status===429?"今日模型额度已用尽，继续免费生活。":(j.error||"AI 规划暂时失败")+"，继续免费生活。",true);
+  }else if(j.skipped&&Number.isFinite(j.retryAfterMs)){
+   // Align a joining visitor with the shared server clock, never with a second paid schedule.
+   lastPlanAttempt=Date.now()-120000+Math.max(5000,Math.min(120000,j.retryAfterMs));
   }else if(j.usage){
-   show(j.planReady?"AI 规划已更新 · "+(j.usage.total??"未知")+" tokens":"AI 规划未应用；小镇继续生活。");
+   show(j.planReady?"AI 规划已更新 · "+(j.usage.total??"未知")+" tokens"+(Number.isFinite(j.usage.input)&&Number.isFinite(j.usage.output)?"（输入 "+j.usage.input+" / 输出 "+j.usage.output+"）":""):"AI 规划未应用；小镇继续生活。");
   }
   // Never replace a player's more recent move with the response snapshot.
   // The normal free tick / state poll will also refresh pending plan and quota.
@@ -365,7 +368,7 @@ function startAuto({explicit=false}={}){
  if(mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached)){show("当前模型不可用或额度已满");return}
  if(mode==="rule"){if(!explicit&&freePaused)return;if(explicit)setFreePaused(false)}
  auto=setInterval(autoTick,7000);
- if(mode==="ai"){lastPlanAttempt=0;planTimer=setInterval(autoPlanTick,1000);show("AI 自动生活：NPC 每 7 秒推进；模型约每 45 秒规划，不阻塞走动。")}
+ if(mode==="ai"){lastPlanAttempt=0;planTimer=setInterval(autoPlanTick,1000);show("AI 自动生活：NPC 每 7 秒推进；模型约每 2 分钟规划，不阻塞走动。")}
  setControls();autoTick();
 }
 $("sync").onclick=getState;
