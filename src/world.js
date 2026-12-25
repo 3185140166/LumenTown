@@ -174,6 +174,19 @@ function fishAction(w,data){
  }
  throw Error("未知钓鱼操作。");
 }
+// A landmark stamp is a private, one-time record of a verified visit. The
+// request cannot select an arbitrary coordinate, event ID, reward or time.
+function explorationAction(w,data){
+ const id=data.place,player=w.player;
+ if(typeof id!=="string"||!Object.hasOwn(PLACES,id))throw Error("未知地标。");
+ if(!landmarkNear(player,id))throw Error("请先沿可通行路线走到"+PLACES[id].name+" 3 格内。");
+ const history=explorationHistory(player);
+ if(history.some(r=>r.id===id))return "已经收集「"+PLACES[id].name+"」印章。";
+ const e=event(w,"explore","旅行者收集了「"+PLACES[id].name+"」的地标印章。");
+ Object.assign(e,{eventType:"landmarkVisited",placeId:id});
+ player.exploration=[...history,{id,at:w.minute,eventId:e.id}];
+ return "已收集「"+PLACES[id].name+"」印章！"+player.exploration.length+"/"+Object.keys(PLACES).length;
+}
 // Housing changes write only to the current player's save.
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;

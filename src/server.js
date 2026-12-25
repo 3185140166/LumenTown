@@ -116,6 +116,7 @@ async function perform(env,uid,body){
  else if(type==="farm"){extra.receipt=farmAction(w,body)}
  else if(type==="fish"){extra.receipt=fishAction(w,body)}
  else if(type==="house"){extra.receipt=houseAction(w,body)}
+ else if(type==="explore"){extra.receipt=explorationAction(w,body)}
  else if(type==="story")extra.receipt=storyAction(w,body);
  else if(type==="daily"){extra.receipt=dailyAction(w,body)}
  else if(type==="create"){createNPC(w,body)}
@@ -151,4 +152,4 @@ async function route(request,env){
  }catch(e){return json({error:sText(e.message,180)||"请求失败"},e.status||400)}
 }
 export default {fetch:route};
-export {storyAction, storyView, friendMeetingCandidate, socialPairs, relationshipView, ownAffinityView, climateAt, climateForecast, climateContext, initialWorld, rulesDecisions, advance, pathTo, movePlayer, near, retrieve, questAction, economyAction, farmAction, cropView, fishAction, fishingView, collectionView, houseAction, houseView, dailyAction, dailyView, createNPC, normalizeDecisions, recordChat, route, perform, complete, details, migrateWorld, mergeModelDecisions, movePlayerPath, installLifePlan, advanceLife, remember, retainMemory, recentMemory, bookStatus, ruleReply};
+export {explorationAction,explorationView,landmarkNear,storyAction, storyView, friendMeetingCandidate, socialPairs, relationshipView, ownAffinityView, climateAt, climateForecast, climateContext, initialWorld, rulesDecisions, advance, pathTo, movePlayer, near, retrieve, questAction, economyAction, farmAction, cropView, fishAction, fishingView, collectionView, houseAction, houseView, dailyAction, dailyView, createNPC, normalizeDecisions, recordChat, route, perform, complete, details, migrateWorld, mergeModelDecisions, movePlayerPath, installLifePlan, advanceLife, remember, retainMemory, recentMemory, bookStatus, ruleReply};

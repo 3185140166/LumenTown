@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1374,4 +1374,67 @@ test("AI social invitations can actually reach a new district, while rain blocks
  const wet=initialWorld();wet.minute=1440+720;wet.npcs=wet.npcs.slice(0,2);for(const [i,n] of wet.npcs.entries())Object.assign(n,{x:43,y:31-i,location:"meadow",energy:85,action:"wander"});
  installLifePlan(wet,{decisions:wet.npcs.map(n=>({id:n.id,destination:"meadow",action:"socialize",goal:"散步"})),meeting:{ids:["bai","cheng"],destination:"meadow",topic:"ideas"}},"mock");advanceLife(wet);
  assert.ok(!wet.events.some(e=>e.eventType==="aiMeetingIntent"));
+});
+
+test("travel passport starts empty, requires real nearby walkable position and records only one actual stamp",()=>{
+ const w=initialWorld(),v=explorationView(w);
+ assert.equal(v.count,0);assert.equal(v.total,17);assert.deepEqual(v.areas.map(a=>a.total),[6,6,5]);assert.equal(v.completedAreas,0);
+ const old=structuredClone(w.player),seq=w.seq;
+ for(const place of ["__proto__","constructor","outside",12,undefined])assert.throws(()=>explorationAction(w,{place}));
+ assert.throws(()=>explorationAction(w,{place:"atelier",x:44,y:8,player:{x:44,y:8}}),/3 格内/);
+ movePlayer(w,{x:12,y:14});assert.equal(landmarkNear(w.player,"pond"),false);assert.throws(()=>explorationAction(w,{place:"pond"}),/可通行路线/);
+ assert.equal(w.seq,seq);assert.equal(w.player.exploration,undefined);assert.equal(w.player.coins,old.coins);
+ movePlayer(w,{x:12,y:12});assert.equal(landmarkNear(w.player,"plaza"),true);
+ assert.match(explorationAction(w,{place:"plaza",at:999,eventId:999,reward:1000}),/1\/17/);
+ const [stamp]=w.player.exploration,e=w.events.find(e=>e.id===stamp.eventId);
+ assert.equal(stamp.id,"plaza");assert.equal(stamp.at,w.minute);assert.equal(e.eventType,"landmarkVisited");assert.equal(e.placeId,"plaza");
+ const count=w.events.length;assert.match(explorationAction(w,{place:"plaza"}),/已经收集/);assert.equal(w.events.length,count);assert.equal(explorationView(w).count,1);
+ assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});assert.equal(w.quest.status,"available");
+});
+test("all 17 landmark stamps and area milestones persist through save reload and recent event rotation",()=>{
+ const w=initialWorld(),v=explorationView(w);const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.places=MAP_CONFIG.places;",ctx);
+ const seen=new Set();for(const area of v.areas){
+  for(const place of area.places){
+   assert.ok(!seen.has(place));seen.add(place);const p=ctx.places[place];movePlayer(w,p);explorationAction(w,{place});
+  }
+ }
+ assert.equal(seen.size,17);const completed=explorationView(w);
+ assert.equal(completed.count,17);assert.equal(completed.completedAreas,3);assert.equal(completed.complete,true);assert.equal(w.player.coins,30);
+ const history=structuredClone(w.player.exploration);assert.equal(new Set(history.map(x=>x.eventId)).size,17);
+ for(let i=0;i<120;i++)advance(w,rulesDecisions(w),"rule");
+ assert.ok(!w.events.some(e=>e.id===history[0].eventId));
+ const reloaded=JSON.parse(JSON.stringify(w));assert.deepEqual(explorationView(reloaded).history,history);assert.equal(explorationView(reloaded).complete,true);
+ assert.equal(collectionView(reloaded).earned,0);assert.equal(reloaded.player.inventory.honeyBread,undefined);
+});
+test("invalid legacy travel records never invent discoveries or remove already valid stamps",()=>{
+ const w=initialWorld();
+ w.player.exploration=[{id:"plaza",at:480,eventId:5},{id:"plaza",at:600,eventId:6},{id:"unknown",at:0,eventId:7},{id:"library",at:-1,eventId:4},{id:"cafe",at:0,eventId:"8"},null];
+ const view=explorationView(w);assert.equal(view.count,1);assert.deepEqual(view.history,[{id:"plaza",at:480,eventId:5}]);
+ movePlayer(w,{x:5,y:7});explorationAction(w,{place:"library",at:0,eventId:99});assert.equal(explorationView(w).count,2);assert.deepEqual(w.player.exploration[0],{id:"plaza",at:480,eventId:5});assert.equal(w.player.exploration[1].at,480);
+});
+test("public passport remains personal, resists duplicate concurrent requests and does not touch shared NPCs or quotas",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(explorationView(a.world).count,0);assert.equal(explorationView(b.world).count,0);
+ const rawBefore=(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first());
+ assert.equal((await call("/api/action","owner",body(a,"explore",{place:"atelier"}))).status,400);
+ a=(await call("/api/action","owner",body(a,"move",{x:44,y:8}))).j;
+ const same=body(a,"explore",{place:"atelier"}),rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(explorationView(a.world).count,1);assert.equal(explorationView(b.world).count,0);
+ assert.ok(a.world.events.some(e=>e.eventType==="landmarkVisited"&&e.id>=1000000000));assert.ok(!b.world.events.some(e=>e.eventType==="landmarkVisited"));
+ assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),rawBefore);
+ assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);
+ assert.ok(b.world.visitors.every(v=>!("exploration" in v)));assert.equal(explorationView((await call("/api/state","owner")).j.world).count,0);
+ const dup=await call("/api/action","owner",body(a,"explore",{place:"atelier"}));assert.equal(dup.status,200);assert.equal(explorationView(dup.j.world).count,1);assert.equal(dup.j.world.events.filter(e=>e.eventType==="landmarkVisited").length,1);
+ b=(await call("/api/action","guest",body(b,"move",{x:43,y:31}))).j;b=(await call("/api/action","guest",body(b,"explore",{place:"meadow"}))).j;
+ assert.equal(explorationView(b.world).count,1);assert.equal(explorationView(b.world).history[0].id,"meadow");assert.equal(explorationView((await call("/api/state?world=public","owner")).j.world).history[0].id,"atelier");
+});
+test("private passport independently persists without charge or public state disclosure",async()=>{
+ const {call}=cadenceFixture();
+ let a=(await call("/api/state","owner")).j;const r=await call("/api/action","owner",{type:"explore",place:"plaza",revision:a.revision});
+ assert.equal(r.status,200);assert.equal(explorationView(r.j.world).count,1);assert.equal(r.j.model.used,0);
+ const own=(await call("/api/state","owner")).j,other=(await call("/api/state","guest")).j;
+ assert.deepEqual(explorationView(own.world).history,explorationView(r.j.world).history);assert.equal(explorationView(other.world).count,0);
+ assert.equal(explorationView((await call("/api/state?world=public","owner")).j.world).count,0);
 });

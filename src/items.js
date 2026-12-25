@@ -83,6 +83,37 @@ function collectionView(w){
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
 
+// Personal travel passport. No legacy visits are inferred from current position.
+const EXPLORATION_AREAS=Object.freeze([
+ Object.freeze({id:"center",name:"旧城生活区",icon:"🏘️",places:Object.freeze(["plaza","library","cafe","garden","cottage","pond"])}),
+ Object.freeze({id:"east",name:"东部生活区",icon:"🎨",places:Object.freeze(["market","workshop","bakery","orchard","atelier","postoffice"])}),
+ Object.freeze({id:"south",name:"南部花径",icon:"🌿",places:Object.freeze(["park","harbor","observatory","meadow","tea"])})
+]);
+function explorationHistory(player){
+ const entries=Array.isArray(player?.exploration)?player.exploration:[],found=new Map();
+ for(const r of entries){
+  if(!r||typeof r.id!=="string"||!Object.hasOwn(MAP_CONFIG.places,r.id)||!Number.isSafeInteger(r.at)||r.at<0||!Number.isSafeInteger(r.eventId)||r.eventId<1||found.has(r.id))continue;
+  found.set(r.id,{id:r.id,at:r.at,eventId:r.eventId});
+ }
+ return [...found.values()];
+}
+function landmarkNear(player,id){
+ if(!player||typeof id!=="string"||!Object.hasOwn(MAP_CONFIG.places,id))return false;
+ const p=MAP_CONFIG.places[id];
+ if(Math.abs(player.x-p.x)+Math.abs(player.y-p.y)>3)return false;
+ const route=mapRoute(player,p);return !!route&&route.length<=3;
+}
+function explorationView(w){
+ const history=explorationHistory(w?.player),found=new Map(history.map(r=>[r.id,r]));
+ const areas=EXPLORATION_AREAS.map(area=>{
+  const entries=area.places.map(id=>({id,name:MAP_CONFIG.places[id].name,stamp:found.get(id)||null,near:landmarkNear(w?.player,id),
+   distance:w?.player?Math.abs(w.player.x-MAP_CONFIG.places[id].x)+Math.abs(w.player.y-MAP_CONFIG.places[id].y):null}));
+  return {...area,entries,count:entries.filter(e=>e.stamp).length,total:entries.length};
+ });
+ const total=areas.reduce((sum,a)=>sum+a.total,0),count=areas.reduce((sum,a)=>sum+a.count,0);
+ return {areas,total,count,complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
+}
+
 // Personal cottage: a 5×4 room with an immutable bed and doorway.
 // Owned furniture count includes both stored and placed objects.
 const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",reserved:Object.freeze({"0,0":"bed","2,3":"door"})});

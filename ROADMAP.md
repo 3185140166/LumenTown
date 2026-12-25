@@ -66,3 +66,5 @@
 - **v0.27.0 十位原创居民**：参考 [AI Town 角色数据](https://github.com/a16z-infra/ai-town/blob/main/data/characters.ts) 的独立人物配置与 [Generative Agents persona 日程](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，新增原创画师绘溪、邮差小邮，独立日程、天气适应、像素外观和 AI 委托。旧私人/公共 schema 3 安全补员且保持自定义名额，102 项测试，浏览器十人显示和关系图验证。接下来优先扩大并丰富地图、增加新生活区域与更清晰的视角。
 
 - **v0.28.0 新地图与生活区域**：借鉴 [AI Town 地图配置](https://github.com/a16z-infra/ai-town/blob/main/README.md) 和 [Flare map collision/render 分层](https://github.com/flareteam/flare-engine/wiki/Creating-a-Map-in-Tiled)，共享地理配置扩至 50×36，新增四处地点与第三座桥，保留旧区域全部碰撞与坐标，东/南分区视图使大地图可读可探索。106 项测试，浏览器实际跨新区移动。下一阶段丰富探索玩法，新增独立个人旅行图鉴或场景互动。
+
+- **v0.29.0 地标旅行图鉴**：参考 [Palworld Interactive Map 的地点发现标记](https://github.com/ARXII-13/Palworld-Interactive-Map) 与 [Luanti Game Extras](https://github.com/luanti-org/luanti/issues/7868) 的成就独立入口，原创实现 17 地标个人盖章（必须靠近真实地点）、三大区域、全镇漫游徽章、地图标记和持久化，旧档不伪造历史，公共/个人及玩家私人记录隔离。111 项测试，浏览器真实走到新区、盖章、刷新与切换存档。下一步让特色地点拥有可玩的互动活动。

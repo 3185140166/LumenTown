@@ -95,7 +95,7 @@ function setControls(){
 }
 function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;model=j.model||model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);const next=route.map(v=>({x:v.x*T+16,y:v.y*T+16}));if(n.id==="player"&&(walkRoutes.player||[]).length)walkRoutes.player=[...walkRoutes.player,...next];else walkRoutes[n.id]=next}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
 async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
-async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"||type==="story"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
+async function act(type,data={}){if(!W||busy)return false;if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute);
@@ -103,7 +103,7 @@ function renderClimate(){
  const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>'+(c.weather==="rain"||c.weather==="snow"?'<p class="weather-note">居民的规则日程会将部分户外休闲改为室内活动，工作与原有行程照常。</p>':'');
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}
 }
-function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;updateNavigation();updatePresenceLabel();updateExplorationHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -127,7 +127,7 @@ function conversationHTML(w){
 }
 function eventHTML(e){
  const social=e.kind==="social"&&e.dialogue;
- const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
+ const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
  const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
 }
@@ -191,6 +191,26 @@ function collectionHTML(){
  return '<section class="collection-overview"><span class="eyebrow">个人生活档案</span><h3>我的收藏图鉴</h3><p>已发现 '+c.discovered+' / '+c.total+' 种 · 成就 '+c.earned+' / '+c.badges.length+'</p><div class="farm-progress" role="progressbar" aria-label="物品图鉴" aria-valuenow="'+c.discovered+'" aria-valuemin="0" aria-valuemax="'+c.total+'"><i style="width:'+pct+'%"></i></div><small>出售、赠送或消耗物品后也保留已发现记录。各角色存档独立。</small></section><h3>生活物品</h3><div class="collection-grid">'+items+'</div><h3>生活成就</h3><div class="badge-grid">'+badges+'</div><p class="tiny">旧存档仅补记已有背包物品及已完成委托；无法验证的历史不计入累计。成就为个人纪念徽章，不额外发放星币。</p>';
 }
 let houseTool=null;
+let exploreFilter="all";
+function updateExplorationHUD(){
+ const view=explorationView(W),visited=new Set(view.history.map(r=>r.id));$("exploreOpen").textContent="旅行图鉴 "+view.count+"/"+view.total;
+ for(const label of mapLabels){const stamped=visited.has(label.id),name=(stamped?"✓ ":"")+label.name;if(label.el.textContent!==name)label.el.textContent=name;label.el.classList.toggle("visited",stamped)}
+}
+function explorationHTML(){
+ const passport=explorationView(W),walk=playerTraveling(),disabled=busy||walk,filters=[{id:"all",name:"全镇"},...passport.areas];
+ const buttons=filters.map(a=>'<button data-explore-filter="'+a.id+'" aria-pressed="'+(exploreFilter===a.id)+'">'+esc(a.name)+'</button>').join("");
+ const groups=passport.areas.filter(a=>exploreFilter==="all"||a.id===exploreFilter).map(a=>{
+  const stamps=a.entries.map(e=>'<article class="passport-stamp '+(e.stamp?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+(e.stamp?"✓":"✧")+'</span><div><b>'+esc(e.name)+'</b><p>'+(e.stamp?'已盖章 · '+esc(dt(e.stamp.at))+' · 事件 #'+e.stamp.eventId:e.near?"已经靠近 · 可盖章":"尚未盖章 · 相距 "+e.distance+" 格")+'</p></div><div class="actions">'+(e.stamp?'<span class="pill">已收藏</span>':'<button data-explore-go="'+e.id+'" '+(disabled||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-explore-stamp="'+e.id+'" '+(disabled||!e.near?"disabled":"")+' aria-label="为'+esc(e.name)+'盖章">盖章</button>')+'</div></article>').join("");
+  return '<section class="explore-section"><div class="passport-area-header"><h3>'+a.icon+' '+esc(a.name)+'</h3><span class="pill">'+a.count+'/'+a.total+(a.count===a.total?" ✓":"")+'</span></div><div class="passport-list">'+stamps+'</div></section>';
+ }).join("");
+ return '<section class="collection-overview"><span class="eyebrow">个人旅行档案</span><h3>星灯旅行图鉴</h3><p>已收集 '+passport.count+' / '+passport.total+' 枚地标印章 · 区域 '+passport.completedAreas+'/3</p><div class="farm-progress" role="progressbar" aria-label="地标印章进度" aria-valuenow="'+passport.count+'" aria-valuemin="0" aria-valuemax="'+passport.total+'"><i style="width:'+Math.round(passport.count/passport.total*100)+'%"></i></div><small>'+ (passport.complete?"🏅 全镇漫游者 · 已达成！":"到地标 3 个可通行格内，点击盖章；集齐所有地点，获得「全镇漫游者」纪念徽章。")+'</small></section><div class="passport-filter" role="group" aria-label="地标区域">'+buttons+'</div>'+groups+'<p class="tiny">印章属于当前旅行者，公共/个人小镇分别记录。没有星币奖励、不消耗 API；旧档不会自动补记以前的旅行。</p>';
+}
+async function goExplore(place){
+ if(!W||busy||playerTraveling()||!Object.hasOwn(sites,place))return;
+ const p=sites[place];if(landmarkNear(W.player,place))return show("已经在地标附近，可以盖章。");
+ const path=mapRoute(W.player,p);if(!path?.length)return show("暂无可通行路线",true);
+ setView("follow");await act("move",{x:p.x,y:p.y});
+}
 function furnitureArt(id){return '<span class="furniture-art furniture-'+id+'" aria-hidden="true"><i></i><i></i><i></i></span>'}
 function housingHTML(){
  const h=houseView(W),atHome=economyNear(HOUSE.location),atShop=economyNear(HOUSE.shop),walk=playerTraveling(),allow=!busy&&!walk;
@@ -303,7 +323,9 @@ html=farmHTML();
 }else if(tab==="fish"){
 html=fishingHTML();
 }else if(tab==="collection"){
-html=collectionHTML();
+html=collectionHTML()+'<div class="actions"><button data-collection-tab="explore">打开旅行图鉴</button></div>';
+}else if(tab==="explore"){
+html=explorationHTML();
 }else if(tab==="house"){
 html=housingHTML();
 }else if(tab==="memory"){
@@ -330,6 +352,9 @@ document.querySelectorAll("[data-house-buy]").forEach(b=>b.onclick=()=>act("hous
 document.querySelectorAll("[data-house-tool]").forEach(b=>b.onclick=()=>{houseTool=b.dataset.houseTool;renderPanel()});
 document.querySelectorAll("[data-house-x]").forEach(b=>b.onclick=()=>act("house",{operation:houseTool==="remove"?"remove":"place",item:houseTool,x:Number(b.dataset.houseX),y:Number(b.dataset.houseY)}));
 document.querySelectorAll("[data-collection-tab]").forEach(b=>b.onclick=()=>setTab(b.dataset.collectionTab));
+document.querySelectorAll("[data-explore-filter]").forEach(b=>b.onclick=()=>{exploreFilter=b.dataset.exploreFilter;renderPanel()});
+document.querySelectorAll("[data-explore-go]").forEach(b=>b.onclick=()=>goExplore(b.dataset.exploreGo));
+document.querySelectorAll("[data-explore-stamp]").forEach(b=>b.onclick=()=>{if(!playerTraveling())act("explore",{place:b.dataset.exploreStamp})});
 document.querySelectorAll("[data-open-fish]").forEach(b=>b.onclick=()=>setTab("fish"));
 document.querySelectorAll("[data-fish-go]").forEach(b=>b.onclick=()=>goFishing(b.dataset.fishGo));
 document.querySelectorAll("[data-fish-action]").forEach(b=>b.onclick=()=>act("fish",{operation:b.dataset.fishAction,spot:b.dataset.spot,item:b.dataset.item}));
@@ -479,7 +504,7 @@ let mapView="overview",camera={x:0,y:0,scale:1,ox:0,oy:0};const clamp=(v,a,b)=>M
 const mapLabels=Object.entries(sites).map(([id,p])=>{
  const b=MAP_CONFIG.buildings.find(v=>v[7]===id),el=document.createElement("span");
  el.className="map-label"+(b?"":" outdoor");el.textContent=p.name;$("mapLabels").append(el);
- return {el,x:b?(b[0]+b[2]/2)*T:p.x*T+16,y:b?b[1]*T+36:p.y*T+34};
+ return {el,id,name:p.name,x:b?(b[0]+b[2]/2)*T:p.x*T+16,y:b?b[1]*T+36:p.y*T+34};
 });
 function updateMapLabels(){
  for(const item of mapLabels){
@@ -498,6 +523,7 @@ function setView(view){if(!VIEW_BUTTONS[view])return;mapView=view;for(const [key
 for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>setView(key);
 setView("overview");
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
+$("exploreOpen").onclick=()=>setTab("explore");
 $("visitPlace").onclick=()=>{const p=sites[$("placeSelect").value];if(p&&W&&!busy){setView("follow");act("move",{x:p.x,y:p.y})}};
 function updateCamera(){const p=renderPos.player||(W?{x:W.player.x*T+16,y:W.player.y*T+16}:{x:12*T+16,y:10*T+16});
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
@@ -609,7 +635,7 @@ if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 ctx.restore();
 updateNavigation();
-const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","house","coop"].includes(tab))renderPanel()}
+const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","house","coop","explore"].includes(tab))renderPanel()}
 }
 canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(Math.floor(px/T)===FARM.x&&Math.floor(py/T)===FARM.y){setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectedVisitor=v.id;setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
 // Held input predicts legal tiles immediately and sends a short, validated batch
