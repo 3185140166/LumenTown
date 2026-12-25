@@ -5,7 +5,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import {storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
-test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,9);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
+test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
 test("model adapter sends JSON, validates outputs; no actual external calls in unit tests",async()=>{const orig=globalThis.fetch;let seen;globalThis.fetch=async(url,options)=>{seen={url:String(url),body:JSON.parse(options.body)};return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"欢迎来到小镇！"})}}],usage:{total_tokens:35}}),{status:200})};try{let r=await complete({LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"},"system",{query:"你好"});assert.equal(r.parsed.reply,"欢迎来到小镇！");assert.equal(seen.body.enable_thinking,false);assert.equal(seen.url,"https://api.siliconflow.cn/v1/chat/completions")}finally{globalThis.fetch=orig}});
 test("real model dispatch route simulated provider",async()=>{const env={DB:mkDB(),LLM_OWNER_UID:"one",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test",LLM_PROVIDER:"test"};const orig=globalThis.fetch;const makeReq=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});try{globalThis.fetch=async()=>new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(initialWorld())})}}],usage:{total_tokens:100}}),{status:200});const state=await (await route(makeReq("/api/state"),env)).json();let r=await route(makeReq("/api/action",{revision:state.revision,type:"aiStep"}),env);let j=await r.json();assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.world.lastDecision.source,"ai");assert.equal(j.world.lastDecision.model,"unit-test");assert.equal(j.model.used,1);assert.equal(j.world.minute,510);assert.equal((await (await route(makeReq("/api/state"),env)).json()).world.minute,510)}finally{globalThis.fetch=orig}});
@@ -114,9 +114,9 @@ test("enlarged map preserves legacy save coordinates and quest endpoints",()=>{
  }
 });
 
-test("eight defaults occupy new districts and dwell at their roles across a 48-turn simulated day",()=>{
- const w=initialWorld();assert.equal(w.npcs.length,8);
- assert.equal(new Set(w.npcs.map(n=>n.id)).size,8);
+test("ten defaults occupy new districts and dwell at their roles across a 48-turn simulated day",()=>{
+ const w=initialWorld();assert.equal(w.npcs.length,10);
+ assert.equal(new Set(w.npcs.map(n=>n.id)).size,10);
  const expected={mi:"bakery",shi:"workshop",qing:"orchard",xi:"harbor",ye:"observatory"},dwell=new Set(),parkVisits=new Set();
  for(let t=0;t<48;t++){
   advance(w,rulesDecisions(w),"rule");
@@ -132,22 +132,22 @@ test("old saves migrate idempotently while preserving three custom slots, people
  for(const name of ["蜜芽","旧居民二","旧居民三"])createNPC(w,{name,personality:"旧存档人物"});
  const snapshot=structuredClone(w);await db.prepare("INSERT INTO towns(user_id,revision,state_json,updated_at) VALUES(?,0,?,?)").bind("legacy",JSON.stringify(w),"now").run();
  const call=async()=>await(await route(new Request("https://example.test/api/state",{headers:{"oai-authenticated-user-id":"legacy"}}),{DB:db})).json();
- const first=await call(),second=await call();assert.equal(first.world.schema,2);assert.equal(first.world.npcs.length,11);assert.equal(first.revision,1);assert.equal(second.revision,1);
- assert.equal(new Set(first.world.npcs.map(n=>n.id)).size,11);assert.equal(new Set(first.world.npcs.map(n=>n.name)).size,11);assert.deepEqual(first.world.npcs.slice(0,6),snapshot.npcs);
+ const first=await call(),second=await call();assert.equal(first.world.schema,3);assert.equal(first.world.npcs.length,13);assert.equal(first.revision,1);assert.equal(second.revision,1);
+ assert.equal(new Set(first.world.npcs.map(n=>n.id)).size,13);assert.equal(new Set(first.world.npcs.map(n=>n.name)).size,13);assert.deepEqual(first.world.npcs.slice(0,6),snapshot.npcs);
  assert.deepEqual(first.world.player,snapshot.player);assert.deepEqual(first.world.quest,snapshot.quest);assert.deepEqual(first.world,second.world);
  assert.throws(()=>createNPC(first.world,{name:"超额",personality:"自定义"}));assert.equal(migrateWorld(first.world),false);
- const fresh=initialWorld();for(let i=0;i<3;i++)createNPC(fresh,{name:"自定义"+i,personality:"热爱生活"});assert.equal(fresh.npcs.length,11);
+ const fresh=initialWorld();for(let i=0;i<3;i++)createNPC(fresh,{name:"自定义"+i,personality:"热爱生活"});assert.equal(fresh.npcs.length,13);
 });
-test("eight-resident AI step remains one call even if a plan is missing or JSON response truncated",async()=>{
+test("ten-resident AI step remains one call even if a plan is missing or JSON response truncated",async()=>{
  const env={DB:mkDB(),LLM_OWNER_UID:"one",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_API_KEY:"test-only",LLM_MODEL:"unit-test"};const original=globalThis.fetch;let count=0;
  const req=(path,body)=>new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":"one",...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
  try{
-  globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.equal(JSON.parse(payload.messages[1].content).residents.length,8);assert.equal(payload.max_tokens,1000);
-   const content=count===1?JSON.stringify({decisions:rulesDecisions(initialWorld()).slice(0,7)}):"{";
+  globalThis.fetch=async(_url,opt)=>{count++;const payload=JSON.parse(opt.body);assert.equal(JSON.parse(payload.messages[1].content).residents.length,10);assert.equal(payload.max_tokens,1000);
+   const content=count===1?JSON.stringify({decisions:rulesDecisions(initialWorld()).slice(0,8)}):"{";
    return new Response(JSON.stringify({choices:[{message:{content}}],usage:{total_tokens:120}}),{status:200})};
   let w=await(await route(req("/api/state"),env)).json();
-  let r=await route(req("/api/action",{revision:w.revision,type:"aiStep"}),env);w=await r.json();assert.equal(r.status,200,JSON.stringify(w));assert.equal(count,1);assert.equal(w.fallbackCount,1);assert.equal(w.model.used,1);
-  r=await route(req("/api/action",{revision:w.revision,type:"aiStep"}),env);w=await r.json();assert.equal(r.status,200,JSON.stringify(w));assert.equal(count,2);assert.equal(w.fallbackCount,8);assert.equal(w.world.lastDecision.source,"rule");assert.equal(w.model.used,2);
+  let r=await route(req("/api/action",{revision:w.revision,type:"aiStep"}),env);w=await r.json();assert.equal(r.status,200,JSON.stringify(w));assert.equal(count,1);assert.equal(w.fallbackCount,2);assert.equal(w.model.used,1);
+  r=await route(req("/api/action",{revision:w.revision,type:"aiStep"}),env);w=await r.json();assert.equal(r.status,200,JSON.stringify(w));assert.equal(count,2);assert.equal(w.fallbackCount,10);assert.equal(w.world.lastDecision.source,"rule");assert.equal(w.model.used,2);
  }finally{globalThis.fetch=original}
 });
 test("keyboard path batches validate each adjacent tile atomically and persist without model charge",async()=>{
@@ -191,7 +191,7 @@ test("public world is shared while positions, quests, conversations and old priv
  const private0=await call("/api/state","owner");
  const privateMove=await call("/api/action","owner",{revision:private0.j.revision,type:"move",x:5,y:7});
  const a=await call("/api/state?world=public","owner"),b=await call("/api/state?world=public","visitor");
- assert.equal(a.j.world.minute,b.j.world.minute);assert.equal(a.j.world.player.x,12);assert.equal(a.j.world.npcs.length,8);assert.notEqual(a.j.world.player.publicId,b.j.world.player.publicId);
+ assert.equal(a.j.world.minute,b.j.world.minute);assert.equal(a.j.world.player.x,12);assert.equal(a.j.world.npcs.length,10);assert.notEqual(a.j.world.player.publicId,b.j.world.player.publicId);
  const body=(state,type,extras={})=>({world:"public",revision:state.revision,playerRevision:state.playerRevision,type,...extras});
  let aMove=await call("/api/action","owner",body(a.j,"move",{x:5,y:7}));assert.equal(aMove.status,200);assert.equal(aMove.j.world.player.x,5);
  let bAfter=await call("/api/state?world=public","visitor");assert.equal(bAfter.j.world.player.x,12);assert.equal(bAfter.j.world.visitors[0].x,5);assert.ok(!JSON.stringify(bAfter.j.world.visitors).includes('"owner"'));
@@ -970,7 +970,7 @@ test("old rainy save or snowy world can mention current weather without inventin
 });
 
 test("sparse relationship projection preserves directional and neutral scores, reads no private affinity",()=>{
- const w=initialWorld();let net=relationshipView(w);assert.equal(net.nodes.length,8);assert.equal(net.possible,28);assert.equal(net.edges.length,0);
+ const w=initialWorld();let net=relationshipView(w);assert.equal(net.nodes.length,10);assert.equal(net.possible,45);assert.equal(net.edges.length,0);
  const [a,b]=w.npcs;Object.assign(a.relationships,{[b.id]:4,player:99,unknown:90});Object.assign(b.relationships,{[a.id]:-2,player:5});
  net=relationshipView(w);assert.equal(net.edges.length,1);assert.deepEqual(net.edges[0],{key:"bai|cheng",a:"bai",b:"cheng",ab:4,ba:-2,evidence:null});assert.equal(ownAffinityView(w)[0].score,99);assert.doesNotMatch(JSON.stringify(net),/99|unknown|player/);
  const before=JSON.stringify(w);relationshipView(w);assert.equal(JSON.stringify(w),before);delete a.relationships;assert.equal(relationshipView(w).edges[0].ab,0);
@@ -1022,7 +1022,7 @@ test("optional friend meeting logs only intent until actual arrival, then closes
 test("capped friend preference preserves unfamiliar social opportunities and natural growth over three days",()=>{
  const w=cafeFixture(true),[a,b,c]=w.npcs;w.turn=20;w.minute=720;for(const n of w.npcs)n.action="socialize";a.relationships[b.id]=18;b.relationships[a.id]=18;w.socialCooldowns={"bai|cheng":12};
  assert.notEqual(socialPairs(w)[0].key,"bai|cheng");w.socialCooldowns={"bai|cheng":12,"bai|lan":11,"cheng|lan":11};assert.equal(socialPairs(w)[0].key,"bai|cheng");assert.notEqual(socialPairs(w,21)[0].key,"bai|cheng");
- const world=initialWorld(),intents=new Set(),completed=new Set(),counts=[];
+ const world=initialWorld(),intents=new Set(),completed=new Set(),counts=[];world.npcs=world.npcs.slice(0,8);
  for(let step=1;step<=144;step++){advanceLife(world);for(const e of world.events){if(e.eventType==="friendMeetingIntent")intents.add(e.id);if(e.kind==="social"&&e.meetingEventId)completed.add(e.meetingEventId)}if(step%48===0)counts.push(relationshipView(world).edges.length)}
  assert.deepEqual(counts,[6,6,7]);assert.equal(intents.size,2);assert.ok(completed.size>=1);assert.ok([...completed].every(id=>intents.has(id)));
 });
@@ -1174,7 +1174,7 @@ test("AI itinerary rejects invalid or implausible next stops and respects expiry
 test("AI optional itineraries are capped at two per batch, preserve legacy single steps and are replaced safely by new plans",()=>{
  const w=initialWorld();w.minute=720;
  const decisions=w.npcs.map(n=>({id:n.id,destination:n.home,action:"read",goal:"读资料",next:{destination:n.home==="library"?"cafe":"library",action:"wander",goal:"休闲"}}));
- installLifePlan(w,{decisions},"mock");assert.equal(w.lifePlan.decisions.length,8);assert.equal(w.lifePlan.agendas.length,2);
+ installLifePlan(w,{decisions},"mock");assert.equal(w.lifePlan.decisions.length,10);assert.equal(w.lifePlan.agendas.length,2);
  const f=itineraryFixture(),now=Date.now();installLifePlan(f.w,{decisions:[f.d]},"mock",now);advanceLife(f.w,now);
  installLifePlan(f.w,{decisions:[{id:f.n.id,destination:"library",action:"read",goal:"新计划"}]},"mock-new",now+7000);
  assert.equal(f.w.lifePlan.agendas.length,0);advanceLife(f.w,now+7000);
@@ -1263,4 +1263,67 @@ test("delayed model commission cannot overwrite a board after midnight or invent
   const done=await pending;assert.equal(done.status,200);assert.equal(done.j.world.aiDailyRequests,undefined);assert.equal(dailyView(done.j.world).id,"kitchen-fish");
   assert.equal(done.j.world.events.filter(e=>e.eventType==="aiCommissionPlanned").length,0);assert.equal(done.j.model.globalUsed,1);
  }finally{globalThis.fetch=orig}
+});
+
+test("new artist and mail carrier have distinct reachable jobs, weather shelter, relationships and real schedules",()=>{
+ const w=initialWorld(),hui=w.npcs.find(n=>n.id==="hui"),post=w.npcs.find(n=>n.id==="post");
+ assert.equal(hui.name,"绘溪");assert.equal(post.name,"小邮");assert.notEqual(hui.color,post.color);assert.notEqual(hui.home,post.home);
+ const visited={hui:new Set(),post:new Set()},work={hui:new Set(),post:new Set()};
+ for(let i=0;i<48;i++){const prev=w.npcs.map(n=>({id:n.id,x:n.x,y:n.y}));advance(w,rulesDecisions(w),"rule");
+  for(const n of [hui,post]){assert.ok(pathTo(prev.find(p=>p.id===n.id),n).length<=5);if(!n.destination){visited[n.id].add(n.location);if(n.action==="work")work[n.id].add(n.location)}}
+ }
+ assert.ok(visited.hui.has("orchard"));assert.ok(visited.hui.has("market"));assert.ok(work.hui.has("workshop"));
+ assert.ok(work.post.has("library"));assert.ok(work.post.has("bakery"));assert.ok(work.post.has("market"));
+ w.minute=1440+14*60;const wet=rulesDecisions(w).find(d=>d.id==="hui");assert.equal(wet.destination,"workshop");assert.match(wet.goal,/雨天/);
+ w.minute=1440+11*60;const mail=rulesDecisions(w).find(d=>d.id==="post");assert.equal(mail.destination,"cafe");
+ w.minute=1440+18*60;assert.equal(rulesDecisions(w).find(d=>d.id==="post").destination,"library");
+ w.minute=21*1440+18*60;assert.match(rulesDecisions(w).find(d=>d.id==="post").goal,/雪天/);
+ const sim=initialWorld();for(let i=0;i<144;i++)advanceLife(sim);
+ const net=relationshipView(sim);assert.equal(net.nodes.length,10);assert.equal(net.possible,45);assert.ok(net.edges.some(e=>[e.a,e.b].includes("hui")));assert.ok(net.edges.some(e=>[e.a,e.b].includes("post")));
+});
+test("schema 2 private migration preserves active plans, player details, existing custom names and lease under concurrent reads",async()=>{
+ const {db,call}=cadenceFixture(),w=initialWorld();w.schema=2;w.npcs=w.npcs.slice(0,8);w.player.coins=81;w.quest.status="complete";
+ w.player.story={id:"moonflower-journal",status:"pressed",acceptedAt:12,pressedAt:18};w.player.inventory={honeyBread:3,moonflower:1};
+ for(const name of ["绘溪","自定义二","自定义三"])createNPC(w,{name,personality:"原来的居民"});
+ const now=Date.now();installLifePlan(w,{decisions:rulesDecisions(w)},"mock",now);const old=structuredClone(w);
+ await db.prepare("INSERT INTO towns(user_id,revision,state_json,updated_at,last_step_ms,last_plan_ms,lease_until_ms,lease_token) VALUES(?,7,?,?,?,?,?,?)").bind("owner",JSON.stringify(w),"old",123,456,now+40000,"active-lease").run();
+ const [a,b]=await Promise.all([call("/api/state","owner"),call("/api/state","owner")]);
+ for(const r of [a,b]){assert.equal(r.status,200);assert.equal(r.j.revision,8);assert.equal(r.j.world.schema,3);assert.equal(r.j.world.npcs.length,13);
+  assert.deepEqual(r.j.world.npcs.slice(0,11),old.npcs);assert.deepEqual(r.j.world.player,old.player);assert.deepEqual(r.j.world.quest,old.quest);assert.deepEqual(r.j.world.lifePlan,old.lifePlan);
+  assert.equal(r.j.world.minute,old.minute);assert.equal(r.j.world.turn,old.turn);assert.equal(new Set(r.j.world.npcs.map(n=>n.name)).size,13);assert.match(r.j.world.npcs.find(n=>n.id==="hui").name,/绘溪（/);
+ }
+ const row=await db.prepare("SELECT revision,last_step_ms,last_plan_ms,lease_until_ms,lease_token,state_json FROM towns WHERE user_id=?").bind("owner").first();
+ assert.deepEqual([row.revision,row.last_step_ms,row.last_plan_ms,row.lease_until_ms,row.lease_token],[8,123,456,now+40000,"active-lease"]);
+ const stored=JSON.parse(row.state_json);assert.equal(stored.events.filter(e=>e.text.includes("搬进了小镇")&&e.text.includes("小邮")).length,1);assert.equal(stored.player.coins,81);
+ advanceLife(stored,now+7000);assert.equal(stored.lastDecision.fallbackCount,2);assert.equal(stored.npcs.length,13);
+});
+test("schema 2 public migration is atomic, retains public plans and real player separation, adds no private fields",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j;await call("/api/state?world=public","guest");
+ const w=initialWorld();w.schema=2;w.npcs=w.npcs.slice(0,8);w.minute=930;w.turn=15;
+ createNPC(w,{name:"小邮",personality:"旧的自定义角色"});
+ delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ const now=Date.now();installLifePlan(w,{decisions:rulesDecisions(w),commission:{day:1,id:"library-bread"}},"mock",now);
+ const previous=structuredClone(w);await db.prepare("UPDATE public_worlds SET revision=9,state_json=?,last_step_ms=?,last_plan_ms=?,lease_until_ms=?,lease_token=? WHERE id=1").bind(JSON.stringify(w),123,456,now+40000,"shared-lease").run();
+ const owner=JSON.parse((await db.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("owner").first()).state_json);owner.player.coins=59;owner.npcDetails.bai={relationship:13,chat:[],memory:[]};await db.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(owner),"owner").run();
+ const [x,y]=await Promise.all([call("/api/state?world=public","owner"),call("/api/state?world=public","guest")]);assert.equal(x.status,200);assert.equal(y.status,200);
+ assert.equal(x.j.revision,10);assert.equal(y.j.revision,10);assert.equal(x.j.world.npcs.length,11);assert.deepEqual(x.j.world.lifePlan,previous.lifePlan);assert.deepEqual(x.j.world.aiDailyRequests,previous.aiDailyRequests);assert.equal(x.j.world.player.coins,59);assert.equal(y.j.world.player.coins,30);
+ assert.equal(x.j.world.npcs.find(n=>n.id==="bai").relationships.player,13);assert.equal(y.j.world.npcs.find(n=>n.id==="bai").relationships.player,0);
+ assert.deepEqual(x.j.world.relationshipNetwork,y.j.world.relationshipNetwork);assert.equal(x.j.model.globalUsed,0);
+ const row=await db.prepare("SELECT revision,last_step_ms,last_plan_ms,lease_until_ms,lease_token,state_json FROM public_worlds WHERE id=1").bind().first(),stored=JSON.parse(row.state_json);
+ assert.deepEqual([row.revision,row.last_step_ms,row.last_plan_ms,row.lease_until_ms,row.lease_token],[10,123,456,now+40000,"shared-lease"]);
+ assert.equal(stored.player,undefined);assert.equal(stored.quest,undefined);assert.deepEqual(stored.npcs.slice(0,9),previous.npcs);
+ assert.ok(stored.npcs.every(n=>!Object.hasOwn(n.relationships,"player")&&n.chat.length===0));assert.match(stored.npcs.find(n=>n.id==="post").name,/小邮（/);
+ assert.equal(stored.events.filter(e=>e.text.includes("搬进了小镇")&&e.text.includes("绘溪")).length,1);
+ const next=await call("/api/state?world=public","owner");assert.equal(next.j.revision,10);assert.equal(next.j.world.npcs.length,11);
+});
+test("ten defaults plus three custom residents retain all gift discovery and stay within one paid model batch",async()=>{
+ const {db,call}=cadenceFixture(),origin=globalThis.fetch;let calls=0;
+ try{
+  const w=initialWorld();for(let i=0;i<3;i++)createNPC(w,{name:"友邻"+i,personality:"热爱小镇"});
+  w.player.inventory.honeyBread=13;for(const n of w.npcs){movePlayer(w,n);economyAction(w,{operation:"gift",item:"honeyBread",npc:n.id});}
+  assert.equal(w.player.collection.gifted.length,13);assert.equal(collectionView(w).badges.find(b=>b.id==="friend").earned,true);assert.throws(()=>createNPC(w,{name:"超额",personality:"新居民"}));
+  await db.prepare("INSERT INTO towns(user_id,revision,state_json,updated_at) VALUES(?,0,?,?)").bind("owner",JSON.stringify(w),"now").run();
+  globalThis.fetch=async(_,req)=>{calls++;const parsed=JSON.parse(req.body),ctx=JSON.parse(parsed.messages[1].content);assert.equal(ctx.residents.length,13);assert.equal(parsed.max_tokens,1000);assert.ok(ctx.commissionOptions.available.some(r=>r.id==="artist-flower"));assert.ok(ctx.commissionOptions.available.some(r=>r.id==="post-bread"));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:rulesDecisions(w).slice(0,8)})}}],usage:{total_tokens:750}}),{status:200})};
+  const r=await call("/api/action","owner",{type:"aiStep",revision:0});assert.equal(r.status,200);assert.equal(r.j.fallbackCount,5);assert.equal(calls,1);assert.equal(r.j.world.npcs.length,13);assert.equal(r.j.model.used,1);
+ }finally{globalThis.fetch=origin}
 });

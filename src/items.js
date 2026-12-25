@@ -4,7 +4,7 @@ const ITEMS=Object.freeze({
  honeyBread:Object.freeze({name:"蜜果面包",icon:"🍞",description:"蜜芽的手作点心，可以赠送给附近居民。",price:3,place:"bakery",max:20,gift:3}),
  starberry:Object.freeze({name:"星莓",icon:"🫐",description:"庭院种植的果实，可在晨曦集市出售。",sellPrice:4,max:20}),
  sunroot:Object.freeze({name:"日光萝卜",icon:"🥕",description:"快速成熟的根茎作物，适合日常卖给集市。",sellPrice:3,max:20}),
- moonflower:Object.freeze({name:"月光花",icon:"🌼",description:"慢慢成熟的金色花朵，可出售或送给居民，夜铃和青禾尤其喜爱。",sellPrice:10,max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["ye","qing"])}),
+ moonflower:Object.freeze({name:"月光花",icon:"🌼",description:"慢慢成熟的金色花朵，可出售或送给居民，夜铃、青禾和绘溪尤其喜爱。",sellPrice:10,max:20,gift:6,favoriteGift:9,favorites:Object.freeze(["ye","qing","hui"])}),
  silverfish:Object.freeze({name:"星池银鱼",icon:"🐟",description:"星海池塘的银色小鱼，集市收购。",sellPrice:3,max:20}),
  moonbass:Object.freeze({name:"月湾鲈鱼",icon:"🐠",description:"月湾码头的河鱼，集市收购。",sellPrice:6,max:20}),
  starberryTart:Object.freeze({name:"星莓挞",icon:"🥧",description:"用新鲜星莓和蜜果面包制作的手工甜点，赠送居民可提升好感。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["lan","mi","qing"])})
@@ -63,7 +63,7 @@ function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
  const known=p?.collection?.acquired||{},bag=p?.inventory||{},acquired={};
  for(const {id} of COLLECTION){const n=Math.max(collectionCount(known[id]),collectionCount(bag[id]));if(n)acquired[id]=n}
- const gifts=Array.isArray(p?.collection?.gifted)?[...new Set(p.collection.gifted.filter(id=>typeof id==="string"&&id.length<=40))].slice(0,11):[];
+ const gifts=Array.isArray(p?.collection?.gifted)?[...new Set(p.collection.gifted.filter(id=>typeof id==="string"&&id.length<=40))].slice(0,13):[];
  return {acquired,gifted:gifts};
 }
 function collectionView(w){
@@ -118,7 +118,9 @@ const AI_DAILY_REQUESTS=Object.freeze([
  Object.freeze({id:"cafe-sunroot",npc:"cheng",item:"sunroot",name:"橙璃的日光便餐",reason:"橙璃想为咖啡馆准备一份日光萝卜便餐。",reward:6,relation:5,tab:"farm"}),
  Object.freeze({id:"workshop-fish",npc:"shi",item:"silverfish",name:"砾石的午间便当",reason:"砾石需要一条星池银鱼，给忙碌的工坊生活添点味道。",reward:6,relation:5,tab:"fish"}),
  Object.freeze({id:"harbor-bread",npc:"xi",item:"honeyBread",name:"汐舟的渡船点心",reason:"汐舟想带一份蜜果面包，作为巡航途中的点心。",reward:6,relation:4,tab:"bag"}),
- Object.freeze({id:"observatory-flower",npc:"ye",item:"moonflower",name:"观星台的月光花",reason:"夜铃想用一朵月光花装点观星台，这不是制作观星日记标本的故事任务。",reward:13,relation:7,tab:"farm"})
+ Object.freeze({id:"observatory-flower",npc:"ye",item:"moonflower",name:"观星台的月光花",reason:"夜铃想用一朵月光花装点观星台，这不是制作观星日记标本的故事任务。",reward:13,relation:7,tab:"farm"}),
+ Object.freeze({id:"artist-flower",npc:"hui",item:"moonflower",name:"绘溪的月色写生",reason:"绘溪想观察月光花的色彩，为下一张画稿寻找灵感。",reward:13,relation:7,tab:"farm"}),
+ Object.freeze({id:"post-bread",npc:"post",item:"honeyBread",name:"小邮的邮路点心",reason:"小邮想准备一份蜜果面包，作为跑邮路时的点心。",reward:6,relation:4,tab:"bag"})
 ]);
 function plannedDailyRequest(w,day){
  const record=Array.isArray(w?.aiDailyRequests)?w.aiDailyRequests.find(r=>r?.day===day):null;

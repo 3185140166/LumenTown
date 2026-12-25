@@ -8,25 +8,27 @@ const NPCS = [
   {id:"shi",name:"砾石",role:"工坊匠人",personality:"沉稳务实，热爱修理机械和研究新工具，常去集市采购材料。",color:"#9cb7c3",accent:"#465a72",home:"workshop"},
   {id:"qing",name:"青禾",role:"果园养护员",personality:"亲近自然，有耐心，擅长种植，喜欢和朋友分享果实。",color:"#a5d68a",accent:"#457e49",home:"orchard"},
   {id:"xi",name:"汐舟",role:"码头船工",personality:"开朗可靠，熟悉河道，喜欢讲旅行故事，也常去银杏公园散步。",color:"#87b6d7",accent:"#355e8a",home:"harbor"},
-  {id:"ye",name:"夜铃",role:"观星员",personality:"安静浪漫，热衷星象与传说，时常记录夜空，午后喜欢去河边散步。",color:"#aea2d9",accent:"#6f5c9f",home:"observatory"}
+  {id:"ye",name:"夜铃",role:"观星员",personality:"安静浪漫，热衷星象与传说，时常记录夜空，午后喜欢去河边散步。",color:"#aea2d9",accent:"#6f5c9f",home:"observatory"},
+  {id:"hui",name:"绘溪",role:"小镇画师",personality:"淡粉色贝雷帽，细心而富有想象力。喜欢写生、观察季节色彩，在工坊绘画，也爱和邻居交流作品。",color:"#ebaabf",accent:"#9c5275",home:"workshop"},
+  {id:"post",name:"小邮",role:"星灯邮差",personality:"戴金色帽子，背着邮差包，活泼守时。熟悉小镇街道，喜欢整理信件、准时送达，并在咖啡馆听旅行故事。",color:"#f4d47a",accent:"#a66d39",home:"cottage"}
 ];
 const LOCS=Object.keys(PLACES);
 const bound=(v,min,max)=>Math.max(min,Math.min(max,v));
 const sText=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,n);
 function clockDisplay(t){return "第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor((t%1440)/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0")}
 function makeNPC(n){let p=PLACES[n.home];return {...n,x:p.x,y:p.y,location:n.home,action:"rest",goal:"开始一天的新生活",mood:75,energy:85,memory:[],relationships:{player:0},chat:[]}}
-function initialWorld(){return {schema:2,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30,inventory:{},fruitErrand:"available"},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
+function initialWorld(){return {schema:3,minute:480,turn:0,player:{x:12,y:12,name:"旅行者",coins:30,inventory:{},fruitErrand:"available"},npcs:NPCS.map(makeNPC),quest:{status:"available",title:"归还一本星光故事集",from:"bai",to:"cheng"},events:[{id:1,at:480,kind:"world",text:"你终于抵达了星灯小镇。居民们正在准备新的一天。"}],seq:1,socialCooldowns:{},lastDecision:{source:"initial",reason:"新世界已创建"},createdAt:new Date().toISOString()}}
 // Upgrade only older saves, preserving every existing resident and player-owned field.
 function migrateWorld(w){
- if(w.schema>=2)return false;
+ if(w.schema>=3)return false;
  const ids=new Set(w.npcs.map(n=>n.id)),names=new Set(w.npcs.map(n=>n.name));let added=[];
  for(const spec of NPCS){
   if(ids.has(spec.id))continue;
   let name=spec.name,i=1;while(names.has(name))name=spec.name+"（"+spec.role+(i++>1?i-1:"")+"）";
-  const n=makeNPC({...spec,name});w.npcs.push(n);names.add(name);ids.add(n.id);added.push(n);
+  const n=makeNPC({...spec,name});if(!w.player)delete n.relationships.player;w.npcs.push(n);names.add(name);ids.add(n.id);added.push(n);
  }
  if(added.length){const e=event(w,"world",added.map(n=>n.name).join("、")+" 搬进了小镇。");for(const n of added)remember(n,e)}
- w.schema=2;return true;
+ w.schema=3;return true;
 }
 function event(w,kind,text){const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
 function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
@@ -52,7 +54,7 @@ if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;co
 function recordCollection(p,id,count=0,giftedId=null){
  const h=collectionHistory(p);
  if(id&&COLLECTION.some(e=>e.id===id)&&Number.isSafeInteger(count)&&count>0)h.acquired[id]=Math.min(Number.MAX_SAFE_INTEGER,(h.acquired[id]||0)+count);
- if(giftedId&&!h.gifted.includes(giftedId)&&h.gifted.length<11)h.gifted.push(giftedId);
+ if(giftedId&&!h.gifted.includes(giftedId)&&h.gifted.length<13)h.gifted.push(giftedId);
  p.collection=h;
 }
 // A one-time delivery and shop loop. The legacy book quest is untouched.
@@ -270,7 +272,7 @@ function storyAction(w,data){
  }
  throw Error("未知故事操作。");
 }
-function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有八位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
+function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有十位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});if(!w.player)delete n.relationships.player;w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.
 const SCHEDULES={
@@ -281,7 +283,9 @@ const SCHEDULES={
  shi:[[0,"workshop","rest"],[7,"workshop","work"],[10,"market","work"],[12,"workshop","rest"],[14,"workshop","work"],[18,"market","socialize"],[21,"workshop","rest"]],
  qing:[[0,"orchard","rest"],[7,"orchard","work"],[11,"bakery","socialize"],[14,"orchard","work"],[18,"orchard","rest"]],
  xi:[[0,"harbor","rest"],[7,"harbor","work"],[12,"park","socialize"],[15,"harbor","work"],[20,"harbor","rest"]],
- ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]]
+ ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]],
+ hui:[[0,"workshop","rest"],[7,"market","wander","观察集市色彩"],[9,"workshop","work","绘制小镇画稿"],[12,"market","socialize","与居民聊画"],[14,"orchard","wander","在果园寻找灵感"],[16,"workshop","work","给画稿上色"],[19,"market","socialize","分享当天作品"],[21,"workshop","rest"]],
+ post:[[0,"cottage","rest"],[7,"plaza","work","整理广场待送信件"],[9,"library","work","前往图书馆送信"],[11,"cafe","socialize","听邻居讲旅行故事"],[13,"market","work","巡查集市邮路"],[16,"bakery","work","给面包房送信"],[18,"plaza","socialize","和居民打招呼"],[21,"cottage","rest"]]
 };
 const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
 // Rain and snow redirect only optional outdoor leisure. Work, rest,
@@ -292,19 +296,20 @@ const SHELTER_PLANS=Object.freeze({
  lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],
  shi:["workshop","socialize","聊聊手工制作"],qing:["bakery","socialize","聊聊果园近况"],
  xi:["cafe","socialize","讲讲河道故事"],ye:["observatory","read","整理观星笔记"],
+ hui:["workshop","read","整理雨雪写生画稿"],post:["library","socialize","整理邮路故事"],
  custom:["cafe","socialize","和邻居聊聊天"]
 });
 function rulesDecisions(w){
  const climate=climateAt(w.minute),wet=["rain","snow"].includes(climate.weather);
  return w.npcs.map(n=>{
   const block=Math.floor(w.minute/60)%24,schedule=SCHEDULES[n.id]||CUSTOM_SCHEDULE;
-  let [,destination,action]=schedule.slice().reverse().find(([start])=>block>=start);
-  if(n.energy<25){destination=PLACES[n.home]?n.home:"cottage";action="rest"}
+  let [,destination,action,task]=schedule.slice().reverse().find(([start])=>block>=start);
+  if(n.energy<25){destination=PLACES[n.home]?n.home:"cottage";action="rest";task=null}
   if(wet&&OUTDOOR_LEISURE.has(destination)&&["wander","socialize"].includes(action)){
    const [shelter,activity,goal]=SHELTER_PLANS[n.id]||SHELTER_PLANS.custom;
    return {id:n.id,destination:shelter,action:activity,goal:climate.weatherName+" · "+goal,say:""};
   }
-  return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]),say:""};
+  return {id:n.id,destination,action,goal:PLACES[destination].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action])),say:""};
  });
 }
 // Optional friend visit, using only actual reciprocal resident affinity and
@@ -442,8 +447,8 @@ function validExchange(w,proposal){
  return lines[0].id!==lines[1].id&&lines.every(l=>l.text&&w.npcs.some(n=>n.id===l.id))?lines:null;
 }
 function ruleExchange(a,b){
- const openings={mi:"今天想尝尝什么口味的面包？",shi:"最近有什么想修理的东西？",qing:"今天的果园很适合散步，你想去看看吗？",xi:"河面今天很平静，你想听旅行故事吗？",ye:"你喜欢观察星空吗？",bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
- const responses={mi:"我正在准备新鲜的面包，等会儿来尝尝吧。",shi:"我想去工坊做些新工具，有需要可以来找我。",qing:"果园里有新鲜的果子，我打算摘一些。",xi:"我想沿河走走，晚些时候回码头。",ye:"我想记录新的星象，夜晚来观星台吧！",bai:"我想读些新故事，再把有趣的发现记下来。",cheng:"我在整理今天的计划，等会儿想读一读资料。",lan:"我想逛逛花园，再想想朋友们爱吃什么！"};
+ const openings={hui:"你觉得今天小镇的天空是什么颜色？",post:"今天路过哪里最有趣？",mi:"今天想尝尝什么口味的面包？",shi:"最近有什么想修理的东西？",qing:"今天的果园很适合散步，你想去看看吗？",xi:"河面今天很平静，你想听旅行故事吗？",ye:"你喜欢观察星空吗？",bai:"今天发现了什么有趣的事？",cheng:"你今天的计划进展如何？",lan:"今天忙些什么呢？记得照顾好自己呀！"};
+ const responses={hui:"我想把今天的小镇色彩画下来。",post:"我想整理邮路，顺路和邻居们打招呼。",mi:"我正在准备新鲜的面包，等会儿来尝尝吧。",shi:"我想去工坊做些新工具，有需要可以来找我。",qing:"果园里有新鲜的果子，我打算摘一些。",xi:"我想沿河走走，晚些时候回码头。",ye:"我想记录新的星象，夜晚来观星台吧！",bai:"我想读些新故事，再把有趣的发现记下来。",cheng:"我在整理今天的计划，等会儿想读一读资料。",lan:"我想逛逛花园，再想想朋友们爱吃什么！"};
  return [{id:a.id,text:openings[a.id]||"很高兴遇见你，今天过得怎么样？"},{id:b.id,text:responses[b.id]||"今天想做点自己喜欢的事，有空再聊。"}];
 }
 function groundedOpening(topic,a,b){
@@ -469,7 +474,7 @@ function followUp(session,a,b){
   return [{id:subject.id,text:"刚才说到"+place+"，我接下来的安排是："+sText(subject.goal,22)+"。"},{id:other.id,text:"记住了，我们改天再聊聊"+place+"。"}];
  }
  const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
- const replies={bai:"听你这么说，我想把今天的想法记下来。",cheng:"我们可以先把自己的计划安排好，再找时间交流。",lan:"那我们之后再一起找点有趣的事情做吧！",mi:"下次有空来面包坊坐坐，我们再聊。",shi:"有空来工坊看看，我也想听听你的想法。",qing:"改天到果园走走，再慢慢聊。",xi:"之后路过码头，记得来打个招呼。",ye:"等到夜色降临，我们可以继续聊星空。"};
+ const replies={hui:"我想把这段小镇生活画进画册。",post:"谢谢你分享，改天路过时再打个招呼！",bai:"听你这么说，我想把今天的想法记下来。",cheng:"我们可以先把自己的计划安排好，再找时间交流。",lan:"那我们之后再一起找点有趣的事情做吧！",mi:"下次有空来面包坊坐坐，我们再聊。",shi:"有空来工坊看看，我也想听听你的想法。",qing:"改天到果园走走，再慢慢聊。",xi:"之后路过码头，记得来打个招呼。",ye:"等到夜色降临，我们可以继续聊星空。"};
  return [{id:first.id,text:replies[first.id]||"谢谢你分享刚才的想法，之后有空再聊。"},{id:second.id,text:"好呀！我接下来的安排是："+sText(second.goal,22)+"。回头见。"}];
 }
 function appendDialogue(session,lines,source,w){

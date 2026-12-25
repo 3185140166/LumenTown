@@ -14,9 +14,16 @@ function freshPublicPlayer(){
  return {player:{...fresh.player,name:"旅人 "+publicId.slice(0,4).toUpperCase(),publicId},quest:fresh.quest,seq:PERSONAL_EVENT_BASE,events:[],npcDetails:{}};
 }
 async function getShared(db){
- let row=await db.prepare("SELECT revision,state_json,last_step_ms,last_plan_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first();
- if(!row){await db.prepare("INSERT OR IGNORE INTO public_worlds(id,revision,state_json) VALUES(1,0,?)").bind(JSON.stringify(freshSharedWorld())).run();row=await db.prepare("SELECT revision,state_json,last_step_ms,last_plan_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first()}
- return {...row,world:JSON.parse(row.state_json)};
+ const read=()=>db.prepare("SELECT revision,state_json,last_step_ms,last_plan_ms,lease_until_ms,lease_token FROM public_worlds WHERE id=?").bind(1).first();
+ for(let retry=0;retry<8;retry++){
+  const row=await read();
+  if(!row){await db.prepare("INSERT OR IGNORE INTO public_worlds(id,revision,state_json) VALUES(1,0,?)").bind(JSON.stringify(freshSharedWorld())).run();continue}
+  const world=JSON.parse(row.state_json);if(!migrateWorld(world))return {...row,world};
+  // A lazy migration competes with ordinary shared writes using the same
+  // revision; read the winner again and preserve all planner/step clocks.
+  await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=?").bind(JSON.stringify(world),row.revision).run();
+ }
+ throw Object.assign(Error("公共小镇正在升级，请稍后同步。"),{status:409});
 }
 async function getPublicPlayer(db,uid){
  let row=await db.prepare("SELECT revision,state_json,active_at_ms FROM public_players WHERE user_id=?").bind(uid).first();
