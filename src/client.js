@@ -182,8 +182,38 @@ async function getState(){
  }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
  finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}
 }
-async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
-function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
+async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type==="move")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="seasonFair"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
+const DESKTOP_LAYOUT_QUERY="(min-width: 911px) and (min-height: 560px)";
+let desktopFlow=false,feedCollapsed=false;try{desktopFlow=sessionStorage.getItem("lumen-desktop-flow")==="1";feedCollapsed=sessionStorage.getItem("lumen-feed-collapsed")==="1"}catch{}
+function desktopSplitLayout(){return !desktopFlow&&!!W&&window.matchMedia(DESKTOP_LAYOUT_QUERY).matches}
+function applyDesktopLayout(flow,{persist=false}={}){
+ desktopFlow=!!flow;document.body.classList.toggle("desktop-flow",desktopFlow);
+ const button=$("layoutToggle");button.classList.toggle("active",!desktopFlow);button.setAttribute("aria-pressed",String(!desktopFlow));button.textContent=desktopFlow?"整页视图":"双栏视图";button.title=desktopFlow?"切换为地图与居民独立滚动":"切换为整页滚动";
+ if(persist){try{sessionStorage.setItem("lumen-desktop-flow",desktopFlow?"1":"0")}catch{}}
+}
+function applyFeedLayout(collapsed,{persist=false}={}){
+ feedCollapsed=!!collapsed;document.body.classList.toggle("feed-collapsed",feedCollapsed);
+ const button=$("feedToggle");button.textContent=feedCollapsed?"展开":"收起";button.setAttribute("aria-expanded",String(!feedCollapsed));button.title=feedCollapsed?"展开世界动态":"收起世界动态以扩大居民面板";
+ if(persist){try{sessionStorage.setItem("lumen-feed-collapsed",feedCollapsed?"1":"0")}catch{}}
+}
+function revealMapForMove(){
+ if(!desktopSplitLayout())return;
+ const pane=$("mapPane"),frame=pane.querySelector(".mapframe"),box=frame.getBoundingClientRect(),area=pane.getBoundingClientRect(),head=pane.querySelector(".panelhead")?.getBoundingClientRect();
+ if(box.top<(head?.bottom??area.top)+2||box.bottom>area.bottom-2)frame.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+}
+function keepActiveTabVisible(){
+ if(!desktopSplitLayout())return;
+ const strip=$("residentPanel").querySelector(".tabs"),button=strip?.querySelector(".active");
+ if(!button)return;
+ const a=strip.getBoundingClientRect(),b=button.getBoundingClientRect();
+ if(b.left<a.left)strip.scrollLeft-=a.left-b.left+6;
+ else if(b.right>a.right)strip.scrollLeft+=b.right-a.right+6;
+}
+function setTab(name){
+ const changed=tab!==name;tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();
+ if(changed&&desktopSplitLayout()){$("content").scrollTop=0;keepActiveTabVisible()}
+ if(tab==="players"){pollPresence();pollPublicChat()}
+}
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute),fair=fairView(W);
  $("season").textContent=c.weatherIcon+" "+c.weatherName+" · "+c.seasonName+" · "+(c.night?"夜晚":"白天");
@@ -742,7 +772,7 @@ function renderMealNeeds(){
   act("move",r.approach);
  });
 }
-function renderPanel(){if(!W)return;if(tab==="needs"){renderMealNeeds();return;}if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}if(tab==="journal"){renderLifeJournal();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
+function renderPanel(){if(!W)return;if(tab==="needs"){renderMealNeeds();return;}if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}if(tab==="journal"){renderLifeJournal();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0,contentScroll=$("content").scrollTop;let html="";
 if(tab==="people"){
 html='<div class="profession-overview">今日职业活动 <b>'+W.npcs.filter(a=>professionView(W,a).complete).length+' / '+W.npcs.length+' 位居民已完成</b></div><div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+(/(?:雨天|雪天) ·/.test(a.goal||"")?' · 天气调整':'')+(a.recovery?' · 休整':'')+(professionView(W,a).complete?' · ✓ 职业活动':'')+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
 html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div>'+(n.recovery?'<div class="recovery-status"><b>☕ 自主休整</b><span>'+esc(sites[n.recovery.place]?.name||'休息点')+' · '+(n.destination?'正在前往':'正在恢复')+' · 体力 '+n.energy+'/60</span><small>实际抵达后恢复体力，达到 60 才继续原有生活。</small></div>':'')+'<p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p>'+residentNeedHTML(n)+residentSocialHTML(n)+aspirationHTML(W,n)+hobbyHTML(W,n)+residentFairProfile(n)+residentTrailProfile(W,n)+professionHTML(W,n)+residentMarketHTML(W,n)+diaryHTML(n)+agendaHTML(W,n)+'<div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button><button data-observe-npc="'+esc(n.id)+'" aria-pressed="'+String(mapView==="resident"&&observedNPC===n.id)+'">'+(mapView==="resident"&&observedNPC===n.id?"结束观察":"观察居民")+'</button>';
@@ -785,7 +815,7 @@ html=housingHTML();
 }else if(tab==="memory"){
 html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div><div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(memoryCard).join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><p class="tiny">关键任务、日常委托与会话分别保留，普通观察按近期保留。聊天时根据问题检索相关记忆。</p><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
 }else{html='<div class="journal">'+W.events.slice().reverse().map(eventHTML).join("")+'</div><p class="tiny">AI 行动、规则移动、任务与社交分别标记来源；所有状态由游戏引擎验证后写入存档。</p>'}
-$("content").innerHTML=html;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
+$("content").innerHTML=html;if(desktopSplitLayout())$("content").scrollTop=contentScroll;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
 drawPlacePreview();
 document.querySelectorAll("[data-place-guide]").forEach(b=>b.onclick=()=>openPlaceGuide(b.dataset.placeGuide));
 document.querySelectorAll("[data-season-fair]").forEach(b=>b.onclick=()=>act("seasonFair",{id:b.dataset.seasonFair}));
@@ -1079,7 +1109,7 @@ function updateObserverHUD(){
  const description="观察 "+ob.name+" · "+(ob.destination?"前往 "+sites[ob.destination].name+" · "+(ob.path?ob.path.length+" 格剩余":"路线暂不可用"):(actionNames[ob.action]||ob.action)+" · "+(sites[ob.location]?.name||"小镇街道"));
  if(status.textContent!==description)status.textContent=description;
 }
-for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>setView(key);
+for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>{setView(key);revealMapForMove()};
 setView("overview");
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
 $("placeDetail").onclick=()=>openPlaceGuide($("placeSelect").value);
@@ -1336,7 +1366,7 @@ function updateTouchPressed(){
 function startDirection(key,d){
  if(!W||document.hidden||$("newDialog").open||$("quickDialog").open||!d||heldKeys.has(key))return false;
  if(mapView==="resident")setView("follow");
- heldKeys.set(key,d);updateTouchPressed();updateNearbyHUD();keyboardTick();return true;
+ if(!heldKeys.size)revealMapForMove();heldKeys.set(key,d);updateTouchPressed();updateNearbyHUD();keyboardTick();return true;
 }
 function stopDirection(key){if(!heldKeys.delete(key))return;updateTouchPressed();if(!heldKeys.size)releaseKeys();if(W)updateNearbyHUD()}
 function showTouchControls(show){
@@ -1354,7 +1384,7 @@ for(const b of touchButtons){
  b.addEventListener("contextmenu",e=>e.preventDefault());
  b.addEventListener("click",e=>{if(e.detail!==0||b.disabled||$("touchControls").hidden)return;if(startDirection("touch:accessible",DIRECTIONS[b.dataset.direction]))stopDirection("touch:accessible")});
 }
-$("touchToggle").onclick=()=>showTouchControls($("touchControls").hidden);
+$("touchToggle").onclick=()=>{showTouchControls($("touchControls").hidden);if(!$("touchControls").hidden)revealMapForMove()};
 showTouchControls(window.matchMedia("(pointer: coarse)").matches||window.matchMedia("(max-width: 600px)").matches);
 document.addEventListener("keydown",e=>{
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -1366,4 +1396,5 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("keyup",e=>stopDirection(e.key.toLowerCase()));
 window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
 setInterval(keyboardTick,105);
+applyDesktopLayout(desktopFlow);applyFeedLayout(feedCollapsed);$("feedToggle").onclick=()=>applyFeedLayout(!feedCollapsed,{persist:true});$("layoutToggle").onclick=()=>{applyDesktopLayout(!desktopFlow,{persist:true});if(desktopSplitLayout()){revealMapForMove();keepActiveTabVisible()}};
 animate();loadPendingWorld();

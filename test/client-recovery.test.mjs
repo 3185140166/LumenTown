@@ -167,3 +167,40 @@ test("renderer exception during initial install or ordinary sync retains only th
  assert.equal(h.c.W.minute,540);assert.equal(h.c.rev,2);assert.equal(h.node("save").textContent,"同步失败 · 保留上次画面");
  assert.ok(h.requests.every(r=>r.method==="GET"));
 });
+
+// Layout policy is responsive and must not persist or mutate a game save.
+function layoutHarness({wide=true,loaded=true,storedFlow=false,storedFeed=false}={}){
+ const code=client.slice(client.indexOf("const DESKTOP_LAYOUT_QUERY"),client.indexOf("function renderClimate(")),classes=new Set(),storage=new Map(),calls=[],buttonAttrs={},feedAttrs={};
+ if(storedFlow)storage.set("lumen-desktop-flow","1");if(storedFeed)storage.set("lumen-feed-collapsed","1");
+ const button={classList:{toggle(){}},setAttribute:(k,v)=>buttonAttrs[k]=v,textContent:"",title:""},feed={setAttribute:(k,v)=>feedAttrs[k]=v,textContent:"",title:""};
+ const content={scrollTop:1337},frame={getBoundingClientRect:()=>({top:200,bottom:700}),scrollIntoView:o=>calls.push(o)};
+ const head={getBoundingClientRect:()=>({bottom:145})},pane={getBoundingClientRect:()=>({top:88,bottom:890}),querySelector:s=>s===".mapframe"?frame:head};
+ const strip={scrollLeft:0,getBoundingClientRect:()=>({left:875,right:1338}),querySelector:()=>({getBoundingClientRect:()=>({left:1350,right:1410})})},resident={querySelector:()=>strip};
+ const ctx=vm.createContext({W:loaded?{}:null,tab:"people",worldMode:"private",renderPanel(){},pollPresence(){},pollPublicChat(){},window:{matchMedia:()=>({matches:wide})},
+  sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},document:{body:{classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k)}},querySelectorAll:()=>[]},
+  $:id=>({layoutToggle:button,feedToggle:feed,content,mapPane:pane,residentPanel:resident})[id]
+ });
+ vm.runInContext(code,ctx);return {ctx,run:s=>vm.runInContext(s,ctx),classes,storage,calls,buttonAttrs,feedAttrs,button,feed,content,frame,strip};
+}
+test("desktop dual pane and collapsed feed preferences stay local and mobile remains natural flow",()=>{
+ const a=layoutHarness();assert.equal(a.run("desktopSplitLayout()"),true);
+ a.run("applyDesktopLayout(false);applyFeedLayout(true,{persist:true})");assert.equal(a.classes.has("feed-collapsed"),true);assert.equal(a.storage.get("lumen-feed-collapsed"),"1");assert.equal(a.feedAttrs["aria-expanded"],"false");
+ a.run("applyDesktopLayout(true,{persist:true})");assert.equal(a.run("desktopSplitLayout()"),false);assert.equal(a.classes.has("desktop-flow"),true);assert.equal(a.storage.get("lumen-desktop-flow"),"1");
+ const b=layoutHarness({storedFlow:true,storedFeed:true});b.run("applyDesktopLayout(desktopFlow);applyFeedLayout(feedCollapsed)");assert.equal(b.run("desktopSplitLayout()"),false);assert.equal(b.buttonAttrs["aria-pressed"],"false");assert.equal(b.feedAttrs["aria-expanded"],"false");
+ const mobile=layoutHarness({wide:false});assert.equal(mobile.run("desktopSplitLayout()"),false);const pending=layoutHarness({loaded:false});assert.equal(pending.run("desktopSplitLayout()"),false);
+});
+test("actual desktop controller reveals clipped map frame only on demand and resets only switched tab scroll",()=>{
+ const h=layoutHarness();h.run("revealMapForMove()");assert.equal(h.calls.length,0);
+ h.frame.getBoundingClientRect=()=>({top:60,bottom:660});h.run("revealMapForMove()");assert.equal(h.calls.length,1);assert.equal(h.calls[0].block,"nearest");
+ h.run('setTab("people")');assert.equal(h.content.scrollTop,1337);
+ h.run('setTab("house")');assert.equal(h.content.scrollTop,0);assert.equal(h.strip.scrollLeft,78);
+ h.run("applyDesktopLayout(true)");h.content.scrollTop=500;h.run('setTab("coop");revealMapForMove()');assert.equal(h.content.scrollTop,500);assert.equal(h.calls.length,1);
+});
+test("desktop independent scroll styles are scoped to nonpending wide layout, with aspect-safe map and accessible controls",()=>{
+ const html=readFileSync("src/index.html","utf8");
+ for(const id of ["mapPane","rightPane","residentPanel","worldFeedPanel","worldFeedBody","layoutToggle","feedToggle","content"])assert.equal((html.match(new RegExp('id="'+id+'"',"g"))||[]).length,1);
+ assert.match(html,/@media\(min-width:911px\) and \(min-height:560px\)/);
+ assert.match(html,/body:not\(\.world-pending\):not\(\.desktop-flow\)>main>#mapPane\{[^}]*overflow-y:auto/);
+ assert.match(html,/body:not\(\.world-pending\):not\(\.desktop-flow\) #content,body:not\(\.world-pending\):not\(\.desktop-flow\) #worldFeedBody\{[^}]*overflow-y:auto/);
+ assert.match(html,/\.world-pending main>\.panel/);assert.match(html,/canvas\{width:100%;height:auto;/);assert.match(html,/aria-controls="worldFeedBody"/);assert.match(html,/id="content" tabindex="0" role="region"/);
+});
