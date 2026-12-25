@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -2658,4 +2658,26 @@ test("fourteen-day natural farewell helps isolated harbor pair without changing 
   }
  }
  assert.ok(zero<=645&&low<=2040);assert.deepEqual(zeros,{xi:275,ye:328});assert.equal(farewell,5);assert.equal(hunger,1673);assert.equal(work,133);assert.equal(chat,140);assert.equal(meal,196);assert.equal(trade,57);assert.equal(goals,40);
+});
+
+test("historical event locations use recorded coordinates or actual structured site, never current residents or planned destinations",()=>{
+ const nav=navigationFixture(),w=initialWorld(),base={id:7,at:500};
+ const arr=nav.lifeEventSite({...base,eventType:"arrival",placeId:"library",npcId:"bai"});
+ assert.deepEqual(JSON.parse(JSON.stringify(arr)),{eventId:7,at:500,x:5,y:7,placeId:"library",name:"月影图书馆",precision:"事件记录地标中心"});
+ for(const e of [{eventType:"departure",placeId:"library"},{eventType:"hobbyIntent",placeId:"cafe"},{eventType:"shoppingIntent",placeId:"bakery"},{eventType:"hobbyCancelled",placeId:"cafe"},{eventType:"arrival",placeId:"invalid"},{eventType:"playerChat",npcId:"bai"},{kind:"rule",text:"白曦抵达月影图书馆"},{eventType:"travelerMeal",npcId:"bai"}])assert.equal(nav.lifeEventSite({...base,...e}),null);
+ const e={...base,kind:"social",sessionId:"social-7-bai|cheng",location:"cafe",dialogue:[{id:"bai"},{id:"cheng"}],farewellEncounter:{step:1,a:{x:18,y:7},b:{x:19,y:7}}};
+ const site=nav.lifeEventSite(e);assert.equal(site.x,18);assert.equal(site.y,7);assert.equal(site.precision,"真实相遇坐标");assert.equal(site.step,1);
+ w.npcs[0].x=35;w.npcs[0].y=18;assert.deepEqual(nav.lifeEventSite(e),site);
+ assert.equal(nav.lifeEventSite({...e,farewellEncounter:{step:1,a:{x:12,y:14},b:{x:12,y:16}}}),null);
+ assert.equal(nav.lifeEventSite({...e,farewellEncounter:{step:9,a:{x:18,y:7},b:{x:19,y:7}}}),null);
+ const before=structuredClone(w),route=nav.eventSiteRoute(w,site);assert.deepEqual(w,before);assert.ok(route.path.length>0);
+ assert.deepEqual(JSON.parse(JSON.stringify(route.path)),movePlayer(w,route.destination));assert.deepEqual([w.player.x,w.player.y],[18,7]);
+ assert.equal(nav.eventSiteRoute(w,site).path.length,0);
+});
+test("world event map navigation resolves actual natural farewell, marks location not new NPC position",()=>{
+ const nav=navigationFixture(),w=initialWorld();for(let i=0;i<105;i++)advanceLife(w,1000+i*7000);
+ const event=w.events.find(e=>e.farewellEncounter);assert.equal(event.id,313);const site=nav.lifeEventSite(event);assert.equal(site.x,16);assert.equal(site.y,25);assert.equal(site.name,"月湾码头");assert.equal(site.step,1);
+ assert.equal(w.npcs.find(n=>n.id==="xi").x,12);const route=nav.eventSiteRoute(w,site);assert.ok(route.path.length>0);
+ assert.equal(nav.lifeEventSite({...event,farewellEncounter:undefined}).x,17);
+ const planned=w.events.find(e=>e.eventType==="departure");assert.equal(nav.lifeEventSite(planned),null);
 });

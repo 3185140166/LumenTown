@@ -125,6 +125,30 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
  ).sort((a,b)=>b.event.at-a.event.at||b.event.id-a.event.id);
 }
 
+// Only recorded, actual locations are navigable. Never derive historical
+// positions from a resident's current coordinates or a planned destination.
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","aiAgendaMilestone","landmarkVisited","tourStopRecorded","tourCompleted","natureObserved","postcardDrafted"]);
+function lifeEventSite(e){
+ if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
+ const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;
+ const placeId=social?e.location:EVENT_ACTUAL_PLACES.has(e.eventType)?e.placeId:null;
+ const place=Object.hasOwn(MAP_CONFIG.places,placeId)?MAP_CONFIG.places[placeId]:null;
+ const encounter=social&&(e.farewellEncounter||e.encounter);
+ if(encounter){
+  const {a,b,step}=encounter;
+  if(!Number.isInteger(step)||step<1||step>5||!mapPassable(a?.x,a?.y)||!mapPassable(b?.x,b?.y))return null;
+  const path=mapRoute(a,b);if(!path||path.length>2)return null;
+  const inPlace=place&&Math.abs(a.x-place.x)+Math.abs(a.y-place.y)<=2&&Math.abs(b.x-place.x)+Math.abs(b.y-place.y)<=2;
+  return {eventId:e.id,at:e.at,x:a.x,y:a.y,placeId:inPlace?placeId:null,name:inPlace?place.name:"小镇街道",precision:"真实相遇坐标",step};
+ }
+ if(!place||!mapPassable(place.x,place.y))return null;
+ return {eventId:e.id,at:e.at,x:place.x,y:place.y,placeId,name:place.name,precision:social?"会话记录地标中心":"事件记录地标中心"};
+}
+function eventSiteRoute(w,site){
+ if(!site||!mapPassable(site.x,site.y))return null;
+ const path=mapRoute(w?.player,site);return path===null?null:{path,destination:{x:site.x,y:site.y}};
+}
+
 // Original town directory: links only to gameplay already implemented.
 const PLACE_GUIDES=Object.freeze({
  plaza:{icon:"✦",desc:"小镇的中心，旅人常在这里集合。",services:[["coop","多人点亮星灯","共享世界的每日协作活动"],["players","在线旅行者","查看其他旅行者和公共频道"]]},
