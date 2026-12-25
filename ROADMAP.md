@@ -130,3 +130,5 @@
 - **v0.58.0 实际邮路职业**：参考 [Neighborly](https://github.com/ShiJbey/neighborly) 的职业生命周期、[FSM-CitySim](https://github.com/NicolasCalafiore/FSM-CitySim) 的作息约束。依据14天自然仿真发现邮差固定工位无法完成连续工作，改为实际两个不同日程邮路站点各30分钟，原工资不变，真实工作0→13次，饱腹为零42→1，196项测试及浏览器验证。
 
 - **v0.59.0 咖啡馆顺路代运**：参考 [RTS Logistics](https://github.com/a913cb82/rts-logistics) 的实际仓储与在途库存、[Agora](https://github.com/nicolagheza/Agora) 的库存和需求约束。验证蓝团原有中午路线，不强制额外出行；保留实际面包坊、在途、咖啡馆库存的总量守恒。14天自然仿真原45笔面包坊交易不减，增加12笔咖啡馆交易；199测试及浏览器验证通过。
+
+- **v0.60.0 居民需求与餐食导航**：参考 [The Usual](https://github.com/jkeywo/the-usual-godot) 的居民需求HUD及 [autonomous_world](https://github.com/gddickinson/autonomous_world) 的真实需求提示。原创状态筛选、最新合法路径到互动范围、明确分享，不将需求伪装成任务；201项测试及浏览器完整援助验证通过。下一步优先考虑玩家对社交需求的真实互动。

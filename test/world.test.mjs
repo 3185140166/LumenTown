@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2518,4 +2518,34 @@ test("natural two-week no-detour cafe network conserves inventory and preserves 
  }
  assert.equal(dispatch,12);assert.equal(arrival,12);assert.equal(cafe,12);assert.equal(bakery,45);
  assert.ok(zero<=210&&hungry<=1673&&work>=133&&chat>=140);assert.equal(w.player.coins,30);
+});
+
+test("meal needs board uses actual hunger, daily status and shortest legal route without mutating save",()=>{
+ const w=initialWorld(),[a,b,c,d]=w.npcs;
+ for(const n of w.npcs)n.satiety=90;
+ Object.assign(a,{satiety:10,x:5,y:7,location:"library",destination:null,action:"read"});
+ Object.assign(b,{satiety:45,x:19,y:7,location:"cafe",destination:null,action:"work"});
+ Object.assign(c,{satiety:0,lastTravelerMealDay:Math.floor(w.minute/1440)});
+ Object.assign(d,{satiety:46});
+ w.player.inventory.honeyBread=1;Object.assign(w.player,{x:5,y:7});
+ const before=structuredClone(w),v=mealNeedsBoard(w);
+ assert.deepEqual(w,before);assert.deepEqual(v.residents.map(n=>n.id),[a.id,b.id,c.id]);
+ assert.equal(v.held,1);assert.equal(v.unserved,2);assert.equal(v.eligible,1);
+ assert.equal(v.residents[0].steps,0);assert.equal(v.residents[0].eligible,true);
+ const route=v.residents[1];assert.ok(route.steps>0);assert.equal(pathTo(w.player,route.approach).length,route.steps);
+ assert.ok(Math.abs(route.approach.x-b.x)+Math.abs(route.approach.y-b.y)<=3);
+ assert.equal(v.residents[2].served,true);
+ shareMealAction(w,{npc:a.id,item:"honeyBread"});assert.equal(mealNeedsBoard(w).held,0);
+ assert.ok(!mealNeedsBoard(w).residents.some(n=>n.id===a.id));
+});
+test("needs board never treats a moving or already served resident as eligible, handles absent route and old saves",()=>{
+ const w=initialWorld(),[a,b]=w.npcs;for(const n of w.npcs)delete n.satiety;
+ assert.deepEqual(mealNeedsBoard(w).residents,[]);
+ Object.assign(a,{satiety:25,x:5,y:7,destination:"cafe",action:"walk"});
+ Object.assign(b,{satiety:25,x:0,y:0,destination:null,action:"work"});
+ Object.assign(w.player,{x:5,y:7});w.player.inventory.honeyBread=3;
+ const v=mealNeedsBoard(w);assert.equal(v.eligible,0);
+ assert.equal(v.residents.find(n=>n.id===a.id).stationary,false);assert.equal(v.residents.find(n=>n.id===b.id).steps,null);
+ w.minute+=1440;a.destination=null;a.action="rest";a.lastTravelerMealDay=Math.floor(w.minute/1440)-1;
+ assert.ok(mealNeedsBoard(w).residents.find(n=>n.id===a.id).eligible);
 });

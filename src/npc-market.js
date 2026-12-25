@@ -48,6 +48,17 @@ function shareMealView(w,n){
  return {satiety,held,served,nearby,stationary,gain:Math.min(100-satiety,SATIETY_BREAD_MEAL),eligible:!!n&&satiety<=SATIETY_HUNGRY&&!served&&nearby&&stationary&&held>0};
 }
 
+// A read-only list of actual hungry residents in the selected world's snapshot.
+function mealNeedsBoard(w){
+ const held=shareMealView(w,null).held;
+ const residents=(w?.npcs||[]).filter(n=>residentHungry(n)).map(n=>{
+  const meal=shareMealView(w,n),path=mapRoute(w?.player,n,3);
+  return {id:n.id,name:n.name,role:n.role,x:n.x,y:n.y,location:n.location,destination:n.destination,
+   ...meal,steps:path===null?null:path.length,approach:path?.at(-1)||null};
+ }).sort((a,b)=>Number(a.served)-Number(b.served)||a.satiety-b.satiety||(a.steps??Infinity)-(b.steps??Infinity)||String(a.id).localeCompare(String(b.id)));
+ return {held,residents,unserved:residents.filter(n=>!n.served).length,eligible:residents.filter(n=>n.eligible&&n.steps===0).length};
+}
+
 const NPC_CAFE_RESERVE=3;
 function cafeStockView(w){
  const p=w?.cafeParcel;
