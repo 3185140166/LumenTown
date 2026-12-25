@@ -240,3 +240,5 @@
 - **v0.113.0 月湾香草鱼煲**：参考 [Ethereal 鱼类与烹饪](https://github.com/AntumLuanti/mod-ethereal) 和 [Luanti food](https://github.com/rubenwardy/food) 的跨来源原料配方。原创鲈鱼与东境时令薄荷的料理，连接地图探索、真实捕捞、厨房、饥饿居民援助及长期记忆，复用共享每日限额与存档原子机制、20项图鉴及13项成就。340项测试与隔离浏览器实际全流程通过，0真实API。下一轮优先让居民生活与玩家的供货协作具备新的可观察机制，或者优化大地图导航与探索的必要痛点。
 
 - **v0.114.0 社区料理餐架**：参考 [Variety Matters Stockpile](https://github.com/emipa606/VarietyMattersStockpile) 的有限库存补充及 [LWM Deep Storage](https://github.com/lilwhitemouse/RimWorld-LWM.DeepStorage) 的独立餐食储位理念，原创从玩家真实料理制作到居民自主取餐的资金/库存隔离链路，单份兼容旧面包，同日限额、熟食与面包账本独立、跨日实际消费和私人匿名凭证。342项测试、自然浏览器实际制作→存放→自主取用→刷新。下一轮优先非料理玩法：NPC自主社会生活、探索新互动或任务逻辑，而非连续增加餐食。
+
+- **v0.115.0 星灯职业见闻册**：参考 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的工作时段与所在地点可见性、[NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的实际位置交互。原创十位居民实地职业观察收集，当前真实工位、合法3格、观察时刻职业进度、单次私人记录，不伪称工作完成或改变NPC。345项测试，首日全部十位可观察，实际浏览器三处工位、到达按钮刷新、存档验证。下一轮优先新的自主社会行为、多人协作或探索玩法，避免重复收集列表。

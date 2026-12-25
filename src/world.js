@@ -386,6 +386,18 @@ function libraryTrailAction(w,data){
  p.libraryTrail={records:[...v.records,{...active,returnAt:w.minute,returnEventId:e.id}]};
  return "完成《"+b.title+"》阅读护照 · "+(v.count+1)+"/"+v.total+(v.count+1===v.total?" · 月影读旅人！":"。");
 }
+function professionWitnessAction(w,data){
+ const v=professionWitnessView(w),entry=v.entries.find(r=>r.id===data.npc);
+ if(!entry)throw Error("未知职业观察对象。");
+ if(entry.record)throw Error("这位居民的职业见闻已收录。");
+ if(!entry.active)throw Error("居民尚未在真实职业工位活动，请等合适时机。");
+ if(!entry.near)throw Error("请沿可通行路径走到居民工位3格内。");
+ const n=w.npcs.find(n=>n.id===entry.id),p=PLACES[entry.placeId];
+ const e=event(w,"explore","旅行者在"+p.name+"亲眼见到"+n.name+"正在进行"+entry.label+"，记录职业见闻（当时职业进度 "+entry.minutes+"/60 分钟）。");
+ Object.assign(e,{eventType:"professionWitnessed",npcId:n.id,placeId:entry.placeId,observedX:p.x,observedY:p.y,professionMinutes:entry.minutes});
+ w.player.professionWitness=[...v.records,{npcId:n.id,placeId:entry.placeId,x:p.x,y:p.y,at:w.minute,eventId:e.id,minutes:entry.minutes}];
+ return "已收录"+n.name+"的职业见闻 · "+(v.count+1)+"/"+v.total+(v.count+1===v.total?" · 星灯生活观察家！":"。");
+}
 // Record a real in-game position, weather and clock; no synthetic historical entries.
 function natureAction(w,data){
  const v=natureView(w),s=v.entries.find(s=>s.id===data.id);

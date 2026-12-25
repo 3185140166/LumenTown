@@ -43,6 +43,30 @@ function professionAt(n,spec){
  return !n.destination&&n.location===spec.place&&n.action===spec.action&&n.x===p.x&&n.y===p.y;
 }
 
+// A personal field journal is a witness of the current authoritative work
+// pose, not an inferred career completion, photograph or NPC memory.
+const WITNESS_IDS=Object.freeze(Object.keys(PROFESSIONS).filter(id=>id!=="custom"));
+function professionWitnessHistory(w){
+ const records=[],seen=new Set();
+ for(const r of Array.isArray(w?.player?.professionWitness)?w.player.professionWitness:[]){
+  if(!r||!WITNESS_IDS.includes(r.npcId)||seen.has(r.npcId)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||
+   !Number.isSafeInteger(r.eventId)||r.eventId<=0||![0,30,60].includes(r.minutes))continue;
+  const spec=PROFESSIONS[r.npcId],p=MAP_CONFIG.places[r.placeId];
+  if(!p||(r.npcId==="post"?!POSTAL_STATIONS.includes(r.placeId):r.placeId!==spec.place)||r.x!==p.x||r.y!==p.y)continue;
+  seen.add(r.npcId);records.push({npcId:r.npcId,placeId:r.placeId,x:r.x,y:r.y,at:r.at,eventId:r.eventId,minutes:r.minutes});
+ }
+ return records;
+}
+function professionWitnessView(w){
+ const records=professionWitnessHistory(w),byId=new Map(records.map(r=>[r.npcId,r]));
+ const entries=WITNESS_IDS.map(id=>{
+  const n=w?.npcs?.find(n=>n.id===id),spec=PROFESSIONS[id],record=byId.get(id)||null;
+  const placeId=n&&!n.recovery&&!w.conversation?.participants?.some(p=>p.id===id)?id==="post"?postalStationAt(n):professionAt(n,spec)?spec.place:null:null;
+  const active=!!placeId,point=active?MAP_CONFIG.places[placeId]:null,near=!!point&&landmarkNear(w?.player,placeId);
+  return {id,name:n?.name||CHRONICLE_RESIDENTS[id],label:id==="post"?"邮路与信件":spec.label,icon:spec.icon,record,active,near,placeId:point?placeId:null,minutes:n?professionView(w,n).minutes:0};
+ });
+ return {records,count:records.length,total:WITNESS_IDS.length,entries};
+}
 // Cosmetic state comes from the actual station and the rendered feet,
 // not a model's goal string or a planned destination. No rewards/clock changes.
 function residentActivityVisual(w,n,visual,tile=32){
