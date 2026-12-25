@@ -138,6 +138,17 @@ function aquariumView(w){
  return {entries,count:entries.filter(e=>e.record).length,total:entries.length,contributed:entries.filter(e=>e.mine).length,near:route!==null&&route.length<=3};
 }
 
+// Actual exhibit witnesses are evidence-backed resident memories, not predictions.
+function residentAquariumHistory(w,n){
+ const exhibits=Array.isArray(w?.aquarium)?w.aquarium:[],seen=new Set(),out=[];
+ for(const m of (n?.memory||[]).slice().reverse()){
+  if(m.type!=="aquariumSight"||m.eventId<=0||m.eventId>=1000000000||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||!Number.isSafeInteger(m.at)||m.at>w.minute||!Object.hasOwn(FISH_SPECIES,m.itemId)||seen.has(m.itemId))continue;
+  const e=exhibits.find(e=>e?.item===m.itemId&&Number.isSafeInteger(e.eventId)&&e.eventId>0&&e.eventId<m.eventId&&m.evidenceIds?.length===1&&m.evidenceIds[0]===e.eventId&&Number.isSafeInteger(e.at)&&e.at>=0&&e.at+30<=m.at);
+  if(e){seen.add(m.itemId);out.push({item:m.itemId,at:m.at,eventId:m.eventId,exhibitId:e.eventId})}
+ }
+ return out;
+}
+
 // Small public exchange basket: only actual held goods, no generated stock or
 // participant IDs. Daily action history lives in the individual player save.
 const TRAVELER_BASKET=Object.freeze({x:14,y:10,cap:2,items:Object.freeze(["starberry","sunroot","honeyBread"])});

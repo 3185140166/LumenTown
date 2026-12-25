@@ -302,3 +302,5 @@
 - **v0.144.0 汐舟潮音来信与小聚**：参考 [Mail Framework Mod](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/ContentPackTemplate/mail.json) 的好感条件与一次性邮件机制，原创真实潮音贝赠礼/独立证据保留、第8封来信、实际空闲小聚及特定角色回忆。408项测试，实际浏览器拾贝、赠礼达22、读信、13:30银杏公园小聚+5、回忆刷新。下一轮可扩充生活行为而非连续来信。
 
 - **v0.145.0 夏萤鱼与水族展柜扩展**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的差异化鱼种生态和 [Lookup Anything](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/DataParser.cs) 的鱼种季节/时间条件，原创夏季晴或多云19:00–22:00前限定鱼种、60分钟可收竿、8星币/条、金绿展鱼、五种展柜和22项生活收藏；合法钓点导航、旧捐赠证据保留。409项测试，实际浏览器捕捞捐赠及刷新通过，真实API0次。
+
+- **v0.146.0 居民水族展柜亲眼见闻**：参考 [Generative Agents 的感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的真实近邻事件观察与记忆，原创鱼种真实入驻、停留半小时、匿名公共事件证据、独立5条记忆保留、档案/展柜与规则回忆；不改居民日程与预算。411项测试，浏览器真实玩家捐赠后汐舟自然工作见闻验证。
