@@ -1228,7 +1228,7 @@ document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>setTab(b.datase
 /* Pixel world, all art is drawn locally from original geometric primitives. */
 function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
 function rnd(x,y){let z=(x*92837111+y*689287499)>>>0;z=(z^(z>>>13))*1274126177;return ((z^(z>>>16))>>>0)%1000/1000}
-function sprite(g,x,y,n,scale=2,pose=null){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
+function sprite(g,x,y,n,scale=2,pose=null,activity=null,frame=0){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
 const facing=pose?.facing||"south",side=facing==="east"||facing==="west",back=facing==="north",walking=pose?.step||0;
 rect(g,-7,8,14,2,"#213c36");g.translate(0,-(pose?.lift||0));if(facing==="west")g.scale(-1,1);
 if(n.id==="bai"){rect(g,-10,-4,5,8,accent);rect(g,5,-4,5,8,accent);rect(g,-8,-7,4,4,color);rect(g,4,-7,4,4,color);rect(g,7,3,5,3,color);rect(g,10,1,2,3,accent)}
@@ -1254,7 +1254,50 @@ if(n.id==="hui"){rect(g,-7,-17,13,4,"#96476e");rect(g,-3,-19,9,3,"#ba7195");rect
 if(n.id==="post"){rect(g,-6,-17,12,4,"#edc35d");rect(g,-9,-13,18,3,"#835738");rect(g,-2,-16,4,2,"#fbefd8");rect(g,4,0,3,8,"#8b5834");rect(g,7,1,5,6,"#a96142");rect(g,7,1,5,2,"#e1b16b");if(!back)rect(g,-5,1,7,2,"#faf0cf")}
 if(n.id==="ye"){rect(g,-8,-5,4,10,"#54467e");rect(g,4,-5,4,10,"#54467e");rect(g,-8,-16,16,3,"#574975");rect(g,-4,-19,9,3,"#7a68a4");rect(g,4,-18,3,3,"#f4d88b");rect(g,8,1,3,6,"#a8d5d9")}
 if(isPlayer){rect(g,-8,-13,16,3,accent);rect(g,-6,-16,12,3,color);rect(g,-4,-17,8,2,"#f8e2a3")}
+if(activity)drawResidentProp(g,activity.kind,frame);
 g.restore()}
+// Original small job props, drawn in the foreground at the hands. The
+// two-frame task motion is decorative and never marks a task as completed.
+function drawResidentProp(g,kind,frame){
+ const ink="#3c4642",cream="#f7e7ba",wood="#8f603e",metal="#b8cbd0",green="#76bd74";
+ g.save();g.translate(0,frame?1:0);
+ // Each silhouette is constructed from pixel rectangles, not imported art.
+ switch(kind){
+  case "bai": // open book, turning a page
+   rect(g,-8,-1,16,8,ink);rect(g,-7,-2,7,7,cream);rect(g,1,-2,7,7,"#e6d49c");
+   rect(g,-1,-1,2,6,wood);rect(g,-6,0,4,1,"#9b9477");rect(g,2,1,4,1,"#9b9477");rect(g,frame?3:5,-1,2,5,"#fff5d6");break;
+  case "cheng": // notes and pencil
+   rect(g,-7,-2,13,9,ink);rect(g,-6,-1,10,7,cream);rect(g,-4,1,6,1,"#9d987b");rect(g,-4,3,5,1,"#9d987b");
+   rect(g,4,-4+frame,2,9,"#e3b35c");rect(g,4,5+frame,2,1,ink);break;
+  case "lan": // recipe mixing bowl and spoon
+   rect(g,-8,0,15,6,ink);rect(g,-7,-1,13,5,"#a9dbe2");rect(g,-5,3,9,3,"#5d9aa8");
+   rect(g,-4,0,7,1,cream);rect(g,frame?3:0,-6,2,7,wood);rect(g,frame?2:-1,-2,4,2,"#c99b69");break;
+  case "mi": // dough tray, not a completed loaf
+   rect(g,-8,2,16,5,ink);rect(g,-7,1,14,4,metal);rect(g,-5,-1,10,5,"#d7af78");rect(g,-3,-2,6,2,cream);
+   rect(g,frame?-4:-2,0,7,2,wood);rect(g,frame?2:4,0,3,2,"#ad7b4a");break;
+  case "shi": // small workpiece and spanner
+   rect(g,-7,2,13,5,ink);rect(g,-6,1,10,4,"#758b90");rect(g,-3,2,3,2,"#d4cd9b");
+   rect(g,2,-5+frame,2,8,metal);rect(g,0,-6+frame,6,2,metal);rect(g,0,-7+frame,2,2,ink);rect(g,4,-7+frame,2,2,ink);break;
+  case "qing": // seedlings and soil, not picked fruit
+   rect(g,-7,1,14,6,ink);rect(g,-6,0,12,6,wood);rect(g,-5,0,10,2,"#604730");rect(g,-1,-5,2,7,green);
+   rect(g,-5,-4+frame,5,2,"#97d682");rect(g,1,-5,5,2,green);break;
+  case "xi": // coil of rope and inspection board
+   rect(g,-7,-1,9,8,ink);rect(g,-6,0,7,6,"#d4b57c");rect(g,-5,1,5,4,wood);rect(g,-4,2,3,2,"#d4b57c");
+   rect(g,3,-3+frame,5,8,cream);rect(g,4,-1+frame,3,1,wood);rect(g,4,2+frame,2,1,wood);break;
+  case "ye": // star chart and small telescope
+   rect(g,-8,-1,10,7,ink);rect(g,-7,0,8,5,"#535d9b");rect(g,-5,1,2,2,cream);rect(g,-1,3,1,1,cream);
+   rect(g,2,-4+frame,7,3,metal);rect(g,7,-5+frame,2,5,"#688395");rect(g,3,-1+frame,2,6,wood);break;
+  case "hui": // palette and brush
+   rect(g,-8,0,12,7,ink);rect(g,-7,-1,10,6,cream);rect(g,-5,0,2,2,"#db8295");rect(g,-2,0,2,2,"#80b2d7");rect(g,0,3,2,2,green);
+   rect(g,5,-5+frame,2,8,wood);rect(g,4,-6+frame,3,2,"#e0b482");break;
+  case "post": // sealed letter, no send/receipt implied
+   rect(g,-8,0,15,8,ink);rect(g,-7,-1,13,7,cream);rect(g,-6,0,2,2,wood);rect(g,-4,2,2,1,wood);
+   rect(g,2,0,3,2,wood);rect(g,0,2,2,1,wood);rect(g,-1,3,2,2,"#c77c65");break;
+  default: // hand basket at the market
+   rect(g,-7,1,14,6,ink);rect(g,-6,0,12,6,wood);rect(g,-5,2,10,2,"#c89154");rect(g,-4,-4,8,1,wood);rect(g,-5,-3,2,3,wood);rect(g,3,-3,2,3,wood);
+ }
+ rect(g,-8,2,3,3,"#f2d0b7");rect(g,5,2,3,3,"#f2d0b7");g.restore();
+}
 const LAND_PALETTES={
  spring:{grass:["#619767","#659b69","#5b9163","#689e6d"],leaf:["#275a44","#315e45","#3b8554","#548f5a","#79a962","#386b4a"],tuft:"#4a8358",petal:"#f5d8aa"},
  summer:{grass:["#51945a","#579b5a","#4b8c50","#5a9e5d"],leaf:["#20583a","#276842","#2c8249","#409451","#6ba85a","#245b36"],tuft:"#367946",petal:"#f6df89"},
@@ -1490,11 +1533,11 @@ function currentGreetingIds(w){
  if(w!==greetingWorld){greetingWorld=w;greetingIds=new Set((w?.events||[]).filter(e=>e.at===w.minute&&e.eventType==="neighborGreeting").flatMap(e=>e.participants||[]))}
  return greetingIds;
 }
-function actorLabel(n,x,y){
+function actorLabel(n,x,y,activity=null){
  let el=actorLabels.get(n.id);
  if(!el){el=document.createElement("span");el.className="actor-name";$("mapLabels").append(el);actorLabels.set(n.id,el)}
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
- const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
+ const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":activity?activity.icon+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
@@ -1667,7 +1710,8 @@ all.sort((a,b)=>renderPos[a.id].y-renderPos[b.id].y);for(const n of all){const p
 const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length||p.pose.moving?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale);
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y};
-sprite(ctx,p.x+spread,p.y-3,n,size,p.pose);actorLabel(n,p.x+spread,p.y-size*21-6);drawActorEmote(n,p.x+spread,p.y-size*21-6)}
+const activity=camera.scale>=.65&&!route.length?residentActivityVisual(W,n,p,T):null,pose=activity?{facing:"south",step:0,lift:0}:p.pose;
+sprite(ctx,p.x+spread,p.y-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches));actorLabel(n,p.x+spread,p.y-size*21-6,activity);drawActorEmote(n,p.x+spread,p.y-size*21-6)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}

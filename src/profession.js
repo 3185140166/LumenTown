@@ -43,6 +43,22 @@ function professionAt(n,spec){
  return !n.destination&&n.location===spec.place&&n.action===spec.action&&n.x===p.x&&n.y===p.y;
 }
 
+// Cosmetic state comes from the actual station and the rendered feet,
+// not a model's goal string or a planned destination. No rewards/clock changes.
+function residentActivityVisual(w,n,visual,tile=32){
+ if(!n||!w?.npcs?.some(r=>r.id===n.id)||!visual||visual.pose?.moving||n.destination||n.recovery||
+   w.conversation?.participants?.some(p=>p.id===n.id)||!Number.isFinite(visual.x)||!Number.isFinite(visual.y)||
+   Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1)return null;
+ const spec=professionSpec(n),atJob=n.id==="post"?!!postalStationAt(n):professionAt(n,spec);
+ if(atJob)return {kind:Object.hasOwn(PROFESSIONS,n.id)?n.id:"custom",label:spec.label,icon:spec.icon,professional:true};
+ const p=MAP_CONFIG.places[n.location];
+ if(n.action==="read"&&p&&n.x===p.x&&n.y===p.y)return {kind:"bai",label:"安静阅读",icon:"📖",professional:false};
+ return null;
+}
+function residentActivityFrame(now,offset=0,reduced=false){
+ return reduced||!Number.isFinite(now)?0:Math.floor((now+offset*97)/350)%2;
+}
+
 // Three-day intentions are resident-owned, with progress grounded in distinct
 // actual game days rather than a model's declared success.
 const ASPIRATION_DAYS=3,ASPIRATION_TARGET=2;
