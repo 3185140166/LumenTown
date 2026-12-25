@@ -4261,3 +4261,44 @@ test("public career witness validates current shared revision and keeps receipt 
 
 // The journal must refresh the proximity button when a visible walking animation ends.
 test("career witness panel is refreshed on actual client arrival",()=>{const src=readFileSync("src/client.js","utf8"),start=src.indexOf("if(walking!==wasWalking)"),end=src.indexOf("\n",start);assert.match(src.slice(start,end),/"witness".*includes\(tab\)\)renderPanel\(\)/);});
+
+test("reunions recall exact shared previous conversation after log rotation, without altering natural simulation metrics",()=>{
+ const w=initialWorld(),seen=new Map(),lastByPair=new Map();let seq=0,count=0,rotated=0,stats={};
+ for(let i=0;i<48*28;i++){
+  advanceLife(w,1000+i*7000);
+  for(const e of w.events.filter(e=>e.id>seq)){
+   seen.set(e.id,e);const kind=e.eventType||e.kind;stats[kind]=(stats[kind]||0)+1;
+   if(!e.reunionExchange)continue;
+   count++;const prior=seen.get(e.reunionExchange.priorEventId),ids=[...new Set(e.dialogue.map(l=>l.id))].sort(),key=ids.join("|"),last=lastByPair.get(key);
+   assert.ok(prior&&!prior.reunionExchange);assert.deepEqual([...new Set(prior.dialogue.map(l=>l.id))].sort(),ids);assert.equal(prior.dialogue.length,4);
+   assert.ok(Math.floor(prior.at/1440)<e.reunionExchange.day&&e.at-prior.at<=7*1440+30);
+   if(last){assert.ok(e.reunionExchange.day-last.day>=2);assert.ok(prior.id>last.id);}
+   lastByPair.set(key,{day:e.reunionExchange.day,id:prior.id});
+   assert.equal(e.dialogue.length,4);assert.equal(e.source,"rule");assert.match(e.topicLabel,/上次相遇/);assert.equal(e.evidenceIds[0],prior.id);assert.equal(e.evidenceSnapshots[0].eventId,prior.id);
+   assert.ok(!e.workExchange&&!e.fairExchange&&!e.meetingEventId);if(!w.events.some(r=>r.id===prior.id))rotated++;
+   for(const id of ids){const m=w.npcs.find(n=>n.id===id).memory.find(m=>m.eventId===e.id);assert.equal(m.evidenceSnapshots[0].eventId,prior.id);assert.equal(m.sharedConversation,undefined);}
+  }
+  seq=w.seq;
+ }
+ assert.ok(count>=6&&rotated>=6);assert.deepEqual([stats.professionComplete,stats.npcTrade,stats.homeMeal,stats.social,stats.residentFairVisited],[264,116,251,281,11]);
+});
+test("reunion refuses private, mismatched, current-day, recursive or one-sided memories and protects model/weather sessions",()=>{
+ const make=()=>{const w=initialWorld(),a=w.npcs.find(n=>n.id==="bai"),b=w.npcs.find(n=>n.id==="cheng");w.minute=1440+720;w.turn=56;w.seq=100;
+  for(const n of [a,b])Object.assign(n,{x:12,y:10,location:"plaza",action:"socialize",energy:95});
+  const prior={id:20,at:600,openedAt:540,kind:"social",location:"library",topicLabel:"聊聊月影图书馆",sessionId:"social-2-bai|cheng",dialogue:[a,b,a,b].map(n=>({id:n.id,name:n.name,text:"真实发言",source:"rule",at:560})),text:"一段真实的双向会话"};
+  for(const n of [a,b])remember(n,prior);
+  w.conversation={id:"social-56-bai|cheng",participants:[a,b].map(n=>({id:n.id,name:n.name})),topic:{key:"daily",label:"聊聊今天的生活",evidenceIds:[]},phase:"participating",openedTurn:56,openedAt:w.minute,expiresTurn:58,location:"plaza",locationLabel:"星灯广场",dialogue:[a,b].map(n=>({id:n.id,name:n.name,text:"你好",source:"rule",at:w.minute}))};
+  const plans=w.npcs.map(n=>({id:n.id,destination:n.location,action:"socialize",goal:"聊天"}));return {w,a,b,plans};};
+ for(const change of [
+  f=>f.b.memory=f.b.memory.filter(m=>m.eventId!==20),
+  f=>f.b.memory.find(m=>m.eventId===20).sourceSnapshot.text="不一致",
+  f=>{for(const n of [f.a,f.b]){const m=n.memory.find(m=>m.eventId===20);m.eventId=1000000001;m.sourceSnapshot.eventId=m.eventId}},
+  f=>{for(const n of [f.a,f.b]){const m=n.memory.find(m=>m.eventId===20);m.at=1440+600;m.sourceSnapshot.at=m.at}},
+  f=>{for(const n of [f.a,f.b])delete n.memory.find(m=>m.eventId===20).sharedConversation},
+  f=>f.w.conversation.dialogue[0].source="ai",
+  f=>f.w.conversation.topic.weather="rain",
+  f=>f.w.conversation.meetingEventId=5,
+  f=>f.w.socialHistory={"bai|cheng":{reunionDay:0,reunionEventId:20}}
+ ]){const f=make();change(f);advance(f.w,f.plans,"rule");assert.equal(f.w.conversation?.reunionExchange,undefined);}
+ const f=make();advance(f.w,f.plans,"rule");assert.equal(f.w.conversation.reunionExchange.snapshot.eventId,20);assert.match(f.w.conversation.dialogue[2].text,/第1天.*月影图书馆/);assert.deepEqual(f.w.conversation.topic.evidenceIds,[20]);
+});

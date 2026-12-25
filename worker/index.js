@@ -1290,6 +1290,17 @@ function retainMemory(records){
  return scopes.flatMap(scope=>Object.keys(MEMORY_LIMITS).flatMap(t=>scope[t].sort(memoryOrder).slice(-MEMORY_LIMITS[t]))).sort(memoryOrder);
 }
 function eventSnapshot(e){return {eventId:e.id,at:e.at,text:sText(e.text,220)}}
+// A non-recursive, public resident-to-resident conversation fact survives
+// rotating world logs in both participants' bounded session memory.
+function sharedConversationFact(e){
+ if(!e||e.kind!=="social"||e.reunionExchange||!Number.isSafeInteger(e.id)||e.id<=0||e.id>=MEMORY_PERSONAL_EVENT_BASE||
+  !Number.isSafeInteger(e.at)||!Number.isSafeInteger(e.openedAt)||e.openedAt<0||e.openedAt>e.at||
+  !Array.isArray(e.dialogue)||e.dialogue.length!==4||typeof e.sessionId!=="string"||typeof e.topicLabel!=="string")return null;
+ const ids=[...new Set(e.dialogue.map(l=>l.id))].sort();
+ if(ids.length!==2||!ids.every(id=>typeof id==="string"&&e.dialogue.filter(l=>l.id===id&&typeof l.text==="string"&&l.text.trim()).length===2)||
+   !e.sessionId.startsWith("social-")||!e.sessionId.endsWith("-"+ids.join("|"))||e.location!==null&&!Object.hasOwn(PLACES,e.location))return null;
+ return {ids,placeId:e.location,openedAt:e.openedAt,topic:sText(e.topicLabel,36)};
+}
 function remember(n,e,summary){
  if(n.memory.some(m=>m.eventId===e.id))return;
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
@@ -1335,6 +1346,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e),...(e.fairExchange?{evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots}: {})});
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
+  const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
  }else if(e.eventType==="playerChat")m.type="playerChat";
  else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});
  n.memory=retainMemory([...n.memory,m]);
@@ -2478,6 +2490,34 @@ function workExchangeCandidate(w,session,a,b){
  return {day,records,lines:[{id:first.id,text:"说到今天，我已经完成了"+first.label+"，想和你分享一下。"},
   {id:other.id,text:second?"我也完成了今天的"+second.label+"！辛苦啦。":"辛苦啦！忙完工作也记得好好休息。"}]};
 }
+// The next naturally occurring conversation can recall a previous exchange
+// if both residents retain the exact, independent public conversation memory.
+// Do not use private player chat, open sessions, recursive recollections or
+// unstructured guesses about historical place/topic.
+function reunionExchangeCandidate(w,session,a,b){
+ const day=Math.floor(w.minute/1440),key=pairKey(a.id,b.id),history=w.socialHistory?.[key];
+ if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||
+   session.dialogue.some(l=>l.source!=="rule")||Number.isSafeInteger(history?.reunionDay)&&day-history.reunionDay<2)return null;
+ const ids=[a.id,b.id].sort();
+ const valid=(m)=>m?.type==="chat"&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&
+  m.eventId>(history?.reunionEventId??0)&&Number.isSafeInteger(m.at)&&m.at<session.openedAt&&Math.floor(m.at/1440)<day&&w.minute-m.at<=7*1440&&
+  m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot.at===m.at&&typeof m.sourceSnapshot.text==="string"&&
+  typeof m.sessionId==="string"&&m.sessionId.endsWith("-"+key);
+ for(const m of a.memory.filter(valid).sort((x,y)=>y.at-x.at||y.eventId-x.eventId)){
+  const other=b.memory.find(q=>valid(q)&&q.eventId===m.eventId&&q.at===m.at&&q.sessionId===m.sessionId&&q.sourceSnapshot.text===m.sourceSnapshot.text);
+  if(!other)continue;
+  const old=w.events.find(e=>e.id===m.eventId&&e.at===m.at&&e.sessionId===m.sessionId);
+  if(old&&eventSnapshot(old).text!==m.sourceSnapshot.text)continue;
+  const f=old?sharedConversationFact(old):m.sharedConversation,g=old?f:other.sharedConversation;
+  if(!f||!g||!Array.isArray(f.ids)||!Array.isArray(g.ids)||f.ids.join("|")!==ids.join("|")||g.ids.join("|")!==ids.join("|")||
+    f.placeId!==g.placeId||f.openedAt!==g.openedAt||f.topic!==g.topic||!Number.isSafeInteger(f.openedAt)||f.openedAt<0||f.openedAt>m.at||
+    f.placeId!==null&&!Object.hasOwn(PLACES,f.placeId)||typeof f.topic!=="string"||!f.topic.trim())continue;
+  const where=f.placeId?PLACES[f.placeId].name:"小镇街道",priorDay=Math.floor(f.openedAt/1440)+1;
+  return {day,snapshot:m.sourceSnapshot,lines:[{id:a.id,text:"还记得第"+priorDay+"天我们在"+where+"的交流吗？"},
+    {id:b.id,text:"记得！那次聊的是"+sText(f.topic.replace(/^聊聊/,""),26)+"。很高兴今天又见到你。"}]};
+ }
+ return null;
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
@@ -2491,6 +2531,13 @@ function followUp(session,a,b,w){
   topic.label=topic.key==="daily"?"聊聊今日工作":topic.label+" · 今日工作";
   topic.evidenceIds=[...new Set([...work.records.map(r=>r.eventId),...topic.evidenceIds])].slice(0,3);
   return work.lines;
+ }
+ const reunion=reunionExchangeCandidate(w,session,a,b);
+ if(reunion){
+  session.reunionExchange={day:reunion.day,snapshot:reunion.snapshot};
+  topic.label=topic.key==="daily"?"聊聊上次相遇":topic.label+" · 上次相遇";
+  topic.evidenceIds=[...new Set([reunion.snapshot.eventId,...topic.evidenceIds])].slice(0,3);
+  return reunion.lines;
  }
  if(topic.weather==="rain"||topic.weather==="snow"){
   const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
@@ -2531,12 +2578,18 @@ function closeConversation(w,reason){
   e.workExchange={day:session.workExchange.day};
   e.evidenceSnapshots=[...snapshots,...e.evidenceSnapshots.filter(x=>!snapshots.some(r=>r.eventId===x.eventId))].slice(0,3);
  }
+ if(session.reunionExchange){
+  const snapshot=session.reunionExchange.snapshot;
+  e.reunionExchange={day:session.reunionExchange.day,priorEventId:snapshot.eventId};
+  e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
+ }
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
  const weatherDay=Number.isSafeInteger(session.topic.weatherDay)?session.topic.weatherDay:w.socialHistory?.[key]?.weatherDay;
  const workDay=session.workExchange?.day??w.socialHistory?.[key]?.workDay;
- w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics,...(Number.isSafeInteger(weatherDay)?{weatherDay}:{}),...(Number.isSafeInteger(workDay)?{workDay}:{})}};
+ const reunionDay=session.reunionExchange?.day??w.socialHistory?.[key]?.reunionDay,reunionEventId=session.reunionExchange?.snapshot.eventId??w.socialHistory?.[key]?.reunionEventId;
+ w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics,...(Number.isSafeInteger(weatherDay)?{weatherDay}:{}),...(Number.isSafeInteger(workDay)?{workDay}:{}),...(Number.isSafeInteger(reunionDay)&&Number.isSafeInteger(reunionEventId)?{reunionDay,reunionEventId}:{})}};
  for(const p of session.participants){
   const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);
   if(!n||!other)continue;

@@ -38,6 +38,17 @@ function retainMemory(records){
  return scopes.flatMap(scope=>Object.keys(MEMORY_LIMITS).flatMap(t=>scope[t].sort(memoryOrder).slice(-MEMORY_LIMITS[t]))).sort(memoryOrder);
 }
 function eventSnapshot(e){return {eventId:e.id,at:e.at,text:sText(e.text,220)}}
+// A non-recursive, public resident-to-resident conversation fact survives
+// rotating world logs in both participants' bounded session memory.
+function sharedConversationFact(e){
+ if(!e||e.kind!=="social"||e.reunionExchange||!Number.isSafeInteger(e.id)||e.id<=0||e.id>=MEMORY_PERSONAL_EVENT_BASE||
+  !Number.isSafeInteger(e.at)||!Number.isSafeInteger(e.openedAt)||e.openedAt<0||e.openedAt>e.at||
+  !Array.isArray(e.dialogue)||e.dialogue.length!==4||typeof e.sessionId!=="string"||typeof e.topicLabel!=="string")return null;
+ const ids=[...new Set(e.dialogue.map(l=>l.id))].sort();
+ if(ids.length!==2||!ids.every(id=>typeof id==="string"&&e.dialogue.filter(l=>l.id===id&&typeof l.text==="string"&&l.text.trim()).length===2)||
+   !e.sessionId.startsWith("social-")||!e.sessionId.endsWith("-"+ids.join("|"))||e.location!==null&&!Object.hasOwn(PLACES,e.location))return null;
+ return {ids,placeId:e.location,openedAt:e.openedAt,topic:sText(e.topicLabel,36)};
+}
 function remember(n,e,summary){
  if(n.memory.some(m=>m.eventId===e.id))return;
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
@@ -83,6 +94,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e),...(e.fairExchange?{evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots}: {})});
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
+  const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
  }else if(e.eventType==="playerChat")m.type="playerChat";
  else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});
  n.memory=retainMemory([...n.memory,m]);

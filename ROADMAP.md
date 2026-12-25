@@ -242,3 +242,5 @@
 - **v0.114.0 社区料理餐架**：参考 [Variety Matters Stockpile](https://github.com/emipa606/VarietyMattersStockpile) 的有限库存补充及 [LWM Deep Storage](https://github.com/lilwhitemouse/RimWorld-LWM.DeepStorage) 的独立餐食储位理念，原创从玩家真实料理制作到居民自主取餐的资金/库存隔离链路，单份兼容旧面包，同日限额、熟食与面包账本独立、跨日实际消费和私人匿名凭证。342项测试、自然浏览器实际制作→存放→自主取用→刷新。下一轮优先非料理玩法：NPC自主社会生活、探索新互动或任务逻辑，而非连续增加餐食。
 
 - **v0.115.0 星灯职业见闻册**：参考 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的工作时段与所在地点可见性、[NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的实际位置交互。原创十位居民实地职业观察收集，当前真实工位、合法3格、观察时刻职业进度、单次私人记录，不伪称工作完成或改变NPC。345项测试，首日全部十位可观察，实际浏览器三处工位、到达按钮刷新、存档验证。下一轮优先新的自主社会行为、多人协作或探索玩法，避免重复收集列表。
+
+- **v0.116.0 居民重逢与共同回忆**：参考 [AI Town 会话检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创双方一致的已完成四句公共会话证据、7日范围、按对间隔2日及单调来源去重，不递归回忆，不泄露私人聊天；有界长期记忆保存实际地点与话题。347项测试，28日8次原日志已轮转的回忆、原模拟指标不变，浏览器自然重逢与原始证据回读通过。下一轮优先扩展多人共同活动、地图探索或新 NPC 实际自主行为，不再重复增加类似对话模板。
