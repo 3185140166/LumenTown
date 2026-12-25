@@ -1,7 +1,60 @@
 // Navigation is read-only until the player explicitly chooses to walk.
 // Targets derive solely from this account's current world view.
+// Both the task map and the explicit navigation action use the same guide.
+// The server checks *walkable* proximity for these chapters, not merely
+// Manhattan distance. Reverse expansion marks exactly the legal interactable
+// cells, then the normal grid search finds the shortest path to that set.
+function mapLegalRadiusRoute(from,to,radius=3){
+ if(!mapPassable(from?.x,from?.y)||!mapPassable(to?.x,to?.y)||!Number.isInteger(radius)||radius<0||radius>3)return null;
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1]],key=(p)=>p.x+","+p.y,allowed=new Set([key(to)]),inner=[{x:to.x,y:to.y,d:0}];
+ for(let i=0;i<inner.length;i++){const p=inner[i];if(p.d>=radius)continue;for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy,d:p.d+1},k=key(n);if(mapPassable(n.x,n.y)&&!allowed.has(k)){allowed.add(k);inner.push(n)}}}
+ const queue=[{x:from.x,y:from.y,path:[]}],seen=new Set([key(from)]);
+ for(let i=0;i<queue.length;i++){const p=queue[i];if(allowed.has(key(p)))return p.path;for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy},k=key(n);if(mapPassable(n.x,n.y)&&!seen.has(k)){seen.add(k);queue.push({...n,path:[...p.path,n]})}}}
+ return null;
+}
+function advancedStoryGuide(w,track){
+ if(!w?.player||!["postcard","home"].includes(track))return null;
+ const target=(id,p,label,tab)=>({target:{kind:track,id,x:p.x,y:p.y,label,name:p.name||"我的田地",radius:3,legal:true,tab}});
+ const place=(id,label,tab)=>target(id,MAP_CONFIG.places[id],label,tab);
+ const farm=label=>target("farm",FARM,label,"farm");
+ const resident=(id,label)=>{const n=w.npcs.find(n=>n.id===id);return n&&mapPassable(n.x,n.y)?target(n.id,n,label,"people"):null};
+ const wait=(label,detail,tab)=>({wait:{label,detail,tab}});
+ if(track==="postcard"){
+  const v=postcardView(w);if(!v||v.status==="complete")return null;
+  if(v.status==="available"||v.status==="drafted")return resident(v.npc,v.status==="available"?"找绘溪接取明信片故事":"找绘溪分享风景明信片");
+  if(v.records.length>=2)return place(v.place,"去彩云画室选择两页风景","quests");
+  // Only a currently possible and still undiscovered observation gets a waypoint.
+  const choices=natureView(w).entries.filter(s=>s.available&&!s.record).map(s=>({s,path:mapLegalRadiusRoute(w.player,MAP_CONFIG.places[s.place],3)})).filter(r=>r.path!==null).sort((a,b)=>a.path.length-b.path.length||a.s.id.localeCompare(b.s.id));
+  if(!choices.length)return wait("明信片 · 等待观察条件","已收录 "+v.records.length+"/2 页；当前无可记录的新景象，查看手册中的天气与时段。","nature");
+  const s=choices[0].s;return place(s.place,"记录"+s.title+" · "+s.name,"nature");
+ }
+ const v=homeStoryView(w),h=houseView(w),bag=w.player.inventory||{};
+ if(!v||v.status==="complete")return null;
+ if(v.status==="available")return resident(v.npc,"找砾石接取暖心小屋故事");
+ if(v.status==="brewed"){
+  if(v.held>0)return resident(v.npc,"找砾石交付星莓茶");
+  if(h.chestPlaced&&h.storage.starberryTea>0)return place("cottage","回小屋取出星莓茶","house");
+  if(!bag.starberry&&h.chestPlaced&&h.storage.starberry>0)return place("cottage","回小屋取出星莓","house");
+  if(!bag.starberry)return farm("去农田准备星莓");
+  return h.stovePlaced?place("cottage","回小屋补泡星莓茶","house"):place("tea","去林间茶亭补泡星莓茶","bag");
+ }
+ const missing=["chest","stove"].filter(id=>!h.owned[id]);
+ if(missing.length){
+  const need=missing.map(id=>FURNITURE[id].name).join("与"),minimum=Math.min(...missing.map(id=>FURNITURE[id].price));
+  if(w.player.coins>=minimum)return place("workshop","去齿轮工坊购买"+need,"house");
+  const sellable=Object.keys(bag).filter(id=>bag[id]>0&&Object.hasOwn(ITEMS,id)&&ITEMS[id].sellPrice);
+  if(sellable.length)return place("market","去晨曦集市出售收成攒星币",sellable.some(id=>Object.hasOwn(CROPS,id))?"farm":"fish");
+  return wait("暖心小屋 · 星币不足","下一件家具至少需 "+minimum+" 星币，当前 "+w.player.coins+"；先完成生活委托或出售物品。","quests");
+ }
+ if(!h.chestPlaced||!h.stovePlaced)return place("cottage","回小屋摆放储藏箱与暖炉","house");
+ if(h.storage.starberry>0&&!bag.starberry)return place("cottage","回小屋取出星莓","house");
+ if((bag.starberryTea||0)>=ITEMS.starberryTea.max)return place("cottage","回小屋腾出星莓茶背包空间","house");
+ if(!bag.starberry)return farm("去农田准备星莓");
+ return place("cottage","回小屋冲泡星莓茶","house");
+}
 function questTarget(w,track){
  if(!w?.player)return null;
+ if(["postcard","home"].includes(track))return advancedStoryGuide(w,track)?.target||null;
  if(track==="book"){
   const q=w.quest;if(!q||!["available","accepted"].includes(q.status))return null;
   const n=w.npcs.find(n=>n.id===(q.status==="available"?q.from:q.to));
@@ -32,7 +85,7 @@ function questTarget(w,track){
 }
 function questRoute(w,track){
  const target=questTarget(w,track);if(!target)return null;
- const path=mapRoute(w.player,target,target.radius);
+ const path=target.legal?mapLegalRadiusRoute(w.player,target,target.radius):mapRoute(w.player,target,target.radius);
  return {target,path,destination:path?.length?path.at(-1):{x:w.player.x,y:w.player.y}};
 }
 function visualTravel(player,pixels,remaining,keyActive,tileSize=32){

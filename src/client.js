@@ -60,16 +60,17 @@ function renderPlayerPanel(){
  if(log.renderedHTML!==messages){log.renderedHTML=messages;const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<40;log.innerHTML=messages;if(nearBottom)log.scrollTop=log.scrollHeight}
 }
 
-function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","off"].includes(s)?s:"book"}catch{return "book"}}
-let trackedQuest=loadQuestTracking(),navCache=null,navKey="",wasWalking=false;
+function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","postcard","home","off"].includes(s)?s:"book"}catch{return "book"}}
+let trackedQuest=loadQuestTracking(),navCache=null,navKey="",wasWalking=false,guideWorld=null,guideCache=new Map();
+function currentQuestGuide(id){if(W!==guideWorld){guideWorld=W;guideCache=new Map()}if(!guideCache.has(id))guideCache.set(id,["postcard","home"].includes(id)?advancedStoryGuide(W,id):{target:questTarget(W,id)});return guideCache.get(id)}
 function playerTraveling(){return visualTravel(W?.player,renderPos.player,(walkRoutes.player||[]).length,!!keyPosition||keyboardSending,T)}
-function navigation(){if(!W)return null;const target=questTarget(W,trackedQuest);const k=target?[trackedQuest,W.player.x,W.player.y,target.x,target.y,target.label].join("|"):"none";if(k!==navKey){navKey=k;navCache=questRoute(W,trackedQuest)}return navCache}
+function navigation(){if(!W)return null;const target=currentQuestGuide(trackedQuest)?.target;const k=target?[trackedQuest,W.player.x,W.player.y,target.x,target.y,target.label].join("|"):"none";if(k!==navKey){navKey=k;navCache=questRoute(W,trackedQuest)}return navCache}
 function trackQuest(id){trackedQuest=id;navKey="";try{sessionStorage.setItem("lumen-track-"+worldMode,id)}catch{}updateNavigation();if(tab==="quests")renderPanel()}
-function questTrackButton(id){return '<button data-track-quest="'+id+'" aria-pressed="'+(trackedQuest===id)+'" class="'+(trackedQuest===id?"active":"")+'">'+(trackedQuest===id?"正在追踪":"地图追踪")+'</button>'}
-function openTrackedObjective(){const t=questTarget(W,trackedQuest);if(t?.kind==="book"){selected=t.id;draft="";setTab("people")}else if(t)setTab("quests")}
+function questTrackButton(id){return '<button data-track-quest="'+id+'"'+(id==="home"?' aria-label="追踪砾石故事"':id==="postcard"?' aria-label="追踪绘溪故事"':"")+' aria-pressed="'+(trackedQuest===id)+'" class="'+(trackedQuest===id?"active":"")+'">'+(trackedQuest===id?"正在追踪":"地图追踪")+'</button>'}
+function openTrackedObjective(){const guide=currentQuestGuide(trackedQuest),t=guide?.target;if(t?.kind==="book"||t?.tab==="people"){selected=t.id;draft="";setTab("people")}else if(t)setTab(t.tab||"quests");else if(guide?.wait)setTab(guide.wait.tab)}
 async function goTracked(){
  if(!W||busy||keyPosition||playerTraveling())return;
- const nav=navigation();if(!nav||!nav.path)return;
+ const nav=navigation();if(!nav||!nav.path){if(currentQuestGuide(trackedQuest)?.wait)openTrackedObjective();return}
  openTrackedObjective();
  if(!nav.path.length){show("已在任务目标附近");return}
  if(mapView==="resident")setView("follow");
@@ -489,14 +490,14 @@ function postcardQuestHTML(){
  const choices=v.status==="accepted"?'<p><b>选择两张风景 · '+selected.length+'/2</b>（已收录 '+v.records.length+' 种，不消耗观察记录）</p><div class="passport-list">'+(v.records.length?v.records.map(s=>'<button class="place-resident" data-postcard-note="'+s.id+'" aria-pressed="'+selected.includes(s.id)+'" '+(disabled||!selected.includes(s.id)&&selected.length>=2?"disabled":"")+'><span>'+s.icon+' '+esc(s.title)+' · '+esc(s.name)+'</span><small>'+esc(dt(s.record.at))+' · #'+s.record.eventId+(selected.includes(s.id)?" · ✓ 已选":"")+'</small></button>').join(""):'<div class="empty">还没有收录自然景象。前往自然观察手册，按天气和时间到访。</div>')+'</div>':"";
  const artwork=v.selected.length===2?'<div class="story-journal"><b>🎨 小镇风景明信片</b><div class="passport-list">'+v.selected.map(s=>'<div class="place-resident"><b>'+s.icon+' '+esc(s.title)+'</b><small>'+esc(s.name)+' · '+esc(dt(s.record.at))+' · #'+s.record.eventId+'</small></div>').join("")+'</div><small>'+(v.status==="complete"?"已赠给绘溪 · 真实故事完成事件 #"+v.completionEventId:"已制作 · 待向绘溪分享")+'</small></div>':"";
  const find='<button data-postcard-go="npc" '+(disabled||nearNPC?"disabled":"")+'>前往绘溪当前地点</button>';
- const buttons=v.status==="available"?find+'<button class="primary" data-postcard-act="accept" '+(disabled||!nearNPC?"disabled":"")+'>接取绘溪的故事</button>':v.status==="accepted"?'<button data-collection-tab="nature">打开自然观察手册</button><button data-guide-go="atelier" '+(disabled||nearStation?"disabled":"")+'>前往 彩云画室</button><button class="primary" data-postcard-act="draft" '+(disabled||!nearStation||selected.length!==2?"disabled":"")+'>制作风景明信片</button>':v.status==="drafted"?find+'<button class="primary" data-postcard-act="finish" '+(disabled||!nearNPC?"disabled":"")+'>向绘溪分享明信片</button>':'<span class="pill">✓ 已完成一次性章节</span>';
- return '<section class="quest story-card"><div class="row"><span class="eyebrow">居民专属故事 · 第二章</span><span class="pill">'+(["待接取","进行中","待回访","已归档"][at])+'</span></div><h3 class="quest-title">🎨 '+esc(v.title)+'</h3><p>'+esc(v.opening)+'</p><ol>'+steps.map((step,i)=>'<li class="'+(at>i?"tour-done":"")+'">'+(at>i?"✓ ":"")+esc(step)+'</li>').join("")+'</ol><p>绘溪：'+esc(n?npcLocation(n):"未知")+'<br>奖励 '+v.reward+' 星币、好感 +'+v.relation+'</p>'+choices+artwork+'<div class="actions">'+buttons+'</div><p class="tiny">不受午夜限制，每个角色仅可完成一次；只有真实观察和实际回访才可完成。</p></section>';
+ const buttons=v.status==="available"?find+'<button class="primary" data-postcard-act="accept" '+(disabled||!nearNPC?"disabled":"")+'>接取绘溪的故事</button>':v.status==="accepted"?'<button data-collection-tab="nature">打开自然观察手册</button><button data-advanced-go="postcard" '+(disabled?"disabled":"")+'>前往当前明信片目标</button><button class="primary" data-postcard-act="draft" '+(disabled||!nearStation||selected.length!==2?"disabled":"")+'>制作风景明信片</button>':v.status==="drafted"?find+'<button class="primary" data-postcard-act="finish" '+(disabled||!nearNPC?"disabled":"")+'>向绘溪分享明信片</button>':'<span class="pill">✓ 已完成一次性章节</span>';
+ return '<section class="quest story-card"><div class="row"><span class="eyebrow">居民专属故事 · 第二章</span><span class="pill">'+(["待接取","进行中","待回访","已归档"][at])+'</span></div><h3 class="quest-title">🎨 '+esc(v.title)+'</h3><p>'+esc(v.opening)+'</p><ol>'+steps.map((step,i)=>'<li class="'+(at>i?"tour-done":"")+'">'+(at>i?"✓ ":"")+esc(step)+'</li>').join("")+'</ol><p>绘溪：'+esc(n?npcLocation(n):"未知")+'<br>奖励 '+v.reward+' 星币、好感 +'+v.relation+'</p>'+choices+artwork+'<div class="actions">'+(v.status!=="complete"?questTrackButton("postcard"):"")+buttons+'</div><p class="tiny">不受午夜限制，每个角色仅可完成一次；只有真实观察和实际回访才可完成。</p></section>';
 }
 function homeStoryQuestHTML(){
  const v=homeStoryView(W),n=W.npcs.find(n=>n.id===v.npc),disabled=busy||playerTraveling(),nearNPC=n&&postcardNear(W,n)&&!disabled,at=["available","accepted","brewed","complete"].indexOf(v.status);
- const find='<button data-home-story-go '+(disabled||nearNPC?"disabled":"")+'>前往砾石当前地点</button>';
- const buttons=v.status==="available"?find+'<button class="primary" data-home-story-act="accept" '+(nearNPC?"":"disabled")+'>接取砾石的故事</button>':v.status==="accepted"?'<button data-collection-tab="house">打开小屋布置</button><button data-open-kitchen>打开暖炉料理台</button><button data-open-farm>种植星莓</button>':v.status==="brewed"?find+'<button class="primary" data-home-story-act="finish" '+(nearNPC&&v.held>0?"":"disabled")+'>交付星莓茶并领取家园认证</button>':'<span class="pill">✓ 已获得家园认证</span>';
- return '<section class="quest story-card"><div class="row"><span class="eyebrow">居民专属故事 · 第三章</span><span class="pill">'+["待接取","进行中","待回访","已归档"][at]+'</span></div><h3 class="quest-title">🏠 '+esc(v.title)+'</h3><p>'+esc(v.opening)+'</p><ol>'+["找到砾石接取故事","摆好储藏箱和暖炉，在小屋冲泡一杯星莓茶","回访砾石，交付一份茶"].map((t,i)=>'<li class="'+(at>i?"tour-done":"")+'">'+(at>i?"✓ ":"")+esc(t)+'</li>').join("")+'</ol><p>储藏箱：'+(v.chestPlaced?"已摆放":"未摆放")+' · 暖炉：'+(v.stovePlaced?"已摆放":"未摆放")+'<br>背包星莓茶 ×'+v.held+' · 奖励 '+v.reward+' 星币、好感 +'+v.relation+'</p>'+(v.craftEventId?'<div class="story-journal"><b>在家冲泡证据 #'+v.craftEventId+'</b><small>'+esc(dt(v.brewedAt))+'</small>'+(v.completionEventId?'<p>🏅 齿轮工坊家园认证 · #'+v.completionEventId+'</p>':"")+'</div>':"")+'<div class="actions">'+buttons+'</div><p class="tiny">制作发生时必须实际摆好两件家具，先接取再在家泡茶；公共茶亭的茶不算制作进度。不受午夜限制，个人仅完成一次。</p></section>';
+ const find='<button data-home-story-go '+(disabled||nearNPC&&!(v.status==="brewed"&&v.held<1)?"disabled":"")+'>'+(v.status==="brewed"&&v.held<1?"前往准备星莓茶":"前往砾石当前地点")+'</button>';
+ const buttons=v.status==="available"?find+'<button class="primary" data-home-story-act="accept" '+(nearNPC?"":"disabled")+'>接取砾石的故事</button>':v.status==="accepted"?'<button data-advanced-go="home" '+(disabled?"disabled":"")+'>前往当前家园目标</button><button data-collection-tab="house">打开小屋布置</button><button data-open-kitchen>打开暖炉料理台</button><button data-open-farm>种植星莓</button>':v.status==="brewed"?find+'<button class="primary" data-home-story-act="finish" '+(nearNPC&&v.held>0?"":"disabled")+'>交付星莓茶并领取家园认证</button>':'<span class="pill">✓ 已获得家园认证</span>';
+ return '<section class="quest story-card"><div class="row"><span class="eyebrow">居民专属故事 · 第三章</span><span class="pill">'+["待接取","进行中","待回访","已归档"][at]+'</span></div><h3 class="quest-title">🏠 '+esc(v.title)+'</h3><p>'+esc(v.opening)+'</p><ol>'+["找到砾石接取故事","摆好储藏箱和暖炉，在小屋冲泡一杯星莓茶","回访砾石，交付一份茶"].map((t,i)=>'<li class="'+(at>i?"tour-done":"")+'">'+(at>i?"✓ ":"")+esc(t)+'</li>').join("")+'</ol><p>储藏箱：'+(v.chestPlaced?"已摆放":"未摆放")+' · 暖炉：'+(v.stovePlaced?"已摆放":"未摆放")+'<br>背包星莓茶 ×'+v.held+' · 奖励 '+v.reward+' 星币、好感 +'+v.relation+'</p>'+(v.craftEventId?'<div class="story-journal"><b>在家冲泡证据 #'+v.craftEventId+'</b><small>'+esc(dt(v.brewedAt))+'</small>'+(v.completionEventId?'<p>🏅 齿轮工坊家园认证 · #'+v.completionEventId+'</p>':"")+'</div>':"")+'<div class="actions">'+(v.status!=="complete"?questTrackButton("home"):"")+buttons+'</div><p class="tiny">制作发生时必须实际摆好两件家具，先接取再在家泡茶；公共茶亭的茶不算制作进度。不受午夜限制，个人仅完成一次。</p></section>';
 }
 function storyResidentHTML(n){
  if(n.id===HOME_STORY.npc){const v=homeStoryView(W),nearNPC=postcardNear(W,n)&&!busy&&!playerTraveling();return '<div class="actions"><button data-open-quests>查看砾石的暖心小屋</button>'+(v.status==="available"?'<button class="primary" data-home-story-act="accept" '+(nearNPC?"":"disabled")+'>接取砾石的故事</button>':v.status==="brewed"?'<button class="primary" data-home-story-act="finish" '+(nearNPC&&v.held>0?"":"disabled")+'>交付星莓茶并领取家园认证</button>':"")+'</div>';}
@@ -702,10 +703,11 @@ document.querySelectorAll("[data-farm-go]").forEach(b=>b.onclick=()=>goFarm(b.da
 document.querySelectorAll("[data-farm-action]").forEach(b=>b.onclick=()=>act("farm",{operation:b.dataset.farmAction,item:b.dataset.item}));
 document.querySelectorAll("[data-daily-action]").forEach(b=>b.onclick=()=>act("daily",{operation:b.dataset.dailyAction,day:Number(b.dataset.day),id:b.dataset.request}));
 document.querySelectorAll("[data-postcard-note]").forEach(b=>b.onclick=()=>{const id=b.dataset.postcardNote,ids=postcardSelections[worldMode];if(ids.includes(id))postcardSelections[worldMode]=ids.filter(x=>x!==id);else if(ids.length<2)postcardSelections[worldMode]=[...ids,id];renderPanel()});
+document.querySelectorAll("[data-advanced-go]").forEach(b=>b.onclick=()=>{trackQuest(b.dataset.advancedGo);goTracked()});
 document.querySelectorAll("[data-home-story-act]").forEach(b=>b.onclick=()=>act("story",{operation:b.dataset.homeStoryAct,id:HOME_STORY.id}));
-document.querySelectorAll("[data-home-story-go]").forEach(b=>b.onclick=()=>{const n=W.npcs.find(n=>n.id===HOME_STORY.npc);if(n&&!busy&&!playerTraveling()){setView("follow");act("move",{x:n.x,y:n.y})}});
+document.querySelectorAll("[data-home-story-go]").forEach(b=>b.onclick=()=>{trackQuest("home");goTracked()});
 document.querySelectorAll("[data-postcard-act]").forEach(b=>b.onclick=()=>act("story",{operation:b.dataset.postcardAct,id:POSTCARD_STORY.id,scenes:postcardSelections[worldMode].slice()}));
-document.querySelectorAll("[data-postcard-go]").forEach(b=>b.onclick=()=>{const n=W.npcs.find(n=>n.id===POSTCARD_STORY.npc);if(n&&!busy&&!playerTraveling()){setView("follow");act("move",{x:n.x,y:n.y})}});
+document.querySelectorAll("[data-postcard-go]").forEach(b=>b.onclick=()=>{trackQuest("postcard");goTracked()});
 document.querySelectorAll("[data-story-action]").forEach(b=>b.onclick=()=>act("story",{operation:b.dataset.storyAction,id:STORY.id}));
 document.querySelectorAll("[data-story-go]").forEach(b=>b.onclick=()=>{trackQuest("story");goTracked()});
 document.querySelectorAll("[data-daily-go]").forEach(b=>b.onclick=()=>{trackQuest("daily");goTracked()});
@@ -1051,18 +1053,18 @@ function drawObservedRoute(){
 }
 function updateNavigation(){
  const nav=navigation(),marker=$("questMarker"),title=$("navGoal"),status=$("navStatus"),go=$("navGo");
- const target=nav?.target,walk=playerTraveling();
- const label=target?target.label:trackedQuest==="off"?"未追踪任务":W?"当前任务已完成或暂无目标":"正在加载目标…";
+ const target=nav?.target,wait=currentQuestGuide(trackedQuest)?.wait,walk=playerTraveling();
+ const label=target?target.label:wait?wait.label:trackedQuest==="off"?"未追踪任务":W?"当前任务已完成或暂无目标":"正在加载目标…";
  if(title.textContent!==label)title.textContent=label;
- const desc=!target?"在任务栏选择地图追踪":walk?"正在行走 · 到达后再操作":nav.path===null?"暂无可通行路线":!nav.path.length?"已在目标 3 格内":"步行 "+nav.path.length+" 格 · 路线随目标更新";
+ const desc=!target?(wait?wait.detail:"在任务栏选择地图追踪"):walk?"正在行走 · 到达后再操作":nav.path===null?"暂无可通行路线":!nav.path.length?"已在目标 3 格内":"步行 "+nav.path.length+" 格 · 路线随目标更新";
 
- go.disabled=!target||!nav.path||busy||walk;
- const goText=target&&!nav.path?.length?"查看任务":"前往目标";if(go.textContent!==goText)go.textContent=goText;
+ go.disabled=(!target&&!wait)||!!target&&!nav.path||busy||walk;
+ const goText=wait?"查看指引":target&&!nav.path?.length?"查看任务":"前往目标";if(go.textContent!==goText)go.textContent=goText;
  $("navClear").disabled=trackedQuest==="off";
- for(const id of ["book","fruit","daily","story"]) {const b=$({book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory"}[id]);const pressed=String(trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}b.disabled=!questTarget(W,id)}
+ for(const id of ["book","fruit","daily","story","postcard","home"]) {const b=$({book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory",postcard:"navPostcard",home:"navHome"}[id]);const pressed=String(trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}const guide=currentQuestGuide(id);b.disabled=!guide?.target&&!guide?.wait}
  if(!target){marker.hidden=true;if(status.textContent!==desc)status.textContent=desc;return}
  // Actual moving NPC sprite is the visual anchor; route uses latest server tile.
- const p=["book","daily","story"].includes(target.kind)?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
+ const p=W?.npcs.some(n=>n.id===target.id)?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
  const sx=camera.ox+(p.x-camera.x)*camera.scale,sy=camera.oy+(p.y-camera.y)*camera.scale;
  const visible=sx>10&&sx<canvas.width-10&&sy>10&&sy<canvas.height-10;
  marker.hidden=!visible||mapView==="resident";marker.disabled=busy||walk||!nav.path;
@@ -1071,7 +1073,7 @@ function updateNavigation(){
  if(marker.style.left!==left)marker.style.left=left;if(marker.style.top!==top)marker.style.top=top;
  const text="! "+target.label;if(marker.textContent!==text)marker.textContent=text;
 }
-$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navStory").onclick=()=>trackQuest("story");$("navClear").onclick=()=>trackQuest("off");
+$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navStory").onclick=()=>trackQuest("story");$("navPostcard").onclick=()=>trackQuest("postcard");$("navHome").onclick=()=>trackQuest("home");$("navClear").onclick=()=>trackQuest("off");
 $("navGo").onclick=goTracked;$("questMarker").onclick=goTracked;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 // Original seasonal pennants are visual only, tied to the saved calendar.

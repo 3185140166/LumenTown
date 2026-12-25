@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3023,4 +3023,44 @@ test("public personal home story, memory and one-time reward remain isolated und
  assert.equal(homeStoryView(a.world).status,"complete");assert.equal(a.world.player.coins,22);assert.equal(a.world.player.inventory.starberryTea,undefined);assert.equal(a.model.globalUsed,0);
  assert.equal(homeStoryView(b.world).status,"available");assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.storyId==="warm-home"));assert.ok(!b.world.npcs.find(n=>n.id==="shi").memory.some(m=>m.storyId==="warm-home"));assert.equal(b.world.npcs.find(n=>n.id==="shi").relationships.player,0);
  assert.equal(homeStoryView((await call("/api/state","owner")).j.world).status,"available");
+});
+
+test("home story guide tracks actual missing furniture, placement, resources, brewing, stored tea and moving recipient",()=>{
+ const nav=navigationFixture(),w=initialWorld(),shi=w.npcs.find(n=>n.id==="shi"),guide=()=>nav.advancedStoryGuide(w,"home"),target=()=>nav.questTarget(w,"home");
+ assert.equal(target().id,"shi");assert.equal(target().tab,"people");movePlayer(w,nav.questRoute(w,"home").destination);storyAction(w,{id:"warm-home",operation:"accept"});
+ assert.equal(target().id,"workshop");const before=structuredClone(w);guide();assert.deepEqual(w,before);
+ w.player.coins=3;assert.equal(target(),null);assert.match(guide().wait.label,/星币不足/);
+ w.player.inventory.sunroot=1;assert.equal(target().id,"market");assert.equal(target().tab,"farm");
+ w.player.coins=30;delete w.player.inventory.sunroot;movePlayer(w,nav.questRoute(w,"home").destination);houseAction(w,{operation:"buy",item:"chest"});houseAction(w,{operation:"buy",item:"stove"});
+ assert.equal(target().id,"cottage");movePlayer(w,nav.questRoute(w,"home").destination);houseAction(w,{operation:"place",item:"chest",x:1,y:1});assert.equal(target().id,"cottage");houseAction(w,{operation:"place",item:"stove",x:2,y:1});assert.equal(target().id,"farm");
+ w.player.inventory.starberry=1;houseAction(w,{operation:"deposit",item:"starberry",quantity:1});assert.match(target().label,/取出星莓/);
+ houseAction(w,{operation:"withdraw",item:"starberry",quantity:1});assert.match(target().label,/冲泡星莓茶/);
+ economyAction(w,{operation:"craft",recipe:"starberryTea",station:"cottage"});assert.equal(target().id,"shi");
+ houseAction(w,{operation:"deposit",item:"starberryTea",quantity:1});assert.match(target().label,/取出星莓茶/);houseAction(w,{operation:"withdraw",item:"starberryTea",quantity:1});
+ Object.assign(shi,{x:29,y:8});assert.equal(target().x,29);
+ const route=nav.questRoute(w,"home");assert.ok(route.path.length>0);movePlayer(w,route.destination);storyAction(w,{id:"warm-home",operation:"finish"});assert.equal(target(),null);assert.equal(guide(),null);
+});
+test("postcard guide uses eligible actual observations, waits without fake marker, then points to atelier and current Hui",()=>{
+ const nav=navigationFixture(),w=initialWorld(),hui=w.npcs.find(n=>n.id==="hui"),guide=()=>nav.advancedStoryGuide(w,"postcard"),target=()=>nav.questTarget(w,"postcard");
+ assert.equal(target().id,"hui");movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"accept"});
+ assert.ok(["pond","meadow"].includes(target().id));assert.equal(target().tab,"nature");
+ // Verify the closest of the two actual available routes is chosen.
+ const options=[{id:"pond",x:12,y:16},{id:"meadow",x:43,y:31}].map(p=>({id:p.id,size:nav.mapLegalRadiusRoute(w.player,p,3).length})).sort((a,b)=>a.size-b.size||a.id.localeCompare(b.id));
+ assert.equal(target().id,options[0].id);
+ movePlayer(w,{x:12,y:16});natureAction(w,{id:"pond-light"});assert.equal(target().id,"meadow");
+ w.minute=720;assert.equal(target(),null);assert.equal(nav.questRoute(w,"postcard"),null);assert.match(guide().wait.detail,/1\/2/);assert.equal(guide().wait.tab,"nature");
+ w.minute=1140;assert.equal(target().id,"observatory");movePlayer(w,nav.questRoute(w,"postcard").destination);natureAction(w,{id:"observatory-stars"});
+ assert.equal(target().id,"atelier");movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"draft",scenes:["pond-light","observatory-stars"]});assert.equal(target().id,"hui");
+ Object.assign(hui,{x:29,y:8});assert.equal(target().x,29);movePlayer(w,nav.questRoute(w,"postcard").destination);storyAction(w,{id:"scenery-postcard",operation:"finish"});assert.equal(guide(),null);assert.equal(target(),null);
+});
+test("advanced story target is read-only, never points to a completed or impossible task and is independent of other tracks",()=>{
+ const nav=navigationFixture(),w=initialWorld();const before=structuredClone(w);
+ for(const id of ["home","postcard","story","book","fruit","daily","off"]){const route=nav.questRoute(w,id);if(route?.path)assert.ok(route.path.every(p=>nav.mapPassable(p.x,p.y)))}
+ assert.deepEqual(w,before);assert.equal(nav.questTarget(w,"story").id,"ye");assert.equal(nav.questTarget(w,"book").id,"bai");assert.equal(nav.questTarget(w,"off"),null);
+});
+
+test("advanced waypoint stops at legal interaction radius, not a Manhattan-near tile across a blocker",()=>{
+ const nav=navigationFixture(),w=initialWorld(),hui=w.npcs.find(n=>n.id==="hui");movePlayer(w,{x:hui.x,y:hui.y});storyAction(w,{id:"scenery-postcard",operation:"accept"});movePlayer(w,{x:13,y:14});w.minute=570;
+ assert.equal(nav.questTarget(w,"postcard").id,"pond");assert.equal(nav.mapRoute(w.player,{x:12,y:16},3).length,0);
+ assert.equal(landmarkNear(w.player,"pond"),false);const route=nav.questRoute(w,"postcard");assert.ok(route.path.length>0);movePlayer(w,route.destination);assert.equal(landmarkNear(w.player,"pond"),true);natureAction(w,{id:"pond-light"});assert.equal(nav.questTarget(w,"postcard").id,"meadow");
 });

@@ -158,3 +158,5 @@
 - **v0.72.0 小屋暖炉料理台**：参考 [Farmer’s Delight Cooking Pot](https://github.com/vectorwing/farmersdelight/wiki/Cooking-Pot) 的独立料理工作站。原创家园暖炉，实际购置和摆放后允许现有三款菜在家制作，资源守恒、服务端地点校验、精确日志地点；238项测试和浏览器实种、实钓、三道料理完整验证。下一步考虑家园长期建设或居民任务，而不是继续重复购买功能家具。
 
 - **v0.73.0 砾石的暖心小屋**：参考 [Necesse QuestBoard](https://github.com/KidiXDev/Necesse-QuestBoard) 的实际物品与工艺委托。原创第三章家园故事，将已有两件功能家具与家中实际制作连接为一次性成就，永久证书、私密居民记忆及精确证据。241项测试与浏览器从接取、种植、家具摆放到认证完整验证。下一步优先新活动或具有实用性的任务导航、地图可玩场景，避免重复单一收集。
+
+- **v0.74.0 多章节智能任务导航**：参考 [MCAQuests Wayfinder](https://github.com/otectus/MCAQuests/blob/main/docs/WAYFINDER_AND_MAPS.md) 统一地图、任务日志、当前目标的做法；原创按权威资源/故事阶段/天气计算下一步，合法交互范围与最短路、非空间等待提示，不重复BFS每帧计算。245项测试，两个完整浏览器剧情验证，包括池塘障碍边界修复。下一步优先新可玩地图或生产循环，而非继续改写现有任务。
