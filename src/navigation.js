@@ -339,3 +339,27 @@ function placeGuide(w,id){
  const sort=(a,b)=>a.tiles-b.tiles||a.id.localeCompare(b.id);
  return {id,name:p.name,x:p.x,y:p.y,icon:meta.icon,desc:meta.desc,services:meta.services,area:EXPLORATION_AREAS.find(a=>a.places.includes(id))?.name||"",distance:path?.length??null,near:landmarkNear(w.player,id),stamp:explorationHistory(w.player).find(s=>s.id===id)||null,local:local.sort(sort),coming:coming.sort(sort)};
 }
+
+
+// Viewer-only camera geometry. Neither minimap targeting nor zoom changes
+// the authoritative player or resident positions.
+const SURVEY_ZOOMS=Object.freeze([.65,1,1.35,1.7]);
+function surveyZoomStep(scale,delta){
+ if(!Number.isFinite(scale))return null;
+ return (delta>0?SURVEY_ZOOMS.find(z=>z>scale+1e-6):SURVEY_ZOOMS.slice().reverse().find(z=>z<scale-1e-6))??null;
+}
+function surveyCamera(center,scale,worldWidth,worldHeight,width,height){
+ const fit=Math.max(width/worldWidth,height/worldHeight),z=Math.max(fit,SURVEY_ZOOMS.includes(scale)?scale:1);
+ const bound=(n,lo,hi)=>Math.min(hi,Math.max(lo,n)),x=Number.isFinite(center?.x)?center.x:worldWidth/2,y=Number.isFinite(center?.y)?center.y:worldHeight/2;
+ return {x:bound(x-width/z/2,0,Math.max(0,worldWidth-width/z)),y:bound(y-height/z/2,0,Math.max(0,worldHeight-height/z)),scale:z,ox:0,oy:0};
+}
+function minimapTarget(rx,ry,worldWidth,worldHeight){
+ if(!Number.isFinite(rx)||!Number.isFinite(ry))return null;
+ return {x:Math.min(worldWidth-1,Math.max(0,rx*worldWidth)),y:Math.min(worldHeight-1,Math.max(0,ry*worldHeight))};
+}
+function minimapViewport(camera,worldWidth,worldHeight,width,height,miniWidth,miniHeight){
+ if(!camera||!Number.isFinite(camera.scale)||camera.scale<=0)return null;
+ const bound=(n,max)=>Math.min(max,Math.max(0,n)),left=bound(camera.x-camera.ox/camera.scale,worldWidth),top=bound(camera.y-camera.oy/camera.scale,worldHeight);
+ const right=bound(camera.x+(width-camera.ox)/camera.scale,worldWidth),bottom=bound(camera.y+(height-camera.oy)/camera.scale,worldHeight);
+ return {x:left/worldWidth*miniWidth,y:top/worldHeight*miniHeight,w:Math.max(0,right-left)/worldWidth*miniWidth,h:Math.max(0,bottom-top)/worldHeight*miniHeight};
+}

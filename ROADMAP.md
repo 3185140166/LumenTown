@@ -228,3 +228,5 @@
 - **v0.107.0 双田种植与永久扩建**：参考 [farm-idle-unity](https://github.com/funkMonkey4223/farm-idle-unity) 的独立地块与金币开垦、[Luanti crops](https://github.com/minetest-mods/crops) 的多作物生长阶段，原创2块个人田地、12星币一次开垦、独立真实计时/拾取、保留旧crop字段和新增私有crop2。330项测试与实际浏览器双作物错峰成熟、真实收获和刷新验证。下一轮可连接生产、居民实际职业与社区需求，避免过快扩大经济规模。
 
 - **v0.108.0 云朵咖啡馆爱心餐架**：参考 [Needs-based-AI](https://github.com/MaaikeHeyerick/Needs-Based-AI) 的需求驱动环境资源消费和 [Unknown Horizons](https://github.com/unknown-horizons/unknown-horizons) 的实体供应核算。原创单份匿名社区餐架，实际存入且有饥饿居民停下才消耗，和面对面援助共用日限、独立于付费代售、账本新输入项与双版本原子一致性、真实用餐证据。332项测试及自然浏览器跨日实际取用通过，0真实API。下一轮优先真实居民互动/可观察反馈，保持资源守恒。
+
+- **v0.109.0 实时小地图与自由视野**：参考 [ACSIM](https://github.com/ahakkar/ACSIM) 的点击缩略图移动镜头和视野矩形、[MiniMap Godot](https://github.com/Fusion-Developer-OG/MiniMap-1.0) 的实时缩略图理念。原创同一季节像素底图、实际角色可见点、白框、四档自由镜头、键盘焦点安全与世界边界，不影响权威寻路或NPC行动。333项测试及实际浏览器点击、放大、平移、普通移动复验，0真实API。下一轮优先更完整的NPC行为可观察性或新的生活玩法。

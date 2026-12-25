@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -4073,4 +4073,16 @@ test("public pantry contributions use dual CAS; shared meal evidence is anonymou
  const n=state.npcs.find(n=>n.id==="lan");Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",satiety:15});
  delete n.destination;cafePantryTick(state);assert.equal(cafePantryView(state).stock,0);assert.equal(n.satiety,55);assert.ok(npcLedgerView(state).days[0].balanced);
  assert.equal(cafePantryView((await call("/api/state",winner)).j.world).stock,0);
+});
+
+test("minimap free-camera views clamp at town boundaries and preserve exact viewport geometry without changing actors",()=>{
+ const nav=navigationFixture(),w=initialWorld(),saved=JSON.stringify(w),ww=1920,wh=1152,cw=768,ch=608,mw=240,mh=144;
+ const edge=nav.minimapTarget(1,1,ww,wh);assert.equal(edge.x,1919);assert.equal(edge.y,1151);
+ const corner=nav.surveyCamera(edge,1.35,ww,wh,cw,ch);
+ assert.ok(Math.abs(corner.x+cw/corner.scale-ww)<1e-9);assert.ok(Math.abs(corner.y+ch/corner.scale-wh)<1e-9);
+ const vr=nav.minimapViewport(corner,ww,wh,cw,ch,mw,mh);assert.ok(Math.abs(vr.x+vr.w-mw)<1e-9);assert.ok(Math.abs(vr.y+vr.h-mh)<1e-9);
+ const left=nav.surveyCamera(nav.minimapTarget(-.2,-.5,ww,wh),.65,ww,wh,cw,ch);assert.equal(left.x,0);assert.equal(left.y,0);
+ const center=nav.surveyCamera(nav.minimapTarget(.5,.5,ww,wh),1.7,ww,wh,cw,ch);assert.ok(Math.abs(center.x+cw/center.scale/2-960)<1e-9);assert.ok(Math.abs(center.y+ch/center.scale/2-576)<1e-9);
+ const overview=nav.minimapViewport({x:0,y:0,scale:.4,ox:0,oy:73.6},ww,wh,cw,ch,mw,mh);assert.equal(overview.x,0);assert.equal(overview.y,0);assert.equal(overview.w,mw);assert.equal(overview.h,mh);
+ assert.equal(nav.surveyZoomStep(.4,1),.65);assert.equal(nav.surveyZoomStep(.4,-1),null);assert.equal(nav.surveyZoomStep(1.7,1),null);assert.equal(nav.surveyZoomStep(1,-1),.65);assert.equal(nav.surveyZoomStep(1,1),1.35);assert.equal(nav.surveyZoomStep(.85,-1),.65);assert.equal(nav.minimapTarget(NaN,0,ww,wh),null);assert.equal(JSON.stringify(w),saved);
 });
