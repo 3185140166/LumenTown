@@ -1791,10 +1791,10 @@ function shoppingFixture(){
 test("free NPC shopping takes a bounded real route and records a purchase only at arrival",()=>{
  const {w,mi,hui}=shoppingFixture();
  assert.deepEqual(shoppingCandidates(w,rulesDecisions(w)),[{id:"hui",steps:14,energy:54}]);advanceLife(w,1000);
- assert.equal(w.shoppingTrip.origin,"rule");const id=w.shoppingTrip.eventId;assert.equal(w.shoppingTrip.id,"hui");assert.equal(hui.destination,"bakery");assert.equal(residentMarketView(hui).coins,4);assert.equal(residentMarketView(mi).bread,3);
+ assert.equal(w.shoppingTrip.origin,"rule");const id=w.shoppingTrip.eventId;assert.equal(w.shoppingTrip.id,"hui");assert.equal(hui.destination,"bakery");assert.equal(hui.routeOrigin,"shopping");assert.equal(residentMarketView(hui).coins,4);assert.equal(residentMarketView(mi).bread,3);
  assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,0);
  advanceLife(w,8000);assert.equal(hui.destination,"bakery");assert.equal(residentMarketView(hui).coins,4);
- advanceLife(w,15000);assert.equal(hui.location,"bakery");assert.match(hui.goal,/采购完成/);assert.equal(w.shoppingTrip,undefined);assert.equal(residentMarketView(hui).coins,1);assert.equal(residentMarketView(mi).bread,2);
+ advanceLife(w,15000);assert.equal(hui.location,"bakery");assert.equal(w.events.find(e=>e.eventType==="arrival"&&e.npcId==="hui").journeyOrigin,"shopping");assert.match(hui.goal,/采购完成/);assert.equal(w.shoppingTrip,undefined);assert.equal(residentMarketView(hui).coins,1);assert.equal(residentMarketView(mi).bread,2);
  const sale=w.events.find(e=>e.eventType==="npcTrade");assert.equal(sale.shoppingOrigin,"rule");assert.deepEqual(sale.evidenceIds,[id]);assert.ok(hui.memory.some(m=>m.eventId===sale.id&&m.evidenceSnapshots[0].eventId===id));
  advanceLife(w,22000);assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,1);assert.equal(w.player.coins,30);
 });
@@ -1803,10 +1803,10 @@ test("model shopping choice is validated, one-shot, and cancels safely if stock 
   const f=shoppingFixture();change(f);installLifePlan(f.w,{decisions:rulesDecisions(f.w),shopping:{id:"hui"}},"mock",1000);assert.equal(f.w.lifePlan.shopping,null);
  }
  const f=shoppingFixture(),now=1000;installLifePlan(f.w,{decisions:rulesDecisions(f.w),shopping:{id:"hui"}},"mock",now);assert.equal(f.w.lifePlan.shopping,"hui");
- advanceLife(f.w,now);assert.equal(f.w.shoppingTrip.origin,"ai");assert.equal(f.w.lifePlan.shopping,null);const id=f.w.shoppingTrip.eventId;
- advanceLife(f.w,now+7000);advanceLife(f.w,now+14000);const sale=f.w.events.find(e=>e.eventType==="npcTrade");assert.equal(sale.shoppingOrigin,"ai");assert.deepEqual(sale.evidenceIds,[id]);
+ advanceLife(f.w,now);assert.equal(f.w.shoppingTrip.origin,"ai");assert.equal(f.hui.routeOrigin,"aiShopping");assert.equal(f.w.lifePlan.shopping,null);const id=f.w.shoppingTrip.eventId;
+ advanceLife(f.w,now+7000);advanceLife(f.w,now+14000);const sale=f.w.events.find(e=>e.eventType==="npcTrade");assert.equal(f.w.events.find(e=>e.eventType==="arrival"&&e.npcId==="hui").journeyOrigin,"aiShopping");assert.equal(sale.shoppingOrigin,"ai");assert.deepEqual(sale.evidenceIds,[id]);
  const cancel=shoppingFixture();installLifePlan(cancel.w,{decisions:rulesDecisions(cancel.w),shopping:{id:"hui"}},"mock",now);advanceLife(cancel.w,now);cancel.mi.residentMarket.bread=0;advanceLife(cancel.w,now+7000);
- assert.equal(cancel.w.shoppingTrip,undefined);assert.notEqual(cancel.hui.arrivalGoal,"购买面包补充体力");assert.equal(residentMarketView(cancel.hui).coins,4);assert.equal(cancel.w.events.filter(e=>e.eventType==="shoppingCancelled").length,1);assert.equal(cancel.w.events.filter(e=>e.eventType==="npcTrade").length,0);
+ assert.equal(cancel.w.shoppingTrip,undefined);assert.notEqual(cancel.hui.arrivalGoal,"购买面包补充体力");assert.notEqual(cancel.hui.routeOrigin,"aiShopping");assert.equal(residentMarketView(cancel.hui).coins,4);assert.equal(cancel.w.events.filter(e=>e.eventType==="shoppingCancelled").length,1);assert.equal(cancel.w.events.filter(e=>e.eventType==="npcTrade").length,0);
 });
 test("public rule shopping plan and evidence-backed purchase are shared once despite concurrent ticks",async()=>{
  const {db,call}=cadenceFixture();let a,b,tripId;
@@ -3761,4 +3761,52 @@ test("today-focused real-model chat builds bounded grounded payload on both worl
   }
   assert.equal(seen.length,2);for(const p of seen){assert.deepEqual(p.todayActivity,{day:1,kind:"places",retainedOnly:true});assert.deepEqual(p.relevantMemories,[]);assert.deepEqual(p.previousChat,[]);assert.deepEqual(p.world,[])}
  }finally{globalThis.fetch=original}
+});
+
+test("accepted journey provenance persists across reload and model/rule switches in both directions",()=>{
+ const nav=navigationFixture();
+ for(const first of ["rule","ai"]){
+  let w=legacyRoster(),plans=together(w),next=first==="ai"?"rule":"ai";
+  advance(w,plans,first);
+  const dep=w.events.find(e=>e.eventType==="departure"&&e.npcId==="bai");
+  assert.equal(dep.journeyOrigin,first);assert.equal(dep.kind,first);
+  assert.equal(w.npcs[0].routeOrigin,first);
+  assert.match(nav.residentTodayTimeline(w,"bai").current.origin,first==="ai"?/AI 行动/:/规则生活/);
+  w=JSON.parse(JSON.stringify(w));plans[0].destination="library";advance(w,plans,next);advance(w,plans,next);
+  const arrival=w.events.find(e=>e.eventType==="arrival"&&e.npcId==="bai");
+  assert.equal(arrival.journeyOrigin,first);assert.equal(arrival.kind,first);assert.equal(w.npcs[0].routeOrigin,undefined);
+  assert.match(nav.residentTodayTimeline(w,"bai").entries.find(e=>e.id===arrival.id).origin,first==="ai"?/AI 行动/:/规则生活/);
+ }
+});
+test("legacy in-flight routes are unknown, and urgent rest replaces rather than inherits a model origin",()=>{
+ const nav=navigationFixture(),w=legacyRoster(),plans=together(w);
+ advance(w,plans,"rule");delete w.npcs[0].routeOrigin;
+ assert.equal(nav.residentTodayTimeline(w,"bai").current.origin,"旧旅程来源未知");
+ advance(w,plans,"ai");advance(w,plans,"ai");
+ const arrival=w.events.find(e=>e.eventType==="arrival"&&e.npcId==="bai");
+ assert.equal(arrival.journeyOrigin,"unknown");assert.equal(arrival.kind,"journey");
+ const v=legacyRoster();advance(v,together(v),"ai");v.npcs[0].energy=20;
+ advance(v,together(v),"ai");
+ const n=v.npcs[0],e=v.events.filter(e=>e.npcId==="bai"&&["arrival","departure"].includes(e.eventType)).at(-1);
+ assert.equal(e.journeyOrigin,"recovery");assert.equal(e.kind,"rule");assert.ok(n.recovery);
+ if(n.destination)assert.equal(n.routeOrigin,"recovery");
+});
+test("partial model plan never credits fallback residents to AI; AI meeting keeps accepted specialized origin",()=>{
+ const w=legacyRoster();installLifePlan(w,{decisions:[together(w)[0]]},"mock",1000);
+ advanceLife(w,1000);
+ assert.equal(w.npcs[0].routeOrigin,"ai");
+ assert.ok(w.events.some(e=>e.npcId==="cheng"&&["departure","arrival"].includes(e.eventType)&&e.journeyOrigin==="rule"));
+ const f=aiMeetingFixture();installLifePlan(f.w,{decisions:f.decisions,meeting:f.meeting},"mock",1000);
+ advanceLife(f.w,1000);assert.equal(f.b.routeOrigin,"aiMeeting");
+ advanceLife(f.w,8000);
+ const arrival=f.w.events.find(e=>e.eventType==="arrival"&&e.npcId==="cheng");
+ assert.equal(arrival.journeyOrigin,"aiMeeting");assert.equal(arrival.kind,"ai");
+});
+test("actual hobby journey retains its own origin even in a mixed plan and clears on cancellation",()=>{
+ const f=hobbyFixture();advanceLife(f.w,1000);const h=f.w.events.find(e=>e.npcId===f.n.id&&["departure","arrival"].includes(e.eventType));
+ assert.equal(h.journeyOrigin,"hobby");assert.equal(h.kind,"rule");
+ if(f.n.destination)assert.equal(f.n.routeOrigin,"hobby");
+ f.n.satiety=15;advanceLife(f.w,8000);
+ assert.ok(f.w.events.some(e=>e.eventType==="hobbyCancelled"));
+ assert.notEqual(f.n.routeOrigin,"hobby");
 });

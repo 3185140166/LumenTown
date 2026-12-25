@@ -261,6 +261,9 @@ function eventSiteRoute(w,site){
  const path=mapRoute(w?.player,site);return path===null?null:{path,destination:{x:site.x,y:site.y}};
 }
 
+// Labels describe accepted intent, not model reasoning or actual movement mechanics.
+const JOURNEY_LABELS=Object.freeze({ai:"AI 行动意图",rule:"规则生活安排",recovery:"体力休整",aiMeeting:"AI 会面意图",meeting:"邻里会面安排",need:"社交需求",aspiration:"三日生活目标",aiShopping:"AI 采购意图",shopping:"自主采购需求",hobby:"休闲安排",unknown:"旧旅程来源未知"});
+function journeyOriginLabel(origin){return typeof origin==="string"&&Object.hasOwn(JOURNEY_LABELS,origin)?JOURNEY_LABELS[origin]:JOURNEY_LABELS.unknown}
 // Current factual state and today's retained actual activity, never a predicted schedule.
 function residentTodayTimeline(w,id,publicWorld=false){
  const n=w?.npcs?.find(n=>n.id===id);if(!n||!mapPassable(n.x,n.y)||!Number.isSafeInteger(w.minute))return null;
@@ -268,7 +271,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
  const currentPlace=Object.hasOwn(MAP_CONFIG.places,n.location)&&Math.abs(n.x-MAP_CONFIG.places[n.location].x)+Math.abs(n.y-MAP_CONFIG.places[n.location].y)<=2?MAP_CONFIG.places[n.location]:null;
  const route=destination?mapRoute(n,destination):null,active=w.conversation?.participants?.some(p=>p.id===id),other=active?w.conversation.participants.find(p=>p.id!==id):null;
  const current={x:n.x,y:n.y,action:n.action,destination:destination?.name||null,place:currentPlace?.name||"小镇街道",steps:route?.length??null,
-  context:active&&other?"当前参与居民会话":n.recovery?"按体力需求休整":destination?"沿当前合法路线前进":n.action==="work"?"当前在工作":n.action==="rest"?"当前在休息":"当前生活活动"};
+  origin:destination?journeyOriginLabel(n.routeOrigin):null,context:active&&other?"当前参与居民会话":n.recovery?"按体力需求休整":destination?"沿当前合法路线前进":n.action==="work"?"当前在工作":n.action==="rest"?"当前在休息":"当前生活活动"};
  const names=new Map(w.npcs.map(p=>[p.id,p.name])),places=MAP_CONFIG.places,rows=[],seen=new Set();
  for(const e of w.events||[]){
   if(!e||!Number.isSafeInteger(e.id)||e.id<1||seen.has(e.id)||!Number.isSafeInteger(e.at)||Math.floor(e.at/1440)!==day||e.at>w.minute||lifeEventScope(e,publicWorld)!=="town")continue;
@@ -288,7 +291,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
    if(ids.length===2&&ids.includes(id)){label=type==="neighborGreeting"?"实际邻里问候":"居民会话结束";detail="与 "+names.get(ids.find(p=>p!==id))+" · "+(Object.hasOwn(places,e.location)?places[e.location].name:"小镇街道")}
   }
   if(!label)continue;
-  seen.add(e.id);rows.push({id:e.id,at:e.at,label,detail,locatable:!!lifeEventSite(e)});
+  seen.add(e.id);rows.push({id:e.id,at:e.at,label,detail,locatable:!!lifeEventSite(e),...(type==="arrival"?{origin:journeyOriginLabel(e.journeyOrigin)}:{})});
  }
  rows.sort((a,b)=>b.at-a.at||b.id-a.id);
  return {id:n.id,day,current,retained:rows.length,entries:rows.slice(0,12)};

@@ -210,3 +210,5 @@
 - **v0.98.0 居民今日实况**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的权威状态与历史回放，以及 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的模拟时序观察。原创按当前居民结构化真实事件展示当日最多12项活动，显式分开当前在途/休整/会话和已完成事件，支持历史定位和当前观察、午夜换日；拒绝私人事件、未执行计划和任意文本推断。310项测试及自然日程实测，无额外模型消耗。下一轮优先加强真实NPC主动选择、实际记忆或生活行为。
 
 - **v0.99.0 当日真实记忆回顾**：参考 [Generative Agents 检索模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 的相关性及时效性与 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的角色特定会话记忆。新增严格游戏日和事件类型门控，实际抵达、职业、休闲、居民会话等本人证据，最多3条并提供可核实ID，无记录坦白；模型只获得限定日期的结构化候选，不增加调用。313项测试含模拟供应商双模式载荷、真实规则浏览器在途/抵达/交流及跨日验证。下一轮可加强 NPC 自主生活规划的实际理由、真实行为或模型评估。
+
+- **v0.100.0 居民旅程真实来源**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的输入意图与独立引擎，以及 [Generative Agents](https://arxiv.org/abs/2304.03442) 的规划和实际生活区分。权威路线保存有效意图来源，跨节拍及模型/规则切换不被重新标记，真实休整改道、可验证旧档未知、回到出发地也确实记录抵达；居民实况和日志显示，不增加模型调用。317项测试及实际浏览器验证。下一轮优先增强实际居民职业与生活互助行为。

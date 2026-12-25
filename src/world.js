@@ -771,7 +771,7 @@ function friendMeetingPlans(w,plans,allowCreate=true,allowNeed=false){
   const wet=["rain","snow"].includes(climateAt(w.minute).weather);
   if((!matching&&w.turn>=meet.expiresTurn)||members.some(n=>!n||n.energy<25||!freePlan(plans.find(d=>d.id===n.id))||n.destination&&n.destination!==meet.destination||(["need","aspiration"].includes(meet.origin))&&(residentSatiety(n)<=(meet.origin==="aspiration"&&!meet.needIds?.length?30:20)||w.shoppingTrip?.id===n.id||!freePlan(rulesDecisions(w).find(d=>d.id===n.id))||meet.origin==="aspiration"&&w.lifePlan?.agendas?.some(q=>q.id===n.id&&!["done","cancelled"].includes(q.stage)))||meet.origin==="ai"&&["work","rest"].includes(rulesDecisions(w).find(d=>d.id===n.id)?.action))||meet.origin==="aspiration"&&!matching&&(!meet.goalIds?.some(id=>members.find(n=>n?.id===id)&&goalVisitEligible(w,members.find(n=>n?.id===id),false))||members.length===2&&members.every(Boolean)&&mutualFriend(members[0],members[1])<0)||wet&&OUTDOOR_LEISURE.has(meet.destination)||w.conversation&&!matching){
    if(["need","aspiration"].includes(meet.origin)&&!matching){
-    for(const n of members.filter(Boolean)){const other=members.find(x=>x&&x.id!==n.id);if(n.destination===meet.destination&&other&&n.arrivalGoal==="与"+other.name+"在"+PLACES[meet.destination].name+"见面"){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal}}
+    for(const n of members.filter(Boolean)){const other=members.find(x=>x&&x.id!==n.id);if(n.destination===meet.destination&&other&&n.arrivalGoal==="与"+other.name+"在"+PLACES[meet.destination].name+"见面"){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin}}
     const e=event(w,"meeting",meet.names.join("与")+" 的主动会面已取消，尚未发生交流。");Object.assign(e,{eventType:meet.origin==="aspiration"?"aspirationMeetingCancelled":"socialNeedMeetingCancelled",participants:meet.ids.slice(),placeId:meet.destination,evidenceIds:[meet.eventId]});
    }
    delete w.friendMeeting;meet=null;
@@ -1030,7 +1030,7 @@ function socialExchange(w,proposal,source,traces){
    startConversation(w,match);meet.phase="talking";if(e)w.conversation.meetingEventId=e.id;if(["ai","need","aspiration"].includes(meet.origin))w.conversation.meetingOrigin=meet.origin;return;
   }
   if(w.turn<meet.expiresTurn)return;
-  if(meet.origin==="aspiration"){for(const id of meet.ids){const n=w.npcs.find(n=>n.id===id),other=w.npcs.find(n=>n.id===meet.ids.find(x=>x!==id));if(n?.destination===meet.destination&&other&&n.arrivalGoal==="与"+other.name+"在"+PLACES[meet.destination].name+"见面"){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal}}const e=event(w,"meeting",meet.names.join("与")+" 的生活目标约见未能按时交流。");Object.assign(e,{eventType:"aspirationMeetingCancelled",participants:meet.ids.slice(),evidenceIds:[meet.eventId]});}
+  if(meet.origin==="aspiration"){for(const id of meet.ids){const n=w.npcs.find(n=>n.id===id),other=w.npcs.find(n=>n.id===meet.ids.find(x=>x!==id));if(n?.destination===meet.destination&&other&&n.arrivalGoal==="与"+other.name+"在"+PLACES[meet.destination].name+"见面"){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin}}const e=event(w,"meeting",meet.names.join("与")+" 的生活目标约见未能按时交流。");Object.assign(e,{eventType:"aspirationMeetingCancelled",participants:meet.ids.slice(),evidenceIds:[meet.eventId]});}
   delete w.friendMeeting;
  }
  if(lines){
@@ -1103,16 +1103,31 @@ function neighborGreeting(w,traces){
 }
 // Keep world coordinates authoritative. A half-hour step moves at most five legal tiles.
 const NPC_STEP_TILES=5;
+// The source of a journey belongs to the accepted destination, not to the
+// batch executing its next five tiles. Never infer provenance for old saves.
+const JOURNEY_ORIGINS=new Set(["ai","rule","recovery","aiMeeting","meeting","need","aspiration","aiShopping","shopping","hobby","unknown"]);
+function journeyOrigin(w,n,d,source){
+ const h=w.hobbyTrip,spec=hobbySpec(n);
+ if(h?.id===n.id&&h.place===d.destination&&spec&&spec.action===d.action&&d.goal===hobbyGoal(spec))return "hobby";
+ const trip=w.shoppingTrip;
+ if(trip?.id===n.id&&d.destination==="bakery"&&d.action==="socialize"&&d.goal===SHOPPING_GOAL)return trip.origin==="ai"?"aiShopping":"shopping";
+ const m=w.friendMeeting,other=m?.ids.includes(n.id)&&w.npcs.find(p=>p.id===m.ids.find(id=>id!==n.id));
+ if(other&&m.destination===d.destination&&d.action==="socialize"&&d.goal==="与"+other.name+"在"+PLACES[m.destination].name+"见面"+(m.topicLabel?" · "+m.topicLabel:"")){
+  return m.origin==="ai"?"aiMeeting":m.origin==="need"?"need":m.origin==="aspiration"?"aspiration":"meeting";
+ }
+ return source==="ai"?"ai":"rule";
+}
+function journeyEventKind(origin){return ["ai","aiMeeting","aiShopping"].includes(origin)?"ai":origin==="unknown"?"journey":"rule"}
 function moveNPC(w,n,d,source){
  const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
- const recovery=recoveryPlan(w,n);
+ const recovery=recoveryPlan(w,n);let origin=journeyOrigin(w,n,d,source);
  // Finish an ordinary planned journey unless urgent recovery requires a detour.
  if(recovery){
   if(!n.recovery||n.recovery.place!==recovery.destination)n.recovery={place:recovery.destination};
-  d=recovery;source="rule";
+  d=recovery;source="rule";origin="recovery";
  }else{
   delete n.recovery;
-  if(continuing)d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};
+  if(continuing){d={id:n.id,destination:n.destination,action:n.arrivalAction,goal:n.arrivalGoal,say:""};origin=JOURNEY_ORIGINS.has(n.routeOrigin)?n.routeOrigin:"unknown"}
  }
  const p=PLACES[d.destination],route=pathTo(n,p);
  if(route===null)throw Error("居民目的地不可达");
@@ -1122,14 +1137,15 @@ function moveNPC(w,n,d,source){
   const end=steps[steps.length-1];n.x=end.x;n.y=end.y;
  }
  if(route.length>NPC_STEP_TILES){
-  n.destination=d.destination;n.arrivalAction=d.action;n.arrivalGoal=d.goal||p.name;
+  n.destination=d.destination;n.arrivalAction=d.action;n.arrivalGoal=d.goal||p.name;n.routeOrigin=origin;
   n.action="walk";n.goal="前往"+p.name+" · "+n.arrivalGoal;
-  if(!wasJourney){const e=event(w,source,n.name+" 出发前往"+p.name);Object.assign(e,{eventType:"departure",npcId:n.id,placeId:d.destination});remember(n,e)}
+  if(!wasJourney){const e=event(w,journeyEventKind(origin),n.name+" 出发前往"+p.name);Object.assign(e,{eventType:"departure",npcId:n.id,placeId:d.destination,journeyOrigin:origin});remember(n,e)}
  }else{
-  const arrived=n.location!==d.destination||wasJourney;
+  // Returning to the last recorded location after a detour is also a real arrival.
+  const arrived=n.location!==d.destination||wasJourney||steps.length>0;
   n.location=d.destination;n.action=d.action;n.goal=d.goal||p.name;
-  delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;
-  if(arrived){const e=event(w,source,n.name+" 抵达"+p.name+"："+n.goal);Object.assign(e,{eventType:"arrival",npcId:n.id,placeId:d.destination});remember(n,e)}
+  delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin;
+  if(arrived){const e=event(w,journeyEventKind(origin),n.name+" 抵达"+p.name+"："+n.goal);Object.assign(e,{eventType:"arrival",npcId:n.id,placeId:d.destination,journeyOrigin:origin});remember(n,e)}
  }
  if(recovery&&n.action==="rest"&&!n.destination&&n.location===n.recovery.place){
   if(!n.recovery.eventId){
@@ -1241,7 +1257,7 @@ function shoppingPlans(w,plans,requestedId=null,allowRule=true){
   const n=w.npcs.find(n=>n.id===trip.id),plan=plans.find(d=>d.id===trip.id);
   if(!n||trip.day!==Math.floor(w.minute/1440)||w.turn>=trip.expiresTurn||!shoppingEligible(w,n,plan,true)){
    if(n){
-    if(n.destination==="bakery"&&n.arrivalGoal===SHOPPING_GOAL){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal}
+    if(n.destination==="bakery"&&n.arrivalGoal===SHOPPING_GOAL){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin}
     const e=event(w,"npcMarket",n.name+" 取消采购行程，未发生这笔计划交易。");Object.assign(e,{eventType:"shoppingCancelled",npcId:n.id,evidenceIds:[trip.eventId]});remember(n,e);
    }
    delete w.shoppingTrip;trip=null;
@@ -1499,7 +1515,7 @@ function residentForestTick(w,before,previousMinute){
 }
 function cancelHobby(w,t,n,reason){
  const spec=hobbySpec(n);
- if(n?.destination===t.place&&spec&&n.arrivalGoal===hobbyGoal(spec)){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;}
+ if(n?.destination===t.place&&spec&&n.arrivalGoal===hobbyGoal(spec)){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin;}
  const e=event(w,"hobby",(n?.name||"居民")+" 的休闲爱好计划取消："+reason+"，未记为完成。");
  Object.assign(e,{eventType:"hobbyCancelled",npcId:t.id,placeId:t.place,evidenceIds:[t.eventId]});delete w.hobbyTrip;
 }
