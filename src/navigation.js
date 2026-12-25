@@ -261,6 +261,39 @@ function eventSiteRoute(w,site){
  const path=mapRoute(w?.player,site);return path===null?null:{path,destination:{x:site.x,y:site.y}};
 }
 
+// Current factual state and today's retained actual activity, never a predicted schedule.
+function residentTodayTimeline(w,id,publicWorld=false){
+ const n=w?.npcs?.find(n=>n.id===id);if(!n||!mapPassable(n.x,n.y)||!Number.isSafeInteger(w.minute))return null;
+ const day=Math.floor(w.minute/1440),destination=typeof n.destination==="string"&&Object.hasOwn(MAP_CONFIG.places,n.destination)?MAP_CONFIG.places[n.destination]:null;
+ const currentPlace=Object.hasOwn(MAP_CONFIG.places,n.location)&&Math.abs(n.x-MAP_CONFIG.places[n.location].x)+Math.abs(n.y-MAP_CONFIG.places[n.location].y)<=2?MAP_CONFIG.places[n.location]:null;
+ const route=destination?mapRoute(n,destination):null,active=w.conversation?.participants?.some(p=>p.id===id),other=active?w.conversation.participants.find(p=>p.id!==id):null;
+ const current={x:n.x,y:n.y,action:n.action,destination:destination?.name||null,place:currentPlace?.name||"小镇街道",steps:route?.length??null,
+  context:active&&other?"当前参与居民会话":n.recovery?"按体力需求休整":destination?"沿当前合法路线前进":n.action==="work"?"当前在工作":n.action==="rest"?"当前在休息":"当前生活活动"};
+ const names=new Map(w.npcs.map(p=>[p.id,p.name])),places=MAP_CONFIG.places,rows=[],seen=new Set();
+ for(const e of w.events||[]){
+  if(!e||!Number.isSafeInteger(e.id)||e.id<1||seen.has(e.id)||!Number.isSafeInteger(e.at)||Math.floor(e.at/1440)!==day||e.at>w.minute||lifeEventScope(e,publicWorld)!=="town")continue;
+  let label="",detail="",type=e.eventType,place=Object.hasOwn(places,e.placeId)?places[e.placeId].name:null;
+  if(e.npcId===id&&place){
+   const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",residentForestVisited:"东境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
+   if(Object.hasOwn(labels,type)){label=labels[type];detail=place}
+  }
+  if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}
+  if(type==="neighborMeal"&&(e.npcId===id||e.donorId===id)&&names.has(e.npcId)&&names.has(e.donorId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="邻里餐食互助";detail=names.get(e.donorId)+" → "+names.get(e.npcId)+" · 饱腹 +"+e.satietyGained}
+  if(["npcTrade","npcSupply"].includes(type)&&(e.buyerId===id||e.sellerId===id)&&names.has(e.buyerId)&&names.has(e.sellerId)&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.price)&&e.price>=0){
+   label=type==="npcTrade"?"实际成交":"实际原料供货";detail=(e.buyerId===id?"向 "+names.get(e.sellerId)+" 购买":"向 "+names.get(e.buyerId)+" 出售")+ITEMS[e.itemId].name+" · "+e.price+" 星币";
+  }
+  const meeting=type==="neighborGreeting"||e.kind==="social"&&typeof e.sessionId==="string"&&e.sessionId.startsWith("social-");
+  if(meeting&&Array.isArray(e.dialogue)){
+   const ids=[...new Set(e.dialogue.filter(l=>names.has(l?.id)&&typeof l.text==="string"&&l.text.trim()).map(l=>l.id))];
+   if(ids.length===2&&ids.includes(id)){label=type==="neighborGreeting"?"实际邻里问候":"居民会话结束";detail="与 "+names.get(ids.find(p=>p!==id))+" · "+(Object.hasOwn(places,e.location)?places[e.location].name:"小镇街道")}
+  }
+  if(!label)continue;
+  seen.add(e.id);rows.push({id:e.id,at:e.at,label,detail,locatable:!!lifeEventSite(e)});
+ }
+ rows.sort((a,b)=>b.at-a.at||b.id-a.id);
+ return {id:n.id,day,current,retained:rows.length,entries:rows.slice(0,12)};
+}
+
 // Original town directory: links only to gameplay already implemented.
 const PLACE_GUIDES=Object.freeze({
  plaza:{icon:"✦",desc:"小镇的中心，旅人常在这里集合。",services:[["coop","多人点亮星灯","共享世界的每日协作活动"],["players","在线旅行者","查看其他旅行者和公共频道"]]},

@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,mapRoute,mapPassable,visualTravel,actorMotion,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3710,4 +3710,23 @@ test("public library loan and reading stay personal, reject stale shared version
  await act("move",{x:12,y:16});await act("libraryTrail",{...q,operation:"read"});await act("move",{x:5,y:7});
  const req=body(a,"libraryTrail",{...q,operation:"return"}),both=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
  a=both.find(r=>r.status===200).j;assert.equal(libraryTrailView(a.world).count,1);assert.equal(a.model.globalUsed,0);b=(await call("/api/state?world=public","guest")).j;assert.equal(libraryTrailView(b.world).count,0);assert.equal(a.revision,b.revision);
+});
+
+
+test("resident today timeline separates current route, actual events and private or planned activity",()=>{
+ const nav=navigationFixture(),w=initialWorld(),n=w.npcs.find(n=>n.id==="bai"),a=nav.residentTodayTimeline(w,"bai");
+ assert.equal(a.retained,0);assert.equal(a.current.destination,null);const before=structuredClone(w);
+ advanceLife(w,1000);const walking=nav.residentTodayTimeline(w,"bai");assert.equal(walking.current.destination,"星灯广场");assert.ok(walking.current.steps>0);assert.ok(!walking.entries.some(e=>e.label==="实际抵达"&&e.detail==="星灯广场"));
+ advanceLife(w,8000);const arrived=nav.residentTodayTimeline(w,"bai");assert.equal(arrived.current.destination,null);assert.ok(arrived.entries.some(e=>e.label==="实际抵达"&&e.detail==="星灯广场"&&e.locatable));
+ const now=w.minute,add=(e)=>w.events.push({id:++w.seq,at:now,...e});
+ add({kind:"rule",eventType:"departure",npcId:n.id,placeId:"park",text:"plan"});add({kind:"rule",eventType:"playerChat",npcId:n.id,text:"private"});add({kind:"economy",eventType:"playerGift",npcId:n.id,text:"private gift"});
+ add({kind:"social",sessionId:"social-test",dialogue:[{id:"bai",text:"真实一句"},{id:"cheng",text:"真实回复"}],location:"plaza"});add({kind:"social",sessionId:"social-fake",dialogue:[{id:"bai",text:"private"},{id:"player",text:"secret"}]});
+ const p=nav.residentTodayTimeline(w,"bai",false);assert.ok(p.entries.some(e=>e.label==="居民会话结束"&&e.detail.includes("橙璃")));assert.ok(!JSON.stringify(p.entries).includes("private"));assert.ok(!p.entries.some(e=>e.detail==="银杏公园"));assert.deepEqual(before.player,w.player);
+ w.minute=1440;assert.equal(nav.residentTodayTimeline(w,"bai").retained,0);
+});
+test("resident today uses bounded real records, no raw text or personal public event leakage",()=>{
+ const nav=navigationFixture(),w=initialWorld();w.events=[];
+ for(let i=1;i<=20;i++)w.events.push({id:i,at:480,kind:"rule",eventType:"arrival",npcId:"bai",placeId:"library",text:"untrusted generated goal"});
+ w.events.push({id:1000000001,at:480,kind:"rule",eventType:"arrival",npcId:"bai",placeId:"park",text:"private"});const snapshot=structuredClone(w),v=nav.residentTodayTimeline(w,"bai",true);
+ assert.equal(v.retained,20);assert.equal(v.entries.length,12);assert.equal(v.entries[0].id,20);assert.equal(v.entries.at(-1).id,9);assert.ok(v.entries.every(e=>e.detail==="月影图书馆"));assert.deepEqual(w,snapshot);
 });

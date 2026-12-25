@@ -206,3 +206,5 @@
 - **v0.96.0 雨日采集与暖汤**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的湿润环境采集物与汤类制作、[FarmTypeManager](https://github.com/Esca-MMC/FarmTypeManager) 的条件采集点机制。原创虚构雨露菇仅春秋雨天白天可采，公共双版本校验、独立个人采集记录；结合真实农田萝卜和咖啡馆/暖炉制作，实际饱腹+55、与原餐食共用每日援助上限。306项测试及真实雨天采集、熬汤、饥饿居民援助和图鉴浏览器验证。下一轮可考虑探索型任务、生活生产或世界公共设施。
 
 - **v0.97.0 月影阅读护照**：参考 [Luanti Tasks](https://github.com/AntumLuanti/mod-tasks) 的个人任务记录、[FelixDev StardewMods](https://github.com/Pathoschild/Mods.FelixDev) 的书籍阅读机制，原创三本小镇小书及实地借阅/阅读/归还三阶段，保留事件证据、只在合法地标近旁操作，个人护照与公共镇志分离，无额外费用或模型。308项测试及实际浏览器三册完整路线、清晰书摘和刷新验证。下一轮可增强居民生活目标/社交计划或探索引导。
+
+- **v0.98.0 居民今日实况**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的权威状态与历史回放，以及 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的模拟时序观察。原创按当前居民结构化真实事件展示当日最多12项活动，显式分开当前在途/休整/会话和已完成事件，支持历史定位和当前观察、午夜换日；拒绝私人事件、未执行计划和任意文本推断。310项测试及自然日程实测，无额外模型消耗。下一轮优先加强真实NPC主动选择、实际记忆或生活行为。
