@@ -661,7 +661,7 @@ function natureCard(s,guide=false){
 function natureHTML(place=null){
  const v=natureView(W),entries=place?v.entries.filter(s=>s.place===place):v.entries;if(!entries.length)return "";
  const c=climateAt(W.minute);
- return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 东境扩展已集齐！":v.classicComplete?"🏅 自然观察家 · 已达成！东境新增两项尚待收录。":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。收录经典5项获得徽章。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
+ return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 全部景象已集齐！":v.classicComplete?"🏅 自然观察家 · 已达成！扩展景象可继续收录。":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。收录经典5项获得徽章。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
 }
 function cafeChronicleHTML(v,reading){
  const delivery=r=>{
@@ -722,7 +722,7 @@ function explorationHTML(){
   const stamps=a.entries.map(e=>'<article class="passport-stamp '+(e.stamp?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+(e.stamp?"✓":"✧")+'</span><div><b>'+esc(e.name)+'</b><p>'+(e.stamp?'已盖章 · '+esc(dt(e.stamp.at))+' · 事件 #'+e.stamp.eventId:e.near?"已经靠近 · 可盖章":"尚未盖章 · 相距 "+e.distance+" 格")+'</p></div><div class="actions">'+(e.stamp?'<span class="pill">已收藏</span>':'<button data-explore-go="'+e.id+'" '+(disabled||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-explore-stamp="'+e.id+'" '+(disabled||!e.near?"disabled":"")+' aria-label="为'+esc(e.name)+'盖章">盖章</button>')+'<button data-place-guide="'+e.id+'" aria-label="查看'+esc(e.name)+'详情">地点详情</button>'+(e.id==="tea"?'<button data-tea-recipe>查看星莓茶配方</button>':'')+'</div></article>').join("");
   return '<section class="explore-section"><div class="passport-area-header"><h3>'+a.icon+' '+esc(a.name)+'</h3><span class="pill">'+a.count+'/'+a.total+(a.count===a.total?" ✓":"")+'</span></div><div class="passport-list">'+stamps+'</div></section>';
  }).join("");
- return starRiddleHTML()+'<section class="collection-overview"><div class="row"><b>📝 职业见闻 '+professionWitnessView(W).count+' / '+professionWitnessView(W).total+'</b><button data-collection-tab="witness">打开职业见闻册</button></div><small>沿真实日程探访10位居民的职业工位。</small></section>'+tourHTML()+libraryTrailHTML()+'<section class="collection-overview"><div class="row"><b>🌷 四季风物册 '+fairView(W).count+'/4</b><button data-collection-tab="fair">查看四季风物册</button></div><small>每季末的限定活动，实地贡献特产收集纪念印章。</small></section><section class="collection-overview"><div class="row"><b>🌿 自然观察 '+natureView(W).count+'/'+natureView(W).total+'</b><button data-collection-tab="nature">打开自然观察手册</button></div><small>晴天、雨天、雪天与清晨夜晚的不同小镇景象。</small></section><section class="collection-overview"><span class="eyebrow">个人旅行档案</span><h3>星灯旅行图鉴</h3><p>已收集 '+passport.count+' / '+passport.total+' 枚地标印章 · 区域 '+passport.completedAreas+'/'+passport.areas.length+'</p><div class="farm-progress" role="progressbar" aria-label="地标印章进度" aria-valuenow="'+passport.count+'" aria-valuemin="0" aria-valuemax="'+passport.total+'"><i style="width:'+Math.round(passport.count/passport.total*100)+'%"></i></div><small>'+ (passport.complete?"🏅 全镇漫游者 · 东境扩展已集齐！":passport.classicComplete?"🏅 全镇漫游者 · 已达成！东境新印章待探索。":"到地标 3 个可通行格内盖章；集齐经典17处地点获得全镇漫游者徽章，另有东境2处印章。")+'</small></section><div class="passport-filter" role="group" aria-label="地标区域">'+buttons+'</div>'+groups+'<p class="tiny">印章属于当前旅行者，公共/个人小镇分别记录。没有星币奖励、不消耗 API；旧档不会自动补记以前的旅行。</p>';
+ return starRiddleHTML()+'<section class="collection-overview"><div class="row"><b>📝 职业见闻 '+professionWitnessView(W).count+' / '+professionWitnessView(W).total+'</b><button data-collection-tab="witness">打开职业见闻册</button></div><small>沿真实日程探访10位居民的职业工位。</small></section>'+tourHTML()+libraryTrailHTML()+'<section class="collection-overview"><div class="row"><b>🌷 四季风物册 '+fairView(W).count+'/4</b><button data-collection-tab="fair">查看四季风物册</button></div><small>每季末的限定活动，实地贡献特产收集纪念印章。</small></section><section class="collection-overview"><div class="row"><b>🌿 自然观察 '+natureView(W).count+'/'+natureView(W).total+'</b><button data-collection-tab="nature">打开自然观察手册</button></div><small>晴天、雨天、雪天与清晨夜晚的不同小镇景象。</small></section><section class="collection-overview"><span class="eyebrow">个人旅行档案</span><h3>星灯旅行图鉴</h3><p>已收集 '+passport.count+' / '+passport.total+' 枚地标印章 · 区域 '+passport.completedAreas+'/'+passport.areas.length+'</p><div class="farm-progress" role="progressbar" aria-label="地标印章进度" aria-valuenow="'+passport.count+'" aria-valuemin="0" aria-valuemax="'+passport.total+'"><i style="width:'+Math.round(passport.count/passport.total*100)+'%"></i></div><small>'+ (passport.complete?"🏅 全镇漫游者 · 全部地标已集齐！":passport.classicComplete?"🏅 全镇漫游者 · 已达成！扩展地标可继续探索。":"到地标 3 个可通行格内盖章；集齐经典17处地点获得全镇漫游者徽章，另有东境与南境各2处印章。")+'</small></section><div class="passport-filter" role="group" aria-label="地标区域">'+buttons+'</div>'+groups+'<p class="tiny">印章属于当前旅行者，公共/个人小镇分别记录。没有星币奖励、不消耗 API；旧档不会自动补记以前的旅行。</p>';
 }
 async function goExplore(place){
  if(!W||busy||playerTraveling()||!Object.hasOwn(sites,place))return;
@@ -1447,7 +1447,17 @@ const LAND_PALETTES={
 };
 let mapArtSeason="spring";
 function tree(x,y){const colors=LAND_PALETTES[mapArtSeason].leaf;rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,colors[0]);rect(ctx,x+1,y+10,30,11,colors[1]);rect(ctx,x+8,y,18,22,colors[2]);rect(ctx,x+4,y+7,25,10,colors[3]);rect(ctx,x+10,y+3,10,4,colors[4]);rect(ctx,x+2,y+15,7,5,colors[5])}
-function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;rect(ctx,xx+3,yy+9,ww+5,hh+8,"#345840");rect(ctx,xx+8,yy+26,ww-16,hh-24,wall);rect(ctx,xx+8,yy+hh-15,ww-16,12,"#9d8464");rect(ctx,xx+3,yy+10,ww-6,25,"#293d42");rect(ctx,xx+8,yy+6,ww-16,24,roof);rect(ctx,xx+16,yy+1,ww-32,12,roof);rect(ctx,xx+9,yy+6,ww-18,4,"#d0bfa8");for(let q=14;q<ww-12;q+=13)rect(ctx,xx+q,yy+14,2,15,"rgba(24,33,38,.18)");let doorX=xx+ww/2-10;rect(ctx,doorX,yy+hh-28,20,25,"#4d493c");rect(ctx,doorX+3,yy+hh-24,13,21,"#92754b");rect(ctx,doorX+12,yy+hh-15,2,2,"#f8dc87");for(let z of [xx+24,xx+ww-42]){rect(ctx,z,yy+39,18,17,"#46575d");rect(ctx,z+3,yy+42,12,11,"#d9ecab");rect(ctx,z+8,yy+42,2,11,"#817c60")}
+function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;
+ if(type==="lighthouse"){const cx=xx+ww/2;
+  rect(ctx,xx+4,yy+6,ww-8,hh-3,"#777e73");rect(ctx,cx-30,yy+15,60,hh-11,"#ae8266");
+  rect(ctx,cx-23,yy+17,46,hh-14,wall);rect(ctx,cx-23,yy+22,46,9,roof);rect(ctx,cx-23,yy+44,46,8,roof);
+  rect(ctx,cx-12,yy+hh-17,24,17,"#584b44");rect(ctx,cx-8,yy+hh-14,16,14,"#a47958");
+  rect(ctx,cx-20,yy-2,40,22,wall);rect(ctx,cx-20,yy+5,40,9,roof);
+  rect(ctx,cx-23,yy-19,46,22,"#454f56");rect(ctx,cx-15,yy-15,30,14,"#faf0a8");rect(ctx,cx-1,yy-16,2,17,"#68554a");
+  rect(ctx,cx-28,yy-21,56,5,roof);rect(ctx,cx-22,yy-27,44,6,"#74544b");rect(ctx,cx-8,yy-31,16,5,roof);
+  rect(ctx,cx-29,yy+1,58,4,"#a9a38a");return;
+ }
+rect(ctx,xx+3,yy+9,ww+5,hh+8,"#345840");rect(ctx,xx+8,yy+26,ww-16,hh-24,wall);rect(ctx,xx+8,yy+hh-15,ww-16,12,"#9d8464");rect(ctx,xx+3,yy+10,ww-6,25,"#293d42");rect(ctx,xx+8,yy+6,ww-16,24,roof);rect(ctx,xx+16,yy+1,ww-32,12,roof);rect(ctx,xx+9,yy+6,ww-18,4,"#d0bfa8");for(let q=14;q<ww-12;q+=13)rect(ctx,xx+q,yy+14,2,15,"rgba(24,33,38,.18)");let doorX=xx+ww/2-10;rect(ctx,doorX,yy+hh-28,20,25,"#4d493c");rect(ctx,doorX+3,yy+hh-24,13,21,"#92754b");rect(ctx,doorX+12,yy+hh-15,2,2,"#f8dc87");for(let z of [xx+24,xx+ww-42]){rect(ctx,z,yy+39,18,17,"#46575d");rect(ctx,z+3,yy+42,12,11,"#d9ecab");rect(ctx,z+8,yy+42,2,11,"#817c60")}
 if(type==="market"||type==="bakery"||type==="cafe"){const left=xx+ww/2-38,top=yy+48;rect(ctx,left,top,76,12,"#724f41");for(let k=0;k<8;k++)rect(ctx,left+k*9.5,top,9.5,9,k%2===0?roof:"#f1d8a4");rect(ctx,left+2,top+10,72,3,"#a78565")}
 if(type==="workshop"){rect(ctx,xx+ww-37,yy-4,13,20,"#74594c");rect(ctx,xx+ww-40,yy-7,19,5,"#b49276");rect(ctx,xx+15,yy+50,13,12,"#6c777c");rect(ctx,xx+18,yy+53,7,6,"#e6bb82")}
 if(type==="observatory"){const cx=xx+ww/2;rect(ctx,cx-35,yy-6,70,22,"#655f83");rect(ctx,cx-25,yy-16,50,15,"#938ab0");rect(ctx,cx-13,yy-23,26,9,"#beb0cc");rect(ctx,cx+2,yy-20,5,24,"#d9c9e4");rect(ctx,cx-7,yy-14,14,23,"#3c4661")}
@@ -1461,7 +1471,7 @@ function pathTile(x,y){return MAP_CONFIG.roads.some(([a,b,c,d])=>x>=a&&x<=c&&y>=
 function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
-for(const b of MAP_CONFIG.buildings)house(...b);
+for(const b of MAP_CONFIG.buildings)if(b[7]!=="lighthouse")house(...b);
 for(let y=14;y<=16;y++)for(let x=10;x<=14;x++){if(y===14&&x<11||y===16&&x===14)continue;rect(ctx,x*T+2,y*T+5,T-4,T-3,"#477a93");rect(ctx,x*T+5,y*T+8,T-10,4,"#80b5b7");if(rnd(x,y)>.6)rect(ctx,x*T+12,y*T+20,8,2,"#accdc3")}
 for(let x=16;x<=21;x++){for(let y=12;y<=16;y++){if(x===18&&y===15||pathTile(x,y))continue;let r=rnd(x,y);rect(ctx,x*T+5,y*T+6,22,18,"#527d58");for(let k=0;k<3;k++){rect(ctx,x*T+7+k*6,y*T+(k%2)*6+9,4,4,["#f4bbbd","#eae0a5","#cbb3e0"][Math.floor((r+k*.4)%1*3)]);rect(ctx,x*T+8+k*6,y*T+(k%2)*6+13,2,4,"#346349")}}}
 const fx=12*T+16,fy=9*T+16;rect(ctx,fx-25,fy-15,50,38,"#6e807d");rect(ctx,fx-20,fy-11,40,30,"#a8b4a5");rect(ctx,fx-15,fy-7,30,23,"#79b0ba");rect(ctx,fx-3,fy-17,6,20,"#e4e7ce");rect(ctx,fx-9,fy-15,18,4,"#c2d7cb");
@@ -1508,6 +1518,17 @@ const wx=54*T+16,wy=28*T+16;
 rect(ctx,wx-40,wy+12,80,12,"#9caa7a");rect(ctx,wx-32,wy-25,5,45,"#795b42");rect(ctx,wx+27,wy-25,5,45,"#795b42");rect(ctx,wx-34,wy-28,68,7,"#b18a63");
 for(const [k,h] of [[-19,14],[-8,20],[3,12],[14,18]]){rect(ctx,wx+k,wy-21,1,8,"#f0dfb8");rect(ctx,wx+k-1,wy-13,4,h,"#b4dcd5");rect(ctx,wx+k,wy-13,1,h,"#f2faf0")}
 rect(ctx,wx-6,wy+9,12,4,"#ceb37e");
+// Southern coast: saved map dimensions and collision share the original
+// shoreline and wetland coordinates. Older regions keep their artwork.
+for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
+ const xx=x*T,yy=y*T;
+ if(y>=40){rect(ctx,xx,yy,T,T,"#43869a");rect(ctx,xx,yy+4,T,3,"#80b7bf");if(rnd(x,y)>.42)rect(ctx,xx+6,yy+18,18,2,"#9dcbd0");continue}
+ if(y>=38){rect(ctx,xx,yy,T,T,["#d5bc87","#cfb67d","#dcc592"][Math.floor(rnd(x,y)*3)]);if(rnd(x,y)>.55)rect(ctx,xx+5,yy+18,5,2,"#a89169")}
+ if(y===38&&x>=10&&x<=48){rect(ctx,xx,yy+3,T,T-6,"#a4815c");for(let k=0;k<32;k+=8)rect(ctx,xx+k,yy+3,2,T-6,"#755a48");rect(ctx,xx+3,yy+5,T-6,2,"#d5b17d")}
+ if(x>=40&&x<=47&&y>=36&&y<=37){rect(ctx,xx,yy,T,T,"#487f88");rect(ctx,xx+4,yy+7,22,3,"#8cbdb0");for(let k=0;k<3;k++){rect(ctx,xx+6+k*9,yy+10+(k%2)*4,2,17,"#496e50");rect(ctx,xx+5+k*9,yy+7+(k%2)*4,4,6,"#a89156")}}
+ if(y===39&&rnd(x,y)>.8){rect(ctx,xx+9,yy+17,6,4,"#eae0c1");rect(ctx,xx+10,yy+16,4,2,"#f5ebd2")}
+}
+house(...MAP_CONFIG.buildings.find(b=>b[7]==="lighthouse"));
 for(const [x,y] of MAP_LAMPS){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
@@ -1539,7 +1560,7 @@ function drawTownLight(minute){
  }
  if(p.shade>0||p.glow>0)ctx.drawImage(ambientLight,0,0);
 }
-let surveyCenter={x:960,y:576},surveyZoom=1,lastMiniDraw=-Infinity;
+let surveyCenter={x:C*T/2,y:R*T/2},surveyZoom=1,lastMiniDraw=-Infinity;
 let mapView="overview",observedNPC=null,observerKey="",observerCache=null,camera={x:0,y:0,scale:1,ox:0,oy:0};const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Labels remain sharp at any map scale and monitor DPR: the canvas only renders game art.
 const mapLabels=Object.entries(sites).map(([id,p])=>{
@@ -1571,7 +1592,7 @@ function updateMapLabels(){
   }
  }
 }
-const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与茶亭",forest:"东境森林与松语泉",resident:"居民观察模式",survey:"自由观察视野"};
+const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与南境潮岸",forest:"东境森林与松语泉",resident:"居民观察模式",survey:"自由观察视野"};
 function setMiniVisible(show){
  $("miniPanel").hidden=!show;$("miniToggle").setAttribute("aria-expanded",String(show));$("miniToggle").classList.toggle("active",show);lastMiniDraw=-Infinity;
 }
@@ -1686,7 +1707,7 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
  else if(mapView==="survey")camera=surveyCamera(surveyCenter,surveyZoom,ground.width,ground.height,canvas.width,canvas.height);
  else if(["east","south","forest"].includes(mapView)){
-  const east=mapView==="east",forest=mapView==="forest",scale=forest ? .70 : east ? .85 : .65,x=(forest?54:east?43:27.5)*T,y=(forest?19.5:east?10.5:31)*T;
+  const east=mapView==="east",forest=mapView==="forest",scale=forest ? .70 : east ? .85 : .65,x=(forest?54:east?43:27.5)*T,y=(forest?19.5:east?10.5:35)*T;
   camera={x:clamp(x-canvas.width/scale/2,0,(forest?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
  }else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
 }

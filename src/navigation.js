@@ -111,7 +111,7 @@ function actorMotion(previous,dx,dy,stride=32,reduced=false){
 
 // Cosmetic seasonal accessories reflect only the authoritative weather and
 // actual current activity/visible gait. They do not mutate or shield actors.
-const WEATHER_OUTDOOR_PLACES=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest"]);
+const WEATHER_OUTDOOR_PLACES=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest","lighthouse","reedbank"]);
 function actorWeatherGear(weather,n,pose,activity=null){
  if(!n||!["rain","snow"].includes(weather))return null;
  const traveler=n.id==="player"||typeof n.id==="string"&&n.id.startsWith("remote-");
@@ -340,7 +340,9 @@ const PLACE_GUIDES=Object.freeze({
  meadow:{icon:"🌼",desc:"南部花径的开放草地，适合漫步和旅行盖章。",services:[["explore","旅行图鉴","收集全镇地标印章"]]},
  tea:{icon:"🍵",desc:"南部树林里的茶亭，有常驻茶具与免费清泉。",services:[["teaRecipe","冲泡星莓茶","带1颗星莓到茶亭，用真实库存制作"],["mintRecipe","冲泡松泉清茶","带松泉薄荷与星莓到茶亭制作"]]},
  spring:{icon:"💧",desc:"东境松林中的清泉，绕过岩池沿石径进入，晨间光线最美。",services:[["nature","自然观察手册","晴天或多云清晨收录松泉晨光"],["house","季节性香草","春夏晴天或多云白天可采松泉薄荷"],["explore","旅行图鉴","真实抵达后收集松语泉印章"]]},
- forest:{icon:"🎐",desc:"新东境南岸的风铃林地，穿过第四座木桥或沿花径前往。",services:[["nature","自然观察手册","晴天或多云白天收录林间风铃"],["explore","旅行图鉴","真实抵达后收集风铃林地印章"],["house","风铃藤丝采集","地标东南侧采集点，每人每天拾取1份，用于工坊制作林语风铃"]]}
+ forest:{icon:"🎐",desc:"新东境南岸的风铃林地，穿过第四座木桥或沿花径前往。",services:[["nature","自然观察手册","晴天或多云白天收录林间风铃"],["explore","旅行图鉴","真实抵达后收集风铃林地印章"],["house","风铃藤丝采集","地标东南侧采集点，每人每天拾取1份，用于工坊制作林语风铃"]]},
+ lighthouse:{icon:"⚓",desc:"南境潮岸的赤白灯塔，从南部花径沿岸道抵达。黄昏灯光渐亮，海面与木栈道交相映衬。",services:[["nature","潮岸暮色观察","晴天或多云17:30–19:00实地收录"],["explore","星潮灯塔印章","到灯塔3个合法步行格内盖章"]]},
+ reedbank:{icon:"🌾",desc:"潮岸东侧的芦苇浅水池，沿岸道和木栈道行走，浅水池及海面不可通行。",services:[["explore","月影芦苇滩印章","实地抵达3个合法步行格内盖章"]]}
 });
 function placeBuildingAt(x,y){
  if(!Number.isInteger(x)||!Number.isInteger(y)||mapPassable(x,y))return null;

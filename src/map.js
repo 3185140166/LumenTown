@@ -1,6 +1,6 @@
 // Shared tile geography. Existing v0.2 locations and walkable coordinates stay valid.
 const MAP_CONFIG={
- width:60,height:36,
+ width:60,height:42,
  bridges:[11,27,41,53],
  places:{
   plaza:{name:"星灯广场",x:12,y:10},library:{name:"月影图书馆",x:5,y:7},
@@ -12,7 +12,8 @@ const MAP_CONFIG={
   observatory:{name:"观星台",x:32,y:28},
   atelier:{name:"彩云画室",x:44,y:8},postoffice:{name:"星光邮局",x:43,y:16},
   meadow:{name:"晨风花径",x:43,y:31},tea:{name:"林间茶亭",x:11,y:34},
-  spring:{name:"松语泉",x:54,y:10},forest:{name:"风铃林地",x:54,y:29}
+  spring:{name:"松语泉",x:54,y:10},forest:{name:"风铃林地",x:54,y:29},
+  lighthouse:{name:"星潮灯塔",x:22,y:38},reedbank:{name:"月影芦苇滩",x:44,y:38}
  },
  buildings:[
   [2,2,7,4,"#777fa9","#d2c5a6","月影图书馆","library"],
@@ -24,13 +25,14 @@ const MAP_CONFIG={
   [30,24,6,4,"#6d668c","#d3c6de","观星台","observatory"],
   [41,3,6,4,"#b46c97","#edd4bc","彩云画室","atelier"],
   [41,11,6,4,"#c99a54","#f2ddb0","星光邮局","postoffice"],
-  [8,30,6,3,"#528271","#d6cb9b","林间茶亭","tea"]
+  [8,30,6,3,"#528271","#d6cb9b","林间茶亭","tea"],
+  [21,36,3,2,"#b86d54","#f4e6c9","星潮灯塔","lighthouse"]
  ],
  river:[[1,21,10,22],[14,21,26,22],[30,21,40,22],[44,21,52,22],[56,21,58,22]],
  blocked:[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],
           [26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],
           [1,21,10,22],[14,21,26,22],[30,21,40,22],[44,21,52,22],[56,21,58,22],
-          [41,3,46,6],[41,11,46,14],[8,30,13,32],[53,6,56,8],[50,13,51,15],[57,11,58,15],[50,25,51,27],[56,26,57,28],[51,31,52,32]],
+          [41,3,46,6],[41,11,46,14],[8,30,13,32],[53,6,56,8],[50,13,51,15],[57,11,58,15],[50,25,51,27],[56,26,57,28],[51,31,52,32],[21,36,23,37],[40,36,47,37],[1,40,58,40]],
  roads:[[9,6,14,13],[2,7,38,8],[4,8,6,15],[18,8,20,15],[5,14,19,14],
         [15,15,19,15],[11,17,13,28],[5,19,37,20],[27,7,29,28],
         [35,8,36,20],[18,15,29,16],[3,25,29,26],[28,28,37,28],
@@ -40,15 +42,15 @@ const MAP_CONFIG={
         [41,20,43,23],[42,23,44,33],[36,28,44,29],[5,28,7,34],
         [5,33,44,34],[10,33,12,34],
         [48,7,52,8],[51,8,52,10],[52,10,55,10],[53,10,55,20],[53,20,55,24],
-        [44,28,54,29],[53,24,55,29],[53,29,55,33],[55,33,58,34]]
+        [44,28,54,29],[53,24,55,29],[53,29,55,33],[55,33,58,34],[22,35,22,35],[10,35,12,38],[10,38,48,38],[44,35,48,35],[48,35,48,38]]
 };
 // Original static street-lamp coordinates, shared between map art and
 // lighting. They are cosmetic only and do not change passability.
 const MAP_LAMPS=Object.freeze([[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28],[44,8],[43,16],[42,20],[42,23],[43,31],[11,34]]);
 function mapLightAnchors(tile=32){
  const f=tile/32,lamps=MAP_LAMPS.map(([x,y])=>({kind:"lamp",x:x*tile+15*f,y:y*tile+12.5*f,radius:45*f,w:8*f,h:7*f}));
- const windows=MAP_CONFIG.buildings.flatMap(([x,y,w])=>[24,32*w-42].map(z=>({kind:"window",x:x*tile+(z+9)*f,y:y*tile+47.5*f,radius:32*f,w:12*f,h:11*f})));
- return [...lamps,...windows];
+ const windows=MAP_CONFIG.buildings.filter(b=>b[7]!=="lighthouse").flatMap(([x,y,w])=>[24,32*w-42].map(z=>({kind:"window",x:x*tile+(z+9)*f,y:y*tile+47.5*f,radius:32*f,w:12*f,h:11*f})));
+ return [...lamps,...windows,{kind:"beacon",x:(22*32+16)*f,y:(36*32-8)*f,radius:92*f,w:16*f,h:12*f}];
 }
 function mapPassable(x,y){
  return Number.isInteger(x)&&Number.isInteger(y)&&x>=1&&x<=MAP_CONFIG.width-2&&y>=1&&y<=MAP_CONFIG.height-2&&!MAP_CONFIG.blocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
