@@ -752,19 +752,6 @@ function storyAction(w,data){
 function createNPC(w,data){if(w.npcs.filter(n=>n.id.startsWith("custom-")).length>=3)throw Error("最多创建三位自定义居民（另有十位默认居民）");const name=sText(data.name,15),personality=sText(data.personality,160);if(!name||!personality)throw Error("请填写名字和性格");if(w.npcs.some(n=>n.name===name))throw Error("名字已存在");let n=makeNPC({id:"custom-"+w.seq,name,role:"新居民",personality,color:"#9edb99",accent:"#589d8a",home:"cottage"});if(!w.player)delete n.relationships.player;w.npcs.push(n);const e=event(w,"world",name+"搬进了小镇。");remember(n,e);return n}
 // Schedules are attached to character identity, not roster index. Long local work blocks
 // allow residents to settle in the new districts instead of spending the day commuting.
-const SCHEDULES={
- bai:[[0,"library","rest"],[7,"plaza","wander"],[9,"library","read"],[12,"cafe","socialize"],[15,"library","read"],[19,"plaza","wander"],[21,"library","rest"]],
- cheng:[[0,"cafe","rest"],[7,"garden","wander"],[9,"cafe","work"],[12,"cafe","socialize"],[14,"library","read"],[18,"plaza","socialize"],[21,"cafe","rest"]],
- lan:[[0,"garden","rest"],[7,"cafe","wander"],[9,"bakery","work"],[12,"cafe","socialize"],[15,"garden","wander"],[18,"plaza","socialize"],[21,"garden","rest"]],
- mi:[[0,"bakery","rest"],[6,"bakery","work"],[11,"market","socialize"],[14,"bakery","work"],[17,"orchard","wander"],[20,"bakery","rest"]],
- shi:[[0,"workshop","rest"],[7,"workshop","work"],[10,"market","work"],[12,"workshop","rest"],[14,"workshop","work"],[18,"market","socialize"],[21,"workshop","rest"]],
- qing:[[0,"orchard","rest"],[7,"orchard","work"],[11,"bakery","socialize"],[14,"orchard","work"],[18,"orchard","rest"]],
- xi:[[0,"harbor","rest"],[7,"harbor","work"],[12,"park","socialize"],[15,"harbor","work"],[20,"harbor","rest"]],
- ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]],
- hui:[[0,"workshop","rest"],[7,"market","wander","观察集市色彩"],[9,"atelier","work","绘制小镇画稿"],[12,"market","socialize","与居民聊画"],[14,"orchard","wander","在果园寻找灵感"],[16,"atelier","work","给画稿上色"],[19,"market","socialize","分享当天作品"],[21,"workshop","rest"]],
- post:[[0,"cottage","rest"],[7,"plaza","work","整理广场待送信件"],[9,"library","work","前往图书馆送信"],[11,"cafe","socialize","听邻居讲旅行故事"],[13,"postoffice","work","巡查邮路与整理信件"],[17,"bakery","work","给面包房送信"],[19,"market","socialize","和居民打招呼"],[21,"cottage","rest"]]
-};
-const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
 // Rain and snow redirect only optional outdoor leisure. Work, rest,
 // in-progress journeys and valid model intentions keep their existing semantics.
 const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest"]);
@@ -1722,6 +1709,17 @@ function hobbyCandidates(w,plans){
   }
  }
  return out.sort((a,b)=>a.last-b.last||a.steps-b.steps||a.id.localeCompare(b.id)||a.place.localeCompare(b.place));
+}
+// Player suggestions use the existing optional hobby itinerary rather than
+// inventing a completed activity or forcing a resident off their schedule.
+function localHobbyInviteAction(w,data,shared=w){
+ const n=shared.npcs.find(n=>n.id===data.npc),choice=n&&localHobbyInviteChoices({...shared,player:w.player},n).find(c=>c.place===data.place);
+ if(!choice?.ready||!freePlan(rulesDecisions(shared).find(d=>d.id===n.id))||remainingBlock(shared,n)<Math.ceil(choice.steps/NPC_STEP_TILES)+1)throw Error("居民目前不适合短途休闲：请在3个可通行格内，等工作完成且空闲、需求及天气合适。");
+ const spec=hobbySpec(n),day=Math.floor(shared.minute/1440),e=event(shared,"hobby","一位旅人提出休闲建议，"+n.name+" 接受了前往"+PLACES[data.place].name+"「"+spec.label+"」的短途计划（尚未完成）。");
+ Object.assign(e,{eventType:"hobbyIntent",npcId:n.id,placeId:data.place,travelerSuggested:true});
+ shared.hobbyTrip={id:n.id,place:data.place,phase:"walking",eventId:e.id,expiresTurn:shared.turn+Math.ceil(choice.steps/NPC_STEP_TILES)+2};
+ n.lastHobbyAttemptDay=shared.lastHobbyAttemptDay=day;
+ return n.name+" 接受了前往"+PLACES[data.place].name+"的休闲建议。日程和需求优先，抵达并连续体验半小时才完成。";
 }
 function forestInviteAction(w,data,shared=w){
  const n=shared.npcs.find(n=>n.id===data.npc),spec=hobbySpec(n);

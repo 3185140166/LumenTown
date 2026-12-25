@@ -1,3 +1,17 @@
+const SCHEDULES={
+ bai:[[0,"library","rest"],[7,"plaza","wander"],[9,"library","read"],[12,"cafe","socialize"],[15,"library","read"],[19,"plaza","wander"],[21,"library","rest"]],
+ cheng:[[0,"cafe","rest"],[7,"garden","wander"],[9,"cafe","work"],[12,"cafe","socialize"],[14,"library","read"],[18,"plaza","socialize"],[21,"cafe","rest"]],
+ lan:[[0,"garden","rest"],[7,"cafe","wander"],[9,"bakery","work"],[12,"cafe","socialize"],[15,"garden","wander"],[18,"plaza","socialize"],[21,"garden","rest"]],
+ mi:[[0,"bakery","rest"],[6,"bakery","work"],[11,"market","socialize"],[14,"bakery","work"],[17,"orchard","wander"],[20,"bakery","rest"]],
+ shi:[[0,"workshop","rest"],[7,"workshop","work"],[10,"market","work"],[12,"workshop","rest"],[14,"workshop","work"],[18,"market","socialize"],[21,"workshop","rest"]],
+ qing:[[0,"orchard","rest"],[7,"orchard","work"],[11,"bakery","socialize"],[14,"orchard","work"],[18,"orchard","rest"]],
+ xi:[[0,"harbor","rest"],[7,"harbor","work"],[12,"park","socialize"],[15,"harbor","work"],[20,"harbor","rest"]],
+ ye:[[0,"observatory","rest"],[7,"observatory","rest"],[10,"harbor","wander"],[14,"observatory","work"],[20,"observatory","read"],[23,"observatory","rest"]],
+ hui:[[0,"workshop","rest"],[7,"market","wander","观察集市色彩"],[9,"atelier","work","绘制小镇画稿"],[12,"market","socialize","与居民聊画"],[14,"orchard","wander","在果园寻找灵感"],[16,"atelier","work","给画稿上色"],[19,"market","socialize","分享当天作品"],[21,"workshop","rest"]],
+ post:[[0,"cottage","rest"],[7,"plaza","work","整理广场待送信件"],[9,"library","work","前往图书馆送信"],[11,"cafe","socialize","听邻居讲旅行故事"],[13,"postoffice","work","巡查邮路与整理信件"],[17,"bakery","work","给面包房送信"],[19,"market","socialize","和居民打招呼"],[21,"cottage","rest"]]
+};
+const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","work"],[14,"cafe","socialize"],[17,"garden","wander"],[21,"cottage","rest"]];
+
 // Resident professional activities are shared world facts, not player rewards.
 // Arrival alone never counts as a whole work interval.
 const PROFESSIONS=Object.freeze({
@@ -168,5 +182,20 @@ function forestInviteChoices(w,n){
   const steps=mapRoute(n,MAP_CONFIG.places[place])?.length??null;
   const ready=near&&!hobbyBlocked(w,n)&&(!g||g.complete||g.kind==="craft")&&until>m&&!w.hobbyTrip&&w.lastHobbyAttemptDay!==day&&day-(n.lastForestHobbyDay??-7)>=7&&day-(n.lastHobbyAttemptDay??-3)>=3&&forestHobbyWeather(w.minute)&&!n.destination&&!n.recovery&&professionView(w,n).complete&&n.energy>=60&&residentSatiety(n)>=60&&residentSocialLevel(n)>=75&&steps!==null&&steps>0&&steps<=15&&m+(Math.ceil(steps/5)+1)*30<=until&&m+(Math.ceil(steps/5)+1)*30<1140;
   return {place,steps,ready};
+ });
+}
+
+
+// Local (non-forest) suggestions use the same regular schedule and limits
+// in client and server; the server checks the current recovery plan again.
+function localHobbyInviteChoices(w,n){
+ const spec=hobbySpec(n);if(!spec)return [];
+ const day=Math.floor(w.minute/1440),m=w.minute%1440,schedule=SCHEDULES[n.id],block=schedule.slice().reverse().find(([start])=>m>=start*60),until=Math.min(1140,(schedule.find(([start])=>start*60>m)?.[0]??24)*60);
+ const g=residentAspiration(w,n),market=residentMarketView(n),near=!!w.player&&(mapRoute(w.player,n)?.length??Infinity)<=3;
+ const safe=m>=660&&m<1140&&["socialize","wander"].includes(block[2])&&["clear","cloud"].includes(climateAt(w.minute).weather)&&!n.destination&&!hobbyBlocked(w,n)&&!w.hobbyTrip&&w.lastHobbyAttemptDay!==day&&day-(n.lastHobbyAttemptDay??-3)>=3&&professionView(w,n).complete&&n.energy>=55&&residentSatiety(n)>=50&&residentSocialLevel(n)>=65&&(!g||g.complete||g.kind==="craft")&&(n.id!=="mi"||market.lastBatchDay===day)&&(n.id!=="qing"||market.lastSupplyDay===day);
+ return spec.places.filter(place=>!forestHobbyPlace(place)&&place!==professionSpec(n).place).map(place=>{
+  const steps=mapRoute(n,MAP_CONFIG.places[place])?.length??null;
+  const available=!!safe&&place!==block[1]&&steps!==null&&steps>0&&steps<=10&&m+(Math.ceil(steps/5)+1)*30<=until;
+  return {place,steps,available,ready:available&&near};
  });
 }

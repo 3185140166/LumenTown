@@ -248,3 +248,5 @@
 - **v0.117.0 双人同行观景**：参考 [Colyseus 权威同步](https://github.com/colyseus/colyseus) 和 [实时多人示例](https://github.com/colyseus/realtime-tanks-demo) 对在线角色状态与服务端确认的分离，原创每日轮换景点、60秒双方自愿确认、合法近距与在线检查，原子校验共享世界及两位旅人的最新位置版本、匿名活动凭证，互助篮和点灯之外的真实同时在线合作。349项测试、隔离双模拟身份浏览器实测。下一轮优先丰富实际 NPC 自主行为或地图不同场景的视觉可玩性。
 
 - **v0.118.0 小镇晨昏与街灯**：参考 [Godot isometric demo](https://github.com/godotengine/godot-demo-projects/tree/master/2d/isometric) 的独立环境光源和 [Seaside](https://github.com/clau555/seaside) 的昼夜像素氛围设计，原创权威游戏钟四时段、固定街灯和窗户光晕、缓存视觉层与原有共建灯光分离。不改变地形、职业、昼夜玩法及NPC。351项测试及真实浏览器昼夜、跨日雨晨与夜间连续移动验证通过。下一轮优先实际居民生活活动或多人协作，不连续只做视觉。
+
+- **v0.119.0 居民本地短途休闲建议**：参考 [AI Town 活动意图与步行](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 与 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的实际日程窗口。原创复用同一日程和既有休闲引擎，合法3格建议、最多10格路程、需求/天气/职业保护、共享日限和真正停留证据。353项测试和浏览器真实建议、步行、完成、回忆与刷新。下一轮优先不同类型的可玩内容或居民自主经济/邻里行为，不重复建议入口。
