@@ -402,6 +402,41 @@ function townMailAction(w,data){
  }
  throw Error("未知信件操作。");
 }
+// Pick up one sealed in-game letter; deliver only to the actual stationary
+// recipient within a legal interaction radius. The receipt is personal.
+function courierAction(w,data){
+ const v=courierView(w),l=v.letters.find(l=>l.id===data.id),op=data.operation,p=w.player;
+ if(!l||!["pickup","deliver","cancel"].includes(op))throw Error("未知邮差任务。");
+ if(l.record)throw Error("这封信已送达，不会重复获得好感。");
+ if(op==="pickup"){
+  if(!l.valid)throw Error("收件居民暂不可用。");
+  if(!v.nearOffice)throw Error("请到星光邮局3个可通行格内领取密封信。");
+  if(v.active)throw Error("每次只能携带一封待送达信件。");
+  const e=event(w,"mail","旅行者在星光邮局领取了待送达的「"+l.title+"」。");
+  Object.assign(e,{eventType:"courierPickedUp",courierId:l.id,placeId:"postoffice"});
+  p.courier={records:v.records,active:{id:l.id,pickAt:w.minute,pickEventId:e.id}};
+  return "已领取密封信，请找到"+l.name+"。";
+ }
+ if(!l.active)throw Error("请先领取这封信。");
+ if(op==="cancel"){
+  if(!v.nearOffice)throw Error("请回星光邮局退回未送达的密封信。");
+  p.courier={records:v.records};return "已退回密封信，可重新领取。";
+ }
+ if(!l.ready)throw Error(l.wait||"请走到收件居民3个可通行格内。");
+ const n=w.npcs.find(n=>n.id===l.npc),before=n.relationships.player||0;changeRelationship(n,"player",3);
+ const e=event(w,"mail","旅行者把「"+l.title+"」实际交给了"+n.name+"，好感 +"+(n.relationships.player-before)+"。");
+ Object.assign(e,{eventType:"courierDelivered",courierId:l.id,npcId:n.id,observedX:n.x,observedY:n.y,affinityGained:n.relationships.player-before,evidenceIds:[v.active.pickEventId]});
+ p.courier={records:[...v.records,{...v.active,deliverAt:w.minute,deliverEventId:e.id,x:n.x,y:n.y}]};
+ remember(n,e,"旅行者亲手把星光邮局的密封信「"+l.title+"」送给了我。谢谢你帮忙送信！");
+ return "已亲手送达「"+l.title+"」 · "+(v.count+1)+"/"+v.total+(v.count+1===v.total?" · 星光志愿邮差！":"。");
+}
+function courierApproach(w,data){
+ const l=courierView(w).letters.find(l=>l.id===data.id&&l.active);
+ if(!l||!l.valid)throw Error("没有可前往的待送信件。");
+ const path=mapLegalRadiusRoute(w.player,l.target,3);
+ if(path===null)throw Error("暂无合法路线，请等待居民移动。");
+ return path.length?movePlayer(w,path.at(-1)):[];
+}
 function friendshipApproach(w,data){
  const row=friendshipOpportunityView(w).find(r=>r.npc===data.npc);
  if(!row)throw Error("这位居民没有尚未完成的友谊小聚。");
@@ -1751,6 +1786,10 @@ function ruleReply(w,n,q){
   return {reply:"我今天保留的"+scope+"记录有："+today.records.map(r=>clockDisplay(r.at)+"，我"+r.text+"。").join(" ")+" 这只是目前保留的真实记录。",evidenceIds:today.records.map(r=>r.eventId)};
  }
 
+ if(/^(?:你)?(?:还)?(?:记得)?(?:我送的信|我送过的信|我送给你的信|我送来的信|志愿邮差送来的信|志愿邮差送信)(?:吗|是什么)?[？?。!！]*$/.test(q)){
+  const r=courierView(w).records.find(r=>COURIER_LETTERS.find(l=>l.id===r.id)?.npc===n.id),m=r&&n.memory.find(m=>m.type==="courier"&&m.eventId===r.deliverEventId&&m.courierId===r.id);
+  return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有你亲手送达星光邮局密封信的可核实记录。"};
+ }
  if(isChronicleQuery(q)){
   const count=chronicleChapters(w).filter(c=>c.status==="published").length,deliveries=cafeChronicleHistory(w).length;
   return {reply:"月影图书馆的「月影镇志」目前有 "+count+"/3 页月湾灯道见闻、"+deliveries+" 次已实际送达的面包供货纪事。靠近图书馆即可阅览。每页署名实际目击者，不能把档案当作我自己的亲身经历。"};

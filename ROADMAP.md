@@ -214,3 +214,5 @@
 - **v0.100.0 居民旅程真实来源**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的输入意图与独立引擎，以及 [Generative Agents](https://arxiv.org/abs/2304.03442) 的规划和实际生活区分。权威路线保存有效意图来源，跨节拍及模型/规则切换不被重新标记，真实休整改道、可验证旧档未知、回到出发地也确实记录抵达；居民实况和日志显示，不增加模型调用。317项测试及实际浏览器验证。下一轮优先增强实际居民职业与生活互助行为。
 
 - **v0.101.0 饥饿居民自主提前简餐**：参考 [Agora](https://github.com/nicolagheza/Agora) 的需求驱动用餐与 [Needs-based AI](https://github.com/Portponky/ponky-needs-ai) 的数值需求/可用行动分离，原创保守短途规则，仅严重饥饿、自由时段且存在当天未用简餐时触发，不增加餐食额度。固定28日基线饥饿样本3890→3850，职业、交易、会话及节庆数量保持。319项测试及自然规则浏览器真实用餐和恢复原日程。下一轮可加强实际生活生产与需求互动。
+
+- **v0.102.0 星光志愿邮差**：参考 [Village Quests](https://github.com/fatlard1993/village-quests) 的实际交付任务及 [Luanti Mail](https://github.com/mt-mods/mail) 的分角色信件存档，原创固定游戏密封信件，实际移动收件居民、停下才能交付，三封一次性凭证和个人记忆、双版本原子保存。321项测试与三封真实浏览器全流程、刷新及回忆引用通过，真实API0次。下一轮可继续扩展实际居民职业服务或更具互动的生活玩法。

@@ -401,6 +401,30 @@ function mailView(w){
  });
  return {letters,ready:letters.filter(l=>l.status==="ready").length,unread:letters.filter(l=>l.status==="unread").length,read:letters.filter(l=>l.status==="read").length,total:letters.length};
 }
+// Personal fictional envelopes are separate from the resident's own postal route
+// and from players' commemorative inbox. No arbitrary text or external address.
+const COURIER_LETTERS=Object.freeze([
+ Object.freeze({id:"orchard-envelope",npc:"qing",title:"果园种植便笺",description:"送往晨露果园，供青禾参考下一次种植安排。"}),
+ Object.freeze({id:"atelier-envelope",npc:"hui",title:"画室展览邀请",description:"给绘溪的一封密封邀请，收件人可能正在别处写生。"}),
+ Object.freeze({id:"moon-envelope",npc:"ye",title:"星夜观察通知",description:"交给夜铃的观星活动便笺，需等她实际停下时交接。"})
+]);
+function courierView(w){
+ const raw=w?.player?.courier||{},max=w?.minute??-1,records=[],seen=new Set();
+ const base=r=>r&&COURIER_LETTERS.some(l=>l.id===r.id)&&Number.isSafeInteger(r.pickAt)&&r.pickAt>=0&&r.pickAt<=max&&Number.isSafeInteger(r.pickEventId)&&r.pickEventId>0;
+ const receipt=r=>base(r)&&Number.isSafeInteger(r.deliverAt)&&r.deliverAt>=r.pickAt&&r.deliverAt<=max&&Number.isSafeInteger(r.deliverEventId)&&r.deliverEventId>r.pickEventId&&mapPassable(r.x,r.y);
+ for(const r of Array.isArray(raw.records)?raw.records:[]){
+  if(!receipt(r)||seen.has(r.id)||records.at(-1)?.deliverEventId>=r.pickEventId)continue;
+  seen.add(r.id);records.push({id:r.id,pickAt:r.pickAt,pickEventId:r.pickEventId,deliverAt:r.deliverAt,deliverEventId:r.deliverEventId,x:r.x,y:r.y});
+ }
+ const a=raw.active,active=base(a)&&!seen.has(a.id)&&!(records.at(-1)?.deliverEventId>=a.pickEventId)?{id:a.id,pickAt:a.pickAt,pickEventId:a.pickEventId}:null;
+ const letters=COURIER_LETTERS.map(l=>{
+  const n=w?.npcs?.find(n=>n.id===l.npc),valid=n&&mapPassable(n.x,n.y),waiting=!valid?"收件居民暂不可用":n.destination||n.action==="walk"?"收件居民正在行走":n.recovery||n.action==="rest"?"收件居民正在休息":w.conversation?.participants.some(p=>p.id===n.id)?"收件居民正在交谈":"";
+  const near=valid&&w?.player&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3&&(mapRoute(w.player,n)?.length??Infinity)<=3;
+  return {...l,name:n?.name||"居民",record:records.find(r=>r.id===l.id)||null,active:active?.id===l.id,valid:!!valid,wait:waiting,near:!!near,ready:!!near&&!waiting,
+   target:valid?{x:n.x,y:n.y,place:n.destination||n.location,moving:!!n.destination}:null};
+ });
+ return {records,active,letters,count:records.length,total:COURIER_LETTERS.length,nearOffice:landmarkNear(w?.player,"postoffice")};
+}
 function mailContext(w,n){
  return mailView(w).letters.filter(l=>l.sender===n.id).map(l=>({title:l.title,status:l.status,sourceEventId:l.sourceEventId||null}));
 }
