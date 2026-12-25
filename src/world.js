@@ -1482,7 +1482,7 @@ function postalProfessionTick(w,n,wasPlace,previousMinute){
  Object.assign(done,{eventType:"professionComplete",npcId:n.id,placeId:place,professionDay:route.day,minutes:60,evidenceIds:stops.map(r=>r.eventId),postalStops:stops.map(r=>r.place)});
  Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);remember(n,done);
 }
-function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null){
+function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null,protectedWork=false){
  if(n.id==="post"){postalProfessionTick(w,n,wasPostalPlace,previousMinute);return;}
  const v=professionView(w,n),spec=professionSpec(n);
  if(v.complete)return;
@@ -1492,7 +1492,7 @@ function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null){
  n.professionDay={day:v.day,minutes};
  if(minutes===PROFESSION_MINUTES){
   const e=event(w,"profession",n.name+" 在"+PLACES[spec.place].name+"完成了连续 1 小时的"+spec.label+"。");
-  Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes});
+  Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes,...(protectedWork?{completionOrigin:"modelWorkContinuity"}:{})});
   Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);remember(n,e);
  }
 }
@@ -1685,8 +1685,8 @@ function residentTrailTick(w,previousMinute,traces){
   }
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId));professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
@@ -1737,9 +1737,26 @@ function agendaDecisions(w,plan,decisions,fallbackIds){
   return {...a.first,say:d.say};
  });
 }
-function updateAgendas(w,plan){
+// A valid model intent can change plans, but needlessly abandoning a real
+// half-finished one-hour career interval destroys the work already done.
+// Protect just the final tick when the actual routine still agrees. No new
+// job is forced and the same model intent is available after completion.
+function protectModelWork(w,plans,fallbackIds){
+ const routine=new Map(rulesDecisions(w).map(d=>[d.id,d])),protectedIds=[];
+ const next=plans.map(d=>{
+  const n=w.npcs.find(n=>n.id===d.id),spec=professionSpec(n),rule=routine.get(d.id);
+  if(!n||n.id==="post"||fallbackIds.includes(d.id)||n.destination||n.recovery||n.energy<35||residentSatiety(n)<=20||
+   !professionAt(n,spec)||professionView(w,n).minutes!==30||rule?.destination!==spec.place||rule?.action!==spec.action||
+   remainingBlock(w,n)<1||Math.floor(w.minute/1440)!==Math.floor((w.minute+30)/1440)||
+   agendaOccupied(w,d.id)||w.socialInvitation?.ids.includes(d.id)||w.shoppingTrip?.id===d.id||w.hobbyTrip?.id===d.id||
+   d.destination===spec.place&&d.action===spec.action)return d;
+  protectedIds.push(d.id);return {...rule,goal:PLACES[spec.place].name+" · 专注完成"+spec.label,say:""};
+ });
+ return {plans:next,protectedIds};
+}
+function updateAgendas(w,plan,protectedIds=[]){
  for(const a of plan.agendas||[]){
-  if(a.stage==="done"||a.stage==="cancelled"||agendaOccupied(w,a.id))continue;
+  if(a.stage==="done"||a.stage==="cancelled"||agendaOccupied(w,a.id)||protectedIds.includes(a.id))continue;
   const n=w.npcs.find(n=>n.id===a.id);if(!n)continue;
   const target=a.stage==="second"?a.next:a.first;
   if(!agendaAt(n,target))continue;
@@ -1778,17 +1795,19 @@ function advanceLife(w,now=Date.now()){
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
  installAIMeeting(w,plan.meeting,plan.decisions);
  const planned=agendaDecisions(w,plan,decisions,fallbackIds);
- const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  const activePlans=w.friendMeeting&&!["ai","need","aspiration"].includes(w.friendMeeting.origin)?planned:friendMeetingPlans(w,planned,false,true);
  const shopping=shoppingPlans(w,activePlans,plan.shopping,false);if(w.shoppingTrip?.origin==="rule"&&!fallbackIds.includes(w.shoppingTrip.id))fallbackIds.push(w.shoppingTrip.id);
  const lunch=homeLunchPlans(w,hobbyPlans(w,shopping,false));
  if(lunch.id&&!fallbackIds.includes(lunch.id))fallbackIds.push(lunch.id);
- advance(w,lunch.plans,source,plan.exchange,fallbackIds,lunch.id);
- updateAgendas(w,plan);
+ const protectedWork=protectModelWork(w,lunch.plans,fallbackIds);
+ for(const id of protectedWork.protectedIds)if(!fallbackIds.includes(id))fallbackIds.push(id);
+ const source=fallbackIds.length===w.npcs.length?"rule":"ai";
+ advance(w,protectedWork.plans,source,plan.exchange,fallbackIds,lunch.id,protectedWork.protectedIds);
+ updateAgendas(w,plan,protectedWork.protectedIds);
  // Never replay old speech even if the original plan spans several movement ticks.
  plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;plan.shopping=null;
- w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;
- w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
+ w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;w.lastDecision.protectedWorkCount=protectedWork.protectedIds.length;
+ w.lastDecision.reason=protectedWork.protectedIds.length?"保护已实际完成半小时的职业活动，随后仍可执行有效 AI 意图。":source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
  return w;
 }
 function recordChat(w,n,result,question,source,candidates=[]){

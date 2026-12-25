@@ -3911,3 +3911,35 @@ test("public community ingredient support atomically changes both saves once, ke
  for(let i=0;i<2;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();a=(await call("/api/state?world=public","owner")).j;const r=await call("/api/action","owner",body(a,"ruleStep"));assert.equal(r.status,200);a=r.j}
  const used=bakeryDonationView(a.world).record;assert.ok(used.batchEventId>record.eventId);assert.ok(npcLedgerView(a.world).days[0].balanced);assert.equal(a.model.globalUsed,0);
 });
+
+test("a valid cached AI itinerary postpones departure for the last real half-hour of a scheduled career, then resumes without paying again",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="mi"),nav=navigationFixture();w.npcs=[n];w.minute=9*60+30;
+ Object.assign(n,{x:28,y:15,location:"bakery",action:"work",energy:80,satiety:80,professionDay:{day:0,minutes:30}});
+ const plan={id:n.id,destination:"market",action:"wander",goal:"观察集市",say:"我现在要出发",next:{destination:"cafe",action:"socialize",goal:"分享新想法"}};
+ installLifePlan(w,{decisions:[plan]},"mock",1000);assert.equal(w.lifePlan.agendas.length,1);
+ const player=structuredClone(w.player);advanceLife(w,1000);
+ assert.equal(n.location,"bakery");assert.equal(n.action,"work");assert.equal(n.destination,undefined);
+ const done=w.events.find(e=>e.eventType==="professionComplete");assert.equal(done.completionOrigin,"modelWorkContinuity");assert.equal(done.npcWage,4);assert.equal(done.npcBreadProduced,3);
+ assert.equal(w.lifePlan.agendas[0].stage,"first");assert.equal(w.lastDecision.source,"rule");assert.equal(w.lastDecision.protectedWorkCount,1);assert.equal(w.lastDecision.fallbackCount,1);assert.ok(!w.events.some(e=>e.text.includes(plan.say)));
+ assert.ok(nav.residentTodayTimeline(w,n.id).entries.some(e=>e.id===done.id&&e.label==="职业专注完成"));
+ assert.equal(nav.classifyLifeEvent(done,true).label,"职业专注完成");assert.deepEqual(w.player,player);
+ advanceLife(w,8000);assert.equal(w.lastDecision.protectedWorkCount,0);assert.equal(w.lastDecision.source,"ai");assert.ok(n.destination==="market"||n.location==="market");
+ assert.equal(w.events.filter(e=>e.eventType==="professionComplete").length,1);
+ assert.ok(w.events.some(e=>e.npcId===n.id&&e.journeyOrigin==="ai"&&e.placeId==="market"));
+});
+test("AI continuity guard does not force a career when routine ended, urgent needs or ongoing conversation intervene, or no progress exists",()=>{
+ const setup=()=>{const w=initialWorld(),n=w.npcs.find(n=>n.id==="mi");w.npcs=[n];w.minute=9*60+30;Object.assign(n,{x:28,y:15,location:"bakery",action:"work",energy:80,satiety:80,professionDay:{day:0,minutes:30}});return {w,n}};
+ const intent=n=>({id:n.id,destination:"market",action:"wander",goal:"观察集市"});
+ for(const alter of [({w})=>w.minute=11*60,({n})=>n.energy=34,({n})=>n.satiety=20,({n})=>n.professionDay.minutes=0,({n})=>n.energy=20,({n})=>{n.destination="market";n.arrivalGoal="原行程";n.arrivalAction="wander"}]){
+  const {w,n}=setup();alter({w,n});installLifePlan(w,{decisions:[intent(n)]},"mock",1000);advanceLife(w,1000);
+  assert.equal(w.lastDecision.protectedWorkCount,0);assert.ok(!w.events.some(e=>e.completionOrigin==="modelWorkContinuity"));
+ }
+ const occupied=setup(),partner=initialWorld().npcs.find(p=>p.id==="lan");occupied.w.npcs.push(partner);occupied.w.minute=9*60;
+ Object.assign(partner,{x:28,y:15,location:"bakery",action:"socialize",energy:80,satiety:80});
+ occupied.n.professionDay={day:0,minutes:0};advance(occupied.w,[{id:"mi",destination:"bakery",action:"work",goal:"烘焙"},{id:"lan",destination:"bakery",action:"socialize",goal:"聊天"}],"rule");
+ assert.equal(professionView(occupied.w,occupied.n).minutes,30);assert.ok(occupied.w.conversation?.participants.some(p=>p.id==="mi"));
+ installLifePlan(occupied.w,{decisions:[intent(occupied.n),{id:"lan",destination:"bakery",action:"socialize",goal:"聊天"}]},"mock",1000);advanceLife(occupied.w,1000);
+ assert.equal(occupied.w.lastDecision.protectedWorkCount,0);assert.ok(!occupied.w.events.some(e=>e.completionOrigin==="modelWorkContinuity"));
+ const {w,n}=setup();installLifePlan(w,{decisions:[{id:n.id,destination:"bakery",action:"work",goal:"继续烘焙"}]},"mock",1000);advanceLife(w,1000);
+ assert.equal(w.lastDecision.protectedWorkCount,0);assert.ok(w.events.some(e=>e.eventType==="professionComplete"));assert.ok(!w.events.some(e=>e.completionOrigin==="modelWorkContinuity"));
+});

@@ -218,3 +218,5 @@
 - **v0.102.0 星光志愿邮差**：参考 [Village Quests](https://github.com/fatlard1993/village-quests) 的实际交付任务及 [Luanti Mail](https://github.com/mt-mods/mail) 的分角色信件存档，原创固定游戏密封信件，实际移动收件居民、停下才能交付，三封一次性凭证和个人记忆、双版本原子保存。321项测试与三封真实浏览器全流程、刷新及回忆引用通过，真实API0次。下一轮可继续扩展实际居民职业服务或更具互动的生活玩法。
 
 - **v0.103.0 社区原料援助进入实际居民供货链**：参考 [Unknown Horizons](https://github.com/unknown-horizons/unknown-horizons) 的资源生产/库存核算，以及 [town-zero](https://github.com/caasi/town-zero) 的玩家与居民生产设施互动。原料不足才接收实际个人星莓2份，一日全镇最多一批且未消耗前不收新批；蜜芽正常实际工作消耗后产出2份居民面包，援助→烘焙事件链接、账本守恒、私有凭证/公共匿名分离。323项测试、真实浏览器农业到居民烘焙链及刷新验证，真实API0次。下一轮可进一步改善可互动的职业或共同生活，而非单纯增加菜单。
+
+- **v0.104.0 AI 职业连续性保护**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的意图输入与权威状态执行分离，以及 [Generative Agents](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 的规划执行循环。保留已经真实完成前半小时且仍在正确工作时段的职业，仅保护剩余30分钟，随后恢复原有效AI计划；不跨日、不强制额外职业，不打断已有会话及紧急需要。325项测试与隔离本地模拟模型浏览器实际完成职业和继续原路径，0真实API。模型行为质量仍需真实供应商验证，不宣称实测生成质量。
