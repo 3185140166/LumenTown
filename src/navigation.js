@@ -207,6 +207,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="cafeReturn")return make("market","未送达货物归回",true);
  if(type==="npcTrade")return make("market","实际成交",true);
  if(type==="npcSupply")return make("market","实际供货",true);
+ if(type==="bakeryIngredientDonation")return make("market","匿名旅人原料援助",true);
  if(type==="npcBatch")return make("market","实际生产",true);
  if(type==="shoppingIntent")return make("plans","采购计划 · 未成交");
  if(type==="shoppingCancelled")return make("plans","采购取消 · 未成交");
@@ -277,7 +278,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
   if(!e||!Number.isSafeInteger(e.id)||e.id<1||seen.has(e.id)||!Number.isSafeInteger(e.at)||Math.floor(e.at/1440)!==day||e.at>w.minute||lifeEventScope(e,publicWorld)!=="town")continue;
   let label="",detail="",type=e.eventType,place=Object.hasOwn(places,e.placeId)?places[e.placeId].name:null;
   if(e.npcId===id&&place){
-   const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",residentForestVisited:"东境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
+   const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",residentForestVisited:"东境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",bakeryIngredientDonation:"旅人原料援助",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
    if(Object.hasOwn(labels,type)){label=type==="homeMeal"&&e.mealOrigin==="homeLunch"?"主动提前用餐":labels[type];detail=place}
   }
   if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}
@@ -307,7 +308,7 @@ const PLACE_GUIDES=Object.freeze({
  pond:{icon:"🎣",desc:"星池银鱼和雨天雨纹鲤的淡水钓点。",services:[["fish","休闲钓鱼","普通银鱼30分钟，雨天雨纹鲤60分钟"]]},
  market:{icon:"🧺",desc:"玩家出售收成和鱼获的集市。",services:[["farm","出售作物","在集市柜台出售已收获的作物"],["fish","出售鱼获","在集市柜台按鱼种出售个人鱼获"]]},
  workshop:{icon:"⚙️",desc:"砾石的工作场所，也是玩家家具柜台。",services:[["house","家具与制作","到工坊3格内购买家具或用原料制作拾光灯、林语风铃"]]},
- bakery:{icon:"🍞",desc:"蜜芽烘焙面包，玩家商店与居民供应链相互独立。",services:[["bag","购买面包与制作星莓挞","实际到面包坊购买面包或消耗原料制作"],["quests","晨露果篮委托","找面包坊柜台接取或交付果园支线"],["market","居民经济","查看居民钱包、实际生产与交易"]]},
+ bakery:{icon:"🍞",desc:"蜜芽烘焙面包，玩家商店与居民供应链相互独立。",services:[["bag","购买面包与制作星莓挞","实际到面包坊购买面包或消耗原料制作"],["quests","晨露果篮委托","找面包坊柜台接取或交付果园支线"],["market","居民经济与原料援助","查看居民钱包、实际生产与交易；原料不足时可捐星莓"]]},
  orchard:{icon:"🫐",desc:"青禾的果园，旅行者有一块独立农田。",services:[["farm","我的农田","到田地播种、等待成熟后收获"],["quests","果篮支线","接取后到果园领取晨露果篮"]]},
  park:{icon:"🍂",desc:"河以南的银杏树与散步小径。",services:[["house","银杏落枝采集","个人每天拾取1份，工坊制作材料"],["house","雨露菇采集","春秋雨天白天可采，制作雨露菇汤"],["coop","月湾灯道","永久建设灯位，用工坊制作的拾光灯"],["people","居民档案","观察抵达这里的居民"]]},
  harbor:{icon:"🌊",desc:"汐舟巡查的码头，可以钓到月湾鲈鱼和夜间星夜鳗。",services:[["fish","月湾码头钓鱼","普通鲈鱼60分钟，夜间星夜鳗90分钟"],["aquarium","月湾水族展柜","每种捐赠一条真实鱼获，完成整个小镇展柜"],["house","月湾圆石采集","个人每天拾取1份，工坊制作材料"],["coop","月湾灯道","查看当前世界真实建设进度"]]},

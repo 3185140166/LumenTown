@@ -216,3 +216,5 @@
 - **v0.101.0 饥饿居民自主提前简餐**：参考 [Agora](https://github.com/nicolagheza/Agora) 的需求驱动用餐与 [Needs-based AI](https://github.com/Portponky/ponky-needs-ai) 的数值需求/可用行动分离，原创保守短途规则，仅严重饥饿、自由时段且存在当天未用简餐时触发，不增加餐食额度。固定28日基线饥饿样本3890→3850，职业、交易、会话及节庆数量保持。319项测试及自然规则浏览器真实用餐和恢复原日程。下一轮可加强实际生活生产与需求互动。
 
 - **v0.102.0 星光志愿邮差**：参考 [Village Quests](https://github.com/fatlard1993/village-quests) 的实际交付任务及 [Luanti Mail](https://github.com/mt-mods/mail) 的分角色信件存档，原创固定游戏密封信件，实际移动收件居民、停下才能交付，三封一次性凭证和个人记忆、双版本原子保存。321项测试与三封真实浏览器全流程、刷新及回忆引用通过，真实API0次。下一轮可继续扩展实际居民职业服务或更具互动的生活玩法。
+
+- **v0.103.0 社区原料援助进入实际居民供货链**：参考 [Unknown Horizons](https://github.com/unknown-horizons/unknown-horizons) 的资源生产/库存核算，以及 [town-zero](https://github.com/caasi/town-zero) 的玩家与居民生产设施互动。原料不足才接收实际个人星莓2份，一日全镇最多一批且未消耗前不收新批；蜜芽正常实际工作消耗后产出2份居民面包，援助→烘焙事件链接、账本守恒、私有凭证/公共匿名分离。323项测试、真实浏览器农业到居民烘焙链及刷新验证，真实API0次。下一轮可进一步改善可互动的职业或共同生活，而非单纯增加菜单。
