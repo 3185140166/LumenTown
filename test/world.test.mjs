@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1965,4 +1965,30 @@ test("public hunger and meal are shared atomically with independent player walle
  const av=residentNeedView(a.world.npcs[0]);assert.deepEqual(av,residentNeedView(b.world.npcs[0]));assert.equal(av.satiety,94);
  assert.equal(a.world.events.filter(e=>e.eventType==="homeMeal"&&e.npcId==="bai").length,1);assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);
  assert.equal(residentSatiety((await call("/api/state","owner")).j.world.npcs[0]),90);
+});
+
+function socialNeedFixture(){
+ const w=initialWorld(),[a,b]=w.npcs;w.minute=720;w.npcs=[a,b];Object.assign(a,{x:5,y:7,location:"library",action:"read",energy:80,socialLevel:20});Object.assign(b,{x:13,y:7,location:"library",action:"wander",energy:80,socialLevel:75});return {w,a,b};
+}
+test("needy resident can arrange a legal meeting with a non-hostile acquaintance and satisfaction only recovers on reciprocal conversation",()=>{
+ const {w,a,b}=socialNeedFixture();
+ const c=friendMeetingCandidate(w,rulesDecisions(w));assert.deepEqual(c.needIds,[a.id]);assert.ok(c.ticks<=2);
+ advanceLife(w);const intent=w.events.find(e=>e.eventType==="socialNeedMeetingIntent");assert.ok(intent);assert.equal(a.socialLevel,19);assert.equal(a.lastSocial,undefined);assert.equal(w.conversation,undefined);assert.equal(a.relationships[b.id],undefined);
+ advanceLife(w);assert.equal(w.conversation?.meetingEventId,intent.id);assert.equal(a.socialLevel,18);assert.equal(a.lastSocial,undefined);
+ advanceLife(w);advanceLife(w);const e=w.events.find(e=>e.kind==="social"&&e.meetingEventId===intent.id);assert.ok(e);assert.equal(e.meetingOrigin,"need");assert.equal(e.dialogue.length,4);assert.equal(a.socialLevel,51);
+ assert.equal(a.lastSocial.eventId,e.id);assert.equal(b.lastSocial.eventId,e.id);assert.equal(a.lastSocial.gained,35);assert.equal(a.relationships[b.id],2);assert.equal(ruleReply(w,a,"你孤单吗").evidenceIds[0],e.id);
+ assert.equal(residentSocialView(JSON.parse(JSON.stringify(a))).lastSocial.eventId,e.id);
+});
+test("need meetings respect negative affinity, actual work, hunger, exhaustion, routes and cancellation; no false gains",()=>{
+ for(const mod of [({a,b})=>a.relationships[b.id]=-1,({w})=>w.minute=9*60,({a})=>a.satiety=18,({b})=>b.energy=22,({b})=>b.destination="cafe",({w,a})=>w.shoppingTrip={id:a.id}]){
+  const f=socialNeedFixture();mod(f);assert.equal(friendMeetingCandidate(f.w,rulesDecisions(f.w)),null);
+ }
+ const f=socialNeedFixture();advanceLife(f.w);f.a.satiety=10;advanceLife(f.w);
+ assert.equal(f.w.friendMeeting,undefined);assert.ok(f.w.events.some(e=>e.eventType==="socialNeedMeetingCancelled"));assert.equal(f.a.lastSocial,undefined);assert.equal(f.b.lastSocial,undefined);
+});
+test("social satisfaction old saves initialize without fake evidence and need meeting works during a mock model plan",()=>{
+ const f=socialNeedFixture();delete f.b.socialLevel;assert.equal(residentSocialLevel(f.b),90);assert.equal(residentSocialView(f.b).lastSocial,null);
+ // Model didn't request a meeting: the no-extra-call need fallback uses the same validated free plans.
+ installLifePlan(f.w,{decisions:rulesDecisions(f.w)},"mock",1000);advanceLife(f.w,1000);assert.equal(f.w.friendMeeting.origin,"need");
+ advanceLife(f.w,8000);advanceLife(f.w,15000);advanceLife(f.w,22000);assert.ok(f.w.events.some(e=>e.meetingOrigin==="need"&&e.socialGains?.length===2));
 });

@@ -33,3 +33,15 @@ function relationshipView(w){
  return {nodes,edges,possible:nodes.length*(nodes.length-1)/2};
 }
 function ownAffinityView(w){return (w?.npcs||[]).map(n=>({id:n.id,name:n.name,score:relationScore(n.relationships?.player)})).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))}
+
+
+// Independent social satisfaction, not relationship strength or mood.
+// Legacy residents receive a prospective default; no invented past chats.
+const SOCIAL_NEED_INITIAL=90,SOCIAL_NEED_LOW=35;
+function residentSocialLevel(n){return Number.isSafeInteger(n?.socialLevel)?Math.max(0,Math.min(100,n.socialLevel)):SOCIAL_NEED_INITIAL}
+function residentSocialNeed(n){return residentSocialLevel(n)<=SOCIAL_NEED_LOW}
+function residentSocialView(n){
+ const level=residentSocialLevel(n),m=n?.lastSocial;
+ return {level,needsCompany:level<=SOCIAL_NEED_LOW,lastSocial:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&typeof m.otherId==="string"?m:null};
+}
+function residentSocialDecay(n){return n.action==="rest"?1:["lan","mi","post","hui"].includes(n.id)?2:1}
