@@ -181,6 +181,9 @@ function classifyLifeEvent(e,publicWorld){
  if(scope==="mine")return {scope,category:"mine",label:"我的记录",highlight:false};
  const type=e.eventType;
  const make=(category,label,highlight=false)=>({scope,category,label,highlight});
+ if(type==="communityGardenHarvested")return make("market","公共花圃采收",true);
+ if(type==="communityGardenWatered")return make("activity","公共花圃浇水",true);
+ if(type==="communityGardenPlanted"||type==="communityGardenCancelled")return make("activity","公共花圃");
  if(type==="scenicPairCompleted")return make("activity","双人同行观景",true);
  if(type==="residentFairVisited")return make("activity","居民节庆见闻",true);
  if(type==="residentTrailSighted")return make("activity",e.phase==="night"?"居民夜间灯道见闻":"居民灯道见闻",true);
@@ -243,6 +246,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","natureObserved","professionWitnessed","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","libraryBookBorrowed","libraryBookRead","libraryBookReturned"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
+ if(["communityGardenPlanted","communityGardenWatered","communityGardenHarvested","communityGardenCancelled","communityGardenReceipt"].includes(e.eventType)&&e.placeId==="plaza")return {eventId:e.id,at:e.at,x:COMMUNITY_GARDEN.x,y:COMMUNITY_GARDEN.y,placeId:"plaza",name:"公共星莓花圃",precision:"实际花圃坐标"};
  const social=(e.kind==="social"&&typeof e.sessionId==="string"||e.eventType==="neighborGreeting")&&Array.isArray(e.dialogue)&&e.dialogue.length>=2;
  if(e.eventType==="residentTrailSighted"&&Object.hasOwn(TRAIL_SLOTS,e.slotId)){const s=TRAIL_SLOTS[e.slotId],p={x:e.observedX,y:e.observedY};if(e.placeId===s.place&&trailSightDistance(p,s,e.phase)!==null)return {eventId:e.id,at:e.at,x:p.x,y:p.y,placeId:s.place,name:s.name+"附近",precision:"居民实际观察坐标",step:e.traceStep};}
  if((e.eventType==="lanternTrailBuilt"||e.eventType==="lanternTrailContribution")&&Object.hasOwn(TRAIL_SLOTS,e.slotId)){const s=TRAIL_SLOTS[e.slotId];if(e.placeId===s.place&&e.itemId==="riverLantern")return {eventId:e.id,at:e.at,x:s.x,y:s.y,placeId:s.place,name:s.name+"灯位",precision:"实际建设坐标"};}

@@ -140,6 +140,27 @@ function travelerBasketView(w){
  const entries=TRAVELER_BASKET.items.map(id=>{const held=collectionCount(p?.inventory?.[id]),count=stock[id];return {id,held,count,cap:TRAVELER_BASKET.cap,canDeposit:near&&!deposit&&held>0&&count<TRAVELER_BASKET.cap,canTake:near&&!take&&count>0&&held<ITEMS[id].max}});
  return {day,near,stock,entries,deposit,take,total:Object.values(stock).reduce((a,b)=>a+b,0),capacity:TRAVELER_BASKET.items.length*TRAVELER_BASKET.cap};
 }
+// Public growing space, distinct from every private farm. Its crop is
+// grown from a paid seed by two travelers and harvested into the public basket.
+const COMMUNITY_GARDEN=Object.freeze({x:16,y:11,cost:CROPS.starberry.seedCost,minutes:CROPS.starberry.growMinutes,quantity:CROPS.starberry.yield});
+function communityGardenView(shared,p){
+ const day=Math.floor(shared.minute/1440),r=shared.communityGardenRecord,stock=travelerBasketStock(shared).starberry;
+ const validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ const plant=!!r&&typeof r.planterId==="string"&&validId(r.plantEventId)&&Number.isSafeInteger(r.plantedAt)&&r.plantedAt>=0&&r.plantedAt<=shared.minute;
+ const water=plant&&validId(r.waterEventId)&&r.waterEventId>r.plantEventId&&Number.isSafeInteger(r.wateredAt)&&r.wateredAt>=r.plantedAt&&r.wateredAt<=shared.minute;
+ const cancel=plant&&!water&&validId(r.cancelEventId)&&r.cancelEventId>r.plantEventId&&Number.isSafeInteger(r.cancelledAt)&&r.cancelledAt>=r.plantedAt&&r.cancelledAt<=shared.minute;
+ const readyAt=water?r.wateredAt+COMMUNITY_GARDEN.minutes:null;
+ const harvested=water&&validId(r.harvestEventId)&&r.harvestEventId>r.waterEventId&&Number.isSafeInteger(r.harvestedAt)&&r.harvestedAt>=readyAt&&r.harvestedAt<=shared.minute;
+ const stage=!plant||cancel||harvested?"empty":!water?"waiting":shared.minute<readyAt?"growing":"ready";
+ const plantedToday=plant&&Math.floor(r.plantedAt/1440)===day,mine=plant&&r.planterId===p?.publicId;
+ const near=!!p&&Math.abs(p.x-COMMUNITY_GARDEN.x)+Math.abs(p.y-COMMUNITY_GARDEN.y)<=3&&(mapRoute(p,COMMUNITY_GARDEN)?.length??Infinity)<=3;
+ const eligible=near&&!!p.publicId;
+ return {day,stage,mine,near,plantedToday,stock,readyAt,remaining:stage==="growing"?readyAt-shared.minute:0,
+  ...(plant?{plantEventId:r.plantEventId}:{}),...(water?{waterEventId:r.waterEventId}:{}),...(cancel?{cancelEventId:r.cancelEventId}:{}),...(harvested?{harvestEventId:r.harvestEventId}:{}),
+  canPlant:eligible&&stage==="empty"&&!plantedToday&&Number.isSafeInteger(p.coins)&&p.coins>=COMMUNITY_GARDEN.cost,
+  canWater:eligible&&stage==="waiting"&&!mine,canCancel:eligible&&stage==="waiting"&&mine&&Number.isSafeInteger(p.coins)&&p.coins<=Number.MAX_SAFE_INTEGER-COMMUNITY_GARDEN.cost,
+  canHarvest:eligible&&stage==="ready"&&stock+COMMUNITY_GARDEN.quantity<=TRAVELER_BASKET.cap};
+}
 // Collection history is a conservative lower bound, not invented lifetime stats.
 // Legacy held items prove discovery; consumed or sold historic items are unknown.
 const COLLECTION=Object.freeze([

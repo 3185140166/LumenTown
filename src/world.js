@@ -316,6 +316,27 @@ function travelerBasketAction(w,data,shared){
  p.basketActivity={day:view.day,...(view.deposit?{deposit:view.deposit}:{}),...(view.take?{take:view.take}:{}),[op]:{item:id,at:shared.minute,eventId:own.id,worldEventId:e.id}};
  return own.text;
 }
+// Atomic public shared garden + personal debit/receipt. All public events
+// are anonymous; the harvest enters the basket, never a player's inventory.
+function communityGardenAction(w,data,shared){
+ const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("公共花圃仅在共享小镇开放。");
+ const v=communityGardenView(shared,p),op=data.operation;
+ if(data.day!==v.day||!["plant","water","harvest","cancel"].includes(op)||op!=="plant"&&data.plantEventId!==v.plantEventId)throw Error("公共花圃状态已变化，请重新查看。");
+ if(!v.near)throw Error("请走到广场公共花圃3个可通行格内。");
+ const allowed={plant:v.canPlant,water:v.canWater,harvest:v.canHarvest,cancel:v.canCancel}[op];
+ if(!allowed)throw Error(op==="plant"?"今天已播种、花圃未清空或星币不足。":op==="water"?"需另一位旅人给等待浇水的花圃浇水。":op==="cancel"?"仅播种者可在浇水前退回种子费。":"尚未成熟或互助篮星莓格没有两份空位。");
+ const q=COMMUNITY_GARDEN.quantity,price=COMMUNITY_GARDEN.cost;
+ const messages={plant:"一位旅人在星灯广场公共花圃花费 "+price+" 星币播下星莓，等待另一位旅人浇水。",water:"另一位旅人为公共花圃浇水，星莓开始生长。",harvest:"一位旅人收获公共花圃星莓 ×"+q+"，全部放入广场互助篮。",cancel:"播种旅人在浇水前退回公共花圃的种子，未产生作物。"};
+ const e=event(shared,"garden",messages[op]);Object.assign(e,{eventType:{plant:"communityGardenPlanted",water:"communityGardenWatered",harvest:"communityGardenHarvested",cancel:"communityGardenCancelled"}[op],placeId:"plaza",operation:op,...(op!=="plant"?{evidenceIds:[v.plantEventId,...(op==="harvest"?[v.waterEventId]:[])]}:{}),...(op==="harvest"?{itemId:"starberry",quantity:q}:{})});
+ if(op==="plant"){p.coins-=price;shared.communityGardenRecord={planterId:p.publicId,plantedAt:shared.minute,plantEventId:e.id}}
+ else if(op==="water"){Object.assign(shared.communityGardenRecord,{wateredAt:shared.minute,waterEventId:e.id})}
+ else if(op==="cancel"){p.coins+=price;Object.assign(shared.communityGardenRecord,{cancelledAt:shared.minute,cancelEventId:e.id})}
+ else{shared.travelerBasket={...travelerBasketStock(shared),starberry:v.stock+q};Object.assign(shared.communityGardenRecord,{harvestedAt:shared.minute,harvestEventId:e.id})}
+ const own=event(w,"economy",{plant:"你播下公共星莓，支付 "+price+" 星币。",water:"你为公共星莓浇水，90游戏分钟后成熟。",harvest:"你采收了 "+q+" 份公共星莓，已全部放进互助篮。",cancel:"你退回种子费 "+price+" 星币，今日不再播种。"}[op]);
+ Object.assign(own,{eventType:"communityGardenReceipt",placeId:"plaza",operation:op,evidenceIds:[e.id]});
+ p.gardenReceipt={operation:op,eventId:own.id,at:shared.minute,worldEventId:e.id};
+ return own.text;
+}
 // Exactly one unplaced, actually owned lantern becomes one permanent
 // anonymous world fixture. Shared and personal records commit atomically.
 function trailInstall(w,data,shared=w){

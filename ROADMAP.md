@@ -254,3 +254,5 @@
 - **v0.120.0 每日料理订单**：参考 [Esca's Modding Plugins 自定义订单板](https://github.com/Esca-MMC/EscasModdingPlugins) 与 [DailySpecialOrders](https://github.com/shekurika/DailySpecialOrders) 的可重复订单刷新，原创三种固定菜单、实际成品交付、私人游戏星币结算与近7笔凭证，双版本原子保护，居民账目不变。355项测试及浏览器种植→购买→制作→步行交付→刷新→实际午夜轮换。下一轮优先居民自主生活反馈或区域探索互动，不连续扩写订单配方。
 
 - **v0.121.0 居民基础日程查询**：参考 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的当前/下一时段及 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的实际定位。原创全镇今日/明日时段表、规则/天气共享函数、计划与实况分离、点击地点和真实观察，既有自主模拟行为不变。357项测试，浏览器今日、明日雨天、地点详情、真实镜头及推进验证。下一轮优先实际可玩活动或丰富公共区域，避免连续只增加查询面板。
+
+- **v0.122.0 公共星莓花圃**：参考 [Luanti Crops](https://github.com/minetest-mods/crops) 的浇水与生长阶段，以及 [Stardew MultiFarm](https://github.com/Kn0a1ex/stardew-multifarm) 的公共与私人农田分离。原创4星币播种、不同旅人浇水、实际90分钟、进入公共互助篮的2份星莓、等待容量及可退未浇水种子；世界/个人双版本原子保护，匿名事件及私密凭证。359项测试，双模拟浏览器真实种植浇水收获领取与刷新。下一轮优先居民看见或利用真实公共生活事实（不泄露旅人身份），或者东境探索新玩法。
