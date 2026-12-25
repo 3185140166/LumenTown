@@ -663,9 +663,31 @@ function moveNPC(w,n,d,source){
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
 }
+// Persist the actual deltas independently of the rotating general event log.
+// At most seven days, twelve recent receipts each; metrics never depend on
+// receipt retention or on old untracked balances.
+function npcLedgerDay(w,previousMinute=w.minute){
+ const day=Math.floor(w.minute/1440),history=Array.isArray(w.npcLedger)?w.npcLedger:[],existing=history.find(d=>d.day===day);
+ if(existing)return existing;
+ const total=npcMarketTotals(w),d={day,from:Math.max(day*1440,previousMinute),start:total,end:{...total},stats:Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,0])),records:[],lastEventId:0};
+ w.npcLedger=[d,...history.filter(x=>x.day<day).sort((a,b)=>b.day-a.day)].slice(0,NPC_LEDGER_LIMIT);return d;
+}
+function recordNPCMarket(w,e){
+ const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
+ if(e.eventType==="professionComplete"){
+  s.wages+=e.npcWage||0;s.berriesHarvested+=e.npcBerriesProduced||0;s.breadBaked+=e.npcBreadProduced||0;
+ }else if(e.eventType==="npcSupply"){
+  s.berriesDelivered+=e.quantity;s.supplyPaid+=e.price;s.supplyCount++;
+ }else if(e.eventType==="npcBatch"){
+  s.berriesUsed+=e.inputQty;s.breadBaked+=e.outputQty;s.batchCount++;
+ }else if(e.eventType==="npcTrade"){
+  s.breadRevenue+=e.price;s.breadEaten++;s.saleCount++;
+ }else return;
+ d.lastEventId=e.id;d.records.push({id:e.id,at:e.at,type:e.eventType,text:sText(e.text,180)});d.records=d.records.slice(-NPC_LEDGER_RECEIPTS);
+}
 // The profession milestone is the only source of an NPC wage or bakery
 // production. No retroactive wages for pre-existing completed days.
-function professionIncome(n,e){
+function professionIncome(w,n,e){
  const account=residentMarketView(n);
  if(account.lastWageDay===e.professionDay)return;
  const wage=Math.min(NPC_WAGE,NPC_WALLET_MAX-account.coins);
@@ -675,6 +697,7 @@ function professionIncome(n,e){
  if(wage)e.text+=" 获得职业补贴 "+wage+" 星币。";
  if(produced)e.text+=" 居民专用面包库存 +"+produced+"。";
  if(berries)e.text+=" 居民专用星莓收获 +"+berries+"。";
+ recordNPCMarket(w,e);
 }
 // The orchard worker physically delivers two berries to the bakery's
 // standing procurement counter. Both NPC accounts are changed atomically.
@@ -687,7 +710,7 @@ function residentSupplyTick(w){
  Object.assign(e,{eventType:"npcSupply",buyerId:"mi",sellerId:"qing",placeId:"bakery",itemId:"starberry",quantity:NPC_SUPPLY_QTY,price:NPC_SUPPLY_PRICE});
  qing.residentMarket={...seller,coins:seller.coins+NPC_SUPPLY_PRICE,berries:seller.berries-NPC_SUPPLY_QTY,lastSupplyDay:day,lastSupplyEventId:e.id};
  mi.residentMarket={...buyer,coins:buyer.coins-NPC_SUPPLY_PRICE,berries:buyer.berries+NPC_SUPPLY_QTY,lastSupplyEventId:e.id};
- remember(qing,e);remember(mi,e,"面包坊供货柜台收到青禾的居民专用星莓 ×"+NPC_SUPPLY_QTY+"，支付 "+NPC_SUPPLY_PRICE+" 星币。");
+ recordNPCMarket(w,e);remember(qing,e);remember(mi,e,"面包坊供货柜台收到青禾的居民专用星莓 ×"+NPC_SUPPLY_QTY+"，支付 "+NPC_SUPPLY_PRICE+" 星币。");
 }
 // A separate supplementary baking batch requires a full work interval,
 // already-owned berries and room for every loaf; it never pays another wage.
@@ -697,7 +720,7 @@ function residentSupplementBake(w,n,wasAt,previousMinute){
  if(m.lastBatchDay===day||m.berries<NPC_SUPPLY_QTY||m.bread>NPC_BREAD_CAP-NPC_SUPPLY_BREAD)return;
  const e=event(w,"npcMarket","蜜芽在面包坊完成加料烘焙，消耗居民专用星莓 ×"+NPC_SUPPLY_QTY+"，补充蜜果面包 ×"+NPC_SUPPLY_BREAD+"。");
  Object.assign(e,{eventType:"npcBatch",npcId:n.id,placeId:"bakery",inputId:"starberry",inputQty:NPC_SUPPLY_QTY,outputId:"honeyBread",outputQty:NPC_SUPPLY_BREAD});
- n.residentMarket={...m,berries:m.berries-NPC_SUPPLY_QTY,bread:m.bread+NPC_SUPPLY_BREAD,lastBatchDay:day,lastBatchEventId:e.id};remember(n,e);
+ n.residentMarket={...m,berries:m.berries-NPC_SUPPLY_QTY,bread:m.bread+NPC_SUPPLY_BREAD,lastBatchDay:day,lastBatchEventId:e.id};recordNPCMarket(w,e);remember(n,e);
 }
 const SHOPPING_GOAL="购买面包补充体力",SHOPPING_MAX_ROUTE=15,SHOPPING_MAX_TURNS=4;
 function shoppingBlocked(w,n){
@@ -764,7 +787,7 @@ function residentMarketTick(w){
  if(trip){delete w.shoppingTrip;buyer.goal="采购完成 · 已食用蜜果面包";}
  buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};
  seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,bread:shop.bread-1,lastTradeEventId:e.id};
- remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
+ recordNPCMarket(w,e);remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
 }
 // Credit only a full uninterrupted, stationary 30-minute interval, once
 // daily at the resident's named workplace. An AI's claimed goal is not evidence.
@@ -778,7 +801,7 @@ function professionTick(w,n,wasAt,previousMinute){
  if(minutes===PROFESSION_MINUTES){
   const e=event(w,"profession",n.name+" 在"+PLACES[spec.place].name+"完成了连续 1 小时的"+spec.label+"。");
   Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes});
-  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(n,e);remember(n,e);
+  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);remember(n,e);
  }
 }
 // Seal one day only at the actual midnight boundary. The selected facts are
@@ -798,9 +821,9 @@ function archiveResidentDiaries(w,day){
   if(facts.length)n.diaries=[{day,archivedAt:w.minute,facts},...history].slice(0,DIARY_LIMIT);
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute)}
- residentSupplyTick(w);residentMarketTick(w);
+ residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
 socialExchange(w,exchange,source);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);

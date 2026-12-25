@@ -9,3 +9,19 @@ function residentMarketView(n){
   lastSupplyDay:Number.isSafeInteger(m.lastSupplyDay)?m.lastSupplyDay:null,lastSupplyEventId:Number.isSafeInteger(m.lastSupplyEventId)?m.lastSupplyEventId:null,
   lastBatchDay:Number.isSafeInteger(m.lastBatchDay)?m.lastBatchDay:null,lastBatchEventId:Number.isSafeInteger(m.lastBatchEventId)?m.lastBatchEventId:null};
 }
+
+// The ledger is tracked prospectively. Current stock is always authoritative;
+// previous releases' missing economic history is never inferred from balances.
+const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDelivered","berriesUsed","breadBaked","breadEaten","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount"];
+function npcMarketTotals(w){
+ const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}return total;
+}
+function npcLedgerView(w){
+ const now=npcMarketTotals(w),currentDay=Math.floor(w.minute/1440),ledger=Array.isArray(w.npcLedger)?w.npcLedger:[];
+ const days=ledger.filter(d=>d&&Number.isSafeInteger(d.day)&&d.day>=0&&d.day<=currentDay&&Number.isSafeInteger(d.from)&&d.from>=d.day*1440&&d.from<(d.day+1)*1440&&d.start&&d.end&&d.stats&&Array.isArray(d.records)).sort((a,b)=>b.day-a.day).slice(0,NPC_LEDGER_LIMIT).map(d=>{
+  const stats=Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,Number.isSafeInteger(d.stats[k])&&d.stats[k]>=0?d.stats[k]:0])),end=d.day===currentDay?now:d.end;
+  return {...d,stats,end,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages&&end.berries===d.start.berries+stats.berriesHarvested-stats.berriesUsed&&end.bread===d.start.bread+stats.breadBaked-stats.breadEaten};
+ });
+ return {now,days,currentDay};
+}

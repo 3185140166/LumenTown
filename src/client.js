@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
-let diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
+let marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
 const AVATARS=[["#e7c98d","#a77945","金砂"],["#a8d7bb","#4e8d72","薄荷"],["#b8b8f2","#7564b3","紫藤"],["#f0aebf","#af627c","樱桃"],["#93c8e8","#436f9e","晴空"],["#e7bb99","#b26743","暖橙"]];
@@ -324,6 +324,14 @@ function diaryHTML(n){
  if(!d)return '<section class="diary-card"><b>📓 居民生活日记</b><small>午夜根据真实职业、会话和行程归档；暂无已核实的日记。</small></section>';
  return '<section class="diary-card"><div class="row"><b>📓 居民生活日记</b><span class="pill">第 '+(d.day+1)+' 天</span></div>'+d.facts.map(f=>'<div class="diary-fact"><span class="eyebrow">'+esc(DIARY_KINDS[f.kind])+' · '+esc(dt(f.at))+'</span><p>'+esc(f.text)+'</p><small>真实记录 #'+f.eventId+'</small></div>').join("")+'<div class="row"><button data-diary-shift="1" '+(offset+1>=history.length?"disabled":"")+'>更早日记</button><small>'+(offset+1)+'/'+history.length+' 份</small><button data-diary-shift="-1" '+(!offset?"disabled":"")+'>较近日记</button></div><small>只归档实际记录，不包含玩家私聊和私人任务。</small></section>';
 }
+function marketOverviewHTML(w){
+ const view=npcLedgerView(w),idx=Math.min(marketOffset,Math.max(0,view.days.length-1)),d=view.days[idx],s=d?.stats;marketOffset=idx;
+ const stat=(label,value,unit)=>'<div class="market-stat"><span>'+label+'</span><strong>'+value+' <small>'+unit+'</small></strong></div>';
+ const label=d?(d.day===view.currentDay?"今日":"第 "+(d.day+1)+" 天"):"尚未开始统计";
+ const history=d?'<div class="row market-day"><button data-market-shift="1" '+(idx+1>=view.days.length?"disabled":"")+'>前一天</button><b>'+label+'</b><button data-market-shift="-1" '+(!idx?"disabled":"")+'>后一天</button></div><p class="tiny">'+(d.partial?"部分时段：从 "+esc(dt(d.from))+" 起记录，未补写旧数据。":"从该日零时开始记录。")+'</p><div class="market-grid">'+stat("职业补贴","+"+s.wages,"星币")+stat("居民交易",s.saleCount+s.supplyCount,"笔")+stat("面包制作","+"+s.breadBaked,"份")+stat("面包食用","−"+s.breadEaten,"份")+'</div><div class="market-flow"><h3>🫐 果园 → 面包坊 → 居民</h3><div class="market-flow-step"><b>青禾采收</b><strong>+'+s.berriesHarvested+' 星莓</strong></div><div class="market-flow-step"><b>供货转移</b><strong>'+s.berriesDelivered+' 星莓 · '+s.supplyPaid+' 星币</strong></div><div class="market-flow-step"><b>蜜芽烘焙</b><strong>−'+s.berriesUsed+' 星莓 · +'+s.breadBaked+' 面包</strong></div><div class="market-flow-step"><b>居民食用</b><strong>−'+s.breadEaten+' 面包 · '+s.breadRevenue+' 星币</strong></div></div><div class="market-audit '+(d.balanced?"balanced":"")+'"><b>'+(d.balanced?"✓ 账目吻合":"账目待核实")+'</b><small>钱包期初 '+d.start.coins+' + 职业补贴 '+s.wages+' = 当前/期末 '+d.end.coins+'；内部交易只转移资金。</small><small>原料与面包库存按实际产出、消耗核对。</small></div><h3>实际记账事件 · 最近 '+d.records.length+' 笔</h3>'+(d.records.length?d.records.slice().reverse().map(e=>'<div class="event"><span class="stamp">'+esc(dt(e.at))+' · #'+e.id+'</span>'+esc(e.text)+'</div>').join(""):'<p class="tiny">该时段尚无生产或交易记录。</p>'):'<div class="empty">新版首次实际推进后开始记账；已有钱包和库存仍显示在上方。</div>';
+ const people=w.npcs.map(n=>'<button data-market-npc="'+esc(n.id)+'" class="market-wallet"><span>'+esc(n.name)+' · '+esc(n.role)+'</span><b>'+residentMarketView(n).coins+' 星币</b></button>').join("");
+ return '<div class="market-overview"><span class="eyebrow">居民专用 · '+(worldMode==="public"?"公共小镇":"个人小镇")+'</span><h3>小镇经济总览</h3><p>当前存量 · 不包含任何旅人的钱包或背包</p><div class="market-grid">'+stat("居民钱包总额",view.now.coins,"星币")+stat("星莓原料存量",view.now.berries,"份")+stat("面包库存",view.now.bread,"份")+'</div></div>'+history+'<h3>居民钱包</h3><div class="market-people">'+people+'</div><p class="tiny">账本保留最近7个游戏日，最近12笔实际事件；统计为完整记录期内累计，不依赖近期日志。</p>';
+}
 function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
 if(tab==="people"){
 html='<div class="profession-overview">今日职业活动 <b>'+W.npcs.filter(a=>professionView(W,a).complete).length+' / '+W.npcs.length+' 位居民已完成</b></div><div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+(/(?:雨天|雪天) ·/.test(a.goal||"")?' · 天气调整':'')+(a.recovery?' · 休整':'')+(professionView(W,a).complete?' · ✓ 职业活动':'')+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
@@ -340,6 +348,8 @@ html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+'<p class="gift-prefere
 html=lanternHTML();
 }else if(tab==="quests"){
 let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+storyQuestHTML()+fruitQuestHTML()+dailyQuestHTML();
+}else if(tab==="market"){
+html=marketOverviewHTML(W);
 }else if(tab==="bag"){
 html=bagHTML();
 }else if(tab==="farm"){
@@ -360,6 +370,8 @@ html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">
 $("content").innerHTML=html;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
 if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:sites.plaza.x,y:sites.plaza.y})};
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
+document.querySelectorAll("[data-market-shift]").forEach(b=>b.onclick=()=>{marketOffset=Math.max(0,Math.min(marketOffset+Number(b.dataset.marketShift),npcLedgerView(W).days.length-1));renderPanel()});
+document.querySelectorAll("[data-market-npc]").forEach(b=>b.onclick=()=>{selected=b.dataset.marketNpc;draft="";setTab("people")});
 document.querySelectorAll("[data-diary-shift]").forEach(b=>b.onclick=()=>{diaryOffsets[selected]=(diaryOffsets[selected]||0)+Number(b.dataset.diaryShift);diaryOffsets[selected]=Math.max(0,Math.min(diaryOffsets[selected],diaryHistory(n).length-1));renderPanel()});
 document.querySelectorAll("[data-npc]").forEach(b=>b.onclick=()=>{draft="";selected=b.dataset.npc;renderPanel()});
 document.querySelectorAll("[data-portrait]").forEach(c=>{let a=W.npcs.find(n=>n.id===c.dataset.portrait),g=c.getContext("2d");g.imageSmoothingEnabled=false;sprite(g,28,36,a,1.9,0)});
