@@ -53,9 +53,55 @@ async function lightLantern(env,uid,body){
  }
  throw Object.assign(Error("小镇正在同步，请再试一次。"),{status:409});
 }
+// Unlike the asynchronous plaza lamps, this daily outing requires two
+// distinct live travelers to consent while actually standing together.
+const SCENIC_PAIR_PLACES=Object.freeze(["pond","park","forest"]),SCENIC_PAIR_TTL=60000;
+function scenicPairView(shared,publicId,now=Date.now()){
+ const day=Math.floor(shared.minute/1440),placeId=SCENIC_PAIR_PLACES[day%SCENIC_PAIR_PLACES.length],r=shared.scenicPairRecord;
+ const valid=r?.day===day&&r.placeId===placeId;
+ const complete=valid&&Array.isArray(r.completedIds)&&r.completedIds.length===2&&new Set(r.completedIds).size===2&&Number.isSafeInteger(r.eventId)&&r.eventId>0;
+ const pending=valid&&!complete&&typeof r.waitingId==="string"&&typeof r.token==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now;
+ return {day,placeId,count:complete?2:pending?1:0,complete:!!complete,joined:!!complete&&r.completedIds.includes(publicId),waitingMine:!!pending&&r.waitingId===publicId,...(pending?{token:r.token}:{}),...(complete?{eventId:r.eventId}:{})};
+}
+function scenicPairNear(p,placeId){return landmarkNear(p,placeId)}
+async function scenicPairAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=scenicPairView(w,me.publicId,now),op=body.operation;
+ const conflict=message=>Object.assign(Error(message),{status:409});
+ if(body.day!==v.day||body.playerRevision!==p.revision)throw conflict("小镇活动或你的角色状态已变化，请重新同步。");
+ if(!["start","confirm","cancel"].includes(op))throw Error("无效同行操作。");
+ if(v.complete)throw Error("今日双人观景已完成。");
+ let receipt,peer=null;
+ if(op==="cancel"){
+  if(!v.waitingMine||body.token!==v.token)throw conflict("当前没有你的等待登记。");
+  delete w.scenicPairRecord;receipt="已取消同行等待。";
+ }else{
+  if(!scenicPairNear(me,v.placeId))throw Error("请实际走到今日观景点3个可通行格内。");
+  if(op==="start"){
+   if(v.count)throw conflict("已有等待中的旅人，请同步后选择确认。");
+   w.scenicPairRecord={day:v.day,placeId:v.placeId,waitingId:me.publicId,token:crypto.randomUUID(),expiresAt:now+SCENIC_PAIR_TTL};
+   receipt="已登记同行意愿，等待另一位在线旅人实际走近并确认（60秒）。";
+  }else{
+   if(v.count!==1||body.token!==v.token||v.waitingMine)throw conflict("需要另一位旅人的有效同行登记，请重新同步。");
+   const waitingId=w.scenicPairRecord.waitingId;
+   peer=await db.prepare("SELECT user_id,revision,active_at_ms,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y FROM public_players WHERE user_id<>? AND json_extract(state_json,'$.player.publicId')=? AND active_at_ms>=? LIMIT 1").bind(uid,waitingId,now-PRESENCE_TTL_MS).first();
+   if(!peer||!scenicPairNear(peer,v.placeId))throw conflict("等待旅人已离开现场或不再在线，请等待登记过期或取消。");
+   const path=Math.abs(peer.x-me.x)+Math.abs(peer.y-me.y)<=3?mapRoute(me,peer):null;
+   if(!path||path.length>3)throw Error("请实际走近等待旅人，双方相距不超过3个可通行格。");
+   const e=event(w,"festival","两位旅人共同在"+PLACES[v.placeId].name+"实地观景，留下今日同行纪念。");
+   Object.assign(e,{eventType:"scenicPairCompleted",placeId:v.placeId,day:v.day,participantsCount:2});
+   w.scenicPairRecord={day:v.day,placeId:v.placeId,completedIds:[waitingId,me.publicId],eventId:e.id};receipt="双人观景成功！两位旅行者已共同留下今日同行纪念。";
+  }
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra)
+  .bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,now-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("小镇或参与旅人的位置刚刚变化，请同步后重试。");
+ return publicResponse(env,uid,{receipt});
+}
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
+ w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
  return w;
@@ -142,6 +188,7 @@ async function sharePublicSupport(env,uid,body,row,p){
 async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
  if(type==="lantern")return lightLantern(env,uid,body);
+ if(type==="scenicPair")return scenicPairAction(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
  if(type==="forestInvite"){

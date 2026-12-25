@@ -244,3 +244,5 @@
 - **v0.115.0 星灯职业见闻册**：参考 [Schedule Viewer](https://github.com/BinaryLip/ScheduleViewer) 的工作时段与所在地点可见性、[NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 的实际位置交互。原创十位居民实地职业观察收集，当前真实工位、合法3格、观察时刻职业进度、单次私人记录，不伪称工作完成或改变NPC。345项测试，首日全部十位可观察，实际浏览器三处工位、到达按钮刷新、存档验证。下一轮优先新的自主社会行为、多人协作或探索玩法，避免重复收集列表。
 
 - **v0.116.0 居民重逢与共同回忆**：参考 [AI Town 会话检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创双方一致的已完成四句公共会话证据、7日范围、按对间隔2日及单调来源去重，不递归回忆，不泄露私人聊天；有界长期记忆保存实际地点与话题。347项测试，28日8次原日志已轮转的回忆、原模拟指标不变，浏览器自然重逢与原始证据回读通过。下一轮优先扩展多人共同活动、地图探索或新 NPC 实际自主行为，不再重复增加类似对话模板。
+
+- **v0.117.0 双人同行观景**：参考 [Colyseus 权威同步](https://github.com/colyseus/colyseus) 和 [实时多人示例](https://github.com/colyseus/realtime-tanks-demo) 对在线角色状态与服务端确认的分离，原创每日轮换景点、60秒双方自愿确认、合法近距与在线检查，原子校验共享世界及两位旅人的最新位置版本、匿名活动凭证，互助篮和点灯之外的真实同时在线合作。349项测试、隔离双模拟身份浏览器实测。下一轮优先丰富实际 NPC 自主行为或地图不同场景的视觉可玩性。

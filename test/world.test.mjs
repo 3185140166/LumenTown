@@ -4302,3 +4302,40 @@ test("reunion refuses private, mismatched, current-day, recursive or one-sided m
  ]){const f=make();change(f);advance(f.w,f.plans,"rule");assert.equal(f.w.conversation?.reunionExchange,undefined);}
  const f=make();advance(f.w,f.plans,"rule");assert.equal(f.w.conversation.reunionExchange.snapshot.eventId,20);assert.match(f.w.conversation.dialogue[2].text,/第1天.*月影图书馆/);assert.deepEqual(f.w.conversation.topic.evidenceIds,[20]);
 });
+
+test("live scenic pair requires explicit consent from two distinct nearby travelers and exposes no participant list",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest","other"],state=async id=>(await call("/api/state?world=public",id)).j;
+ for(const id of ids)await state(id);
+ const send=async(id,s,operation,extra={})=>call("/api/action",id,{world:"public",type:"scenicPair",day:s.world.scenicPair.day,playerRevision:s.playerRevision,operation,token:s.world.scenicPair.token,...extra});
+ const move=async(id,x,y)=>{const s=await state(id);const r=await call("/api/action",id,{world:"public",type:"move",playerRevision:s.playerRevision,x,y});assert.equal(r.status,200);return r.j};
+ let a=await state("owner");assert.equal(a.world.scenicPair.placeId,"pond");assert.equal((await send("owner",a,"start")).status,400);
+ a=await move("owner",12,16);let r=await send("owner",a,"start");assert.equal(r.status,200);a=r.j;assert.equal(a.world.scenicPair.count,1);assert.equal(a.world.scenicPair.waitingMine,true);assert.equal(a.world.scenicPairRecord,undefined);
+ assert.equal((await send("owner",a,"confirm")).status,409);
+ let b=await state("guest");assert.equal(b.world.scenicPair.waitingMine,false);assert.equal((await send("guest",b,"confirm")).status,400);assert.equal((await send("guest",b,"cancel")).status,409);
+ // Even near the scenic point, a guest must be physically near the registrant.
+ a=await move("owner",9,16);b=await move("guest",15,16);assert.equal((await send("guest",b,"confirm")).status,400);
+ a=await move("owner",12,16);b=await move("guest",12,17);const c=await move("other",12,17);
+ assert.equal((await send("guest",b,"confirm",{token:"wrong"})).status,409);
+ await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id='owner'").bind(Date.now()-60000).run();b=await state("guest");assert.equal((await send("guest",b,"confirm")).status,409);
+ a=await state("owner");b=await state("guest");const c2=await state("other");
+ const both=await Promise.all([send("guest",b,"confirm"),send("other",c2,"confirm")]);assert.ok(both.some(x=>x.status===200));assert.ok(both.every(x=>[200,400,409].includes(x.status)));assert.equal(both.filter(x=>x.status===200).length,1);
+ const views=await Promise.all(ids.map(state));for(const s of views){assert.equal(s.world.scenicPair.count,2);assert.equal(s.world.scenicPairRecord,undefined);assert.equal(s.world.scenicPair.token,undefined);assert.equal(s.world.events.filter(e=>e.eventType==="scenicPairCompleted").length,1);assert.equal(s.world.player.coins,30);assert.equal(s.model.globalUsed,0);}
+ assert.equal(views.filter(s=>s.world.scenicPair.joined).length,2);assert.equal(views[0].world.scenicPair.joined,true);
+ const e=views[0].world.events.find(e=>e.eventType==="scenicPairCompleted");assert.equal(e.participantsCount,2);assert.equal(e.participants,undefined);assert.equal(navigationFixture().lifeEventSite(e).placeId,"pond");assert.ok(!JSON.stringify(e).includes(a.world.player.publicId));
+ const privateWorld=(await call("/api/state","owner")).j;assert.equal(privateWorld.world.scenicPair,undefined);
+});
+
+test("scenic pair registration expires, cancels only by owner, and rotates the landmark at game midnight",async()=>{
+ const {db,call}=cadenceFixture(),state=async id=>(await call("/api/state?world=public",id)).j;
+ await state("owner");await state("guest");
+ for(const id of ["owner","guest"])await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',12,'$.player.y',16) WHERE user_id=?").bind(id).run();
+ const send=(id,s,operation,extra={})=>call("/api/action",id,{world:"public",type:"scenicPair",day:s.world.scenicPair.day,playerRevision:s.playerRevision,operation,token:s.world.scenicPair.token,...extra});
+ let a=await state("owner"),r=await send("owner",a,"start");assert.equal(r.status,200);a=r.j;let token=a.world.scenicPair.token;
+ r=await send("owner",a,"cancel");assert.equal(r.status,200);assert.equal(r.j.world.scenicPair.count,0);
+ a=await state("owner");r=await send("owner",a,"start");assert.equal(r.status,200);assert.notEqual(r.j.world.scenicPair.token,token);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.scenicPairRecord.expiresAt',?) WHERE id=1").bind(Date.now()-1).run();
+ let b=await state("guest");assert.equal(b.world.scenicPair.count,0);assert.equal((await send("guest",b,"confirm",{token:r.j.world.scenicPair.token})).status,409);
+ r=await send("guest",b,"start");assert.equal(r.status,200);assert.equal(r.j.world.scenicPair.waitingMine,true);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',1440) WHERE id=1").bind().run();
+ a=await state("owner");assert.equal(a.world.scenicPair.count,0);assert.equal(a.world.scenicPair.placeId,"park");assert.equal((await send("owner",a,"start",{day:0})).status,409);
+});
