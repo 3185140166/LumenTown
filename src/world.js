@@ -830,6 +830,8 @@ function recordNPCMarket(w,e){
   s.berriesUsed+=e.inputQty;s.breadBaked+=e.outputQty;s.batchCount++;
  }else if(e.eventType==="npcTrade"){
   s.breadRevenue+=e.price;s.breadEaten++;s.saleCount++;
+ }else if(e.eventType==="bakerySelfMeal"||e.eventType==="neighborMeal"){
+  s.breadEaten++;const key=e.eventType==="bakerySelfMeal"?"selfMealCount":"communityMealCount";s[key]=(s[key]||0)+1;
  }else return;
  d.lastEventId=e.id;d.records.push({id:e.id,at:e.at,type:e.eventType,text:sText(e.text,180)});d.records=d.records.slice(-NPC_LEDGER_RECEIPTS);
 }
@@ -917,16 +919,42 @@ function shoppingPlans(w,plans,requestedId=null,allowRule=true){
 }
 // One local, fully backed sale per engine tick. The NPC buyer consumes the
 // bread immediately; currency transfers to the seller without creation.
+// True food relief, never a new item or income. After normal paid purchases,
+// the baker may eat one surplus loaf herself or offer one emergency meal to a
+// hungry, cash-poor, non-hostile resident physically at the staffed counter.
+function bakeryCommunityMeal(w,seller,shop,atBakery){
+ const day=Math.floor(w.minute/1440);
+ if(!atBakery(seller)||seller.recovery||seller.action==="rest"||seller.energy<25)return;
+ const before=residentSatiety(seller);
+ if(before<=SATIETY_HUNGRY&&seller.lastBakerySelfMealDay!==day&&shop.bread>NPC_SELF_RESERVE){
+  seller.satiety=Math.min(100,before+SATIETY_BREAD_MEAL);seller.lastBakerySelfMealDay=day;
+  seller.residentMarket={...shop,bread:shop.bread-1};
+  const e=event(w,"meal",seller.name+" 在面包房食用自己烘焙的蜜果面包 ×1，饱腹 +"+(seller.satiety-before)+"（未产生交易收入）。");
+  Object.assign(e,{eventType:"bakerySelfMeal",npcId:seller.id,placeId:"bakery",itemId:"honeyBread",satietyGained:seller.satiety-before,mealDay:day});
+  seller.lastMeal={source:"bakerySelf",at:w.minute,eventId:e.id,gained:e.satietyGained};recordNPCMarket(w,e);remember(seller,e);return;
+ }
+ if(before<25||seller.lastCommunityMealDay===day||shop.bread<=NPC_COMMUNITY_RESERVE)return;
+ const recipient=w.npcs.filter(n=>n!==seller&&atBakery(n)&&n.action!=="rest"&&!n.recovery&&residentSatiety(n)<=25&&residentMarketView(n).coins<NPC_BREAD_PRICE&&n.lastCommunityMealDay!==day&&(seller.relationships[n.id]||0)>=0&&(n.relationships[seller.id]||0)>=0)
+  .sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];
+ if(!recipient)return;
+ const hungry=residentSatiety(recipient);recipient.satiety=Math.min(100,hungry+SATIETY_BREAD_MEAL);
+ seller.lastCommunityMealDay=day;recipient.lastCommunityMealDay=day;
+ seller.residentMarket={...shop,bread:shop.bread-1};
+ changeRelationship(seller,recipient.id,2);changeRelationship(recipient,seller.id,2);
+ const e=event(w,"meal",seller.name+" 在面包房分享一份公益蜜果面包给"+recipient.name+"，对方实际用餐，饱腹 +"+(recipient.satiety-hungry)+"；双方好感 +2（上限100）。");
+ Object.assign(e,{eventType:"neighborMeal",npcId:recipient.id,donorId:seller.id,placeId:"bakery",itemId:"honeyBread",satietyGained:recipient.satiety-hungry,mealDay:day});
+ recipient.lastMeal={source:"neighborBread",at:w.minute,eventId:e.id,gained:e.satietyGained};recordNPCMarket(w,e);remember(recipient,e);remember(seller,e);
+}
 function residentMarketTick(w){
  const bakery=PLACES.bakery,day=Math.floor(w.minute/1440),seller=w.npcs.find(n=>n.id==="mi");
  const atBakery=n=>n&&!n.destination&&n.location==="bakery"&&n.x===bakery.x&&n.y===bakery.y;
  // The resident-only self-service counter remains usable while its baker is away.
  if(!seller)return;
  const shop=residentMarketView(seller);
- if(shop.bread<1||shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE)return;
- const buyer=w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&(n.energy<=80||residentHungry(n))&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
+ if(shop.bread<1)return;
+ const buyer=shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE?null:w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&(n.energy<=80||residentHungry(n))&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
   .sort((a,b)=>Number(b.id===w.shoppingTrip?.id)-Number(a.id===w.shoppingTrip?.id)||Number(residentHungry(b))-Number(residentHungry(a))||a.energy-b.energy||a.id.localeCompare(b.id))[0];
- if(!buyer)return;
+ if(!buyer){bakeryCommunityMeal(w,seller,shop,atBakery);return;}
  const purse=residentMarketView(buyer),before=buyer.energy,beforeSatiety=residentSatiety(buyer);
  buyer.energy=bound(buyer.energy+NPC_BREAD_ENERGY,0,100);
  buyer.satiety=bound(beforeSatiety+SATIETY_BREAD_MEAL,0,100);
@@ -1001,7 +1029,7 @@ function progressResidentAspirations(w,events){
    const speakers=new Set((e.dialogue||[]).map(l=>l.id));
    const label=g.kind==="craft"&&e.eventType==="professionComplete"&&e.npcId===n.id?professionSpec(n).label:
     g.kind==="social"&&e.kind==="social"&&e.sessionId&&speakers.size===2&&speakers.has(n.id)?"与邻居完成真实双向会话":
-    g.kind==="wellness"&&((["homeMeal","travelerMeal"].includes(e.eventType)&&e.npcId===n.id)||(e.eventType==="npcTrade"&&e.buyerId===n.id&&e.satietyGained>0))?"实际用餐":null;
+    g.kind==="wellness"&&((["homeMeal","travelerMeal","bakerySelfMeal","neighborMeal"].includes(e.eventType)&&e.npcId===n.id)||(e.eventType==="npcTrade"&&e.buyerId===n.id&&e.satietyGained>0))?"实际用餐":null;
    if(!label)continue;
    g.progress.push({eventId:e.id,at:e.at,label});n.aspiration={...g};
    if(g.progress.length===ASPIRATION_TARGET){
@@ -1200,7 +1228,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
   const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};

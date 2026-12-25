@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1799,7 +1799,7 @@ test("economic ledger records actual day deltas and verifies conservation indepe
  const w=initialWorld();assert.deepEqual(npcLedgerView(w),{now:{coins:0,berries:0,bread:0},days:[],currentDay:0});
  for(let i=0;i<16;i++)advanceLife(w,1000+i*7000);
  const view=npcLedgerView(w),d=view.days[0];assert.equal(d.from,480);assert.ok(d.partial);assert.ok(d.balanced);
- assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDelivered:2,berriesUsed:2,breadBaked:5,breadEaten:3,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1});
+ assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDelivered:2,berriesUsed:2,breadBaked:5,breadEaten:3,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0});
  assert.deepEqual(view.now,{coins:28,berries:2,bread:2});assert.ok(d.records.some(r=>r.type==="npcBatch"&&r.id===75));assert.equal(d.records.length,12);
  w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.deepEqual(npcLedgerView(restored),view);restored.player.coins=999;restored.player.inventory={starberry:20,honeyBread:20};assert.deepEqual(npcLedgerView(restored),view);
 });
@@ -2178,7 +2178,7 @@ test("seven-day simulation fulfills aspirations while preserving profession and 
  for(let i=0;i<336;i++){
   advanceLife(w,1000+i*7000);
   for(const n of w.npcs){const v=residentAspiration(w,n);kinds.add(v.kind);assert.ok(v.progress.length<=2);assert.ok(v.history.length<=3);}
-  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meals++;if(e.eventType==="neighborGreeting")greetings++;if(e.eventType==="aspirationCompleted"){completed++;goals.add(e.npcId);assert.equal(e.evidenceIds.length,2);assert.ok(e.evidenceIds.every(id=>seen.has(id)));}}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meals++;if(e.eventType==="neighborGreeting")greetings++;if(e.eventType==="aspirationCompleted"){completed++;goals.add(e.npcId);assert.equal(e.evidenceIds.length,2);assert.ok(e.evidenceIds.every(id=>seen.has(id)));}}
  }
  assert.ok(work>=60);assert.ok(meals>=86);assert.ok(chat>=70);assert.ok(greetings>=19);assert.ok(completed>=15);assert.ok(goals.size>=8);assert.deepEqual([...kinds].sort(),["craft","social","wellness"]);assert.equal(w.player.coins,30);
 });
@@ -2213,7 +2213,7 @@ test("goal visit must respect routine, food, hostile ties, existing agendas and 
 test("two-week natural simulation verifies goal-directed appointments and preserves underlying work",()=>{
  const w=initialWorld(),seen=new Set(),intents=new Map(),closed=new Set();let work=0,chat=0,meal=0;
  for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);
-  if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meal++;
+  if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;
   if(e.eventType==="aspirationMeetingIntent"){assert.ok(![...intents.values()].some(x=>Math.floor(x.at/1440)===Math.floor(e.at/1440)));intents.set(e.id,e);}
   if(e.meetingOrigin==="aspiration"){assert.ok(intents.has(e.meetingEventId));assert.ok(e.evidenceIds.includes(e.meetingEventId));assert.equal(new Set(e.dialogue.map(l=>l.id)).size,2);closed.add(e.meetingEventId)}
  }}
@@ -2244,7 +2244,7 @@ test("hobby plans protect job, urgent needs, schedules and cancel if a higher pr
 test("fourteen-day integrated simulation preserves core lifecycle and records at least four actual hobby experiences",()=>{
  const w=initialWorld(),seen=new Set(),intents=new Map(),done=new Set();let work=0,chat=0,meals=0,goalMeet=0;
  for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);
-  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meals++;if(e.meetingOrigin==="aspiration")goalMeet++;
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meals++;if(e.meetingOrigin==="aspiration")goalMeet++;
    if(e.eventType==="hobbyIntent"){assert.ok(![...intents.values()].some(x=>Math.floor(x.at/1440)===Math.floor(e.at/1440)));intents.set(e.id,e);}
    if(e.eventType==="hobbyCompleted"){assert.ok(intents.has(e.evidenceIds[0]));assert.ok(seen.has(e.evidenceIds[1]));assert.equal(e.minutes,30);done.add(e.evidenceIds[0]);}
   }
@@ -2281,7 +2281,7 @@ test("natural fourteen-day focus rescues career target without suppressing overa
  const w=initialWorld(),seen=new Set(),pairs=new Set(),last=new Map(),career=[0,0];let work=0,chat=0,meal=0,lanDays=[],defer=0;
  for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);if(w.focusDeferred)defer++;
   for(const n of w.npcs){const g=residentAspiration(w,n),old=last.get(n.id);if(old&&g&&old.startedAt!==g.startedAt&&old.kind==="craft"){career[1]++;career[0]+=+old.complete}if(g)last.set(n.id,g)}
-  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete"){work++;if(e.npcId==="lan")lanDays.push(e.professionDay+1)}if(e.kind==="social"&&e.sessionId){chat++;pairs.add([...new Set(e.dialogue.map(l=>l.id))].sort().join("|"))}if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meal++;}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete"){work++;if(e.npcId==="lan")lanDays.push(e.professionDay+1)}if(e.kind==="social"&&e.sessionId){chat++;pairs.add([...new Set(e.dialogue.map(l=>l.id))].sort().join("|"))}if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meal++;}
  }
  assert.ok(defer>=1);assert.ok(career[0]>=20);assert.equal(career[1],23);assert.ok(lanDays.includes(5));assert.ok(work>=120);assert.ok(chat>=140);assert.ok(pairs.size>=17);assert.ok(meal>=170);
 });
@@ -2389,4 +2389,48 @@ test("failed D1 batch rolls back private debit and avoids partial shared meal",a
  const orig=db.batch;db.batch=async stmts=>orig([stmts[0],db.prepare("SELECT * FROM non_existent_transaction_fixture").bind()]);
  const r=await call("/api/action","owner",{world:"public",type:"shareMeal",revision:s.revision,playerRevision:s.playerRevision,npc:"bai",item:"honeyBread"});assert.notEqual(r.status,200);
  db.batch=orig;const after=(await call("/api/state?world=public","owner")).j;assert.equal(after.world.player.inventory.honeyBread,1);assert.equal(after.world.npcs[0].satiety,20);assert.equal(after.playerRevision,s.playerRevision);assert.equal(after.revision,s.revision);
+});
+
+function communityBakeryFixture(){
+ const w=initialWorld(),seller=w.npcs.find(n=>n.id==="mi"),recipient=w.npcs.find(n=>n.id==="post"),other=w.npcs.find(n=>n.id==="bai");w.minute=660;w.npcs=[seller,recipient,other];
+ for(const n of w.npcs)Object.assign(n,{x:28,y:15,location:"bakery",action:"socialize",energy:70});
+ seller.residentMarket={coins:9,bread:6};seller.satiety=35;recipient.residentMarket={coins:0};recipient.satiety=20;other.residentMarket={coins:0};other.satiety=90;
+ const plans=w.npcs.map(n=>({id:n.id,destination:"bakery",action:"socialize",goal:"在面包坊休息",say:""}));return {w,seller,recipient,other,plans};
+}
+test("bakery self meal precedes emergency charity, consumes actual stock, preserves currency and uses one loaf per tick",()=>{
+ const {w,seller,recipient,plans}=communityBakeryFixture(),coins=npcLedgerView(w).now.coins;
+ advance(w,plans,"rule");let events=w.events.filter(e=>["bakerySelfMeal","neighborMeal"].includes(e.eventType));
+ assert.equal(events.length,1);assert.equal(events[0].eventType,"bakerySelfMeal");assert.equal(seller.satiety,73);assert.equal(residentMarketView(seller).bread,5);
+ advance(w,plans,"rule");events=w.events.filter(e=>["bakerySelfMeal","neighborMeal"].includes(e.eventType));
+ assert.equal(events.length,2);const e=events[1];assert.equal(e.eventType,"neighborMeal");assert.equal(e.npcId,"post");assert.equal(recipient.satiety,56);assert.equal(seller.relationships.post,2);assert.equal(recipient.relationships.mi,2);
+ assert.equal(residentMarketView(seller).bread,4);assert.equal(npcLedgerView(w).now.coins,coins);assert.equal(w.player.coins,30);assert.equal(w.player.inventory.honeyBread,undefined);
+ const day=npcLedgerView(w).days[0];assert.equal(day.stats.selfMealCount,1);assert.equal(day.stats.communityMealCount,1);assert.equal(day.stats.breadEaten,2);assert.equal(day.stats.breadRevenue,0);assert.equal(day.stats.saleCount,0);assert.equal(day.balanced,true);
+ assert.equal(recipient.lastMeal.eventId,e.id);assert.equal(ruleReply(w,recipient,"你饿吗").evidenceIds[0],e.id);assert.ok(seller.memory.some(m=>m.eventId===e.id));
+ recipient.satiety=0;seller.satiety=0;advance(w,plans,"rule");assert.equal(w.events.filter(x=>["bakerySelfMeal","neighborMeal"].includes(x.eventType)).length,2);
+});
+test("normal paid sales retain priority; emergency aid requires actual staffed bakery, stock reserve, hunger, low funds and non-hostility",()=>{
+ const f=communityBakeryFixture();f.other.residentMarket={coins:3};f.other.satiety=20;advance(f.w,f.plans,"rule");assert.equal(f.w.events.filter(e=>e.eventType==="npcTrade").length,1);assert.equal(f.w.events.filter(e=>["bakerySelfMeal","neighborMeal"].includes(e.eventType)).length,0);
+ const invalid=[
+  ({seller})=>{seller.x=27},
+  ({seller})=>{seller.destination="cafe"},
+  ({seller})=>{seller.residentMarket.bread=3},
+  ({recipient})=>{recipient.satiety=30},
+  ({recipient})=>{recipient.x=27},
+  ({seller,recipient})=>{seller.relationships[recipient.id]=-1},
+  ({seller,recipient})=>{recipient.relationships[seller.id]=-1},
+  ({seller})=>{seller.lastCommunityMealDay=0},
+  ({seller})=>{seller.satiety=10},
+ ];
+ for(const alter of invalid){
+  const f=communityBakeryFixture();f.seller.satiety=70;alter(f);f.seller.lastBakerySelfMealDay=0;
+  const stock=residentMarketView(f.seller).bread;residentMarketTick(f.w);assert.equal(residentMarketView(f.seller).bread,stock);assert.ok(!f.w.events.some(e=>e.eventType==="neighborMeal"));
+ }
+});
+test("natural two-week simulation reduces hunger without fabricated stock, paid-sale displacement or lost core interactions",()=>{
+ const w=initialWorld(),seen=new Set();let zero=0,hungry=0,self=0,aid=0,work=0,chat=0,meals=0;
+ for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);for(const n of w.npcs){zero+=n.satiety===0;hungry+=n.satiety<=45}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="bakerySelfMeal")self++;if(e.eventType==="neighborMeal")aid++;if(["homeMeal","npcTrade","bakerySelfMeal","neighborMeal"].includes(e.eventType))meals++;if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;}
+  assert.ok(npcLedgerView(w).days.every(d=>d.balanced));
+ }
+ assert.ok(self>=10&&aid>=3);assert.ok(zero<=450&&hungry<=2400);assert.ok(work>=120&&chat>=140&&meals>=180);assert.equal(w.player.coins,30);
 });

@@ -1,6 +1,6 @@
 // NPC-only simulation account and bakery stock. These never alias a player's
 // wallet or the legacy player-facing shop/crafting inventory.
-const NPC_WAGE=4,NPC_WALLET_MAX=500,NPC_BREAD_CAP=12,NPC_BREAD_BATCH=3,NPC_BREAD_PRICE=3,NPC_BREAD_ENERGY=8,NPC_BERRY_CAP=12,NPC_BERRY_HARVEST=4,NPC_SUPPLY_QTY=2,NPC_SUPPLY_PRICE=2,NPC_SUPPLY_BREAD=2;
+const NPC_WAGE=4,NPC_WALLET_MAX=500,NPC_BREAD_CAP=12,NPC_BREAD_BATCH=3,NPC_BREAD_PRICE=3,NPC_BREAD_ENERGY=8,NPC_SELF_RESERVE=1,NPC_COMMUNITY_RESERVE=3,NPC_BERRY_CAP=12,NPC_BERRY_HARVEST=4,NPC_SUPPLY_QTY=2,NPC_SUPPLY_PRICE=2,NPC_SUPPLY_BREAD=2;
 function residentMarketView(n){
  const m=n?.residentMarket||{},count=(v,max)=>Number.isSafeInteger(v)?Math.max(0,Math.min(max,v)):0;
  return {coins:count(m.coins,NPC_WALLET_MAX),bread:n?.id==="mi"?count(m.bread,NPC_BREAD_CAP):0,berries:["mi","qing"].includes(n?.id)?count(m.berries,NPC_BERRY_CAP):0,
@@ -13,7 +13,7 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDelivered","berriesUsed","breadBaked","breadEaten","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount"];
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDelivered","berriesUsed","breadBaked","breadEaten","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount"];
 function npcMarketTotals(w){
  const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}return total;
 }
@@ -34,7 +34,7 @@ function residentSatiety(n){return Number.isSafeInteger(n?.satiety)?Math.max(0,M
 function residentHungry(n){return residentSatiety(n)<=SATIETY_HUNGRY}
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
- return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal"].includes(m.source)?m:null};
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread"].includes(m.source)?m:null};
 }
 
 

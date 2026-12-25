@@ -124,3 +124,5 @@
 - **v0.55.0 附近居民快捷交互**：参考 [Desa Pulang](https://github.com/Gna68/Desa_pulang) 的靠近NPC交互提示和 [Greens](https://github.com/fernforge-arcade/greens) 的情境行动指引；原创距3格按近远排序及 E 快捷窗，保留真正的私人聊天、任务与服务端校验。187项测试，真实浏览器完成白曦交谈与送书主线。
 
 - **v0.56.0 玩家参与真实需求**：参考 [Agora](https://github.com/nicolagheza/Agora) 的独立需求与生存动作，原创玩家餐食互助；D1 单事务双版本检查同步个人库存和公共饱腹，匿名共享事实与个人回忆隔离，无新币或请求；190项测试及自然仿真浏览器验证通过。
+
+- **v0.57.0 面包坊自主餐食互助**：参考 [MineWorld](https://github.com/yuema137/MineWorld) 的实物供求与独立生活规则及 [Village Sim](https://github.com/AnelMusic/AI-Village-Simulation) 的饥饿和邻里互助。保留市场购买优先，以现有库存实现面包师自用及公益餐；14日饱腹为零的居民步数606→427，付费交易32、工作120、会话140不变；193项测试及浏览器自然事件验证通过。

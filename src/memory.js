@@ -47,7 +47,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"agenda",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if((e.eventType==="npcTrade"||e.eventType==="npcSupply"||e.eventType==="npcBatch")){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
- }else if(["homeMeal","travelerMeal","mealContribution"].includes(e.eventType)){
+ }else if(["homeMeal","travelerMeal","mealContribution","bakerySelfMeal","neighborMeal"].includes(e.eventType)){
   Object.assign(m,{type:"meal",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
  }else if(e.eventType==="hobbyCompleted"){
   Object.assign(m,{type:"hobby",sourceSnapshot:eventSnapshot(e),placeId:e.placeId,evidenceIds:(e.evidenceIds||[]).slice(0,2)});

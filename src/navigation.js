@@ -87,6 +87,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="aspirationCompleted")return make("activity","三日生活目标完成",true);
  if(type==="homeMeal")return make("activity","实际用餐",true);
  if(type==="travelerMeal")return make("activity","旅人分享餐食",true);
+ if(type==="bakerySelfMeal")return make("activity","面包师自家用餐",true);
+ if(type==="neighborMeal")return make("activity","居民互助餐食",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);
  if(type==="recoveryStarted")return make("activity","开始休整");
  if(type==="npcTrade")return make("market","实际成交",true);
@@ -108,7 +110,7 @@ function classifyLifeEvent(e,publicWorld){
  return make("other","其他记录");
 }
 function lifeEventParticipants(e){
- const ids=[e.npcId,e.buyerId,e.sellerId,...(Array.isArray(e.participants)?e.participants.map(p=>typeof p==="string"?p:p?.id):[]),...(Array.isArray(e.dialogue)?e.dialogue.map(p=>p?.id):[])];
+ const ids=[e.npcId,e.buyerId,e.sellerId,e.donorId,...(Array.isArray(e.participants)?e.participants.map(p=>typeof p==="string"?p:p?.id):[]),...(Array.isArray(e.dialogue)?e.dialogue.map(p=>p?.id):[])];
  return [...new Set(ids.filter(id=>typeof id==="string"&&id.length&&id!=="player"&&!id.startsWith("remote-")))];
 }
 function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
