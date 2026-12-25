@@ -109,3 +109,42 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
   (filter==="all"||filter==="highlights"&&x.highlight||filter===x.category)&&(resident==="all"||x.participants.includes(resident))
  ).sort((a,b)=>b.event.at-a.event.at||b.event.id-a.event.id);
 }
+
+// Original town directory: links only to gameplay already implemented.
+const PLACE_GUIDES=Object.freeze({
+ plaza:{icon:"✦",desc:"小镇的中心，旅人常在这里集合。",services:[["coop","多人点亮星灯","共享世界的每日协作活动"],["players","在线旅行者","查看其他旅行者和公共频道"]]},
+ library:{icon:"📚",desc:"白曦平日研读故事集的地方。",services:[["quests","送书主线","找到白曦接取任务，实际交付给橙璃"],["memory","居民记忆","查询居民已发生的真实经历"]]},
+ cafe:{icon:"☕",desc:"橙璃整理笔记、居民交流和休息的场所。",services:[["people","居民档案","观察或走到附近居民身边"]]},
+ garden:{icon:"🌷",desc:"蓝团喜欢的花园，邻居会在这里散步。",services:[["people","居民档案","查看当前居民的行动"]]},
+ cottage:{icon:"🏠",desc:"旅行者自己的小屋，家具独立保存。",services:[["house","布置我的小屋","到小屋附近后摆放和收回已拥有的家具"]]},
+ pond:{icon:"🎣",desc:"星池银鱼的淡水钓点。",services:[["fish","休闲钓鱼","到钓点附近抛竿，等待30游戏分钟"]]},
+ market:{icon:"🧺",desc:"玩家出售收成和鱼获的集市。",services:[["farm","出售作物","在集市柜台出售已收获的作物"],["fish","出售鱼获","在集市柜台按鱼种出售个人鱼获"]]},
+ workshop:{icon:"⚙️",desc:"砾石的工作场所，也是玩家家具柜台。",services:[["house","购买家具","到工坊3格内购买已有款式"]]},
+ bakery:{icon:"🍞",desc:"蜜芽烘焙面包，玩家商店与居民供应链相互独立。",services:[["bag","购买面包与制作星莓挞","实际到面包坊购买面包或消耗原料制作"],["quests","晨露果篮委托","找面包坊柜台接取或交付果园支线"],["market","居民经济","查看居民钱包、实际生产与交易"]]},
+ orchard:{icon:"🫐",desc:"青禾的果园，旅行者有一块独立农田。",services:[["farm","我的农田","到田地播种、等待成熟后收获"],["quests","果篮支线","接取后到果园领取晨露果篮"]]},
+ park:{icon:"🍂",desc:"河以南的银杏树与散步小径。",services:[["people","居民档案","观察抵达这里的居民"]]},
+ harbor:{icon:"🌊",desc:"汐舟巡查的码头，也能钓到月湾鲈鱼。",services:[["fish","月湾码头钓鱼","到码头钓点附近抛竿，等待60游戏分钟"]]},
+ observatory:{icon:"🔭",desc:"夜铃整理星图和观星日记的地方。",services:[["quests","月光标本故事","找夜铃接取故事，收集月光花并制作标本"]]},
+ atelier:{icon:"🎨",desc:"绘溪的画室；获得画室印章后可解锁一封游戏来信。",services:[["mail","查看游戏信箱","领取已解锁的游戏内来信需前往邮局"]]},
+ postoffice:{icon:"✉️",desc:"小邮负责整理邮件的星光邮局。",services:[["mail","游戏信箱","到邮局附近领取已解锁的来信"]]},
+ meadow:{icon:"🌼",desc:"南部花径的开放草地，适合漫步和旅行盖章。",services:[["explore","旅行图鉴","收集全镇17处地标印章"]]},
+ tea:{icon:"🍵",desc:"南部树林里的茶亭，有常驻茶具与免费清泉。",services:[["teaRecipe","冲泡星莓茶","带1颗星莓到茶亭，用真实库存制作"]]}
+});
+function placeBuildingAt(x,y){
+ if(!Number.isInteger(x)||!Number.isInteger(y)||mapPassable(x,y))return null;
+ return MAP_CONFIG.buildings.find(b=>x>=b[0]&&x<b[0]+b[2]&&y>=b[1]&&y<b[1]+b[3])?.[7]||null;
+}
+function placeGuide(w,id){
+ if(!w?.player||!Object.hasOwn(MAP_CONFIG.places,id)||!Object.hasOwn(PLACE_GUIDES,id))return null;
+ const p=MAP_CONFIG.places[id],path=mapRoute(w.player,p),meta=PLACE_GUIDES[id];
+ const local=[],coming=[];
+ for(const n of w.npcs||[]){
+  if(!mapPassable(n.x,n.y))continue;
+  const d=Math.abs(n.x-p.x)+Math.abs(n.y-p.y),near=d<=3&&landmarkNear(n,id);
+  const label={id:n.id,name:n.name,action:n.action,location:n.location,destination:n.destination||null};
+  if(near)local.push({...label,tiles:mapRoute(n,p).length});
+  else if(n.destination===id){const route=mapRoute(n,p);if(route)coming.push({...label,tiles:route.length})}
+ }
+ const sort=(a,b)=>a.tiles-b.tiles||a.id.localeCompare(b.id);
+ return {id,name:p.name,x:p.x,y:p.y,icon:meta.icon,desc:meta.desc,services:meta.services,area:EXPLORATION_AREAS.find(a=>a.places.includes(id))?.name||"",distance:path?.length??null,near:landmarkNear(w.player,id),stamp:explorationHistory(w.player).find(s=>s.id===id)||null,local:local.sort(sort),coming:coming.sort(sort)};
+}

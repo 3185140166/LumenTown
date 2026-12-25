@@ -100,3 +100,5 @@
 - **v0.44.0 社交需求**：参考 [SimTale 独立需求和真实相遇](https://github.com/cookieukw/SimTale) 与 [Agora 需求驱动住民交流](https://github.com/nicolagheza/Agora)，原创社交满足度与有界会面选择，仅实际双向交流后增加。保留工作、休整、采购及模型连续行程，取消不产生虚假满足度。154项测试及自然四日浏览器验证。未来优化班次共闲机会和长期平衡，避免部分居民长期没有社交机会。
 
 - **v0.45.0 邻里短问候**：参考 [Generative Agents 日程与社交交互](https://github.com/joonspk-research/generative_agents) 的独立活动，针对七日无玩家仿真长期社交不平衡，原创双向短问候、实时邻近校验、冷却、与长会话和工作并行。对比 v0.44 同样336步，零社交满足居民步数813→496，平均42.18→50.83，19次问候覆盖10位居民，长会话71及职业60次保持不变。157项测试和实际浏览器验证。未来考虑让玩家拥有更多场景互动与探索目标，并继续监测长期供需。
+
+- **v0.46.0 地标地点指南**：参考 [FLARE 地图热点](https://github.com/flareteam/flare-engine/wiki/Map-Files) 与 [AI Town 移动及真实状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创17个地标服务目录、可点击建筑主体、局部地图预览、真实在场与在途居民、合法路径及盖章。160项测试与实际浏览器浏览、到访及商店/邮局入口验证；保留原交互规则。下一步增加玩家新的探索目标或场景内实际互动。

@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
-let feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
+let guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
 const AVATARS=[["#e7c98d","#a77945","金砂"],["#a8d7bb","#4e8d72","薄荷"],["#b8b8f2","#7564b3","紫藤"],["#f0aebf","#af627c","樱桃"],["#93c8e8","#436f9e","晴空"],["#e7bb99","#b26743","暖橙"]];
@@ -236,11 +236,32 @@ function updateExplorationHUD(){
  const view=explorationView(W),visited=new Set(view.history.map(r=>r.id));$("exploreOpen").textContent="旅行图鉴 "+view.count+"/"+view.total;const box=mailView(W);$("mailOpen").textContent="游戏信箱"+(box.ready+box.unread?" "+(box.ready+box.unread):"");
  for(const label of mapLabels){const stamped=visited.has(label.id),name=(stamped?"✓ ":"")+label.name;if(label.el.textContent!==name)label.el.textContent=name;label.el.classList.toggle("visited",stamped)}
 }
+function openPlaceGuide(id){
+ if(!W||!Object.hasOwn(sites,id))return;
+ guidePlace=id;$("placeSelect").value=id;setTab("place");
+}
+function placeGuideHTML(){
+ const g=placeGuide(W,guidePlace);if(!g)return '<div class="empty">暂无有效地标</div>';
+ const moving=playerTraveling(),disabled=busy||moving;
+ const status=moving?"旅行者正在行走":g.near?"已到地标附近 · 可互动":g.distance===null?"暂无可通行路线":"沿合法道路步行 "+g.distance+" 格";
+ const card=(n,arriving=false)=>'<div class="place-resident"><div><b>'+esc(n.name)+'</b><small>'+esc(arriving?"正在前往 · "+n.tiles+" 格未抵达":(n.destination?"附近经过 · 前往 "+(sites[n.destination]?.name||"小镇"):(actionNames[n.action]||n.action)+" · 距地标 "+n.tiles+" 格"))+'</small></div><button data-guide-observe="'+esc(n.id)+'">观察 '+esc(n.name)+'</button></div>';
+ return '<section class="place-card"><span class="eyebrow">'+esc(g.area)+' · 地标详情</span><h3>'+g.icon+' '+esc(g.name)+'</h3><p>'+esc(g.desc)+'</p><canvas id="placePreview" class="place-preview" width="320" height="192" aria-label="地标地图剪影"></canvas><div class="place-status"><span class="pill">'+esc(status)+'</span><span class="pill">'+(g.stamp?"✓ 已盖章":"尚未盖章")+'</span></div><div class="actions"><button class="primary" data-guide-go="'+g.id+'" '+(disabled||g.distance===null||g.distance===0?"disabled":"")+'>前往 '+esc(g.name)+'</button><button data-explore-stamp="'+g.id+'" '+(disabled||!g.near||g.stamp?"disabled":"")+' aria-label="为'+esc(g.name)+'盖章">盖章</button><button data-collection-tab="explore">旅行图鉴</button></div>'+(g.stamp?'<small class="tiny">盖章记录 #'+g.stamp.eventId+' · '+esc(dt(g.stamp.at))+'</small>':'<small class="tiny">实际抵达地标3个可通行格范围后可盖章。</small>')+'</section><h3>这里可以做什么</h3>'+g.services.filter(([t])=>worldMode==="public"||!["coop","players"].includes(t)).map(([tab,title,desc])=>'<div class="place-service"><div><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></div><button data-guide-service="'+tab+'" aria-label="打开'+esc(title)+'">打开</button></div>').join("")+'<p class="tiny">快捷入口不直接购买、领取或完成任务，原有距离和库存校验仍适用。</p><h3>附近居民 · '+g.local.length+'</h3><div class="place-people">'+(g.local.length?g.local.map(n=>card(n)).join(""):'<div class="empty">当前没有居民在地标3个可通行格内。</div>')+'</div><h3>正在前往 · '+g.coming.length+'</h3><div class="place-people">'+(g.coming.length?g.coming.map(n=>card(n,true)).join(""):'<div class="empty">当前没有居民在远处向这里移动。</div>')+'</div>';
+}
+function drawPlacePreview(){
+ const preview=$("placePreview");if(!preview||!W)return;
+ const p=sites[guidePlace],g=preview.getContext("2d");if(!p||!g)return;
+ // The same original map, seasonal artwork and building geometry; no synthetic NPC image.
+ updateGroundSeason(climateAt(W.minute).season);
+ const width=320,height=192,sw=400,sh=240,x=clamp(p.x*T+16-sw/2,0,ground.width-sw),y=clamp(p.y*T+16-sh*.8,0,ground.height-sh);
+ g.imageSmoothingEnabled=false;g.clearRect(0,0,width,height);g.drawImage(ground,x,y,sw,sh,0,0,width,height);
+ const px=(p.x*T+16-x)*width/sw,py=(p.y*T+16-y)*height/sh;g.lineWidth=2;g.strokeStyle="#fbe6a7";g.beginPath();g.arc(px,py,11,0,Math.PI*2);g.stroke();
+}
+
 function explorationHTML(){
  const passport=explorationView(W),walk=playerTraveling(),disabled=busy||walk,filters=[{id:"all",name:"全镇"},...passport.areas];
  const buttons=filters.map(a=>'<button data-explore-filter="'+a.id+'" aria-pressed="'+(exploreFilter===a.id)+'">'+esc(a.name)+'</button>').join("");
  const groups=passport.areas.filter(a=>exploreFilter==="all"||a.id===exploreFilter).map(a=>{
-  const stamps=a.entries.map(e=>'<article class="passport-stamp '+(e.stamp?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+(e.stamp?"✓":"✧")+'</span><div><b>'+esc(e.name)+'</b><p>'+(e.stamp?'已盖章 · '+esc(dt(e.stamp.at))+' · 事件 #'+e.stamp.eventId:e.near?"已经靠近 · 可盖章":"尚未盖章 · 相距 "+e.distance+" 格")+'</p></div><div class="actions">'+(e.stamp?'<span class="pill">已收藏</span>':'<button data-explore-go="'+e.id+'" '+(disabled||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-explore-stamp="'+e.id+'" '+(disabled||!e.near?"disabled":"")+' aria-label="为'+esc(e.name)+'盖章">盖章</button>')+(e.id==="tea"?'<button data-tea-recipe>查看星莓茶配方</button>':'')+'</div></article>').join("");
+  const stamps=a.entries.map(e=>'<article class="passport-stamp '+(e.stamp?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+(e.stamp?"✓":"✧")+'</span><div><b>'+esc(e.name)+'</b><p>'+(e.stamp?'已盖章 · '+esc(dt(e.stamp.at))+' · 事件 #'+e.stamp.eventId:e.near?"已经靠近 · 可盖章":"尚未盖章 · 相距 "+e.distance+" 格")+'</p></div><div class="actions">'+(e.stamp?'<span class="pill">已收藏</span>':'<button data-explore-go="'+e.id+'" '+(disabled||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-explore-stamp="'+e.id+'" '+(disabled||!e.near?"disabled":"")+' aria-label="为'+esc(e.name)+'盖章">盖章</button>')+'<button data-place-guide="'+e.id+'" aria-label="查看'+esc(e.name)+'详情">地点详情</button>'+(e.id==="tea"?'<button data-tea-recipe>查看星莓茶配方</button>':'')+'</div></article>').join("");
   return '<section class="explore-section"><div class="passport-area-header"><h3>'+a.icon+' '+esc(a.name)+'</h3><span class="pill">'+a.count+'/'+a.total+(a.count===a.total?" ✓":"")+'</span></div><div class="passport-list">'+stamps+'</div></section>';
  }).join("");
  return '<section class="collection-overview"><span class="eyebrow">个人旅行档案</span><h3>星灯旅行图鉴</h3><p>已收集 '+passport.count+' / '+passport.total+' 枚地标印章 · 区域 '+passport.completedAreas+'/3</p><div class="farm-progress" role="progressbar" aria-label="地标印章进度" aria-valuenow="'+passport.count+'" aria-valuemin="0" aria-valuemax="'+passport.total+'"><i style="width:'+Math.round(passport.count/passport.total*100)+'%"></i></div><small>'+ (passport.complete?"🏅 全镇漫游者 · 已达成！":"到地标 3 个可通行格内，点击盖章；集齐所有地点，获得「全镇漫游者」纪念徽章。")+'</small></section><div class="passport-filter" role="group" aria-label="地标区域">'+buttons+'</div>'+groups+'<p class="tiny">印章属于当前旅行者，公共/个人小镇分别记录。没有星币奖励、不消耗 API；旧档不会自动补记以前的旅行。</p>';
@@ -407,6 +428,8 @@ html=fishingHTML();
 html=collectionHTML()+'<div class="actions"><button data-collection-tab="explore">打开旅行图鉴</button></div>';
 }else if(tab==="explore"){
 html=explorationHTML();
+}else if(tab==="place"){
+html=placeGuideHTML();
 }else if(tab==="mail"){
 html=mailboxHTML();
 }else if(tab==="house"){
@@ -415,6 +438,11 @@ html=housingHTML();
 html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div><div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(memoryCard).join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><p class="tiny">关键任务、日常委托与会话分别保留，普通观察按近期保留。聊天时根据问题检索相关记忆。</p><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
 }else{html='<div class="journal">'+W.events.slice().reverse().map(eventHTML).join("")+'</div><p class="tiny">AI 行动、规则移动、任务与社交分别标记来源；所有状态由游戏引擎验证后写入存档。</p>'}
 $("content").innerHTML=html;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
+drawPlacePreview();
+document.querySelectorAll("[data-place-guide]").forEach(b=>b.onclick=()=>openPlaceGuide(b.dataset.placeGuide));
+document.querySelectorAll("[data-guide-go]").forEach(b=>b.onclick=()=>{const p=sites[b.dataset.guideGo];if(W&&p&&!busy&&!playerTraveling()){setView("follow");act("move",{x:p.x,y:p.y})}});
+document.querySelectorAll("[data-guide-observe]").forEach(b=>b.onclick=()=>observeResident(b.dataset.guideObserve));
+document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="teaRecipe"){setTab("bag");document.querySelector('[data-recipe-card="starberryTea"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
 if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:sites.plaza.x,y:sites.plaza.y})};
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
 document.querySelectorAll("[data-observe-npc]").forEach(b=>b.onclick=()=>{if(mapView==="resident"&&observedNPC===b.dataset.observeNpc){setView("follow");renderPanel()}else observeResident(b.dataset.observeNpc)});
@@ -648,6 +676,8 @@ function updateObserverHUD(){
 for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>setView(key);
 setView("overview");
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
+$("placeDetail").onclick=()=>openPlaceGuide($("placeSelect").value);
+$("placeSelect").addEventListener("change",()=>{if(tab==="place")openPlaceGuide($("placeSelect").value)});
 $("exploreOpen").onclick=()=>setTab("explore");$("mailOpen").onclick=()=>setTab("mail");
 $("visitPlace").onclick=()=>{const p=sites[$("placeSelect").value];if(p&&W&&!busy){setView("follow");act("move",{x:p.x,y:p.y})}};
 function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id===observedNPC),p=actor?(renderPos[actor.id]||{x:actor.x*T+16,y:actor.y*T+16}):renderPos.player||(W?{x:W.player.x*T+16,y:W.player.y*T+16}:{x:12*T+16,y:10*T+16});
@@ -785,9 +815,9 @@ if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 ctx.restore();
 updateNavigation();layoutMapLabels(now);
-const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","house","coop","explore","mail"].includes(tab))renderPanel()}
+const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","house","coop","explore","mail","place"].includes(tab))renderPanel()}
 }
-canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(mapView==="resident"){const target=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(target)observeResident(target.id);else show("观察模式下不会移动旅行者；切换跟随或按方向键继续移动。");return}if(Math.floor(px/T)===FARM.x&&Math.floor(py/T)===FARM.y){setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectedVisitor=v.id;setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{act("move",{x:Math.floor(px/T),y:Math.floor(py/T)})}});
+canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(mapView==="resident"){const target=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(target)observeResident(target.id);else show("观察模式下不会移动旅行者；切换跟随或按方向键继续移动。");return}if(Math.floor(px/T)===FARM.x&&Math.floor(py/T)===FARM.y){setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectedVisitor=v.id;setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{const x=Math.floor(px/T),y=Math.floor(py/T),place=placeBuildingAt(x,y);if(place){openPlaceGuide(place);return}act("move",{x,y})}});
 // Held input predicts legal tiles immediately and sends a short, validated batch
 // to the authoritative world. It does not require an LLM call.
 const DIRECTIONS={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};

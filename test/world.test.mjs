@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -2021,4 +2021,22 @@ test("seven-day benchmark reduces isolation exposure without losing work or full
  // v0.44 fixed same 336-tick fixture: zero=813, mean=42.18, 60 work and 71 full chats.
  assert.ok(zero<650);assert.ok(meanSum/3360>48);assert.equal(works,60);assert.equal(full,71);
  assert.ok(greetings>=15);assert.equal(participants.size,10);
+});
+
+test("place directory covers all 17 actual map sites, reachable by legal paths with no mutation or invented stamp",()=>{
+ const w=initialWorld(),nav=navigationFixture(),snapshot=JSON.stringify(w);
+ const ids=["plaza","library","cafe","garden","cottage","pond","market","workshop","bakery","orchard","park","harbor","observatory","atelier","postoffice","meadow","tea"];
+ for(const id of ids){
+  const g=nav.placeGuide(w,id);assert.equal(g.id,id);assert.ok(g.services.length);assert.ok(nav.mapPassable(g.x,g.y));assert.equal(g.distance,nav.mapRoute(w.player,g).length);assert.equal(g.stamp,null);
+ }
+ assert.equal(nav.placeGuide(w,"__proto__"),null);assert.equal(nav.placeGuide(w,"farm"),null);assert.equal(JSON.stringify(w),snapshot);
+});
+test("location guide reports physically nearby versus distant en-route residents and independent personal stamps",()=>{
+ const w=initialWorld(),nav=navigationFixture(),[a,b,c]=w.npcs;
+ Object.assign(a,{x:28,y:15,location:"bakery",action:"read"});Object.assign(b,{x:29,y:8,location:"market",action:"walk",destination:"bakery"});Object.assign(c,{x:5,y:7,location:"bakery",action:"read"});
+ const g=nav.placeGuide(w,"bakery");assert.ok(g.local.some(n=>n.id===a.id&&n.tiles===0));assert.ok(!g.local.some(n=>n.id===b.id||n.id===c.id));assert.ok(g.coming.some(n=>n.id===b.id&&n.tiles>0));assert.ok(!g.coming.some(n=>n.id===c.id));assert.equal(g.near,false);
+ movePlayer(w,{x:28,y:15});explorationAction(w,{place:"bakery"});const arrived=nav.placeGuide(w,"bakery");assert.equal(arrived.near,true);assert.equal(arrived.distance,0);assert.equal(arrived.stamp.id,"bakery");assert.equal(nav.placeGuide(initialWorld(),"bakery").stamp,null);
+});
+test("building clicks resolve only actual blocked building footprint, never roads, pond, trees or river",()=>{
+ const nav=navigationFixture();assert.equal(nav.placeBuildingAt(4,4),"library");assert.equal(nav.placeBuildingAt(43,12),"postoffice");assert.equal(nav.placeBuildingAt(9,31),"tea");assert.equal(nav.placeBuildingAt(5,7),null);assert.equal(nav.placeBuildingAt(12,15),null);assert.equal(nav.placeBuildingAt(20,21),null);assert.equal(nav.placeBuildingAt(3.5,4),null);
 });
