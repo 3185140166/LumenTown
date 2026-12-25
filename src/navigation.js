@@ -80,8 +80,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="residentFairVisited")return make("activity","居民节庆见闻",true);
  if(type==="aquariumExhibited")return make("activity","水族展品入驻",true);
  if(type==="travelerCompany")return make("social","旅人陪伴问候",true);
- if(type==="neighborGreeting")return make("social",e.encounter?"途中擦肩问候":"邻里问候",true);
- if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social",e.farewellEncounter?"途中道别":"会话结束",true);
+ if(type==="neighborGreeting")return make("social",e.fairExchange?"节庆问候":e.encounter?"途中擦肩问候":"邻里问候",true);
+ if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social",e.fairExchange?"节庆会话":e.farewellEncounter?"途中道别":"会话结束",true);
  if(type==="professionComplete")return make("activity","职业完成",true);
  if(type==="postalStop")return make("activity","邮路实地工作",true);
  if(type==="hobbyIntent")return make("plans","休闲爱好计划");

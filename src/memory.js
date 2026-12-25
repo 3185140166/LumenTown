@@ -65,7 +65,7 @@ function remember(n,e,summary){
  }else if(["travelerCompany","companyContribution"].includes(e.eventType)){
   Object.assign(m,{type:"company",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
  }else if(e.eventType==="neighborGreeting"){
-  Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e)});
+  Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e),...(e.fairExchange?{evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots}: {})});
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
  }else if(e.eventType==="playerChat")m.type="playerChat";

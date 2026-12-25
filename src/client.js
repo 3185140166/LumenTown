@@ -133,7 +133,7 @@ function conversationHTML(w){
 function eventHTML(e,meta=null,withPeople=false){
  const greeting=e.eventType==="neighborGreeting"&&Array.isArray(e.dialogue),social=e.kind==="social"&&e.dialogue;
  const tag=greeting?(e.encounter?"途中问候":"规则问候"):social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",tour:"水岸漫游",nature:"自然观察",seasonFair:"四季风物",residentFair:"居民节庆",mail:"小镇来信",profession:"职业活动",aspiration:"生活目标",hobby:"休闲爱好",npcMarket:"居民交易",meal:"用餐",aquarium:"水族展柜",company:"旅人陪伴",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
- const body=greeting?'<div class="social-place">'+esc(e.locationLabel||"小镇街道")+(e.encounter?' · 实际路径第 '+esc(e.encounter.step)+' 步擦肩 · 不停下行程':' · 短暂互相问候，不占用长会话')+'</div>'+dialogueHTML(e.dialogue):social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":e.meetingOrigin==="need"?" · 社交需求":e.meetingOrigin==="aspiration"?" · 生活目标约见":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+(e.farewellEncounter?' · 实际路径第 '+esc(e.farewellEncounter.step)+' 步，继续各自行程':'')+'</div>':""):esc(e.text);
+ const body=greeting?'<div class="social-place">'+esc(e.locationLabel||"小镇街道")+(e.encounter?' · 实际路径第 '+esc(e.encounter.step)+' 步擦肩 · 不停下行程':' · 短暂互相问候，不占用长会话')+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue):social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":e.meetingOrigin==="need"?" · 社交需求":e.meetingOrigin==="aspiration"?" · 生活目标约见":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+(e.farewellEncounter?' · 实际路径第 '+esc(e.farewellEncounter.step)+' 步，继续各自行程':'')+'</div>':""):esc(e.text);
  const extra=meta?' life-event '+(meta.highlight?'highlight':meta.category==="plans"?"plan":meta.scope==="mine"?"mine":""):"";
  const status=meta?'<b class="event-status">'+esc(meta.label)+'</b> · ':"";
  const pin=meta&&lifeEventSite(e),locate=pin?'<button data-event-locate="'+esc(e.id)+'" aria-label="定位历史地点 #'+esc(e.id)+'">📍 '+esc(pin.name)+'</button>':"";
@@ -357,8 +357,9 @@ function tourHTML(){
 function fairResidentHTML(w,s){
  const v=residentFairView(w,s.id);
  if(!v)return "";
+ const shared=fairSocialView(w,s.id);
  const rows=v.participants.map(n=>'<div class="row"><small>'+esc(n.name)+' · '+(n.record?'✓ 已参与 · #'+n.record.eventId+(n.onSite?" · 仍在现场":""):"现场休闲 · 尚未登记")+'</small><button data-guide-observe="'+esc(n.id)+'" aria-label="观察'+esc(n.name)+'">观察</button></div>').join("");
- return '<section class="collection-overview"><div class="row"><b>'+s.icon+' '+esc(s.name)+' · 居民见闻</b><span class="pill">第'+v.year+'年 '+v.completed+'人</span></div>'+(rows||'<small>暂无本年完成记录。</small>')+'<p class="tiny">实际在节庆地点休闲满半小时才记为参与；在途、工作和休息不算。居民不被强制改道。</p></section>';
+ return '<section class="collection-overview"><div class="row"><b>'+s.icon+' '+esc(s.name)+' · 居民见闻</b><span class="pill">第'+v.year+'年 '+v.completed+'人</span></div>'+(rows||'<small>暂无本年完成记录。</small>')+(shared?'<div class="event"><span class="stamp">'+(shared.kind==="greeting"?"真实节庆问候":"真实节庆会话")+' · '+esc(dt(shared.at))+' · #'+shared.eventId+'</span>'+shared.lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+'</div>').join("")+evidenceHTML(shared.evidenceIds)+'</div>':'')+'<p class="tiny">实际在节庆地点休闲满半小时才记为参与；在途、工作和休息不算。居民不被强制改道。</p></section>';
 }
 function fairHTML(){
  const v=fairView(W),disabled=busy||playerTraveling();

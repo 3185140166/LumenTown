@@ -686,8 +686,37 @@ function groundedOpening(topic,a,b){
  // The traveler describes their own persisted arrival, not a claimed observation of someone else's activity.
  return [{id:subject.id,text:"我今天到过"+place+"，想和你聊聊这趟行程。"},{id:other.id,text:"原来你去了"+place+"！你接下来有什么打算？"}];
 }
-function followUp(session,a,b){
+// Enrich an already-authorized, actual rule exchange, never create a new
+// meeting for the feature or change pair selection, timing, gains or cooldown.
+function fairExchangeCandidate(w,a,b,place){
+ const s=SEASON_FAIRS.find(f=>f.place===place&&fairCondition(f.id,w.minute));
+ if(!s||!residentFairAt(a,s)||!residentFairAt(b,s)||fairSocialView(w,s.id)||w.conversation?.fairExchange?.id===s.id)return null;
+ const year=climateAt(w.minute).year,records=[a,b].map(n=>residentFairHistory(n).find(r=>r.id===s.id&&climateAt(r.at).year===year&&r.at<=w.minute));
+ if(records.some(r=>!r))return null;
+ const snapshots=[a,b].map((n,i)=>n.memory.find(m=>m.type==="residentFair"&&m.eventId===records[i].eventId&&m.sourceSnapshot?.eventId===records[i].eventId)?.sourceSnapshot);
+ if(snapshots.some((m,i)=>!m||m.at!==records[i].at))return null;
+ return {id:s.id,at:w.minute,evidenceIds:records.map(r=>r.eventId),evidenceSnapshots:snapshots};
+}
+function fairExchangeLines(a,b,f){
+ const fair=SEASON_FAIRS.find(s=>s.id===f.id);
+ const name=fair.name;
+ if(f.id==="autumn"&&[a.id,b.id].includes("mi")&&[a.id,b.id].includes("hui")){
+  return [{id:"mi",text:"绘溪，秋实集市的彩旗真好看！你想画下这个场景吗？"},{id:"hui",text:"蜜芽，我也很喜欢！想把秋日集市的颜色留在画册里。"}];
+ }
+ const first={spring:"春芽花会的彩旗真有春天的感觉！",summer:"夏汐水岸会的水岸布置真清爽！",autumn:"秋实集市的暖色布置真有秋天的感觉！",winter:"冬暖炉边会的彩旗让冬日也有暖意。"}[f.id];
+ return [{id:a.id,text:b.name+"，"+first},{id:b.id,text:a.name+"，我也在"+name+"休闲过，能在这里再遇见你真好。"}];
+}
+function recordFairExchange(w,e,f,kind,lines){
+ if(!f||fairSocialHistory(w).some(r=>r.id===f.id&&climateAt(r.at).year===climateAt(f.at).year)||lines.length!==2)return;
+ w.fairSocial=[{id:f.id,at:f.at,eventId:e.id,kind,evidenceIds:f.evidenceIds.slice(),lines:lines.map(l=>({id:l.id,name:l.name,text:l.text}))},...fairSocialHistory(w).filter(r=>r.id!==f.id)];
+}
+function followUp(session,a,b,w){
  const topic=session.topic;
+ // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
+ if(!session.meetingOrigin&&!topic.meetingTopic&&!topic.weather&&session.dialogue.every(l=>l.source==="rule")&&(!topic.placeId||topic.placeId===session.location)){
+  const f=fairExchangeCandidate(w,a,b,session.location);
+  if(f){session.fairExchange=f;topic.label="聊聊"+SEASON_FAIRS.find(s=>s.id===f.id).name;topic.evidenceIds=[...new Set([...f.evidenceIds,...topic.evidenceIds])].slice(0,3);return fairExchangeLines(a,b,f);}
+ }
  if(topic.weather==="rain"||topic.weather==="snow"){
   const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
   return [{id:first.id,text:"天气会变，生活总有值得期待的小事。我的安排是："+sText(first.goal,26)+"。"},{id:second.id,text:"说得好！等天气合适的时候，再一起到小镇走走吧。"}];
@@ -715,6 +744,13 @@ function closeConversation(w,reason){
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
  Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(session.farewellEncounter?{farewellEncounter:session.farewellEncounter}:{}),...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
+ if(session.fairExchange){
+  const f=session.fairExchange,lines=session.dialogue.filter(l=>l.at===f.at&&l.source==="rule");
+  if(lines.length===2&&new Set(lines.map(l=>l.id)).size===2){
+   e.fairExchange={id:f.id,at:f.at};e.evidenceSnapshots=[...f.evidenceSnapshots,...e.evidenceSnapshots.filter(x=>!f.evidenceIds.includes(x.eventId))].slice(0,3);
+   recordFairExchange(w,e,f,"conversation",lines);
+  }
+ }
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -766,7 +802,7 @@ function socialExchange(w,proposal,source,traces){
   }
   if(w.turn>=active.expiresTurn){closeConversation(w,"话题聊完");return}
   if(active.phase==="participating"){
-   appendDialogue(active,followUp(active,a,b),"rule",w);active.phase="continuing";
+   appendDialogue(active,followUp(active,a,b,w),"rule",w);active.phase="continuing";
   }
   return;
  }
@@ -841,13 +877,19 @@ function neighborGreeting(w,traces){
  if(!choice)return;
  const {a,b,key,encounter}=choice,nearby=LOCS.find(k=>distance(encounter?.a||a,PLACES[k])<=2&&distance(encounter?.b||b,PLACES[k])<=2),place=nearby?PLACES[nearby].name:"小镇街道";
  const time=w.minute%1440/60,hello=time<11?"早上好":time<18?"你好":"晚上好";
- const lines=[{id:a.id,name:a.name,text:hello+"，"+b.name+"！见到你真好。",source:"rule",at:w.minute},{id:b.id,name:b.name,text:hello+"，"+a.name+"！今天也顺利呀。",source:"rule",at:w.minute}];
+ const fair=!encounter?fairExchangeCandidate(w,a,b,nearby):null;
+ const lines=fair?fairExchangeLines(a,b,fair).map(l=>({...l,name:w.npcs.find(n=>n.id===l.id).name,source:"rule",at:w.minute})):[{id:a.id,name:a.name,text:hello+"，"+b.name+"！见到你真好。",source:"rule",at:w.minute},{id:b.id,name:b.name,text:hello+"，"+a.name+"！今天也顺利呀。",source:"rule",at:w.minute}];
  const e=event(w,"greeting",a.name+" 与"+b.name+"在"+place+(encounter?"途中擦肩":"碰面")+"并互相问候。");
  Object.assign(e,{eventType:"neighborGreeting",participants:[a.id,b.id],location:nearby||null,locationLabel:place,dialogue:lines,source:"rule",socialGains:[],...(encounter?{encounter}: {})});
+ if(fair){
+  e.fairExchange={id:fair.id,at:fair.at};e.evidenceIds=fair.evidenceIds;e.evidenceSnapshots=fair.evidenceSnapshots;
+  e.text=a.name+" 与"+b.name+"在"+place+"实际互相问候，聊到"+SEASON_FAIRS.find(s=>s.id===fair.id).name+"。";
+  recordFairExchange(w,e,fair,"greeting",lines);
+ }
  for(const [n,other] of [[a,b],[b,a]]){
   const before=residentSocialLevel(n);n.socialLevel=bound(before+GREETING_GAIN,0,100);
   n.lastGreetingTurn=w.turn;n.lastSocial={eventId:e.id,at:w.minute,otherId:other.id,gained:n.socialLevel-before,kind:"greeting"};
-  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,"我在"+place+(encounter?"途中与":"和")+other.name+(encounter?"擦肩并":"")+"互相问好。");
+  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,fair?"我和"+other.name+"在"+place+"聊了"+SEASON_FAIRS.find(s=>s.id===fair.id).name+"："+lines.map(l=>l.name+"："+l.text).join("；"):"我在"+place+(encounter?"途中与":"和")+other.name+(encounter?"擦肩并":"")+"互相问好。");
  }
  w.greetingCooldowns=Object.fromEntries(Object.entries({...last,[key]:w.turn}).filter(([,turn])=>Number.isSafeInteger(turn)&&w.turn-turn<GREETING_PAIR_COOLDOWN).sort((x,y)=>y[1]-x[1]).slice(0,78));
 }

@@ -278,6 +278,23 @@ function residentFairView(w,id){
  return {id,year:c.year,open,participants,completed:participants.filter(n=>n.record).length};
 }
 
+// The seasonal exchange album stores only a real completed greeting or
+// conversation, with its two prior resident attendance receipts.
+function fairSocialHistory(w){
+ const ids=new Set(),rows=[];
+ for(const r of Array.isArray(w?.fairSocial)?w.fairSocial:[]){
+  const s=r&&SEASON_FAIRS.find(f=>f.id===r.id);
+  if(!s||ids.has(r.id)||!fairCondition(r.id,r.at)||!["greeting","conversation"].includes(r.kind)||!Number.isSafeInteger(r.eventId)||r.eventId<1||
+   !Array.isArray(r.evidenceIds)||r.evidenceIds.length!==2||new Set(r.evidenceIds).size!==2||!r.evidenceIds.every(i=>Number.isSafeInteger(i)&&i>0&&i<r.eventId)||
+   !Array.isArray(r.lines)||r.lines.length!==2||new Set(r.lines.map(l=>l?.id)).size!==2||!r.lines.every(l=>l&&typeof l.id==="string"&&typeof l.name==="string"&&typeof l.text==="string"&&l.text.length>0&&l.text.length<=60))continue;
+  ids.add(r.id);rows.push({id:r.id,at:r.at,eventId:r.eventId,kind:r.kind,evidenceIds:r.evidenceIds.slice(),lines:r.lines.map(l=>({id:l.id,name:l.name,text:l.text}))});
+ }
+ return rows;
+}
+function fairSocialView(w,id){
+ return fairSocialHistory(w).find(r=>r.id===id&&climateAt(r.at).year===climateAt(w?.minute).year)||null;
+}
+
 // In-game, fictional letters. Fixed original text and conditions grounded in
 // the current player's authenticated game save. No external mail or messages.
 const TOWN_LETTERS=Object.freeze([

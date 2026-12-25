@@ -150,3 +150,5 @@
 - **v0.68.0 四季风物册**：参考 [Stardew Valley 季节节庆](https://stardewvalleywiki.com/Festivals) 的日历活动与可选参与概念。原创每季后两日开放的四个特产登记点及地图彩旗，连接种植、钓鱼、烘焙、暖汤；永久个人纪念、实际扣库存、历史日期和地点、公共玩家隐私隔离。224项测试及实际浏览器种植→步行→登记→切换世界验证。下一步探索节庆中的真实NPC活动或玩家可见的新生活场景，避免把计划装饰当成真实居民参与。
 
 - **v0.69.0 居民节庆见闻**：参考 [AI Town 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的引擎权威行为证据与 [ScheduleViewer](https://github.com/BinaryLip/ScheduleViewer) 的实际NPC位置呈现。原创不改道节庆驻留、全年四季真实记录、居民档案及问答证据。在28日自然仿真11次参与，职业交易、饥饿与社交指标保持；228项测试及浏览器实际完成、询问、保存验证。下一步可考虑以实际共同参与为依据的节庆聊天，或新居民可玩互动，让节庆更具生活感。
+
+- **v0.70.0 真实节庆交流**：参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的会话与记忆，以及 [Generative Agents 感知模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 的邻近实际观察去重。原创在已经发生的规则会话后续/实际问候中加入双方真实参与证据，固定年度四槽（无额外社交调度），28日3组真实主题，保持全部原有活动计数。232项测试、浏览器自然秋实集市问候及持久档案验证。下一步优先增加新的玩家可交互生活场景或长期目标，而非仅扩写季节台词。
