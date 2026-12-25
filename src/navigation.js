@@ -4,14 +4,6 @@
 // The server checks *walkable* proximity for these chapters, not merely
 // Manhattan distance. Reverse expansion marks exactly the legal interactable
 // cells, then the normal grid search finds the shortest path to that set.
-function mapLegalRadiusRoute(from,to,radius=3){
- if(!mapPassable(from?.x,from?.y)||!mapPassable(to?.x,to?.y)||!Number.isInteger(radius)||radius<0||radius>3)return null;
- const dirs=[[1,0],[-1,0],[0,1],[0,-1]],key=(p)=>p.x+","+p.y,allowed=new Set([key(to)]),inner=[{x:to.x,y:to.y,d:0}];
- for(let i=0;i<inner.length;i++){const p=inner[i];if(p.d>=radius)continue;for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy,d:p.d+1},k=key(n);if(mapPassable(n.x,n.y)&&!allowed.has(k)){allowed.add(k);inner.push(n)}}}
- const queue=[{x:from.x,y:from.y,path:[]}],seen=new Set([key(from)]);
- for(let i=0;i<queue.length;i++){const p=queue[i];if(allowed.has(key(p)))return p.path;for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy},k=key(n);if(mapPassable(n.x,n.y)&&!seen.has(k)){seen.add(k);queue.push({...n,path:[...p.path,n]})}}}
- return null;
-}
 function advancedStoryGuide(w,track){
  if(!w?.player||!["postcard","home","forest"].includes(track))return null;
  const target=(id,p,label,tab)=>({target:{kind:track,id,x:p.x,y:p.y,label,name:p.name||"我的田地",radius:3,legal:true,tab}});

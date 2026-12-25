@@ -162,6 +162,12 @@ async function publicAction(env,uid,body){
  if(body.playerRevision!==p.revision)throw Object.assign(Error("你的存档已变化，请重新同步。"),{status:409});
  const w=playerView(row.world,p.personal,false);let extra={};
  if(type==="move")extra.path=movePlayer(w,body);
+ else if(type==="meetup"){
+  const plan=visitorMeetupRoute(w.player,await otherVisitors(db,uid,now),body.target);
+  if(!plan||!plan.path||!plan.destination)throw Error("该旅人不在当前在线名单或没有可通行的会合路线。");
+  extra.path=movePlayer(w,plan.destination);extra.meetup={id:plan.target.id,x:plan.target.x,y:plan.target.y};
+  extra.receipt=plan.path.length?"已按最新位置规划会合路线。对方继续移动时，请再次点击前往。":"你已在该旅人的2个可通行格内。";
+ }
  else if(type==="movePath"){extra.path=movePlayerPath(w,body);extra.keyboard=true}
  else if(type==="profile"){
   const name=sText(body.name,12);

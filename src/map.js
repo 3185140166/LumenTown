@@ -68,3 +68,21 @@ function nearbyResidentView(w){
   book:q?.status==="available"&&q.from===n.id?"accept":q?.status==="accepted"&&q.to===n.id?"deliver":null
  })).filter(n=>n.distance<=3).sort((a,b)=>a.distance-b.distance||String(a.id).localeCompare(String(b.id)));
 }
+
+// Shortest path to a cell connected to a target by at most radius legal steps.
+function mapLegalRadiusRoute(from,to,radius=3){
+ if(!mapPassable(from?.x,from?.y)||!mapPassable(to?.x,to?.y)||!Number.isInteger(radius)||radius<0||radius>3)return null;
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1]],key=(p)=>p.x+","+p.y,allowed=new Set([key(to)]),inner=[{x:to.x,y:to.y,d:0}];
+ for(let i=0;i<inner.length;i++){const p=inner[i];if(p.d>=radius)continue;for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy,d:p.d+1},k=key(n);if(mapPassable(n.x,n.y)&&!allowed.has(k)){allowed.add(k);inner.push(n)}}}
+ const queue=[{x:from.x,y:from.y,path:[]}],seen=new Set([key(from)]);
+ for(let i=0;i<queue.length;i++){const p=queue[i];if(allowed.has(key(p)))return p.path;for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy},k=key(n);if(mapPassable(n.x,n.y)&&!seen.has(k)){seen.add(k);queue.push({...n,path:[...p.path,n]})}}}
+ return null;
+}
+
+// Uses only currently supplied public position fields; no identity or predicted tiles.
+function visitorMeetupRoute(player,visitors,targetId){
+ if(typeof targetId!=="string"||!targetId.startsWith("remote-")||!Array.isArray(visitors)||!mapPassable(player?.x,player?.y))return null;
+ const target=visitors.find(v=>v?.id===targetId&&mapPassable(v.x,v.y));if(!target)return null;
+ const path=mapLegalRadiusRoute(player,target,2);
+ return {target:{id:target.id,name:String(target.name??"旅人"),x:target.x,y:target.y},path,destination:path?.length?path.at(-1):path?{x:player.x,y:player.y}:null};
+}

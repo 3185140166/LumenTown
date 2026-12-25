@@ -8,7 +8,8 @@ import {readFileSync} from "node:fs";
 // Requests remain observable (method, revision, world, automatic flag).
 const client=readFileSync("src/client.js","utf8");
 const piece=(start,end)=>client.slice(client.indexOf(start),client.indexOf(end,client.indexOf(start)));
-const controller=piece("let freePaused=false","function apply(j)")+
+const controller=piece("const VISITOR_FRESH_MS","function remoteRoute(")+
+ piece("let freePaused=false","function apply(j)")+
  piece("async function getState()","async function act(")+
  piece("function canAutoLife()",'$("sync").onclick=getState;')+
  piece('$("sync").onclick=getState;','$("addNpc").onclick=()=>');

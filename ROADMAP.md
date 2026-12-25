@@ -180,3 +180,5 @@
 - **v0.83.0 东境指定资源与家居制作**：参考 [Ethereal 生物群系资源](https://github.com/AntumLuanti/mod-ethereal) 和 [Luanti Minetest Game 物品/制作配方](https://github.com/luanti-org/minetest_game/blob/master/game_api.txt) 的区域资源及独立制作思路，原创风铃藤丝、每日个人采集、两配方工坊卡、林语风铃微动家具、收回与重新布置、14项图鉴和10项成就。281项测试，浏览器实际采集至制作布置及刷新。下一步丰富东境完整可玩支线或多人共同设施，保持私密材料与共享世界的边界。
 
 - **v0.84.0 东境育种解锁**：参考 [QuestFramework 的条件和实际物品交付](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 与 [Ethereal 的区域植物资源](https://github.com/AntumLuanti/mod-ethereal)，原创连接两项东境实际观察、藤丝消耗、居民回访证据及永久风铃花种植解锁；导航动态且支持等待状态，原经典徽章和经济不变。284项测试，隔离浏览器完成全部链条、回忆、种植4节拍、交易和刷新。下一步优先扩充多人互动（玩家间自愿合作、无跨户物品损失）或提升地图视觉层次。
+
+- **v0.85.0 多人实时会合导航**：参考 [AI Town 权威路径执行](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Colyseus 服务器权威多人同步](https://github.com/colyseus/colyseus)，复用现有位置轮询，共享合法半径查找，定位只预览且点击才实际前往，服务端取最新目标位置、过期与切换世界保护、地图绿线及独立任务路线。287项通过，双模拟旅人实际跨区定位和会合。下一步提升多人公共世界社交体验，例如附近公开表情、双方自愿共游或地图公共设施，不扩大隐私暴露或API消耗。
