@@ -187,6 +187,30 @@ function explorationAction(w,data){
  player.exploration=[...history,{id,at:w.minute,eventId:e.id}];
  return "已收集「"+PLACES[id].name+"」印章！"+player.exploration.length+"/"+Object.keys(PLACES).length;
 }
+// Collection is restricted to the fictional post office, reading travels
+// with the player. All records/events enter only that player's save.
+function townMailAction(w,data){
+ if(!w.player||typeof data.id!=="string"||!TOWN_LETTERS.some(l=>l.id===data.id))throw Error("未知游戏内信件。");
+ const l=mailView(w).letters.find(l=>l.id===data.id),history=mailHistory(w.player);
+ if(data.operation==="collect"){
+  if(l.status==="locked")throw Error("这封来信还没有解锁。");
+  if(l.status==="unread"||l.status==="read")return "这封信已经领取。";
+  if(!landmarkNear(w.player,"postoffice"))throw Error("请先沿可通行路线走到星光邮局 3 格内领取。");
+  const e=event(w,"mail","旅行者在星光邮局领取了"+l.senderName+"的「"+l.title+"」。");
+  Object.assign(e,{eventType:"townMailCollected",letterId:l.id,...(l.sourceEventId?{evidenceIds:[l.sourceEventId]}:{})});
+  w.player.mailbox=[...history,{id:l.id,receivedAt:w.minute,eventId:e.id,...(l.sourceEventId?{sourceEventId:l.sourceEventId}:{})}];
+  return "已领取「"+l.title+"」，可以在信箱阅读。";
+ }
+ if(data.operation==="read"){
+  if(l.status==="locked"||l.status==="ready")throw Error("请先到星光邮局领取这封信。");
+  if(l.status==="read")return "这封信已经阅读。";
+  const e=event(w,"mail","旅行者拆开并读了「"+l.title+"」。");
+  Object.assign(e,{eventType:"townMailRead",letterId:l.id,evidenceIds:[l.record.eventId]});
+  w.player.mailbox=history.map(r=>r.id===l.id?{...r,readAt:w.minute,readEventId:e.id}:r);
+  return "已阅读「"+l.title+"」。";
+ }
+ throw Error("未知信件操作。");
+}
 // Housing changes write only to the current player's save.
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
@@ -717,6 +741,14 @@ function recordChat(w,n,result,question,source,candidates=[]){
 function ruleReply(w,n,q){
  const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
+ if(/邮局.{0,6}(?:在哪|哪里|怎么走)/.test(q))return {reply:"星光邮局位于小镇东区，在探索地点选「星光邮局」前往即可。"};
+ if(/来信|信箱|信件|感谢信|欢迎信|便笺|寄.{0,4}信/.test(q)){
+  const box=mailView(w);
+  if(n.id==="post")return {reply:"这是小镇的游戏内信箱。现在有 "+box.ready+" 封待领取、"+box.unread+" 封未读信件，到星光邮局领取后就可以随时阅读。"};
+  const letters=box.letters.filter(l=>l.sender===n.id&&l.status!=="locked");
+  if(letters.length){const l=letters[0];return {reply:"我的来信是「"+l.title+"」，"+({ready:"已经可以到星光邮局领取。",unread:"你已经领取，还没有拆开阅览。",read:"你已经领取并阅读过，可以在信箱重温。"}[l.status])};}
+  return {reply:"目前没有我寄给你的已解锁来信，可以到星光邮局看看。"};
+ }
  if(/明天.{0,8}(天气|下雨|下雪)|明天会不会(下雨|下雪)/.test(q)){const c=climateForecast(w.minute)[1];return {reply:"明天是"+c.seasonName+"第 "+c.seasonDay+" 天，天气预报是"+c.weatherName+"。"}}
  if(/今天.{0,8}(天气|下雨|下雪)|现在.{0,8}(天气|季节)|什么季节|今天会不会(下雨|下雪)/.test(q)){const c=climateAt(w.minute);return {reply:"现在是"+c.seasonName+"第 "+c.seasonDay+" 天，今天是"+c.weatherName+"。"}}
  if(/明天.{0,8}委托|明日委托/.test(q)){

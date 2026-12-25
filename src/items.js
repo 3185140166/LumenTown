@@ -114,6 +114,57 @@ function explorationView(w){
  return {areas,total,count,complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
 }
 
+// In-game, fictional letters. Fixed original text and conditions grounded in
+// the current player's authenticated game save. No external mail or messages.
+const TOWN_LETTERS=Object.freeze([
+ Object.freeze({id:"welcome-post",sender:"post",title:"欢迎来到星灯小镇",condition:"初次来到星光邮局即可领取",text:"亲爱的旅行者：欢迎来到星灯小镇！我是小邮，负责这里的邮路。沿着广场的小路去图书馆、画室或者花径走走吧。把喜欢的地方印在旅行图鉴里，慢慢熟悉这里的生活。有新的小镇来信记得来邮局看看。"}),
+ Object.freeze({id:"book-thanks",sender:"bai",title:"故事集的一封感谢信",condition:"完成归还星光故事集的主线任务",text:"亲爱的旅行者：谢谢你把《星光故事集》送到了橙璃手中。书里的故事又多了一位分享者，我也记得你的帮助。等你路过月影图书馆，我们可以继续聊聊喜欢的故事。"}),
+ Object.freeze({id:"moonflower-note",sender:"ye",title:"来自观星台的日记便笺",condition:"完成夜铃的月光标本故事",text:"亲爱的旅行者：那朵月光花已经留在我的观星日记里。这份标本让我想起我们共同完成的故事。谢谢你愿意在小镇的夜空下留下这样一份心意。"}),
+ Object.freeze({id:"atelier-note",sender:"hui",title:"画室的一张小小邀请",condition:"收集彩云画室的地标印章",text:"亲爱的旅行者：你的旅行图鉴里已经有了彩云画室的印章。下次路过，可以再来这里看看小镇的色彩。愿你也把喜欢的风景记在自己的画册里。"})
+]);
+function mailHistory(player){
+ const list=Array.isArray(player?.mailbox)?player.mailbox:[],known=new Map();
+ for(const r of list){
+  if(!r||!TOWN_LETTERS.some(l=>l.id===r.id)||known.has(r.id)||!Number.isSafeInteger(r.receivedAt)||r.receivedAt<0||!Number.isSafeInteger(r.eventId)||r.eventId<1)continue;
+  const safe={id:r.id,receivedAt:r.receivedAt,eventId:r.eventId};
+  if(Number.isSafeInteger(r.sourceEventId)&&r.sourceEventId>0)safe.sourceEventId=r.sourceEventId;
+  if(Number.isSafeInteger(r.readAt)&&r.readAt>=r.receivedAt&&Number.isSafeInteger(r.readEventId)&&r.readEventId>0){safe.readAt=r.readAt;safe.readEventId=r.readEventId}
+  known.set(r.id,safe);
+ }
+ return [...known.values()];
+}
+function letterEvidence(w,id){
+ if(id==="welcome-post")return {eligible:true};
+ if(id==="book-thanks"){
+  if(w?.quest?.status!=="complete")return {eligible:false};
+  const m=w.npcs?.find(n=>n.id==="bai")?.memory?.slice().reverse().find(m=>m.type==="quest"&&m.questId==="starlight-book"&&m.questStatus==="complete"&&Number.isSafeInteger(m.eventId)&&m.eventId>0);
+  return {eligible:true,...(m?{sourceEventId:m.eventId}:{})};
+ }
+ if(id==="moonflower-note"){
+  const s=w?.player?.story,eligible=s?.id==="moonflower-journal"&&s.status==="complete";
+  return {eligible,...(eligible&&Number.isSafeInteger(s.completionEventId)&&s.completionEventId>0?{sourceEventId:s.completionEventId}:{})};
+ }
+ if(id==="atelier-note"){
+  const stamp=explorationHistory(w?.player).find(r=>r.id==="atelier");
+  return {eligible:!!stamp,...(stamp?{sourceEventId:stamp.eventId}:{})};
+ }
+ return {eligible:false};
+}
+function mailView(w){
+ const history=mailHistory(w?.player),received=new Map(history.map(r=>[r.id,r]));
+ const letters=TOWN_LETTERS.map(l=>{
+  const record=received.get(l.id),evidence=letterEvidence(w,l.id),sender=w?.npcs?.find(n=>n.id===l.sender);
+  const status=record?(record.readAt!==undefined?"read":"unread"):evidence.eligible&&sender?"ready":"locked";
+  const sourceEventId=record?record.sourceEventId:evidence.sourceEventId;
+  return {id:l.id,sender:l.sender,senderName:sender?.name||"居民",title:l.title,condition:l.condition,status,record:record||null,
+   ...(sourceEventId?{sourceEventId}:{}),...(status==="read"?{text:l.text}:{})};
+ });
+ return {letters,ready:letters.filter(l=>l.status==="ready").length,unread:letters.filter(l=>l.status==="unread").length,read:letters.filter(l=>l.status==="read").length,total:letters.length};
+}
+function mailContext(w,n){
+ return mailView(w).letters.filter(l=>l.sender===n.id).map(l=>({title:l.title,status:l.status,sourceEventId:l.sourceEventId||null}));
+}
+
 // Personal cottage: a 5×4 room with an immutable bed and doorway.
 // Owned furniture count includes both stored and placed objects.
 const HOUSE=Object.freeze({width:5,height:4,location:"cottage",shop:"workshop",reserved:Object.freeze({"0,0":"bed","2,3":"door"})});

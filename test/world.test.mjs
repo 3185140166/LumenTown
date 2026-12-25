@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -527,7 +527,7 @@ test("planning receives bounded explicitly recent memory; AI chat receives only 
    if(calls===1){assert.equal(ctx.resident.recentMemories.length,0);assert.equal(ctx.relevantMemories[0].eventId,id);assert.ok(ctx.relevantMemories.length<=8);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({reply:"你送给了橙璃。",evidenceIds:[999999]})}}],usage:{total_tokens:12}}),{status:200})}
    assert.ok(ctx.residents.every(n=>n.recentMemories.length<=3));assert.ok(ctx.residents.every(n=>!Object.hasOwn(n,"memories")));return planResult(rulesDecisions(w));
   };
-  const chatted=await call("/api/action","owner",{type:"chat",mode:"ai",revision:initial.revision,npc:"cheng",message:bookQueries[1]});assert.equal(chatted.status,200,JSON.stringify(chatted.j));let m=chatted.j.world.npcs.find(n=>n.id==="cheng").chat.at(-1);assert.ok(m.retrievedIds.includes(id));assert.equal(m.evidenceIds,undefined);assert.ok(!m.retrievedIds.includes(999999));
+  const chatted=await call("/api/action","owner",{type:"chat",mode:"ai",revision:initial.revision,npc:"cheng",message:bookQueries[1]});assert.equal(chatted.status,200,JSON.stringify(chatted.j));assert.equal(chatted.j.model.used,1);assert.equal(chatted.j.model.cap,50);assert.equal(chatted.j.providerModel,"test");let m=chatted.j.world.npcs.find(n=>n.id==="cheng").chat.at(-1);assert.ok(m.retrievedIds.includes(id));assert.equal(m.evidenceIds,undefined);assert.ok(!m.retrievedIds.includes(999999));
   const planned=await call("/api/action","owner",{type:"aiPlan",revision:chatted.j.revision});assert.equal(planned.status,200);assert.equal(calls,2);
  }finally{globalThis.fetch=original}
 });
@@ -1437,4 +1437,78 @@ test("private passport independently persists without charge or public state dis
  const own=(await call("/api/state","owner")).j,other=(await call("/api/state","guest")).j;
  assert.deepEqual(explorationView(own.world).history,explorationView(r.j.world).history);assert.equal(explorationView(other.world).count,0);
  assert.equal(explorationView((await call("/api/state?world=public","owner")).j.world).count,0);
+});
+
+const mailLetter=(w,id)=>mailView(w).letters.find(l=>l.id===id);
+test("fictional post office welcomes the player, requires actual collection, permits reading anywhere, and never pays twice",()=>{
+ const w=initialWorld(),before=w.seq,view=mailView(w);assert.equal(view.ready,1);assert.equal(view.unread,0);assert.equal(view.read,0);assert.equal(view.total,4);
+ assert.equal(mailLetter(w,"welcome-post").status,"ready");assert.equal(mailLetter(w,"welcome-post").text,undefined);assert.equal(mailLetter(w,"book-thanks").status,"locked");
+ assert.throws(()=>townMailAction(w,{id:"welcome-post",operation:"collect",x:43,y:16}),/邮局/);
+ assert.throws(()=>townMailAction(w,{id:"welcome-post",operation:"read"}),/先到/);
+ assert.throws(()=>townMailAction(w,{id:"__proto__",operation:"collect"}),/未知/);
+ movePlayer(w,{x:43,y:16});assert.throws(()=>townMailAction(w,{id:"book-thanks",operation:"collect",completed:true}),/没有解锁/);
+ assert.equal(w.seq,before);assert.equal(w.player.mailbox,undefined);
+ const receipt=townMailAction(w,{id:"welcome-post",operation:"collect",eventId:999,receivedAt:999,reward:999});assert.match(receipt,/已领取/);
+ assert.equal(mailLetter(w,"welcome-post").status,"unread");assert.equal(mailLetter(w,"welcome-post").text,undefined);
+ const collected=mailLetter(w,"welcome-post").record;const e=w.events.find(e=>e.id===collected.eventId);
+ assert.equal(e.eventType,"townMailCollected");assert.equal(collected.receivedAt,w.minute);assert.equal(w.player.coins,30);
+ assert.match(townMailAction(w,{id:"welcome-post",operation:"collect"}),/已经领取/);assert.equal(w.events.filter(e=>e.eventType==="townMailCollected").length,1);
+ movePlayer(w,{x:12,y:10});townMailAction(w,{id:"welcome-post",operation:"read"});const read=mailLetter(w,"welcome-post");
+ assert.equal(read.status,"read");assert.match(read.text,/我是小邮/);assert.equal(read.record.readAt,w.minute);
+ assert.deepEqual(w.events.find(e=>e.id===read.record.readEventId).evidenceIds,[collected.eventId]);assert.match(townMailAction(w,{id:"welcome-post",operation:"read"}),/已经阅读/);
+ assert.equal(w.events.filter(e=>e.eventType==="townMailRead").length,1);assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});
+ assert.match(ruleReply(w,w.npcs.find(n=>n.id==="post"),"我还有未读来信吗？").reply,/0 封未读/);
+ const reloaded=JSON.parse(JSON.stringify(w));assert.deepEqual(mailView(reloaded),mailView(w));
+});
+test("resident letters unlock only on true personal quest and landmark milestones, with real evidence and no fabricated history",()=>{
+ const w=initialWorld(),bai=w.npcs.find(n=>n.id==="bai"),cheng=w.npcs.find(n=>n.id==="cheng"),ye=w.npcs.find(n=>n.id==="ye");
+ movePlayer(w,bai);questAction(w,"bai");assert.equal(mailLetter(w,"book-thanks").status,"locked");
+ movePlayer(w,cheng);questAction(w,"cheng");const book=w.events.find(e=>e.eventType==="questCompleted");
+ assert.equal(mailLetter(w,"book-thanks").status,"ready");assert.equal(mailLetter(w,"book-thanks").sourceEventId,book.id);
+ w.player.inventory.moonflower=2;movePlayer(w,ye);economyAction(w,{operation:"gift",item:"moonflower",npc:"ye"});assert.equal(mailLetter(w,"moonflower-note").status,"locked");
+ storyAction(w,{operation:"accept",id:"moonflower-journal"});storyAction(w,{operation:"press",id:"moonflower-journal"});assert.equal(mailLetter(w,"moonflower-note").status,"locked");
+ storyAction(w,{operation:"finish",id:"moonflower-journal"});assert.equal(mailLetter(w,"moonflower-note").status,"ready");assert.equal(mailLetter(w,"moonflower-note").sourceEventId,w.player.story.completionEventId);
+ movePlayer(w,{x:44,y:8});assert.equal(mailLetter(w,"atelier-note").status,"locked");explorationAction(w,{place:"atelier"});
+ const stamp=w.player.exploration.find(r=>r.id==="atelier");assert.equal(mailLetter(w,"atelier-note").sourceEventId,stamp.eventId);
+ movePlayer(w,{x:43,y:16});for(const l of mailView(w).letters){assert.equal(l.status,"ready");townMailAction(w,{id:l.id,operation:"collect"});}
+ assert.equal(mailView(w).unread,4);const coins=w.player.coins;
+ for(const l of mailView(w).letters)townMailAction(w,{id:l.id,operation:"read"});
+ assert.equal(mailView(w).read,4);assert.equal(w.player.coins,coins);assert.equal(mailLetter(w,"atelier-note").record.sourceEventId,stamp.eventId);
+ assert.equal(mailLetter(w,"book-thanks").record.sourceEventId,book.id);
+ for(let i=0;i<120;i++)advance(w,rulesDecisions(w),"rule");
+ assert.equal(mailView(w).read,4);assert.equal(mailLetter(w,"book-thanks").record.sourceEventId,book.id);
+ const old=initialWorld();old.quest.status="complete";assert.equal(mailLetter(old,"book-thanks").status,"ready");assert.equal(mailLetter(old,"book-thanks").sourceEventId,undefined);
+});
+test("public in-game letters remain personal, concurrent collection/read only commits once, and old private save stays separate",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(mailView(a.world).ready,1);assert.equal(mailView(b.world).ready,1);
+ const rawBefore=(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first());
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:44,y:8});a=await act("owner",a,"explore",{place:"atelier"});
+ assert.equal(mailView(a.world).ready,2);assert.equal(mailView(b.world).ready,1);
+ a=await act("owner",a,"move",{x:43,y:16});
+ const same=body(a,"mail",{id:"atelier-note",operation:"collect"}),rs=await Promise.all([call("/api/action","owner",same),call("/api/action","owner",same)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(mailLetter(a.world,"atelier-note").status,"unread");assert.equal(mailLetter(b.world,"atelier-note").status,"locked");
+ const sameRead=body(a,"mail",{id:"atelier-note",operation:"read"}),readRs=await Promise.all([call("/api/action","owner",sameRead),call("/api/action","owner",sameRead)]);assert.deepEqual(readRs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(mailLetter(a.world,"atelier-note").status,"read");assert.equal(mailLetter(a.world,"atelier-note").record.sourceEventId,a.world.player.exploration[0].eventId);
+ assert.equal(mailView(b.world).read,0);assert.ok(!b.world.events.some(e=>e.kind==="mail"));assert.ok(!b.world.visitors.some(v=>"mailbox" in v));
+ assert.equal(mailView((await call("/api/state","owner")).j.world).ready,1);assert.equal(a.model.globalUsed,0);
+ assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),rawBefore);
+});
+test("model chat receives only the current player's sender-specific fictional letter state and no other player's letter",async()=>{
+ const {call}=cadenceFixture(),orig=globalThis.fetch;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};let hits=[];
+ try{
+  let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+  a=await act("owner",a,"move",{x:43,y:16});a=await act("owner",a,"mail",{id:"welcome-post",operation:"collect"});a=await act("owner",a,"mail",{id:"welcome-post",operation:"read"});
+  const post=a.world.npcs.find(n=>n.id==="post");a=await act("owner",a,"move",{x:post.x,y:post.y});b=await act("guest",b,"move",{x:post.x,y:post.y});
+  globalThis.fetch=async(_,opts)=>{const req=JSON.parse(opts.body),ctx=JSON.parse(req.messages[1].content);hits.push(ctx.letters);assert.equal(ctx.letters.length,1);assert.equal(ctx.letters[0].title,"欢迎来到星灯小镇");assert.equal(req.max_tokens,240);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({reply:"游戏内信箱状态已经确认。"})}}],usage:{total_tokens:20}}),{status:200})};
+  a=await act("owner",a,"chat",{npc:"post",message:"你寄给我的来信呢",mode:"ai"});
+  b=await act("guest",b,"chat",{npc:"post",message:"你寄给我的来信呢",mode:"ai"});
+  assert.deepEqual(hits.map(l=>l[0].status),["read","ready"]);assert.equal(a.model.used,1);assert.equal(b.model.used,1);assert.equal(b.model.globalUsed,2);assert.equal(b.model.globalCap,500);assert.equal(b.providerModel,"test");
+ }finally{globalThis.fetch=orig}
 });

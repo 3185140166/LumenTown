@@ -68,3 +68,5 @@
 - **v0.28.0 新地图与生活区域**：借鉴 [AI Town 地图配置](https://github.com/a16z-infra/ai-town/blob/main/README.md) 和 [Flare map collision/render 分层](https://github.com/flareteam/flare-engine/wiki/Creating-a-Map-in-Tiled)，共享地理配置扩至 50×36，新增四处地点与第三座桥，保留旧区域全部碰撞与坐标，东/南分区视图使大地图可读可探索。106 项测试，浏览器实际跨新区移动。下一阶段丰富探索玩法，新增独立个人旅行图鉴或场景互动。
 
 - **v0.29.0 地标旅行图鉴**：参考 [Palworld Interactive Map 的地点发现标记](https://github.com/ARXII-13/Palworld-Interactive-Map) 与 [Luanti Game Extras](https://github.com/luanti-org/luanti/issues/7868) 的成就独立入口，原创实现 17 地标个人盖章（必须靠近真实地点）、三大区域、全镇漫游徽章、地图标记和持久化，旧档不伪造历史，公共/个人及玩家私人记录隔离。111 项测试，浏览器真实走到新区、盖章、刷新与切换存档。下一步让特色地点拥有可玩的互动活动。
+
+- **v0.30.0 游戏内星光邮局**：参考 [Mail Framework Mod 的条件信件](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/Letter.cs) 与 [Luanti 游戏内个人邮件存储](https://github.com/mt-mods/mail)，原创四封真实进度解锁的虚构居民信件、邮局实际领取/私人已读状态、事件依据与聊天状态，修复 AI 私聊后 quota 显示。115 项测试及浏览器完整两封信件流程。下一轮可扩展林间茶亭的独立互动与料理。
