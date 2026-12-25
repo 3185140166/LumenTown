@@ -314,7 +314,10 @@ const TOWN_LETTERS=Object.freeze([
  Object.freeze({id:"welcome-post",sender:"post",title:"欢迎来到星灯小镇",condition:"初次来到星光邮局即可领取",text:"亲爱的旅行者：欢迎来到星灯小镇！我是小邮，负责这里的邮路。沿着广场的小路去图书馆、画室或者花径走走吧。把喜欢的地方印在旅行图鉴里，慢慢熟悉这里的生活。有新的小镇来信记得来邮局看看。"}),
  Object.freeze({id:"book-thanks",sender:"bai",title:"故事集的一封感谢信",condition:"完成归还星光故事集的主线任务",text:"亲爱的旅行者：谢谢你把《星光故事集》送到了橙璃手中。书里的故事又多了一位分享者，我也记得你的帮助。等你路过月影图书馆，我们可以继续聊聊喜欢的故事。"}),
  Object.freeze({id:"moonflower-note",sender:"ye",title:"来自观星台的日记便笺",condition:"完成夜铃的月光标本故事",text:"亲爱的旅行者：那朵月光花已经留在我的观星日记里。这份标本让我想起我们共同完成的故事。谢谢你愿意在小镇的夜空下留下这样一份心意。"}),
- Object.freeze({id:"atelier-note",sender:"hui",title:"画室的一张小小邀请",condition:"收集彩云画室的地标印章",text:"亲爱的旅行者：你的旅行图鉴里已经有了彩云画室的印章。下次路过，可以再来这里看看小镇的色彩。愿你也把喜欢的风景记在自己的画册里。"})
+ Object.freeze({id:"atelier-note",sender:"hui",title:"画室的一张小小邀请",condition:"收集彩云画室的地标印章",text:"亲爱的旅行者：你的旅行图鉴里已经有了彩云画室的印章。下次路过，可以再来这里看看小镇的色彩。愿你也把喜欢的风景记在自己的画册里。"}),
+ Object.freeze({id:"qing-friend",sender:"qing",title:"青禾的花笺",condition:"与青禾好感达到20，并实际赠送过风铃花",friendship:Object.freeze({threshold:20,item:"windflower"}),text:"亲爱的旅行者：谢谢你送来的风铃花。这份心意让我想到果园里慢慢长大的花，也让我期待下一次相遇。愿你的田地里总有新芽，累了就来果园歇一会儿。"}),
+ Object.freeze({id:"mi-friend",sender:"mi",title:"蜜芽的甜点便笺",condition:"与蜜芽好感达到20，并实际赠送过星莓挞",friendship:Object.freeze({threshold:20,item:"starberryTart"}),text:"亲爱的旅行者：收到你送来的星莓挞，我很开心。平时总是我给别人准备点心，这次也体会到了你的心意。下次来到面包房，欢迎和我聊聊你喜欢的味道。"}),
+ Object.freeze({id:"cheng-friend",sender:"cheng",title:"橙璃的一盏茶",condition:"与橙璃好感达到20，并实际赠送过星莓茶",friendship:Object.freeze({threshold:20,item:"starberryTea"}),text:"亲爱的旅行者：谢谢你送来的星莓茶。看到这份茶礼，我觉得在小镇结识朋友本身也是一种收获。下次路过咖啡馆，让我们再慢慢聊一聊吧。"})
 ]);
 function mailHistory(player){
  const list=Array.isArray(player?.mailbox)?player.mailbox:[],known=new Map();
@@ -327,7 +330,16 @@ function mailHistory(player){
  }
  return [...known.values()];
 }
+function friendshipLetterProgress(w,letter){
+ const spec=letter?.friendship;if(!spec)return null;
+ const n=w?.npcs?.find(n=>n.id===letter.sender),score=Math.max(0,Math.min(100,n?.relationships?.player||0));
+ // Only retained, server-authored item delivery is proof. Legacy text and
+ // player chats are not promoted to receipts, regardless of affinity.
+ const gift=(n?.memory||[]).filter(m=>m.type==="gift"&&m.itemId===spec.item&&m.quantity===1&&m.sourceSnapshot?.eventId===m.eventId&&Number.isSafeInteger(m.eventId)&&m.eventId>0).sort((a,b)=>b.at-a.at||b.eventId-a.eventId)[0];
+ return {score,threshold:spec.threshold,item:spec.item,gifted:!!gift,eligible:!!n&&score>=spec.threshold&&!!gift,...(gift?{sourceEventId:gift.eventId}:{})};
+}
 function letterEvidence(w,id){
+ const friendship=friendshipLetterProgress(w,TOWN_LETTERS.find(l=>l.id===id));if(friendship)return friendship;
  if(id==="welcome-post")return {eligible:true};
  if(id==="book-thanks"){
   if(w?.quest?.status!=="complete")return {eligible:false};
@@ -351,7 +363,7 @@ function mailView(w){
   const status=record?(record.readAt!==undefined?"read":"unread"):evidence.eligible&&sender?"ready":"locked";
   const sourceEventId=record?record.sourceEventId:evidence.sourceEventId;
   return {id:l.id,sender:l.sender,senderName:sender?.name||"居民",title:l.title,condition:l.condition,status,record:record||null,
-   ...(sourceEventId?{sourceEventId}:{}),...(status==="read"?{text:l.text}:{})};
+   ...(sourceEventId?{sourceEventId}:{}),...(l.friendship?{friendship:friendshipLetterProgress(w,l)}:{}),...(status==="read"?{text:l.text}:{})};
  });
  return {letters,ready:letters.filter(l=>l.status==="ready").length,unread:letters.filter(l=>l.status==="unread").length,read:letters.filter(l=>l.status==="read").length,total:letters.length};
 }

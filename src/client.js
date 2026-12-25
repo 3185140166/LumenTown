@@ -605,10 +605,19 @@ async function goExplore(place){
  const path=mapRoute(W.player,p);if(!path?.length)return show("暂无可通行路线",true);
  setView("follow");await act("move",{x:p.x,y:p.y});
 }
+function friendshipProgressHTML(l){
+ const f=l.friendship;if(!f)return "";
+ return '<div class="gift-preference"><b>友谊来信</b> · 好感 '+Math.min(f.score,f.threshold)+'/'+f.threshold+' · '+(f.gifted?'✓ 已赠送':'待赠送')+esc(ITEMS[f.item].name)+'</div>';
+}
+function residentFriendshipHTML(n){
+ const l=mailView(W).letters.find(l=>l.sender===n.id&&l.friendship);if(!l)return "";
+ const status={locked:"积累友谊",ready:"可领取",unread:"待阅读",read:"已阅读"}[l.status];
+ return '<section class="story-card quest friendship-letter"><div class="row"><b>✉ '+esc(l.title)+'</b><span class="pill">'+status+'</span></div>'+friendshipProgressHTML(l)+'<div class="actions"><button data-open-friendship-mail>查看友谊来信</button></div></section>';
+}
 function mailboxHTML(){
  const box=mailView(W),nearOffice=landmarkNear(W.player,"postoffice")&&!playerTraveling(),disabled=busy||playerTraveling();
  const labels={locked:"未解锁",ready:"待领取",unread:"未读",read:"已阅读"};
- const cards=box.letters.map(l=>'<article class="town-letter '+l.status+'"><div class="row"><h4><span class="letter-envelope" aria-hidden="true">✉</span> '+esc(l.title)+'</h4><span class="pill">'+labels[l.status]+'</span></div><p>寄信居民：'+esc(l.senderName)+'</p>'+(l.status==="locked"?'<p>'+esc(l.condition)+'</p>':l.status==="ready"?'<p>已解锁，前往星光邮局领取。</p><div class="actions"><button data-mail-collect="'+l.id+'" '+(disabled||!nearOffice?"disabled":"")+' aria-label="领取'+esc(l.title)+'">领取信件</button></div>':l.status==="unread"?'<p>领取于 '+esc(dt(l.record.receivedAt))+' · 事件 #'+esc(l.record.eventId)+'</p><button class="primary" data-mail-read="'+l.id+'" '+(busy?"disabled":"")+' aria-label="阅读'+esc(l.title)+'">拆开来信</button>':'<div class="letter-paper">'+esc(l.text)+'<strong>'+esc(l.senderName)+' ✦</strong></div><p>领取 '+esc(dt(l.record.receivedAt))+' · 已读 '+esc(dt(l.record.readAt))+' · 事件 #'+esc(l.record.eventId)+'</p>')+(l.sourceEventId&&l.status!=="locked"?'<p class="tiny">来信依据：真实事件 #'+esc(l.sourceEventId)+'</p>':"")+'</article>').join("");
+ const cards=box.letters.map(l=>'<article class="town-letter '+l.status+'"><div class="row"><h4><span class="letter-envelope" aria-hidden="true">✉</span> '+esc(l.title)+'</h4><span class="pill">'+labels[l.status]+'</span></div><p>寄信居民：'+esc(l.senderName)+'</p>'+(l.status==="locked"?'<p>'+esc(l.condition)+'</p>'+friendshipProgressHTML(l):l.status==="ready"?'<p>已解锁，前往星光邮局领取。</p><div class="actions"><button data-mail-collect="'+l.id+'" '+(disabled||!nearOffice?"disabled":"")+' aria-label="领取'+esc(l.title)+'">领取信件</button></div>':l.status==="unread"?'<p>领取于 '+esc(dt(l.record.receivedAt))+' · 事件 #'+esc(l.record.eventId)+'</p><button class="primary" data-mail-read="'+l.id+'" '+(busy?"disabled":"")+' aria-label="阅读'+esc(l.title)+'">拆开来信</button>':'<div class="letter-paper">'+esc(l.text)+'<strong>'+esc(l.senderName)+' ✦</strong></div><p>领取 '+esc(dt(l.record.receivedAt))+' · 已读 '+esc(dt(l.record.readAt))+' · 事件 #'+esc(l.record.eventId)+'</p>')+(l.sourceEventId&&l.status!=="locked"?'<p class="tiny">来信依据：真实事件 #'+esc(l.sourceEventId)+'</p>':"")+'</article>').join("");
  return '<section class="collection-overview postbox-overview"><span class="eyebrow">游戏内私人信箱</span><h3>星光邮局</h3><p>'+box.ready+' 封待领取 · '+box.unread+' 封未读 · '+box.read+'/'+box.total+' 已阅读</p><small>居民会根据你在小镇实际发生的经历，解锁不同来信。到邮局 3 个可通行格内领信，之后随时可以拆开或重温。</small><div class="actions"><button data-mail-go '+(disabled||nearOffice?"disabled":"")+'>前往星光邮局</button></div><p class="tiny">'+(nearOffice?"已到邮局附近，可以领取信件。":playerTraveling()?"正在行走，抵达后再领取。":"尚未抵达邮局。")+'</p></section>'+cards+'<p class="tiny">这是虚构游戏内来信，并非真实电子邮件。每个角色独立保存，所有信件均为一次性纪念，无星币、API 消耗。</p>';
 }
 async function goMailOffice(){
@@ -885,7 +894,7 @@ for(const [id,item] of Object.entries(ITEMS).filter(([id,item])=>item.gift&&(W.p
  const gain=Math.max(0,Math.min(giftPoints(n,id),100-(n.relationships.player||0)));
  html+='<button data-economy="gift" data-item="'+id+'" '+(!isNear(n)||playerTraveling()||busy?"disabled":"")+' title="背包余 '+W.player.inventory[id]+' 份">赠送'+esc(item.name)+' · +'+gain+' 好感 · 余 '+W.player.inventory[id]+'</button>';
 }
-html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
+html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
 html=trailHTML()+lanternHTML();
 }else if(tab==="quests"){
@@ -969,6 +978,7 @@ document.querySelectorAll("[data-collection-tab]").forEach(b=>b.onclick=()=>setT
 document.querySelectorAll("[data-explore-filter]").forEach(b=>b.onclick=()=>{exploreFilter=b.dataset.exploreFilter;renderPanel()});
 document.querySelectorAll("[data-explore-go]").forEach(b=>b.onclick=()=>goExplore(b.dataset.exploreGo));
 document.querySelectorAll("[data-explore-stamp]").forEach(b=>b.onclick=()=>{if(!playerTraveling())act("explore",{place:b.dataset.exploreStamp})});
+document.querySelectorAll("[data-open-friendship-mail]").forEach(b=>b.onclick=()=>setTab("mail"));
 document.querySelectorAll("[data-mail-go]").forEach(b=>b.onclick=goMailOffice);
 document.querySelectorAll("[data-mail-collect]").forEach(b=>b.onclick=()=>{if(!playerTraveling())act("mail",{operation:"collect",id:b.dataset.mailCollect})});
 document.querySelectorAll("[data-mail-read]").forEach(b=>b.onclick=()=>act("mail",{operation:"read",id:b.dataset.mailRead}));

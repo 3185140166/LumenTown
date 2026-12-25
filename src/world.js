@@ -116,11 +116,11 @@ function economyAction(w,data){
   const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);
   const text="赠送"+n.name+item.name+" ×1"+(favorite?"（喜欢的礼物）":"")+"，好感 +"+(n.relationships.player-before)+"。";
   recordCollection(p,null,0,n.id);p.fruitErrand=stage;p.inventory=next;
-  const e=event(w,"economy",text);
+  const e=event(w,"economy",text);Object.assign(e,{eventType:"playerGift",npcId:n.id,itemId:data.item,quantity:1,affinityGained:n.relationships.player-before});
   if(data.item==="windflower"){
    const story=n.id==="qing"?forestStoryView(w):null,completed=story?.status==="complete"&&n.memory.some(m=>m.type==="story"&&m.storyId===story.id&&m.storyStatus==="complete"&&m.eventId===story.completionEventId);
    const reaction=completed?"谢谢你带来风铃花！我们一起完成的育种调查终于开花了。":favorite?"谢谢你带来风铃花！我特别喜欢这个品种。":"谢谢你送来的风铃花，我很喜欢这份心意。";
-   Object.assign(e,{eventType:"playerGift",npcId:n.id,itemId:data.item,quantity:1,affinityGained:n.relationships.player-before,...(completed?{evidenceIds:[story.completionEventId]}:{})});
+   if(completed)e.evidenceIds=[story.completionEventId];
    remember(n,e,"旅行者实际赠送我一份风铃花。"+reaction);
    n.chat.push({at:w.minute,from:n.id,text:reaction,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
    return text+" "+n.name+"："+reaction;

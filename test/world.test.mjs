@@ -713,6 +713,12 @@ test("public crafting and gifts derive from a real harvest, persist, reject conc
  assert.equal(a.world.player.inventory.starberryTart,undefined);assert.equal(a.world.npcs.find(n=>n.id==="mi").relationships.player,10);
  assert.equal(b.world.player.inventory.starberryTart,undefined);assert.equal(b.world.player.coins,30);assert.equal(b.world.npcs.find(n=>n.id==="mi").relationships.player,0);
  assert.ok(!b.world.events.some(e=>e.text.includes("星莓挞")));assert.ok(!b.world.npcs.find(n=>n.id==="mi").memory.some(m=>m.text.includes("星莓挞")));assert.equal(a.model.globalUsed,0);
+ assert.equal(mailView(a.world).letters.find(l=>l.id==="mi-friend").status,"locked");
+ a=await act("owner",a,"move",{x:28,y:15});a=await act("owner",a,"economy",{operation:"buy",item:"honeyBread"});a=await act("owner",a,"economy",{operation:"craft",recipe:"starberryTart"});a=await act("owner",a,"move",{x:mi.x,y:mi.y});a=await act("owner",a,"economy",{operation:"gift",item:"starberryTart",npc:mi.id});
+ const l=mailView(a.world).letters.find(l=>l.id==="mi-friend");assert.equal(l.status,"ready");assert.equal(l.friendship.score,20);assert.ok(l.sourceEventId>=1000000000);
+ a=await act("owner",a,"move",{x:43,y:16});const collect=body(a,"mail",{operation:"collect",id:l.id}),race=await Promise.all([call("/api/action","owner",collect),call("/api/action","owner",collect)]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);a=race.find(r=>r.status===200).j;a=await act("owner",a,"mail",{operation:"read",id:l.id});
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(mailView(a.world).letters.find(x=>x.id===l.id).status,"read");assert.equal(mailView(b.world).letters.find(x=>x.id===l.id).status,"locked");assert.ok(!b.world.events.some(e=>e.letterId===l.id));assert.equal(a.model.globalUsed,0);
+
 });
 
 test("fishing cycle at two distinct spots uses authoritative world time and market price",()=>{
@@ -1441,7 +1447,7 @@ test("private passport independently persists without charge or public state dis
 
 const mailLetter=(w,id)=>mailView(w).letters.find(l=>l.id===id);
 test("fictional post office welcomes the player, requires actual collection, permits reading anywhere, and never pays twice",()=>{
- const w=initialWorld(),before=w.seq,view=mailView(w);assert.equal(view.ready,1);assert.equal(view.unread,0);assert.equal(view.read,0);assert.equal(view.total,4);
+ const w=initialWorld(),before=w.seq,view=mailView(w);assert.equal(view.ready,1);assert.equal(view.unread,0);assert.equal(view.read,0);assert.equal(view.total,7);
  assert.equal(mailLetter(w,"welcome-post").status,"ready");assert.equal(mailLetter(w,"welcome-post").text,undefined);assert.equal(mailLetter(w,"book-thanks").status,"locked");
  assert.throws(()=>townMailAction(w,{id:"welcome-post",operation:"collect",x:43,y:16}),/邮局/);
  assert.throws(()=>townMailAction(w,{id:"welcome-post",operation:"read"}),/先到/);
@@ -1470,14 +1476,31 @@ test("resident letters unlock only on true personal quest and landmark milestone
  storyAction(w,{operation:"finish",id:"moonflower-journal"});assert.equal(mailLetter(w,"moonflower-note").status,"ready");assert.equal(mailLetter(w,"moonflower-note").sourceEventId,w.player.story.completionEventId);
  movePlayer(w,{x:44,y:8});assert.equal(mailLetter(w,"atelier-note").status,"locked");explorationAction(w,{place:"atelier"});
  const stamp=w.player.exploration.find(r=>r.id==="atelier");assert.equal(mailLetter(w,"atelier-note").sourceEventId,stamp.eventId);
- movePlayer(w,{x:43,y:16});for(const l of mailView(w).letters){assert.equal(l.status,"ready");townMailAction(w,{id:l.id,operation:"collect"});}
+ movePlayer(w,{x:43,y:16});for(const l of mailView(w).letters.filter(l=>!l.friendship)){assert.equal(l.status,"ready");townMailAction(w,{id:l.id,operation:"collect"});}
  assert.equal(mailView(w).unread,4);const coins=w.player.coins;
- for(const l of mailView(w).letters)townMailAction(w,{id:l.id,operation:"read"});
+ for(const l of mailView(w).letters.filter(l=>!l.friendship))townMailAction(w,{id:l.id,operation:"read"});
  assert.equal(mailView(w).read,4);assert.equal(w.player.coins,coins);assert.equal(mailLetter(w,"atelier-note").record.sourceEventId,stamp.eventId);
  assert.equal(mailLetter(w,"book-thanks").record.sourceEventId,book.id);
  for(let i=0;i<120;i++)advance(w,rulesDecisions(w),"rule");
  assert.equal(mailView(w).read,4);assert.equal(mailLetter(w,"book-thanks").record.sourceEventId,book.id);
  const old=initialWorld();old.quest.status="complete";assert.equal(mailLetter(old,"book-thanks").status,"ready");assert.equal(mailLetter(old,"book-thanks").sourceEventId,undefined);
+});
+test("friendship letters require both affinity and a retained actual favorite gift; all three are one-time private mail",()=>{
+ const w=initialWorld(),specs=[["qing","qing-friend","windflower"],["mi","mi-friend","starberryTart"],["cheng","cheng-friend","starberryTea"]];
+ for(const [npc,id,item] of specs){
+  const n=w.npcs.find(n=>n.id===npc),view=()=>mailLetter(w,id),gift=()=>economyAction(w,{operation:"gift",item,npc});
+  assert.equal(view().status,"locked");n.relationships.player=20;
+  recordChat(w,n,{reply:"谢谢你的礼物！"},"我已经送了你很多礼物","rule");assert.equal(view().status,"locked");assert.equal(view().friendship.gifted,false);
+  n.relationships.player=0;w.player.inventory[item]=1;movePlayer(w,n);gift();const e=w.events.at(-1);assert.equal(view().status,"locked");assert.equal(view().friendship.gifted,true);assert.equal(view().friendship.score,n.relationships.player);
+  const before=w.player.coins;while(n.relationships.player<20)recordChat(w,n,{reply:"你好呀"},"你好","rule");
+  assert.equal(view().status,"ready");assert.equal(view().sourceEventId,e.id);assert.ok(view().friendship.score>=20);assert.equal(view().text,undefined);
+  w.player.inventory.honeyBread=6;for(let i=0;i<6;i++)economyAction(w,{operation:"gift",item:"honeyBread",npc});
+  for(let i=0;i<50;i++)remember(n,{id:100000+i,at:w.minute+i,kind:"rule",text:"经过街道"});assert.equal(view().sourceEventId,e.id);assert.equal(view().status,"ready");assert.equal(w.player.coins,before);
+  assert.throws(()=>townMailAction(w,{id,operation:"collect",gifted:true,affinity:100}),/邮局/);movePlayer(w,{x:43,y:16});townMailAction(w,{id,operation:"collect"});assert.equal(view().status,"unread");assert.deepEqual(w.events.find(x=>x.id===view().record.eventId).evidenceIds,[e.id]);
+  townMailAction(w,{id,operation:"read"});assert.equal(view().status,"read");assert.match(view().text,/谢谢|收到/);assert.equal(view().record.sourceEventId,e.id);assert.match(townMailAction(w,{id,operation:"collect"}),/已经领取/);
+ }
+ assert.equal(mailView(w).read,3);assert.equal(w.player.coins,30);
+ assert.deepEqual(mailView(JSON.parse(JSON.stringify(w))),mailView(w));
 });
 test("public in-game letters remain personal, concurrent collection/read only commits once, and old private save stays separate",async()=>{
  const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});

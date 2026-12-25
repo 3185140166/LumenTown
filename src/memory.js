@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,forest:2,gift:4};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,forest:2,gift:4,giftTart:2,giftTea:2,giftOther:4};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -18,7 +18,7 @@ function bookStatus(m){
 function memoryTier(m){
  if(bookStatus(m))return "quest";
  if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
- if(m?.type==="gift"&&m.itemId==="windflower"&&m.sourceSnapshot?.eventId===m.eventId)return "gift";
+ if(m?.type==="gift"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(ITEMS,m.itemId)&&ITEMS[m.itemId].gift)return m.itemId==="windflower"?"gift":m.itemId==="starberryTart"?"giftTart":m.itemId==="starberryTea"?"giftTea":"giftOther";
  if(m?.type==="daily"&&m.sourceSnapshot&&typeof m.requestId==="string")return "daily";
  if(m?.type==="aspiration"&&m.sourceSnapshot)return "aspiration";
  if(m?.type==="residentFair"&&m.sourceSnapshot)return "fair";
@@ -43,7 +43,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
  }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id].includes(e.storyId)){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
- }else if(e.eventType==="playerGift"&&e.itemId==="windflower"){
+ }else if(e.eventType==="playerGift"&&Object.hasOwn(ITEMS,e.itemId)&&ITEMS[e.itemId].gift){
   Object.assign(m,{type:"gift",itemId:e.itemId,quantity:1,affinityGained:e.affinityGained,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
  }else if(e.eventType==="dailyCompleted"){
   Object.assign(m,{type:"daily",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});

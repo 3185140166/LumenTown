@@ -186,3 +186,5 @@
 - **v0.86.0 多人即时地图表情**：参考 [Luanti Emote](https://github.com/minetest-mods/emote) 的玩家快捷动作与 [Colyseus 聊天广播示例](https://github.com/colyseus/colyseus-examples/blob/master/src/rooms/01-chat-room.ts) 的轻量共享互动，原创固定三种表情、6秒有效期、现有3秒原子限频、位置同步携带的公共轻量投影。不修改历史聊天、NPC状态和模型使用。289项测试与双隔离模拟旅人实际联调。下一步让青禾培育的风铃花进入礼物和真实记忆循环。
 
 - **v0.87.0 风铃花赠礼及情感记忆**：参考 [Better Friendship](https://github.com/urbanyeti/stardew-better-friendship) 的库存礼物提示及 [Gift Taste Helper](https://github.com/catamari/GiftTasteHelper) 的居民偏好可见性，原创统一礼物元数据、库存和好感提示，实际消耗后才写入风铃花证据，青禾基于真实育种完成记录回应，规则检索不接受虚构聊天记忆。291项测试及实际隔离浏览器完整育种、赠礼、回忆、刷新验证。下一步改善居民互动导航或新建可玩个人探索活动。
+
+- **v0.88.0 居民友谊来信**：参考 [Mail Framework Mod](https://github.com/Digus/StardewValleyMods/blob/master/MailFrameworkMod/ContentPackTemplate/mail.json) 的友谊条件与一次性来信，以及 [Heart Event Tracker](https://github.com/MRobbins3/HeartEventTracker) 的关系进度提示，原创三位居民专属来信、真实个人好感和实际特定赠礼双门槛、证据 ID、消息提醒、邮局阅读，赠礼事件分项有界保留来源，模型仅获得当前角色的寄信状态、不向其他玩家泄漏来信。292项测试及隔离浏览器完整烘焙送礼领信。下一轮可向居民友谊解锁实际共同活动延伸，或改善频繁操作时的个人任务导航。
