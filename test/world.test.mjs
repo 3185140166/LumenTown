@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1677,4 +1677,46 @@ test("shared midnight diaries are synchronized, coalesced under concurrent ticks
  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
  const da=diaryHistory(a.world.npcs[3]),dbb=diaryHistory(b.world.npcs[3]);assert.equal(da.length,1);assert.deepEqual(da,dbb);assert.equal(da[0].facts[0].eventId,work.eventId);assert.doesNotMatch(JSON.stringify(da),/OWNER_PRIVATE_DIARY/);
  assert.equal(a.model.globalUsed,0);assert.equal(diaryHistory((await call("/api/state","owner")).j.world.npcs[3]).length,0);
+});
+
+test("actual work produces bounded NPC wages and bakery stock, then natural sales transfer money and consume real stock",()=>{
+ const w=initialWorld(),mi=w.npcs.find(n=>n.id==="mi"),lan=w.npcs.find(n=>n.id==="lan"),qing=w.npcs.find(n=>n.id==="qing");
+ assert.equal(residentMarketView(mi).coins,0);assert.equal(residentMarketView(mi).bread,0);assert.equal(w.player.coins,30);
+ for(let i=0;i<9;i++)advance(w,rulesDecisions(w),"rule");
+ const sales=w.events.filter(e=>e.eventType==="npcTrade");assert.equal(sales.length,2);
+ assert.deepEqual(sales.map(e=>e.buyerId),["lan","qing"]);for(const e of sales){assert.equal(e.price,3);assert.equal(e.energyGained,8)}
+ assert.equal(residentMarketView(mi).coins,10);assert.equal(residentMarketView(mi).bread,1);assert.equal(residentMarketView(lan).coins,1);assert.equal(residentMarketView(qing).coins,1);
+ assert.equal(w.npcs.reduce((sum,n)=>sum+residentMarketView(n).coins,0),w.events.filter(e=>e.eventType==="professionComplete").reduce((sum,e)=>sum+e.npcWage,0));
+ assert.ok(mi.memory.some(m=>m.eventId===sales[0].id&&m.type==="npcTrade"));assert.ok(lan.memory.some(m=>m.eventId===sales[0].id));assert.match(ruleReply(w,mi,"你有多少星币").reply,/10 星币.*库存 1 份/);
+ assert.equal(w.player.coins,30);assert.deepEqual(w.player.inventory,{});
+ for(let i=0;i<23;i++)advance(w,rulesDecisions(w),"rule");assert.ok(diaryHistory(mi)[0].facts.some(f=>f.kind==="npcTrade"));
+});
+
+test("resident-only counter refuses wrong location, no stock, insufficient money, buyer rest and repeat purchases; wallet and stock cap",()=>{
+ const w=initialWorld(),mi=w.npcs.find(n=>n.id==="mi"),lan=w.npcs.find(n=>n.id==="lan");w.npcs=[mi,lan];w.minute=540;
+ Object.assign(mi,{x:28,y:15,location:"bakery",action:"work",energy:90,residentMarket:{coins:499,bread:11}});
+ Object.assign(lan,{x:19,y:7,location:"cafe",action:"socialize",energy:60,residentMarket:{coins:10}});
+ const tick=(dst="cafe",action="socialize")=>advance(w,[{id:mi.id,destination:"bakery",action:"work",goal:"烘焙"},{id:lan.id,destination:dst,action,goal:"闲逛"}],"rule");
+ tick();tick();assert.equal(residentMarketView(mi).coins,500);assert.equal(residentMarketView(mi).bread,12);assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,0);
+ Object.assign(lan,{x:28,y:15,location:"bakery",action:"socialize",energy:60});tick("bakery");assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,0);
+ mi.residentMarket.coins=4;mi.residentMarket.bread=0;tick("bakery");assert.equal(residentMarketView(lan).coins,10);
+ mi.residentMarket.bread=2;lan.residentMarket.coins=2;tick("bakery");assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,0);
+ lan.residentMarket.coins=10;tick("bakery","rest");assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,0);
+ lan.energy=60;tick("bakery");assert.equal(residentMarketView(lan).coins,7);assert.equal(residentMarketView(mi).coins,7);assert.equal(residentMarketView(mi).bread,1);
+ lan.energy=60;tick("bakery");assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,1);assert.equal(residentMarketView(lan).coins,7);
+});
+
+test("public NPC wages and stock synchronize once across accounts and do not affect legacy player purchases or private world",async()=>{
+ const {db,call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ for(let i=0;i<9;i++){
+  await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});
+  const rr=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(rr.every(r=>r.status===200));
+ }
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ const get=s=>residentMarketView(s.world.npcs.find(n=>n.id==="mi"));assert.deepEqual(get(a),get(b));assert.equal(get(a).coins,10);assert.equal(get(a).bread,1);
+ const act=async(s,type,extra)=>{const r=await call("/api/action","owner",{world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});assert.equal(r.status,200);return r.j};
+ a=await act(a,"move",{x:28,y:15});a=await act(a,"economy",{operation:"buy",item:"honeyBread"});
+ assert.equal(a.world.player.coins,27);assert.equal(a.world.player.inventory.honeyBread,1);assert.equal(get(a).bread,1);assert.equal(get(a).coins,10);
+ assert.equal(b.world.player.coins,30);const own=(await call("/api/state","owner")).j;assert.equal(get(own).coins,0);assert.equal(get(own).bread,0);assert.equal(a.model.globalUsed,0);
 });

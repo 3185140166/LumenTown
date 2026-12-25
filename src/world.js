@@ -663,6 +663,38 @@ function moveNPC(w,n,d,source){
  n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
 }
+// The profession milestone is the only source of an NPC wage or bakery
+// production. No retroactive wages for pre-existing completed days.
+function professionIncome(n,e){
+ const account=residentMarketView(n);
+ if(account.lastWageDay===e.professionDay)return;
+ const wage=Math.min(NPC_WAGE,NPC_WALLET_MAX-account.coins);
+ const produced=n.id==="mi"?Math.min(NPC_BREAD_BATCH,NPC_BREAD_CAP-account.bread):0;
+ n.residentMarket={...account,coins:account.coins+wage,bread:account.bread+produced,lastWageDay:e.professionDay,lastWage:wage};
+ Object.assign(e,{npcWage:wage,npcBreadProduced:produced});
+ if(wage)e.text+=" 获得职业补贴 "+wage+" 星币。";
+ if(produced)e.text+=" 居民专用面包库存 +"+produced+"。";
+}
+// One local, fully backed sale per engine tick. The NPC buyer consumes the
+// bread immediately; currency transfers to the seller without creation.
+function residentMarketTick(w){
+ const bakery=PLACES.bakery,day=Math.floor(w.minute/1440),seller=w.npcs.find(n=>n.id==="mi");
+ const atBakery=n=>n&&!n.destination&&n.location==="bakery"&&n.x===bakery.x&&n.y===bakery.y;
+ // The resident-only self-service counter remains usable while its baker is away.
+ if(!seller)return;
+ const shop=residentMarketView(seller);
+ if(shop.bread<1||shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE)return;
+ const buyer=w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&n.energy<=80&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
+  .sort((a,b)=>a.energy-b.energy||a.id.localeCompare(b.id))[0];
+ if(!buyer)return;
+ const purse=residentMarketView(buyer),before=buyer.energy;
+ buyer.energy=bound(buyer.energy+NPC_BREAD_ENERGY,0,100);
+ const e=event(w,"npcMarket",buyer.name+" 在面包房自助购买并食用蜜果面包 ×1，向蜜芽支付 "+NPC_BREAD_PRICE+" 星币，体力 +"+(buyer.energy-before)+"。");
+ Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before});
+ buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};
+ seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,bread:shop.bread-1,lastTradeEventId:e.id};
+ remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
+}
 // Credit only a full uninterrupted, stationary 30-minute interval, once
 // daily at the resident's named workplace. An AI's claimed goal is not evidence.
 function professionTick(w,n,wasAt,previousMinute){
@@ -675,7 +707,7 @@ function professionTick(w,n,wasAt,previousMinute){
  if(minutes===PROFESSION_MINUTES){
   const e=event(w,"profession",n.name+" 在"+PLACES[spec.place].name+"完成了连续 1 小时的"+spec.label+"。");
   Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes});
-  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});remember(n,e);
+  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(n,e);remember(n,e);
  }
 }
 // Seal one day only at the actual midnight boundary. The selected facts are
@@ -685,8 +717,8 @@ function archiveResidentDiaries(w,day){
   const history=diaryHistory(n);if(history.some(d=>d.day===day))continue;
   const candidates=n.memory.filter(m=>Math.floor(m.at/1440)===day&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Object.hasOwn(DIARY_KINDS,m.type)).sort(memoryOrder).reverse();
   const facts=[];
-  for(const kind of ["profession","chat","recovery","arrival"]){
-   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"?m.sourceSnapshot:PLACES[m.placeId]));
+  for(const kind of ["profession","chat","npcTrade","recovery","arrival"]){
+   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"||kind==="npcTrade"?m.sourceSnapshot:PLACES[m.placeId]));
    if(!m)continue;
    const text=kind==="arrival"?"我实际抵达了"+PLACES[m.placeId].name+"。":kind==="chat"?sText(m.text.split("：")[0],90)+"。":sText(m.text,120);
    if(text)facts.push({kind,eventId:m.eventId,at:m.at,text});
@@ -697,6 +729,7 @@ function archiveResidentDiaries(w,day){
 }
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute)}
+ residentMarketTick(w);
 socialExchange(w,exchange,source);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
@@ -818,6 +851,9 @@ function ruleReply(w,n,q){
   const day=diaryQuery[1]?Number(diaryQuery[1])-1:Math.floor(w.minute/1440)-1,diary=diaryHistory(n).find(d=>d.day===day);
   if(!diary)return {reply:"我没有这一天可核实的生活日记，不能补写没有记录的经历。"};
   return {reply:"第 "+(day+1)+" 天的日记记录了："+diary.facts.map(f=>f.text).join(" "),evidenceIds:diary.facts.map(f=>f.eventId)};
+ }
+ if(/^(?:你)?(?:现在|目前)?(?:有多少星币|有多少钱|钱包余额|今天赚了多少钱|今天工资多少)[？?。!！]*$/.test(q)){
+  const m=residentMarketView(n);return {reply:"我的居民钱包里有 "+m.coins+" 星币。"+(m.lastWageDay===Math.floor(w.minute/1440)?"今天实际获得职业补贴 "+m.lastWage+" 星币。":"今天还没有获得职业补贴。")+(n.id==="mi"?"居民专用面包库存 "+m.bread+" 份。":"")+" 这与你的玩家钱包独立。"};
  }
  if(/邮局.{0,6}(?:在哪|哪里|怎么走)/.test(q))return {reply:"星光邮局位于小镇东区，在探索地点选「星光邮局」前往即可。"};
  if(/来信|信箱|信件|感谢信|欢迎信|便笺|寄.{0,4}信/.test(q)){
