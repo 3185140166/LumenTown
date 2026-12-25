@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1719,4 +1719,44 @@ test("public NPC wages and stock synchronize once across accounts and do not aff
  a=await act(a,"move",{x:28,y:15});a=await act(a,"economy",{operation:"buy",item:"honeyBread"});
  assert.equal(a.world.player.coins,27);assert.equal(a.world.player.inventory.honeyBread,1);assert.equal(get(a).bread,1);assert.equal(get(a).coins,10);
  assert.equal(b.world.player.coins,30);const own=(await call("/api/state","owner")).j;assert.equal(get(own).coins,0);assert.equal(get(own).bread,0);assert.equal(a.model.globalUsed,0);
+});
+
+function shoppingFixture(){
+ const w=initialWorld(),mi=w.npcs.find(n=>n.id==="mi"),hui=w.npcs.find(n=>n.id==="hui");w.npcs=[mi,hui];w.minute=840;
+ Object.assign(mi,{x:28,y:15,location:"bakery",action:"work",energy:90,residentMarket:{coins:10,bread:3,lastWageDay:0,lastWage:4},professionDay:{day:0,minutes:60,eventId:1,completedAt:600}});
+ Object.assign(hui,{x:29,y:8,location:"market",action:"wander",energy:54,residentMarket:{coins:4,lastWageDay:0,lastWage:4}});
+ return {w,mi,hui};
+}
+test("free NPC shopping takes a bounded real route and records a purchase only at arrival",()=>{
+ const {w,mi,hui}=shoppingFixture();
+ assert.deepEqual(shoppingCandidates(w,rulesDecisions(w)),[{id:"hui",steps:14,energy:54}]);advanceLife(w,1000);
+ assert.equal(w.shoppingTrip.origin,"rule");const id=w.shoppingTrip.eventId;assert.equal(w.shoppingTrip.id,"hui");assert.equal(hui.destination,"bakery");assert.equal(residentMarketView(hui).coins,4);assert.equal(residentMarketView(mi).bread,3);
+ assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,0);
+ advanceLife(w,8000);assert.equal(hui.destination,"bakery");assert.equal(residentMarketView(hui).coins,4);
+ advanceLife(w,15000);assert.equal(hui.location,"bakery");assert.match(hui.goal,/采购完成/);assert.equal(w.shoppingTrip,undefined);assert.equal(residentMarketView(hui).coins,1);assert.equal(residentMarketView(mi).bread,2);
+ const sale=w.events.find(e=>e.eventType==="npcTrade");assert.equal(sale.shoppingOrigin,"rule");assert.deepEqual(sale.evidenceIds,[id]);assert.ok(hui.memory.some(m=>m.eventId===sale.id&&m.evidenceSnapshots[0].eventId===id));
+ advanceLife(w,22000);assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,1);assert.equal(w.player.coins,30);
+});
+test("model shopping choice is validated, one-shot, and cancels safely if stock or schedule becomes invalid",()=>{
+ for(const change of [({mi})=>mi.residentMarket.bread=0,({hui})=>hui.residentMarket.coins=2,({hui})=>hui.energy=20,({w})=>w.minute=9*60,({hui})=>{hui.x=5;hui.y=7;hui.location="library"}]){
+  const f=shoppingFixture();change(f);installLifePlan(f.w,{decisions:rulesDecisions(f.w),shopping:{id:"hui"}},"mock",1000);assert.equal(f.w.lifePlan.shopping,null);
+ }
+ const f=shoppingFixture(),now=1000;installLifePlan(f.w,{decisions:rulesDecisions(f.w),shopping:{id:"hui"}},"mock",now);assert.equal(f.w.lifePlan.shopping,"hui");
+ advanceLife(f.w,now);assert.equal(f.w.shoppingTrip.origin,"ai");assert.equal(f.w.lifePlan.shopping,null);const id=f.w.shoppingTrip.eventId;
+ advanceLife(f.w,now+7000);advanceLife(f.w,now+14000);const sale=f.w.events.find(e=>e.eventType==="npcTrade");assert.equal(sale.shoppingOrigin,"ai");assert.deepEqual(sale.evidenceIds,[id]);
+ const cancel=shoppingFixture();installLifePlan(cancel.w,{decisions:rulesDecisions(cancel.w),shopping:{id:"hui"}},"mock",now);advanceLife(cancel.w,now);cancel.mi.residentMarket.bread=0;advanceLife(cancel.w,now+7000);
+ assert.equal(cancel.w.shoppingTrip,undefined);assert.notEqual(cancel.hui.arrivalGoal,"购买面包补充体力");assert.equal(residentMarketView(cancel.hui).coins,4);assert.equal(cancel.w.events.filter(e=>e.eventType==="shoppingCancelled").length,1);assert.equal(cancel.w.events.filter(e=>e.eventType==="npcTrade").length,0);
+});
+test("public rule shopping plan and evidence-backed purchase are shared once despite concurrent ticks",async()=>{
+ const {db,call}=cadenceFixture();let a,b,tripId;
+ for(let i=0;i<15;i++){
+  await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  const body=s=>({world:"public",type:"ruleStep",revision:s.revision,playerRevision:s.playerRevision});
+  const rr=await Promise.all([call("/api/action","owner",body(a)),call("/api/action","guest",body(b))]);assert.ok(rr.every(r=>r.status===200));
+  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+  assert.deepEqual(a.world.shoppingTrip,b.world.shoppingTrip);
+  if(a.world.shoppingTrip){assert.equal(a.world.shoppingTrip.id,"hui");tripId=a.world.shoppingTrip.eventId;}
+ }
+ assert.ok(tripId);const sale=a.world.events.find(e=>e.shoppingOrigin==="rule");assert.equal(sale.buyerId,"hui");assert.deepEqual(sale.evidenceIds,[tripId]);assert.equal(b.world.events.filter(e=>e.id===sale.id).length,1);
+ assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);assert.equal((await call("/api/state","owner")).j.world.shoppingTrip,undefined);
 });

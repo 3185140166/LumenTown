@@ -675,6 +675,51 @@ function professionIncome(n,e){
  if(wage)e.text+=" 获得职业补贴 "+wage+" 星币。";
  if(produced)e.text+=" 居民专用面包库存 +"+produced+"。";
 }
+const SHOPPING_GOAL="购买面包补充体力",SHOPPING_MAX_ROUTE=15,SHOPPING_MAX_TURNS=4;
+function shoppingBlocked(w,n){
+ return n.recovery||w.conversation?.participants.some(p=>p.id===n.id)||w.friendMeeting?.ids.includes(n.id)||w.socialInvitation?.ids.includes(n.id)||
+  w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage));
+}
+function shoppingStock(w){
+ const mi=w.npcs.find(n=>n.id==="mi");if(!mi)return false;const m=residentMarketView(mi);
+ return m.bread>0&&m.coins<=NPC_WALLET_MAX-NPC_BREAD_PRICE;
+}
+function shoppingEligible(w,n,plan,traveling=false){
+ const day=Math.floor(w.minute/1440),hour=w.minute%1440/60,account=residentMarketView(n);
+ if(!shoppingStock(w)||!n||n.id==="mi"||n.energy<(traveling?25:35)||n.energy>75||account.coins<NPC_BREAD_PRICE||account.lastPurchaseDay===day||shoppingBlocked(w,n)||hour<8||hour>=20||!freePlan(plan))return null;
+ if(!traveling&&(n.destination||n.lastShoppingAttemptDay===day||plan.destination==="bakery"))return null;
+ const routine=rulesDecisions(w).find(d=>d.id===n.id);
+ if(!freePlan(routine))return null;
+ const route=pathTo(n,PLACES.bakery);
+ if(!route||route.length>SHOPPING_MAX_ROUTE||(!traveling&&!route.length)||remainingBlock(w,n)<Math.ceil(route.length/NPC_STEP_TILES)+1)return null;
+ return {id:n.id,steps:route.length,energy:n.energy};
+}
+function shoppingCandidates(w,plans){
+ if(w.shoppingTrip)return [];
+ return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
+}
+function shoppingPlans(w,plans,requestedId=null,allowRule=true){
+ let trip=w.shoppingTrip;
+ if(trip){
+  const n=w.npcs.find(n=>n.id===trip.id),plan=plans.find(d=>d.id===trip.id);
+  if(!n||trip.day!==Math.floor(w.minute/1440)||w.turn>=trip.expiresTurn||!shoppingEligible(w,n,plan,true)){
+   if(n){
+    if(n.destination==="bakery"&&n.arrivalGoal===SHOPPING_GOAL){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal}
+    const e=event(w,"npcMarket",n.name+" 取消采购行程，未发生这笔计划交易。");Object.assign(e,{eventType:"shoppingCancelled",npcId:n.id,evidenceIds:[trip.eventId]});remember(n,e);
+   }
+   delete w.shoppingTrip;trip=null;
+  }
+ }
+ if(!trip){
+  const candidates=shoppingCandidates(w,plans),choice=requestedId?candidates.find(c=>c.id===requestedId):allowRule?candidates[0]:null;
+  if(!choice)return plans;
+  const n=w.npcs.find(n=>n.id===choice.id);
+  const e=event(w,"npcMarket",n.name+" 打算前往面包房采购一份面包补充体力（尚未成交）。");Object.assign(e,{eventType:"shoppingIntent",npcId:n.id,placeId:"bakery",origin:requestedId?"ai":"rule"});remember(n,e);
+  n.lastShoppingAttemptDay=Math.floor(w.minute/1440);
+  trip=w.shoppingTrip={id:n.id,day:n.lastShoppingAttemptDay,origin:requestedId?"ai":"rule",eventId:e.id,expiresTurn:w.turn+SHOPPING_MAX_TURNS};
+ }
+ return plans.map(d=>d.id===trip.id?{id:d.id,destination:"bakery",action:"socialize",goal:SHOPPING_GOAL,say:""}:d);
+}
 // One local, fully backed sale per engine tick. The NPC buyer consumes the
 // bread immediately; currency transfers to the seller without creation.
 function residentMarketTick(w){
@@ -685,12 +730,14 @@ function residentMarketTick(w){
  const shop=residentMarketView(seller);
  if(shop.bread<1||shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE)return;
  const buyer=w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&n.energy<=80&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
-  .sort((a,b)=>a.energy-b.energy||a.id.localeCompare(b.id))[0];
+  .sort((a,b)=>Number(b.id===w.shoppingTrip?.id)-Number(a.id===w.shoppingTrip?.id)||a.energy-b.energy||a.id.localeCompare(b.id))[0];
  if(!buyer)return;
  const purse=residentMarketView(buyer),before=buyer.energy;
  buyer.energy=bound(buyer.energy+NPC_BREAD_ENERGY,0,100);
  const e=event(w,"npcMarket",buyer.name+" 在面包房自助购买并食用蜜果面包 ×1，向蜜芽支付 "+NPC_BREAD_PRICE+" 星币，体力 +"+(buyer.energy-before)+"。");
- Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before});
+ const trip=w.shoppingTrip?.id===buyer.id?w.shoppingTrip:null;
+ Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before,...(trip?{shoppingOrigin:trip.origin,evidenceIds:[trip.eventId],evidenceSnapshots:w.events.filter(x=>x.id===trip.eventId&&x.eventType==="shoppingIntent").map(eventSnapshot)}:{})});
+ if(trip){delete w.shoppingTrip;buyer.goal="采购完成 · 已食用蜜果面包";}
  buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};
  seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,bread:shop.bread-1,lastTradeEventId:e.id};
  remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
@@ -806,14 +853,14 @@ function installLifePlan(w,result,model,now=Date.now()){
  }
  const exchange=validExchange(w,result?.exchange);
  const fallbackCount=w.npcs.length-seen.size;
- w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting),agendas};
+ w.lifePlan={model,installedTurn:w.turn,untilTurn:w.turn+PLAN_TURNS,untilMs:now+PLAN_LIFETIME_MS,decisions:[...seen.values()],exchange,meeting:cleanAIMeeting(w,result?.meeting),shopping:typeof result?.shopping?.id==="string"&&shoppingCandidates(w,rulesDecisions(w)).some(c=>c.id===result.shopping.id)?result.shopping.id:null,agendas};
  scheduleAICommission(w,result?.commission);
  return fallbackCount;
 }
 function advanceLife(w,now=Date.now()){
  const plan=w.lifePlan;
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
-  delete w.lifePlan;return advance(w,friendMeetingPlans(w,rulesDecisions(w)),"rule");
+  delete w.lifePlan;return advance(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w))),"rule");
  }
  if(w.friendMeeting?.phase!=="talking"&&w.friendMeeting?.origin!=="ai")delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
@@ -821,10 +868,11 @@ function advanceLife(w,now=Date.now()){
  const planned=agendaDecisions(w,plan,decisions,fallbackIds);
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  const activePlans=w.friendMeeting?.origin==="ai"?friendMeetingPlans(w,planned,false):planned;
- advance(w,activePlans,source,plan.exchange,fallbackIds);
+ const shopping=shoppingPlans(w,activePlans,plan.shopping,false);if(w.shoppingTrip?.origin==="rule"&&!fallbackIds.includes(w.shoppingTrip.id))fallbackIds.push(w.shoppingTrip.id);
+ advance(w,shopping,source,plan.exchange,fallbackIds);
  updateAgendas(w,plan);
  // Never replay old speech even if the original plan spans several movement ticks.
- plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;
+ plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;plan.shopping=null;
  w.lastDecision.model=plan.model;w.lastDecision.fallbackCount=fallbackIds.length;
  w.lastDecision.reason=source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
  return w;

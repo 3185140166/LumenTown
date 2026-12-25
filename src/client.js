@@ -317,7 +317,7 @@ function professionHTML(w,n){
 }
 function residentMarketHTML(w,n){
  const m=residentMarketView(n),day=Math.floor(w.minute/1440),latest=m.lastTradeEventId&&n.memory.find(v=>v.eventId===m.lastTradeEventId&&v.type==="npcTrade");
- return '<section class="npc-market-card"><div class="row"><b>🪙 居民钱包</b><strong>'+m.coins+' 星币</strong></div><small>'+(m.lastWageDay===day?"今日职业补贴 +"+m.lastWage+" 星币":"今日尚未获得补贴")+' · 与玩家钱包独立</small>'+(n.id==="mi"?'<div class="row"><span>🍞 居民专用面包库存</span><b>'+m.bread+' / '+NPC_BREAD_CAP+'</b></div><small>完成真实烘焙可补充 '+NPC_BREAD_BATCH+' 份，居民可在面包房自助购买食用。</small>':'')+(latest?'<p>'+esc(latest.text)+' <small>#'+latest.eventId+'</small></p>':'')+'</section>';
+ return '<section class="npc-market-card"><div class="row"><b>🪙 居民钱包</b><strong>'+m.coins+' 星币</strong></div><small>'+(m.lastWageDay===day?"今日职业补贴 +"+m.lastWage+" 星币":"今日尚未获得补贴")+' · 与玩家钱包独立</small>'+(n.id==="mi"?'<div class="row"><span>🍞 居民专用面包库存</span><b>'+m.bread+' / '+NPC_BREAD_CAP+'</b></div><small>完成真实烘焙可补充 '+NPC_BREAD_BATCH+' 份，居民可在面包房自助购买食用。</small>':'')+(w.shoppingTrip?.id===n.id?'<div class="shopping-intent"><b>🛒 '+(w.shoppingTrip.origin==="ai"?"AI 自主采购":"自主采购")+'</b><small>前往蜜糖面包坊 · 尚未成交 · 计划 #'+w.shoppingTrip.eventId+'</small></div>':'')+(latest?'<p>'+esc(latest.text)+' <small>#'+latest.eventId+(latest.evidenceIds?.length?' · 计划依据 #'+latest.evidenceIds[0]:'')+'</small></p>':'')+'</section>';
 }
 function diaryHTML(n){
  const history=diaryHistory(n),offset=Math.min(diaryOffsets[n.id]||0,Math.max(0,history.length-1)),d=history[offset];

@@ -80,3 +80,5 @@
 - **v0.34.0 居民日记**：参考 [Generative Agents 记忆、反思与规划](https://arxiv.org/abs/2304.03442) 与其 [开源实现](https://github.com/joonspk-research/generative_agents)，以有界、零额外请求的真实事件摘要为第一步；每日最多三项事实、七份历史、事件依据、对话回忆和模型简短历史上下文，公共私聊严格隔离。126 项测试及午夜归档、询问、刷新浏览器验证通过。下一轮可让职业活动实际推动小镇生产或居民协作。
 
 - **v0.35.0 居民自主经济**：参考 [Agora 的 NPC 需求与生产交易](https://github.com/nicolagheza/Agora) 和 [population_simulator 的账本约束](https://github.com/morriartie/population_simulator)，原创每日职业补贴、蜜芽生产、居民真实到店自助交易、币转移与消耗、体力恢复，NPC 经济与玩家商店隔离。129 项测试、浏览器自然销售两笔核实成功。下一步可增加受库存和需求约束的实际采购行动。
+
+- **v0.36.0 主动采购行程**：参考 [AI Town 真实移动至目标的引擎约束](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Agora 需求驱动的购买](https://github.com/nicolagheza/Agora)，原创体力/余额/库存/日程共同限制的短程采购，规则和模型均可提出，实际执行才结算。132 项测试、自然浏览器采购及刷新通过。下一步可做更明显的城市经济与居民生产链联动。
