@@ -913,7 +913,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,17);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,19);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -3153,8 +3153,8 @@ test("advanced waypoint stops at legal interaction radius, not a Manhattan-near 
 
 test("natural material nodes require an actual reachable interaction; daily renewal and discovery persist",()=>{
  const w=initialWorld(),g=node=>gatherAction(w,{node}),nav=navigationFixture();
- assert.equal(gatherView(w).length,4);assert.throws(()=>g("wood"),/3格/);assert.throws(()=>g("__proto__"),/无效/);
- for(const v of gatherView(w)){
+ assert.equal(gatherView(w).length,5);assert.throws(()=>g("wood"),/3格/);assert.throws(()=>g("__proto__"),/无效/);
+ for(const v of gatherView(w).filter(v=>v.available)){
   assert.ok(nav.mapPassable(v.x,v.y));const path=nav.mapLegalRadiusRoute(w.player,v,3);assert.ok(path.length);
   movePlayer(w,path.at(-1));assert.ok(gatherView(w).find(r=>r.id===v.id).near);
   const before=w.player.coins;g(v.id);assert.equal(w.player.inventory[v.item],1);assert.equal(w.player.coins,before);
@@ -3162,7 +3162,7 @@ test("natural material nodes require an actual reachable interaction; daily rene
   const snapshot=structuredClone(w);assert.throws(()=>g(v.id),/今天已经/);assert.deepEqual(w,snapshot);
  }
  assert.equal(collectionView(w).discovered,4);
- const reloaded=JSON.parse(JSON.stringify(w));assert.ok(gatherView(reloaded).every(r=>r.record));
+ const reloaded=JSON.parse(JSON.stringify(w));assert.ok(gatherView(reloaded).filter(r=>r.available).every(r=>r.record));
  reloaded.minute=1440;assert.ok(gatherView(reloaded).every(r=>!r.record));
  movePlayer(reloaded,{x:6,y:27});reloaded.player.inventory.fallenwood=20;const before=structuredClone(reloaded);assert.throws(()=>gatherAction(reloaded,{node:"wood"}),/背包/);assert.deepEqual(reloaded,before);
  reloaded.player.inventory.fallenwood=1;gatherAction(reloaded,{node:"wood"});assert.equal(reloaded.player.inventory.fallenwood,2);assert.equal(collectionView(reloaded).entries.find(r=>r.id==="fallenwood").count,2);
@@ -3664,4 +3664,26 @@ test("map conversation placement uses actual box size, avoids important markers 
  p=place(a,320,260,130,55,[{left:70,right:230,top:40,bottom:110}]);assert.equal(p.below,true);assert.equal(p.top,177);
  assert.equal(place(a,320,260,130,55,[{left:70,right:230,top:40,bottom:110},{left:60,right:250,top:170,bottom:250}]),null);
  assert.equal(place({x:12,y:120},320,260,140,40).left,6);assert.equal(place({x:310,y:45},320,260,140,40).right,314);
+});
+
+
+test("rain mushrooms require spring/autumn rain daylight, real gather, ingredients and hunger; all meals share one daily limit",()=>{
+ const w=initialWorld(),g=()=>gatherAction(w,{node:"mushroom"}),c=()=>economyAction(w,{operation:"craft",recipe:"mushroomSoup"}),node={x:8,y:28},clock=(d,h=480)=>d*1440+h;
+ assert.equal(gatherAvailability("mushroom",clock(0)).available,false);assert.equal(gatherAvailability("mushroom",clock(1)).available,true);assert.equal(gatherAvailability("mushroom",clock(1,1140)).available,false);assert.equal(gatherAvailability("mushroom",clock(9)).available,false);assert.equal(gatherAvailability("mushroom",clock(16)).available,true);assert.equal(gatherAvailability("mushroom",clock(21)).available,false);
+ movePlayer(w,node);assert.throws(g,/雨天/);w.minute=clock(1);g();assert.equal(w.player.inventory.rainMushroom,1);const e=w.events.at(-1);assert.equal(e.weather,"rain");assert.equal(e.season,"spring");assert.equal(navigationFixture().lifeEventSite(e).x,8);assert.throws(g,/今天已经/);assert.throws(c,/柜台/);
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant",item:"sunroot"});advanceLife(w,1000);advanceLife(w,8000);farmAction(w,{operation:"harvest"});assert.equal(w.player.inventory.sunroot,2);
+ movePlayer(w,{x:19,y:7});c();assert.deepEqual(w.player.inventory,{sunroot:1,mushroomSoup:1});assert.equal(w.player.coins,27);assert.equal(collectionView(w).badges.find(b=>b.id==="rainSoup").earned,true);
+ const n=w.npcs[0];Object.assign(n,{x:19,y:7,destination:null,action:"idle",satiety:20});const share=()=>shareMealAction(w,{npc:n.id,item:"mushroomSoup"});share();assert.equal(n.satiety,75);assert.equal(n.lastMeal.itemId,"mushroomSoup");assert.equal(w.player.inventory.mushroomSoup,undefined);assert.equal(collectionView(w).entries.find(e=>e.id==="mushroomSoup").count,1);n.satiety=15;w.player.inventory.honeyBread=1;assert.throws(()=>shareMealAction(w,{npc:n.id,item:"honeyBread"}),/今日已/);
+});
+test("public rain mushroom collection rejects stale calendar, preserves private receipts and never trusts supplied weather",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const move=async(uid,s)=>(await call("/api/action",uid,body(s,"move",{x:8,y:28}))).j;
+ a=await move("owner",a);b=await move("guest",b);
+ assert.equal((await call("/api/action","owner",body(a,"gather",{node:"mushroom",weather:"rain"}))).status,400);
+ const row=await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first(),w=JSON.parse(row.state_json);w.minute=1440+480;
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+ assert.equal((await call("/api/action","owner",body(a,"gather",{node:"mushroom"}))).status,409);
+ a=(await call("/api/state?world=public","owner")).j;const request=body(a,"gather",{node:"mushroom"});const both=await Promise.all([call("/api/action","owner",request),call("/api/action","owner",request)]);assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);assert.equal(both.find(r=>r.status===200).j.world.player.inventory.rainMushroom,1);
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(b.world.player.inventory.rainMushroom,undefined);const br=await call("/api/action","guest",body(b,"gather",{node:"mushroom"}));assert.equal(br.status,200);assert.equal(br.j.world.player.inventory.rainMushroom,1);assert.equal(br.j.model.globalUsed,0);
 });

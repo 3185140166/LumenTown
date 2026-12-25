@@ -17,7 +17,9 @@ const ITEMS=Object.freeze({
  pineMint:Object.freeze({name:"松泉薄荷",icon:"🌿",description:"东境松语泉旁的季节性香草，春夏晴天或多云的白天可采集，可储藏并冲泡清茶。",max:20}),
  pineMintTea:Object.freeze({name:"松泉清茶",icon:"🍵",description:"一份松泉薄荷与一颗星莓冲泡的原创清茶，可赠送居民；白曦与汐舟尤其喜爱。",max:20,gift:7,favoriteGift:10,favorites:Object.freeze(["bai","xi"])}),
  windflower:Object.freeze({name:"风铃花",icon:"🪻",description:"青禾在东境育种计划中培育的观赏花卉，可出售或赠礼，青禾尤其喜爱。",sellPrice:5,max:20,gift:4,favoriteGift:8,favorites:Object.freeze(["qing"])}),
- riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20})
+ riverSoup:Object.freeze({name:"暖湾鱼汤",icon:"🍲",description:"用星池银鱼和日光萝卜熬制，分享给实际饥饿的居民可恢复65饱腹。",max:20}),
+ rainMushroom:Object.freeze({name:"雨露菇",icon:"🍄",description:"银杏公园南侧的虚构食材，春秋雨天白天可采集；可储藏并熬汤。",max:20}),
+ mushroomSoup:Object.freeze({name:"雨露菇汤",icon:"🍲",description:"雨露菇与日光萝卜熬成的原创暖汤，可分享给实际饥饿的居民，恢复55饱腹。",max:20})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
@@ -41,7 +43,8 @@ const RECIPES=Object.freeze({
  starberryTart:Object.freeze({name:"星莓挞",place:"bakery",station:"面包房",label:"烘焙制作",verb:"烘焙",story:"收获星莓，再购买蜜果面包，制作成更特别的礼物。制作仅消耗原料，不另收星币。",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1}),
  starberryTea:Object.freeze({name:"星莓茶",place:"tea",station:"林间茶亭",label:"清泉冲泡",verb:"冲泡",story:"带一颗成熟星莓到南部林间茶亭，使用常驻茶具和免费的清泉水冲泡。无需等居民值班，不另收星币。",inputs:Object.freeze({starberry:1}),output:"starberryTea",quantity:1}),
  pineMintTea:Object.freeze({name:"松泉清茶",place:"tea",station:"林间茶亭",label:"东境风味",verb:"冲泡",story:"春夏晴天或多云的白天，在松语泉旁采集一份松泉薄荷；带一颗星莓，在林间茶亭用常驻茶具冲泡。白曦与汐舟尤其喜爱，已采原料不受季节限制。",inputs:Object.freeze({pineMint:1,starberry:1}),output:"pineMintTea",quantity:1}),
- riverSoup:Object.freeze({name:"暖湾鱼汤",place:"cafe",station:"云朵咖啡馆",label:"暖汤料理",verb:"熬制",story:"钓一条星池银鱼、收获一根日光萝卜，到咖啡馆使用常驻料理台熬汤。仅消耗原料，可分享给饥饿居民恢复65饱腹。",inputs:Object.freeze({silverfish:1,sunroot:1}),output:"riverSoup",quantity:1})
+ riverSoup:Object.freeze({name:"暖湾鱼汤",place:"cafe",station:"云朵咖啡馆",label:"暖汤料理",verb:"熬制",story:"钓一条星池银鱼、收获一根日光萝卜，到咖啡馆使用常驻料理台熬汤。仅消耗原料，可分享给饥饿居民恢复65饱腹。",inputs:Object.freeze({silverfish:1,sunroot:1}),output:"riverSoup",quantity:1}),
+ mushroomSoup:Object.freeze({name:"雨露菇汤",place:"cafe",station:"云朵咖啡馆",label:"雨日暖汤",verb:"熬制",story:"春秋雨天白天到银杏公园南侧采集雨露菇，再收获一根日光萝卜，在咖啡馆熬汤。仅消耗原料，给饥饿居民分享可恢复55饱腹。",inputs:Object.freeze({rainMushroom:1,sunroot:1}),output:"mushroomSoup",quantity:1})
 });
 function recipeStatus(bag,recipe){
  const inventory=bag||{},missing=Object.entries(recipe.inputs).filter(([id,count])=>(inventory[id]||0)<count);
@@ -115,7 +118,9 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"windfiber",group:"自然材料",hint:"到东境风铃林地东南侧采集自然脱落的藤丝。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"windflower",group:"农作物",hint:"完成青禾的林间育种计划后，在个人农田播种。",tab:"farm",action:"前往农田"}),
  Object.freeze({id:"pineMint",group:"自然材料",hint:"春夏晴天或多云的白天，在松语泉东南石径旁采集。",tab:"house",action:"打开采集"}),
- Object.freeze({id:"pineMintTea",group:"料理",hint:"在林间茶亭用一份松泉薄荷和一颗星莓冲泡。",tab:"bag",action:"打开制作"})
+ Object.freeze({id:"pineMintTea",group:"料理",hint:"在林间茶亭用一份松泉薄荷和一颗星莓冲泡。",tab:"bag",action:"打开制作"}),
+ Object.freeze({id:"rainMushroom",group:"自然材料",hint:"春秋雨天白天，在银杏公园南侧采集。",tab:"house",action:"打开采集"}),
+ Object.freeze({id:"mushroomSoup",group:"料理",hint:"在云朵咖啡馆熬制一份雨露菇和一根日光萝卜。",tab:"bag",action:"打开制作"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -140,7 +145,8 @@ function collectionView(w){
   badge("tea","茶香旅人","累计已知获得 3 份星莓茶","🍵",n("starberryTea"),3,"bag"),
   badge("specialFishing","逐雨追星","收集雨纹鲤与星夜鳗","🌙",Number(n("raincarp")>0)+Number(n("stareel")>0),2,"fish"),
   badge("windArtisan","林间工匠","亲手制作第一件林语风铃","🎐",houseView(w).owned.windChime,1,"house"),
-  badge("pineTea","松泉茶香","首次获得松泉清茶","🍵",n("pineMintTea"),1,"bag")
+  badge("pineTea","松泉茶香","首次获得松泉清茶","🍵",n("pineMintTea"),1,"bag"),
+  badge("rainSoup","雨日暖炉","首次获得雨露菇汤","🍲",n("mushroomSoup"),1,"bag")
  ];
  return {entries,discovered,total:COLLECTION.length,badges,earned:badges.filter(b=>b.earned).length};
 }
@@ -421,12 +427,15 @@ const GATHER_NODES=Object.freeze({
  wood:Object.freeze({x:6,y:27,place:"park",item:"fallenwood"}),
  stone:Object.freeze({x:19,y:27,place:"harbor",item:"riverstone"}),
  fiber:Object.freeze({x:57,y:31,place:"forest",item:"windfiber"}),
- mint:Object.freeze({x:56,y:12,place:"spring",item:"pineMint",seasonal:true})
+ mint:Object.freeze({x:56,y:12,place:"spring",item:"pineMint",seasonal:true}),
+ mushroom:Object.freeze({x:8,y:28,place:"park",item:"rainMushroom",seasonal:true})
 });
+function seasonalGatherNode(id){return typeof id==="string"&&Object.hasOwn(GATHER_NODES,id)&&!!GATHER_NODES[id].seasonal}
 function gatherAvailability(id,minute){
  if(!Object.hasOwn(GATHER_NODES,id))return {available:false,reason:"未知采集点"};
  if(!GATHER_NODES[id].seasonal)return {available:true,reason:""};
- const c=climateAt(minute),reason=!["spring","summer"].includes(c.season)?"秋冬休眠 · 等待春夏":c.night?"夜间休眠 · 白天再来":!["clear","cloud"].includes(c.weather)?"雨雪天气 · 晴天或多云再来":"";
+ const c=climateAt(minute);if(id==="mushroom"){const reason=!["spring","autumn"].includes(c.season)?"夏冬休眠 · 等待春秋":c.night?"夜间休眠 · 白天再来":c.weather!=="rain"?"雨露菇只在雨天长出 · 等待雨天":"";return {available:!reason,reason}}
+ const reason=!["spring","summer"].includes(c.season)?"秋冬休眠 · 等待春夏":c.night?"夜间休眠 · 白天再来":!["clear","cloud"].includes(c.weather)?"雨雪天气 · 晴天或多云再来":"";
  return {available:!reason,reason};
 }
 function gatherRecord(p,id,minute){
@@ -446,7 +455,7 @@ const FURNITURE=Object.freeze({
  table:Object.freeze({name:"橡木茶桌",price:8,max:3,style:"table",description:"手工木桌，适合放一杯热茶。"}),
  plant:Object.freeze({name:"月芽盆栽",price:4,max:3,style:"plant",description:"一抹绿意，让房间更有生机。"}),
  chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"}),
- stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙星莓挞、冲泡星莓茶和熬制暖湾鱼汤，原料配方不变。"}),
+ stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙、冲泡茶饮与熬制暖汤，原料配方不变。"}),
  riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"}),
  windChime:Object.freeze({name:"林语风铃",max:3,style:"windChime",inputs:Object.freeze({fallenwood:1,windfiber:1}),description:"东境藤丝与银杏落枝编成木架上的风铃，摆放在私人小屋中轻轻摇曳，不出售。"})
 });
