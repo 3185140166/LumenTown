@@ -635,7 +635,8 @@ const FURNITURE=Object.freeze({
  chest:Object.freeze({name:"橡木储藏箱",price:10,max:1,style:"chest",description:"摆放后可在小屋存取40份生活物品，背包满了也能继续收集。"}),
  stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙、冲泡茶饮与熬制暖汤，原料配方不变。"}),
  riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"}),
- windChime:Object.freeze({name:"林语风铃",max:3,style:"windChime",inputs:Object.freeze({fallenwood:1,windfiber:1}),description:"东境藤丝与银杏落枝编成木架上的风铃，摆放在私人小屋中轻轻摇曳，不出售。"})
+ windChime:Object.freeze({name:"林语风铃",max:3,style:"windChime",inputs:Object.freeze({fallenwood:1,windfiber:1}),description:"东境藤丝与银杏落枝编成木架上的风铃，摆放在私人小屋中轻轻摇曳，不出售。"}),
+ moonVase:Object.freeze({name:"月潮花瓶",max:3,style:"moonVase",inputs:Object.freeze({moonflower:1,tideShell:1}),description:"种植月光花，退潮时采集潮音贝，在齿轮工坊制作。淡蓝贝壳托着金色花朵，摆放于私人小屋，不出售。"})
 });
 // Finite permanent construction slots, separate for each world. No public
 // contributor identity; personal receipts reference the actual world event.

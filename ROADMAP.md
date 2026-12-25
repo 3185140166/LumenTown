@@ -288,3 +288,5 @@
 - **v0.137.0 蓝团的一碗暖汤**：参考 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的角色委托与独立阶段理念，原创接取后真实料理、饥饿居民实际援助、证据化故事完成与一次性星币/好感奖励，使用既有农田、钓鱼和需求系统，私有凭证与共享需求原子结算。392项测试、28日NPC指标一致，实际浏览器从播种捕鱼到真实援助、返回和记忆刷新全流程验证。下一轮优先其他类型NPC自主行为或可玩生活互动。
 
 - **v0.138.0 AI计划与执行透明化**：参考 [AI Town 的异步Agent与权威游戏循环](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创同一批次原始意图、最后实际节拍指令与位置三层独立解释、保护原因、过期待执行语义，不改行为或付费频率。394项测试及隔离模拟提供方浏览器职业保护→缓存模型执行、规则补全、刷新验证。下一轮优先真实生活或新的可玩活动。
+
+- **v0.139.0 月潮花瓶**：参考 [Minetest Vanilla Decor](https://github.com/StepDevelop/Minetest_Vanilla_Decor) 生活装饰理念，原创种植花卉和真实退潮拾贝原料组合、小屋私人家具与自制像素图案。396项测试；实际浏览器拾贝、播种、成熟、制作、布置及刷新验证。下一轮优先丰富居民生活或多旅人协作。

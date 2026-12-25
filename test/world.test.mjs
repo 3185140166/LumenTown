@@ -812,9 +812,9 @@ test("free cottage works with old saves; furniture purchase, placement, storage 
  const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),view=()=>houseView(w);
  assert.equal(w.player.house,undefined);assert.equal(view().count,0);assert.throws(()=>act("buy",{item:"lamp"}),/前往/);
  movePlayer(w,{x:36,y:8});act("buy",{item:"lamp",price:0});act("buy",{item:"table"});act("buy",{item:"plant"});assert.equal(w.player.coins,13);
- assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0,windChime:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
+ assert.deepEqual(view().available,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0,windChime:0,moonVase:0});assert.throws(()=>act("place",{item:"lamp",x:1,y:1}),/前往/);
  movePlayer(w,{x:5,y:15});act("place",{item:"lamp",x:1,y:1});act("place",{item:"table",x:2,y:1});act("place",{item:"plant",x:4,y:2});assert.equal(view().count,3);
- assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0,riverLantern:0,windChime:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0,windChime:0});
+ assert.equal(w.player.coins,13);assert.deepEqual(view().available,{lamp:0,table:0,plant:0,chest:0,stove:0,riverLantern:0,windChime:0,moonVase:0});assert.deepEqual(view().owned,{lamp:1,table:1,plant:1,chest:0,stove:0,riverLantern:0,windChime:0,moonVase:0});
  act("remove",{x:1,y:1});assert.equal(view().available.lamp,1);act("place",{item:"lamp",x:3,y:2});assert.equal(view().placements["3,2"],"lamp");assert.equal(view().placements["1,1"],undefined);assert.equal(view().count,3);assert.equal(w.player.coins,13);
 });
 test("housing rejects illegal position, occupied cells, insufficient inventory, unknown product and forged pricing",()=>{
@@ -4931,4 +4931,39 @@ test("AI transparency reports exact career continuity protection then model exec
  installLifePlan(w,{decisions:[{id:n.id,destination:"market",action:"wander",goal:"集市灵感"}]},"mock-audit",1000);
  advanceLife(w,1000);let v=residentPlanAuditView(w,n,1000);assert.equal(v.reason,"work");assert.equal(v.proposed.destination,"market");assert.equal(v.effective.destination,"bakery");assert.equal(n.location,"bakery");
  advanceLife(w,8000);v=residentPlanAuditView(w,n,8000);assert.equal(v.reason,"model");assert.equal(v.effective.destination,"market");assert.ok(n.destination==="market"||n.location==="market");
+});
+
+test("moon tide vase links actual low-tide shell, harvested flower and private furnishing without extra coins",()=>{
+ const w=initialWorld(),craft=()=>houseAction(w,{operation:"craft",item:"moonVase"});
+ movePlayer(w,{x:44,y:38});gatherAction(w,{node:"shell"});assert.equal(w.player.inventory.tideShell,1);
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant",item:"moonflower"});assert.equal(w.player.coins,22);
+ assert.throws(()=>farmAction(w,{operation:"harvest",item:"moonflower"}),/尚未成熟/);
+ for(let i=0;i<6;i++)advanceLife(w,1000+i*7000);
+ farmAction(w,{operation:"harvest",item:"moonflower"});assert.equal(w.player.inventory.moonflower,2);
+ assert.throws(craft,/工坊/);movePlayer(w,{x:36,y:8});
+ assert.throws(()=>houseAction(w,{operation:"buy",item:"moonVase"}),/只能/);
+ craft();assert.equal(w.player.coins,22);assert.deepEqual(w.player.inventory,{moonflower:1});
+ assert.deepEqual(w.events.at(-1).inputs,{moonflower:1,tideShell:1});assert.equal(w.events.at(-1).itemId,"moonVase");
+ const before=structuredClone(w);assert.throws(craft,/原料/);assert.deepEqual(w,before);
+ movePlayer(w,{x:5,y:15});houseAction(w,{operation:"place",item:"moonVase",x:1,y:1});
+ const saved=JSON.parse(JSON.stringify(w));assert.equal(houseView(saved).placements["1,1"],"moonVase");
+ assert.equal(houseView(saved).available.moonVase,0);houseAction(saved,{operation:"remove",x:1,y:1});assert.equal(houseView(saved).available.moonVase,1);
+ assert.equal(houseView(initialWorld()).owned.moonVase,0);
+ saved.player.house.owned.moonVase=3;saved.player.inventory.tideShell=1;movePlayer(saved,{x:36,y:8});const capped=structuredClone(saved);
+ assert.throws(()=>houseAction(saved,{operation:"craft",item:"moonVase"}),/拥有上限/);assert.deepEqual(saved,capped);
+});
+test("moon tide vase public craft uses private revision, private materials and bounded ownership",async()=>{
+ const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=(await call("/api/state?world=public","owner")).j;
+ const act=async(type,extra)=>{const r=await call("/api/action","owner",body(a,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:44,y:38});await act("gather",{node:"shell"});
+ await act("move",{x:34,y:18});await act("farm",{operation:"plant",item:"moonflower"});
+ // Advance the real game clock via the fixture's timed public ticks.
+ for(let i=0;i<6;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();const r=await call("/api/action","owner",body(a,"ruleStep"));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j}
+ await act("farm",{operation:"harvest",item:"moonflower"});await act("move",{x:36,y:8});
+ const request=body(a,"house",{operation:"craft",item:"moonVase"}),rs=await Promise.all([call("/api/action","owner",request),call("/api/action","owner",request)]);
+ assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ const b=(await call("/api/state?world=public","guest")).j;a=(await call("/api/state?world=public","owner")).j;
+ assert.equal(houseView(a.world).owned.moonVase,1);assert.equal(houseView(b.world).owned.moonVase,0);assert.ok(!b.world.events.some(e=>e.itemId==="moonVase"));assert.equal(a.model.globalUsed,0);
+ assert.equal(houseView((await call("/api/state","owner")).j.world).owned.moonVase,0);
 });
