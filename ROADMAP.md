@@ -92,3 +92,5 @@
 - **v0.40.0 触屏方向键**：参考 [Godot TouchScreenButton](https://docs.godotengine.org/en/latest/classes/class_touchscreenbutton.html) 的触控游戏按钮及 [MDN Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events)，复用连续玩家移动引擎，支持独立指针释放及取消；143 项测试，浏览器长按 8 格、点按 1 格、存档验证，真实手机待验证。下一步可改善地图标签密度和快速定位。
 
 - **v0.41.0 清晰地图标签与居民定位**：参考 [Mapbox 标签碰撞与优先级](https://docs.mapbox.com/help/dive-deeper/optimize-map-label-placement/) 与 [AI Town 权威地图状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创屏幕像素避让和当前居民地点列表；145 项测试，实测标签重叠 2→0 且一键观察不改变旅人位置。下一步优先玩法纵深，例如居民独立需求/购物或居民动态事件筛选。
+
+- **v0.42.0 生活亮点与事件日志**：基于实际96步无玩家操作的规则仿真，发现100条事件窗口中普通出发/抵达占比高，容易淹没职业、交易与会话。参考 [W3C 状态消息](https://www.w3.org/WAI/WCAG21/Understanding/status-messages) 的不抢焦点原则，原创结构化事件过滤、真实参与者与证据 ID，保留全部时间顺序与私有记录隔离。148 项测试、浏览器自然模拟与日志到观察验证通过。下一步考虑更有变化的居民自主生活行为。

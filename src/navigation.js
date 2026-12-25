@@ -63,3 +63,45 @@ function readableMapLabels(candidates,width,height,reserved=[],gap=3){
  }
  return shown;
 }
+
+// Classification of recorded events only, never inferred from generated text.
+const LIFE_FILTERS=Object.freeze({highlights:"生活亮点",all:"全部",social:"交流",activity:"职业与休整",market:"成交与生产",travel:"行走",plans:"计划",mine:"我的"});
+const LIFE_PERSONAL_KINDS=new Set(["quest","economy","farm","fish","house","daily","story","explore","mail"]);
+function lifeEventScope(e,publicWorld){
+ if(publicWorld)return Number.isSafeInteger(e.id)&&e.id>=1000000000?"mine":"town";
+ if(e.eventType==="playerChat"||LIFE_PERSONAL_KINDS.has(e.kind)&&e.eventType!=="aiCommissionOpened")return "mine";
+ return "town";
+}
+function classifyLifeEvent(e,publicWorld){
+ const scope=lifeEventScope(e,publicWorld);
+ if(scope==="mine")return {scope,category:"mine",label:"我的记录",highlight:false};
+ const type=e.eventType;
+ const make=(category,label,highlight=false)=>({scope,category,label,highlight});
+ if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social","会话结束",true);
+ if(type==="professionComplete")return make("activity","职业完成",true);
+ if(type==="recoveryComplete")return make("activity","休整完成",true);
+ if(type==="recoveryStarted")return make("activity","开始休整");
+ if(type==="npcTrade")return make("market","实际成交",true);
+ if(type==="npcSupply")return make("market","实际供货",true);
+ if(type==="npcBatch")return make("market","实际生产",true);
+ if(type==="shoppingIntent")return make("plans","采购计划 · 未成交");
+ if(type==="shoppingCancelled")return make("plans","采购取消 · 未成交");
+ if(type==="aiMeetingIntent"||type==="friendMeetingIntent"||e.kind==="meeting")return make("plans","会面计划");
+ if(type==="aiCommissionPlanned")return make("plans","委托计划");
+ if(type==="aiCommissionOpened")return make("plans","委托已开放");
+ if(type==="aiAgendaMilestone")return make("activity",e.agendaStage==="second"?"两站实际抵达":"抵达第一站",e.agendaStage==="second");
+ if(type==="departure"||type==="arrival")return make("travel",type==="departure"?"出发":"抵达");
+ if(e.kind==="festival")return make("activity","合作活动",true);
+ // Legacy records remain readable in chronological All, rather than invented classifications.
+ return make("other","其他记录");
+}
+function lifeEventParticipants(e){
+ const ids=[e.npcId,e.buyerId,e.sellerId,...(Array.isArray(e.participants)?e.participants.map(p=>typeof p==="string"?p:p?.id):[]),...(Array.isArray(e.dialogue)?e.dialogue.map(p=>p?.id):[])];
+ return [...new Set(ids.filter(id=>typeof id==="string"&&id.length&&id!=="player"&&!id.startsWith("remote-")))];
+}
+function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
+ if(!Object.hasOwn(LIFE_FILTERS,filter))filter="highlights";
+ return (w?.events||[]).filter(e=>e&&Number.isSafeInteger(e.id)&&Number.isFinite(e.at)).map(e=>({event:e,...classifyLifeEvent(e,publicWorld),participants:lifeEventParticipants(e)})).filter(x=>
+  (filter==="all"||filter==="highlights"&&x.highlight||filter===x.category)&&(resident==="all"||x.participants.includes(resident))
+ ).sort((a,b)=>b.event.at-a.event.at||b.event.id-a.event.id);
+}

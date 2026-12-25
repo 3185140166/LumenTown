@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
-let marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
+let feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
 const AVATARS=[["#e7c98d","#a77945","金砂"],["#a8d7bb","#4e8d72","薄荷"],["#b8b8f2","#7564b3","紫藤"],["#f0aebf","#af627c","樱桃"],["#93c8e8","#436f9e","晴空"],["#e7bb99","#b26743","暖橙"]];
@@ -105,7 +105,7 @@ function renderClimate(){
  const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>'+(c.weather==="rain"||c.weather==="snow"?'<p class="weather-note">居民的规则日程会将部分户外休闲改为室内活动，工作与原有行程照常。</p>':'');
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}
 }
-function renderUI(){if(!W)return;updateResidentLocator();if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateExplorationHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}$("recent").innerHTML=W.events.slice(-3).reverse().map(eventHTML).join("");renderPanel()}
+function renderUI(){if(!W)return;updateResidentLocator();if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateExplorationHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策";const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;}renderLifeFeed();renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
 function chatEvidenceHTML(m){
@@ -127,11 +127,49 @@ function conversationHTML(w){
  if(i&&i.expiresAt>Date.now()&&i.expiresTurn>=w.turn)return '<div class="conversation-card invitation"><b>🤝 '+esc(i.names.join(" · "))+'</b><div class="tiny">计划交流 · 等待实际走近，未开始对话</div></div>';
  return "";
 }
-function eventHTML(e){
+function eventHTML(e,meta=null,withPeople=false){
  const social=e.kind==="social"&&e.dialogue;
  const tag=social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",mail:"小镇来信",profession:"职业活动",npcMarket:"居民交易",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
  const body=social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
- return '<div class="event '+esc(e.kind)+'"><span class="stamp">'+esc(dt(e.at))+' · '+esc(tag)+'</span>'+body+'</div>'
+ const extra=meta?' life-event '+(meta.highlight?'highlight':meta.category==="plans"?"plan":meta.scope==="mine"?"mine":""):"";
+ const status=meta?'<b class="event-status">'+esc(meta.label)+'</b> · ':"";
+ const people=withPeople&&meta?meta.participants.map(id=>W.npcs.find(n=>n.id===id)).filter(Boolean).map(n=>'<button data-event-observe="'+esc(n.id)+'" aria-label="观察'+esc(n.name)+'">观察 '+esc(n.name)+'</button>').join(""):"";
+ return '<div class="event '+esc(e.kind)+extra+'"><span class="stamp">'+status+esc(dt(e.at))+' · '+esc(meta&&social&&meta.label==="会话结束"?(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):meta?.category==="plans"&&e.kind==="npcMarket"?"居民采购":tag)+(meta?' · #'+esc(e.id):'')+'</span>'+body+(people?'<div class="event-people">'+people+'</div>':"")+'</div>'
+}
+
+function renderLifeFeed(){
+ if(!W)return;
+ const events=lifeEventFeed(W,worldMode==="public",feedMode).slice(0,3);
+ const markup='<p class="feed-note">'+(feedMode==="highlights"?"近期真实完成的居民活动 · 不把行走计划当作成果":"最近三个事件 · 含当前旅行者自己的记录")+'</p>'+(events.length?events.map(x=>eventHTML(x.event,x)).join(""):'<div class="empty">近期保留的日志中尚无生活亮点，推进模拟后再看看。也可切换全部动态。</div>');
+ const host=$("recent");if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}
+ for(const [id,mode] of [["feedHighlights","highlights"],["feedAll","all"]]){$(id).classList.toggle("active",feedMode===mode);$(id).setAttribute("aria-pressed",String(feedMode===mode))}
+}
+$("feedHighlights").onclick=()=>{feedMode="highlights";renderLifeFeed()};
+$("feedAll").onclick=()=>{feedMode="all";renderLifeFeed()};
+$("openJournal").onclick=()=>{journalFilter=feedMode;journalResident="all";setTab("journal")};
+function renderLifeJournal(){
+ const host=$("content");
+ if(!document.getElementById("lifeJournal")){
+  host.innerHTML='<section id="lifeJournal"><h3 style="margin:0">生活动态日志</h3><div class="life-journal-tools" role="group" aria-label="日志分类">'+Object.entries(LIFE_FILTERS).map(([id,label])=>'<button data-life-filter="'+id+'" aria-pressed="false">'+label+'</button>').join("")+'</div><div class="life-journal-tools"><label for="journalResident">按居民筛选</label><select id="journalResident"></select></div><p id="lifeCount" class="feed-note"></p><div class="journal" id="lifeRows"></div><p class="tiny">只显示最近保留的最多100条真实事件；记录轮转后不代表过去未发生。我的记录仅当前旅行者可见。</p></section>';
+  host.querySelectorAll("[data-life-filter]").forEach(b=>b.onclick=()=>{journalFilter=b.dataset.lifeFilter;renderLifeJournal()});
+  $("journalResident").onchange=e=>{journalResident=e.target.value;renderLifeJournal()};
+  $("lifeRows").onclick=e=>{const b=e.target.closest("[data-event-observe]");if(b)observeResident(b.dataset.eventObserve)};
+ }
+ const select=$("journalResident"),ids=W.npcs.map(n=>n.id);
+ if(journalResident!=="all"&&!ids.includes(journalResident))journalResident="all";
+ const options='<option value="all">所有居民</option>'+W.npcs.map(n=>'<option value="'+esc(n.id)+'">'+esc(n.name)+'</option>').join("");
+ if(select.renderedHTML!==options&&document.activeElement!==select){select.renderedHTML=options;select.innerHTML=options;}
+ if(select.value!==journalResident)select.value=journalResident;
+ for(const b of host.querySelectorAll("[data-life-filter]")){const active=b.dataset.lifeFilter===journalFilter;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active))}
+ const hits=lifeEventFeed(W,worldMode==="public",journalFilter,journalResident),rows=$("lifeRows");
+ const desc=(worldMode==="public"?"共享小镇":"个人小镇")+" · 匹配 "+hits.length+" / "+W.events.length+" 条保留记录";
+ if($("lifeCount").textContent!==desc)$("lifeCount").textContent=desc;
+ const markup=hits.length?hits.map(x=>eventHTML(x.event,x,true)).join(""):'<div class="empty">当前保留的日志中没有匹配记录。尝试「全部」或选择其他居民。</div>';
+ if(rows.renderedHTML!==markup){
+  // Keep controls and current scroll; don't remove a focused action during automatic polling.
+  if(rows.contains(document.activeElement))return;
+  const scroll=rows.scrollTop;rows.renderedHTML=markup;rows.innerHTML=markup;rows.scrollTop=scroll;
+ }
 }
 
 function economyNear(place){const p=sites[place];return !playerTraveling()&&Math.abs(W.player.x-p.x)+Math.abs(W.player.y-p.y)<=3}
@@ -334,7 +372,7 @@ function marketOverviewHTML(w){
  const people=w.npcs.map(n=>'<button data-market-npc="'+esc(n.id)+'" class="market-wallet"><span>'+esc(n.name)+' · '+esc(n.role)+'</span><b>'+residentMarketView(n).coins+' 星币</b></button>').join("");
  return '<div class="market-overview"><span class="eyebrow">居民专用 · '+(worldMode==="public"?"公共小镇":"个人小镇")+'</span><h3>小镇经济总览</h3><p>当前存量 · 不包含任何旅人的钱包或背包</p><div class="market-grid">'+stat("居民钱包总额",view.now.coins,"星币")+stat("星莓原料存量",view.now.berries,"份")+stat("面包库存",view.now.bread,"份")+'</div></div>'+history+'<h3>居民钱包</h3><div class="market-people">'+people+'</div><p class="tiny">账本保留最近7个游戏日，最近12笔实际事件；统计为完整记录期内累计，不依赖近期日志。</p>';
 }
-function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
+function renderPanel(){if(!W)return;if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}if(tab==="journal"){renderLifeJournal();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0;let html="";
 if(tab==="people"){
 html='<div class="profession-overview">今日职业活动 <b>'+W.npcs.filter(a=>professionView(W,a).complete).length+' / '+W.npcs.length+' 位居民已完成</b></div><div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+(/(?:雨天|雪天) ·/.test(a.goal||"")?' · 天气调整':'')+(a.recovery?' · 休整':'')+(professionView(W,a).complete?' · ✓ 职业活动':'')+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
 html+='<div class="profile"><div class="row"><h3>'+esc(n.name)+'</h3><span class="pill">'+(isNear(n)?"附近 · 可交谈":"距离较远")+'</span></div><p>'+esc(n.personality)+'</p><div class="meter">心情<div class="bar mood"><i style="width:'+n.mood+'%"></i></div>'+n.mood+'</div><div class="meter">体力<div class="bar"><i style="width:'+n.energy+'%"></i></div>'+n.energy+'</div>'+(n.recovery?'<div class="recovery-status"><b>☕ 自主休整</b><span>'+esc(sites[n.recovery.place]?.name||'休息点')+' · '+(n.destination?'正在前往':'正在恢复')+' · 体力 '+n.energy+'/60</span><small>实际抵达后恢复体力，达到 60 才继续原有生活。</small></div>':'')+'<p class="tiny">当前目标：'+esc(n.goal)+'<br>与你的好感度：'+(n.relationships.player||0)+' ｜ 记忆 '+n.memory.length+' 条</p>'+professionHTML(W,n)+residentMarketHTML(W,n)+diaryHTML(n)+agendaHTML(W,n)+'<div class="actions"><button id="go">走到 '+esc(n.name)+' 身边</button><button data-observe-npc="'+esc(n.id)+'" aria-pressed="'+String(mapView==="resident"&&observedNPC===n.id)+'">'+(mapView==="resident"&&observedNPC===n.id?"结束观察":"观察居民")+'</button>';
@@ -451,7 +489,7 @@ function startAuto({explicit=false}={}){
 $("sync").onclick=getState;
 async function switchWorld(next){
  if(next===worldMode||busy||keyPosition)return;
- releaseKeys();stopAuto();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ releaseKeys();stopAuto();journalResident="all";worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;selectedVisitor=null;worldMode=next;mode="rule";W=null;draft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  await getState();startAuto();pollPresence();
 }
 $("worldPublic").onclick=()=>switchWorld("public");

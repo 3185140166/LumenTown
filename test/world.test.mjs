@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,residentObservation,mapRoute,mapPassable,visualTravel,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -1889,4 +1889,46 @@ test("label sorting is deterministic and uses CSS-pixel gaps at narrow map sizes
  const first=nav.readableMapLabels(labels,170,80);
  assert.deepEqual([...first],["a","d"]);assert.deepEqual([...nav.readableMapLabels(labels.slice().reverse(),170,80)],["a","d"]);
  assert.ok(nav.readableMapLabels(labels,220,80).includes("outside"));
+});
+
+test("life highlights surface completed events buried under travel in a natural two-day rule simulation",()=>{
+ const w=initialWorld(),nav=navigationFixture();
+ for(let i=0;i<96;i++){
+  advanceLife(w,Date.now());
+  if(i===47||i===95){
+   const highlights=nav.lifeEventFeed(w,false,"highlights"),all=nav.lifeEventFeed(w,false,"all");
+   assert.ok(highlights.length>0);assert.equal(all.length,w.events.length);
+   assert.ok(all.slice(0,3).every(x=>x.category==="travel"));
+   assert.ok(highlights.slice(0,3).every(x=>x.highlight&&x.category!=="travel"));
+   assert.ok(highlights.every(x=>w.events.some(e=>e===x.event)));
+   assert.ok(highlights.some(x=>x.category==="social"||x.category==="activity"));
+  }
+ }
+});
+test("life journal separates purchase intent and completion and filters both participants by IDs, not names",()=>{
+ const nav=navigationFixture(),events=[
+  {id:1,at:100,kind:"npcMarket",eventType:"shoppingIntent",npcId:"hui",text:"planned"},
+  {id:2,at:130,kind:"npcMarket",eventType:"shoppingCancelled",npcId:"hui",text:"cancelled"},
+  {id:3,at:140,kind:"npcMarket",eventType:"npcTrade",buyerId:"hui",sellerId:"mi",text:"actual"},
+  {id:4,at:150,kind:"npcMarket",eventType:"npcSupply",buyerId:"mi",sellerId:"qing",text:"actual"},
+  {id:5,at:150,kind:"social",sessionId:"c5",dialogue:[{id:"bai"},{id:"cheng"}]},
+  {id:6,at:180,kind:"rule",text:"蜜芽 实际成交（未结构化）"}
+ ],w={events};
+ const get=(filter,resident="all")=>[...nav.lifeEventFeed(w,true,filter,resident)].map(x=>x.event.id);
+ assert.deepEqual(get("highlights"),[5,4,3]);assert.deepEqual(get("market","mi"),[4,3]);assert.deepEqual(get("market","qing"),[4]);assert.deepEqual(get("plans","hui"),[2,1]);assert.deepEqual(get("social","cheng"),[5]);assert.deepEqual(get("all"),[6,5,4,3,2,1]);
+ assert.equal(nav.classifyLifeEvent(events[0],true).highlight,false);assert.equal(nav.classifyLifeEvent(events[1],true).highlight,false);
+});
+test("life journal excludes private records from town highlights, and can display only own events in either world",()=>{
+ const nav=navigationFixture(),shared={id:99,at:140,kind:"daily",eventType:"aiCommissionOpened",npcId:"mi"};
+ const work={id:98,at:130,kind:"profession",eventType:"professionComplete",npcId:"mi"};
+ const one={id:1000000001,at:140,kind:"ai",eventType:"playerChat",text:"only1"};
+ const two={id:1000000002,at:140,kind:"quest",eventType:"questCompleted",text:"only2"};
+ for(const me of [one,two]){
+  const w={events:[work,shared,me]};
+  const feed=(filter)=>[...nav.lifeEventFeed(w,true,filter)].map(r=>r.event.id);
+  assert.deepEqual(feed("highlights"),[98]);assert.deepEqual(feed("mine"),[me.id]);assert.deepEqual(feed("all"),[me.id,99,98]);assert.deepEqual(feed("plans"),[99]);
+ }
+ const privateEvents={events:[work,shared,{...one,id:100},{...two,id:101}]};
+ assert.deepEqual([...nav.lifeEventFeed(privateEvents,false,"mine")].map(x=>x.event.id),[101,100]);
+ assert.deepEqual([...nav.lifeEventFeed(privateEvents,false,"highlights")].map(x=>x.event.id),[98]);
 });
