@@ -76,3 +76,13 @@ function hobbyView(w,n){
  const done=last&&spec.places.includes(last.place)&&Number.isSafeInteger(last.at)&&Number.isSafeInteger(last.eventId)&&last.eventId>0?{place:last.place,at:last.at,eventId:last.eventId}:null;
  return {...spec,active:t&&spec.places.includes(t.place)?{place:t.place,phase:t.phase,eventId:t.eventId}:null,last:done};
 }
+
+// A brief focus window protects the final actual 30-minute block of a
+// pending career aspiration, not invitations, player chat or ongoing sessions.
+function professionFocusEligible(w,n){
+ if(!n||!professionAt(n,professionSpec(n)))return false;
+ const g=residentAspiration(w,n),v=professionView(w,n);
+ return g?.kind==="craft"&&!g.complete&&!g.expired&&g.progress.length===0&&Math.floor(w.minute/1440)===Math.floor(g.startedAt/1440)+1&&v.minutes===30&&n.energy>=40&&residentSatiety(n)>25&&residentSocialLevel(n)>35;
+}
+
+function professionFocus(w,n){return n?.professionFocusAt===w.minute&&professionFocusEligible(w,n)}

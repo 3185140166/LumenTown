@@ -542,6 +542,7 @@ const SOCIAL_COOLDOWN=3, TOPIC_COOLDOWN=12, INVITE_TURNS=3, INVITE_MS=25000;
 function pairKey(a,b){return [a,b].sort().join("|")}
 function canTalk(n){return n&&!n.recovery&&n.action!=="rest"&&n.arrivalAction!=="rest"&&n.energy>=RECOVERY_START}
 function eligiblePair(a,b){return canTalk(a)&&canTalk(b)&&distance(a,b)<=2}
+function canStartConversation(w,a,b){return eligiblePair(a,b)&&!professionFocus(w,a)&&!professionFocus(w,b)}
 function topicAvailable(history,key,turn){return !Number.isFinite(history?.topics?.[key])||turn-history.topics[key]>=TOPIC_COOLDOWN}
 function socialTopic(w,a,b,key){
  const history=w.socialHistory?.[key],climate=climateAt(w.minute);
@@ -563,11 +564,11 @@ function socialTopic(w,a,b,key){
  }
  return topicAvailable(history,"daily",w.turn)?{key:"daily",label:"聊聊今天的生活",evidenceIds:[]}:null;
 }
-function socialPairs(w,turn=w.turn){
+function socialPairs(w,turn=w.turn,includeFocused=false){
  const out=[],cooldowns=w.socialCooldowns||{};
  for(let i=0;i<w.npcs.length;i++)for(let j=i+1;j<w.npcs.length;j++){
   const a=w.npcs[i],b=w.npcs[j],key=pairKey(a.id,b.id),last=cooldowns[key]??-SOCIAL_COOLDOWN;
-  if(!eligiblePair(a,b)||turn-last<SOCIAL_COOLDOWN)continue;
+  if(!(includeFocused?eligiblePair(a,b):canStartConversation(w,a,b))||turn-last<SOCIAL_COOLDOWN)continue;
   const topic=socialTopic(w,a,b,key);if(topic)out.push({a,b,key,last,topic});
  }
  // One in three ticks uses strictly least-recent ordering for exploration.
@@ -646,7 +647,7 @@ function closeConversation(w,reason){
  }
 }
 function startConversation(w,pair,lines=null){
- const {a,b,key}=pair;let topic=pair.topic,origin="rule";
+ const {a,b,key}=pair;if(!canStartConversation(w,a,b))return false;let topic=pair.topic,origin="rule";
  if(lines&&topicAvailable(w.socialHistory?.[key],"daily",w.turn)){
   topic={key:"daily",label:"临场交流",evidenceIds:[]};origin="ai";
  }else lines=groundedOpening(topic,a,b);
@@ -654,8 +655,10 @@ function startConversation(w,pair,lines=null){
  const session={id:"social-"+w.turn+"-"+key,participants:[{id:a.id,name:a.name},{id:b.id,name:b.name}],topic,phase:"participating",openedTurn:w.turn,openedAt:w.minute,expiresTurn:w.turn+2,location:nearby||null,locationLabel:nearby?PLACES[nearby].name:"小镇街道",dialogue:[]};
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
+ return true;
 }
 function socialExchange(w,proposal,source){
+ if(w.focusDeferred&&w.focusDeferred.untilTurn<w.turn)delete w.focusDeferred;
  const active=w.conversation;
  const invite=w.socialInvitation;
  if(invite&&(invite.expiresTurn<w.turn||invite.expiresAt<=Date.now()||!invite.ids.every(id=>canTalk(w.npcs.find(n=>n.id===id)))))delete w.socialInvitation;
@@ -674,7 +677,7 @@ function socialExchange(w,proposal,source){
   let match=pairs.find(p=>p.key===meet.key&&distance(p.a,PLACES[meet.destination])<=2&&distance(p.b,PLACES[meet.destination])<=2);
   if(meet.origin==="ai"){
    const [a,b]=meet.ids.map(id=>w.npcs.find(n=>n.id===id)),k="aiMeeting:"+meet.topic;
-   match=eligiblePair(a,b)&&[a,b].every(n=>distance(n,PLACES[meet.destination])<=2)&&w.turn-(w.socialCooldowns?.[meet.key]??-SOCIAL_COOLDOWN)>=SOCIAL_COOLDOWN&&topicAvailable(w.socialHistory?.[meet.key],k,w.turn)?
+   match=canStartConversation(w,a,b)&&[a,b].every(n=>distance(n,PLACES[meet.destination])<=2)&&w.turn-(w.socialCooldowns?.[meet.key]??-SOCIAL_COOLDOWN)>=SOCIAL_COOLDOWN&&topicAvailable(w.socialHistory?.[meet.key],k,w.turn)?
     {a,b,key:meet.key,topic:{key:k,label:AI_MEETING_TOPICS[meet.topic],meetingTopic:meet.topic,evidenceIds:[]}}:null;
   }
   if(match){
@@ -693,7 +696,7 @@ function socialExchange(w,proposal,source){
   const [a,b]=lines.map(l=>w.npcs.find(n=>n.id===l.id)),last=w.socialCooldowns?.[key]??-SOCIAL_COOLDOWN;
   // An unspoken model proposal becomes only a short-lived approach intent.
   // No stale text, no teleporting, no forcing paths across the map.
-  if(canTalk(a)&&canTalk(b)&&distance(a,b)>2&&distance(a,b)<=6&&w.turn-last>=SOCIAL_COOLDOWN){
+  if(canTalk(a)&&canTalk(b)&&!professionFocus(w,a)&&!professionFocus(w,b)&&distance(a,b)>2&&distance(a,b)<=6&&w.turn-last>=SOCIAL_COOLDOWN){
    w.socialInvitation={ids:[a.id,b.id],names:[a.name,b.name],phase:"walkingOver",expiresTurn:w.turn+INVITE_TURNS,expiresAt:Date.now()+INVITE_MS};
   }
  }
@@ -701,7 +704,12 @@ function socialExchange(w,proposal,source){
   const key=pairKey(...w.socialInvitation.ids),match=pairs.find(p=>p.key===key);
   if(match){startConversation(w,match);return}
  }
+ // A momentary focus deferral is neither a reservation nor an invitation: it
+ // never moves residents, and is dropped if they are no longer really close.
+ const deferred=w.focusDeferred;delete w.focusDeferred;
+ if(deferred?.untilTurn===w.turn){const match=pairs.find(p=>p.key===deferred.key);if(match){startConversation(w,match);return}}
  if(pairs.length)startConversation(w,pairs[0]);
+ else{const focusPair=socialPairs(w,w.turn,true).find(p=>professionFocus(w,p.a)||professionFocus(w,p.b));if(focusPair)w.focusDeferred={key:focusPair.key,untilTurn:w.turn+1};}
 }
 // A short reciprocal greeting uses only real proximity. It is deliberately
 // not a full conversation, never changes relationship scores or interrupts jobs.
@@ -1046,7 +1054,8 @@ function hobbyTick(w,wasAt,previousMinute){
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
-socialExchange(w,exchange,source);neighborGreeting(w);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
+ socialExchange(w,exchange,source);neighborGreeting(w);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");

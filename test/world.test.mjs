@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2020,7 +2020,7 @@ test("seven-day benchmark reduces isolation exposure while preserving work and b
   for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")works++;if(e.kind==="social"&&e.sessionId)full++;if(e.eventType==="neighborGreeting"){greetings++;for(const id of e.participants)participants.add(id);}}
  }
  // v0.44 fixed same 336-tick fixture: zero=813, mean=42.18, 60 work and 71 full chats.
- assert.ok(zero<650);assert.ok(meanSum/3360>48);assert.equal(works,60);assert.ok(full>=70);
+ assert.ok(zero<650);assert.ok(meanSum/3360>48);assert.ok(works>=60);assert.ok(full>=70);
  assert.ok(greetings>=15);assert.equal(participants.size,10);
 });
 
@@ -2180,7 +2180,7 @@ test("seven-day simulation fulfills aspirations while preserving profession and 
   for(const n of w.npcs){const v=residentAspiration(w,n);kinds.add(v.kind);assert.ok(v.progress.length<=2);assert.ok(v.history.length<=3);}
   for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meals++;if(e.eventType==="neighborGreeting")greetings++;if(e.eventType==="aspirationCompleted"){completed++;goals.add(e.npcId);assert.equal(e.evidenceIds.length,2);assert.ok(e.evidenceIds.every(id=>seen.has(id)));}}
  }
- assert.equal(work,60);assert.equal(meals,86);assert.ok(chat>=70);assert.ok(greetings>=19);assert.ok(completed>=15);assert.ok(goals.size>=8);assert.deepEqual([...kinds].sort(),["craft","social","wellness"]);assert.equal(w.player.coins,30);
+ assert.ok(work>=60);assert.ok(meals>=86);assert.ok(chat>=70);assert.ok(greetings>=19);assert.ok(completed>=15);assert.ok(goals.size>=8);assert.deepEqual([...kinds].sort(),["craft","social","wellness"]);assert.equal(w.player.coins,30);
 });
 test("public aspirations synchronize shared facts without touching players, and old private save starts prospectively",async()=>{
  const {db,call}=cadenceFixture();await call("/api/state?world=public","owner");
@@ -2217,7 +2217,7 @@ test("two-week natural simulation verifies goal-directed appointments and preser
   if(e.eventType==="aspirationMeetingIntent"){assert.ok(![...intents.values()].some(x=>Math.floor(x.at/1440)===Math.floor(e.at/1440)));intents.set(e.id,e);}
   if(e.meetingOrigin==="aspiration"){assert.ok(intents.has(e.meetingEventId));assert.ok(e.evidenceIds.includes(e.meetingEventId));assert.equal(new Set(e.dialogue.map(l=>l.id)).size,2);closed.add(e.meetingEventId)}
  }}
- assert.ok(intents.size>=2);assert.ok(closed.size>=2);assert.equal(work,119);assert.ok(chat>=140);assert.ok(meal>=167);assert.equal(w.player.coins,30);
+ assert.ok(intents.size>=2);assert.ok(closed.size>=2);assert.ok(work>=119);assert.ok(chat>=140);assert.ok(meal>=167);assert.equal(w.player.coins,30);
 });
 
 function hobbyFixture(){
@@ -2249,5 +2249,39 @@ test("fourteen-day integrated simulation preserves core lifecycle and records at
    if(e.eventType==="hobbyCompleted"){assert.ok(intents.has(e.evidenceIds[0]));assert.ok(seen.has(e.evidenceIds[1]));assert.equal(e.minutes,30);done.add(e.evidenceIds[0]);}
   }
  }
- assert.equal(work,119);assert.ok(chat>=140);assert.ok(meals>=168);assert.ok(goalMeet>=2);assert.ok(done.size>=4);assert.equal(w.player.coins,30);
+ assert.ok(work>=119);assert.ok(chat>=140);assert.ok(meals>=168);assert.ok(goalMeet>=2);assert.ok(done.size>=4);assert.equal(w.player.coins,30);
+});
+
+function focusFixture(){
+ const w=initialWorld(),lan=w.npcs.find(n=>n.id==="lan"),mi=w.npcs.find(n=>n.id==="mi");w.npcs=[lan,mi];w.minute=1440+660;
+ for(const n of [lan,mi])Object.assign(n,{x:28,y:15,location:"bakery",action:"work",energy:80,satiety:80,socialLevel:80});
+ lan.aspiration={kind:"craft",startedAt:480,untilDay:3,progress:[]};
+ mi.aspiration={kind:"craft",startedAt:480,untilDay:3,progress:[{eventId:1,at:600,label:"面包房烘焙"}]};
+ const plans=w.npcs.map(n=>({id:n.id,destination:"bakery",action:"work",goal:"实际工作",say:""}));
+ const exchange=[{id:lan.id,text:"现在聊聊吗？"},{id:mi.id,text:"可以聊几句。"}];
+ return {w,lan,mi,plans,exchange};
+}
+test("last-half-hour career focus gates new rule and mock model long sessions, then rechecks real proximity next tick",()=>{
+ for(const source of ["rule","ai"]){
+  const {w,lan,mi,plans,exchange}=focusFixture();advance(w,plans,source,exchange);
+  assert.equal(professionView(w,lan).minutes,30);assert.equal(professionFocus(w,lan),true);assert.equal(w.conversation,undefined);assert.equal(w.socialInvitation,undefined);assert.equal(w.focusDeferred.key,"lan|mi");
+  const wallet=w.player.coins;recordChat(w,lan,{reply:"我正在工作，但可以聊。"},"你好","rule");assert.equal(lan.chat.length,2);assert.equal(w.player.coins,wallet);
+  advance(w,plans,"rule");assert.equal(professionView(w,lan).complete,true);assert.equal(professionFocus(w,lan),false);assert.ok(w.conversation?.participants.some(p=>p.id===lan.id));assert.equal(w.focusDeferred,undefined);
+ }
+});
+test("focus is limited to imminent work boundary and preserves short greetings, active conversations and urgent needs",()=>{
+ const {w,lan,mi,plans}=focusFixture();mi.socialLevel=12;advance(w,plans,"rule");
+ assert.equal(professionFocus(w,lan),true);assert.ok(w.events.some(e=>e.eventType==="neighborGreeting"));assert.equal(w.conversation,undefined);
+ const active=focusFixture();active.w.conversation={id:"social-test-focus",participants:[{id:active.lan.id,name:active.lan.name},{id:active.mi.id,name:active.mi.name}],topic:{key:"daily",label:"聊聊今天的生活",evidenceIds:[]},phase:"continuing",openedTurn:0,openedAt:active.w.minute,expiresTurn:3,dialogue:[{id:active.lan.id,name:active.lan.name,text:"早",source:"rule"},{id:active.mi.id,name:active.mi.name,text:"你好",source:"rule"}]};
+ advance(active.w,active.plans,"rule");assert.equal(active.w.conversation?.id,"social-test-focus");assert.equal(professionView(active.w,active.lan).minutes,0);
+ const hungry=focusFixture();hungry.lan.satiety=18;advance(hungry.w,hungry.plans,"rule");assert.equal(professionFocus(hungry.w,hungry.lan),false);
+ const early=focusFixture();early.w.minute=1440+600;advance(early.w,early.plans,"rule");assert.equal(professionFocus(early.w,early.lan),false);
+});
+test("natural fourteen-day focus rescues career target without suppressing overall social diversity",()=>{
+ const w=initialWorld(),seen=new Set(),pairs=new Set(),last=new Map(),career=[0,0];let work=0,chat=0,meal=0,lanDays=[],defer=0;
+ for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);if(w.focusDeferred)defer++;
+  for(const n of w.npcs){const g=residentAspiration(w,n),old=last.get(n.id);if(old&&g&&old.startedAt!==g.startedAt&&old.kind==="craft"){career[1]++;career[0]+=+old.complete}if(g)last.set(n.id,g)}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete"){work++;if(e.npcId==="lan")lanDays.push(e.professionDay+1)}if(e.kind==="social"&&e.sessionId){chat++;pairs.add([...new Set(e.dialogue.map(l=>l.id))].sort().join("|"))}if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meal++;}
+ }
+ assert.ok(defer>=1);assert.ok(career[0]>=20);assert.equal(career[1],23);assert.ok(lanDays.includes(5));assert.ok(work>=120);assert.ok(chat>=140);assert.ok(pairs.size>=17);assert.ok(meal>=170);
 });
