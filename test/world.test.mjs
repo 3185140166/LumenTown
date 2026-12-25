@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1799,7 +1799,7 @@ test("economic ledger records actual day deltas and verifies conservation indepe
  const w=initialWorld();assert.deepEqual(npcLedgerView(w),{now:{coins:0,berries:0,bread:0},days:[],currentDay:0});
  for(let i=0;i<16;i++)advanceLife(w,1000+i*7000);
  const view=npcLedgerView(w),d=view.days[0];assert.equal(d.from,480);assert.ok(d.partial);assert.ok(d.balanced);
- assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDelivered:2,berriesUsed:2,breadBaked:5,breadEaten:3,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0});
+ assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDelivered:2,berriesUsed:2,breadBaked:5,breadEaten:3,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0});
  assert.deepEqual(view.now,{coins:28,berries:2,bread:2});assert.ok(d.records.some(r=>r.type==="npcBatch"&&r.id===75));assert.equal(d.records.length,12);
  w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.deepEqual(npcLedgerView(restored),view);restored.player.coins=999;restored.player.inventory={starberry:20,honeyBread:20};assert.deepEqual(npcLedgerView(restored),view);
 });
@@ -2465,4 +2465,57 @@ test("natural postal career succeeds and creates real economic access without sa
   for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="postalStop")receipts.set(e.id,e);if(e.eventType==="professionComplete"){work++;if(e.npcId==="post"){postWork++;wages+=e.npcWage;assert.equal(e.evidenceIds.length,2);const a=e.evidenceIds.map(id=>receipts.get(id));assert.ok(a.every(r=>r?.professionDay===e.professionDay));assert.notEqual(a[0].placeId,a[1].placeId);}}if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="neighborGreeting")allGreetings++;if(e.eventType==="npcTrade")paid++;}
  }
  assert.equal(postWork,13);assert.equal(wages,52);assert.ok(postZero<=1&&zero<=386);assert.ok(chat>=140&&work>=133&&paid>=45);assert.ok(allGreetings>=35&&socZero<=1151);assert.ok(residentMarketView(w.npcs.find(n=>n.id==="post")).coins>0);assert.equal(w.player.coins,30);
+});
+
+
+function cafeSupplyFixture(stock=5){
+ const w=initialWorld(),carrier=w.npcs.find(n=>n.id==="lan"),seller=w.npcs.find(n=>n.id==="mi"),buyer=w.npcs.find(n=>n.id==="cheng");
+ w.minute=690;w.npcs=[carrier,seller,buyer];
+ Object.assign(carrier,{x:28,y:15,location:"bakery",action:"work",energy:80});
+ Object.assign(seller,{x:28,y:15,location:"bakery",action:"socialize",energy:90,satiety:90,residentMarket:{coins:9,bread:stock}});
+ Object.assign(buyer,{x:19,y:7,location:"cafe",action:"socialize",energy:70,satiety:20,residentMarket:{coins:3}});
+ const plans=[{id:carrier.id,destination:"bakery",action:"work",goal:"备餐"},{id:seller.id,destination:"bakery",action:"socialize",goal:"休闲"},{id:buyer.id,destination:"cafe",action:"socialize",goal:"休闲"}];
+ return {w,carrier,seller,buyer,plans};
+}
+
+test("cafe consignment moves actual stock once, never sells in transit, and only pays after real arrival",()=>{
+ const {w,carrier,seller,buyer,plans}=cafeSupplyFixture();
+ advance(w,plans,"rule");const load=w.events.find(e=>e.eventType==="cafeDispatch");
+ assert.ok(load);assert.equal(cafeStockView(w).transit,1);assert.equal(residentMarketView(seller).bread,4);
+ assert.equal(npcLedgerView(w).now.bread,5);assert.ok(npcLedgerView(w).days[0].balanced);
+ cafeSupplyTick(w);assert.equal(w.events.filter(e=>e.eventType==="cafeDispatch").length,1);
+ w.minute+=30;Object.assign(carrier,{x:23,y:15,destination:"cafe",action:"walk"});
+ const before=buyer.satiety;cafeSupplyTick(w);assert.equal(cafeStockView(w).transit,1);assert.equal(buyer.satiety,before);
+ w.minute+=90;Object.assign(carrier,{location:"cafe",action:"socialize",x:19,y:7});delete carrier.destination;cafeSupplyTick(w);
+ const sale=w.events.find(e=>e.eventType==="npcTrade"&&e.placeId==="cafe");
+ assert.ok(sale);assert.equal(sale.evidenceIds[0],load.id);assert.equal(sale.evidenceIds.length,2);
+ assert.equal(buyer.satiety,before+40);assert.equal(residentMarketView(buyer).coins,0);assert.equal(residentMarketView(seller).coins,12);
+ assert.equal(npcLedgerView(w).now.bread,4);assert.equal(npcLedgerView(w).now.coins,12);
+ assert.equal(cafeStockView(w).cafe,0);assert.equal(cafeStockView(w).transit,0);assert.equal(npcLedgerView(w).days[0].stats.cafeSaleCount,1);assert.ok(npcLedgerView(w).days[0].balanced);
+ assert.equal(ruleReply(w,buyer,"你饿不饿").evidenceIds[0],sale.id);assert.equal(w.player.coins,30);
+});
+
+test("diverted café parcel persists until actual return to bakery, and reserve prevents shipment",()=>{
+ let {w,carrier,seller,plans}=cafeSupplyFixture();advance(w,plans,"rule");
+ w.minute+=30;Object.assign(carrier,{x:23,y:15,destination:"library",action:"walk"});cafeSupplyTick(w);assert.equal(cafeStockView(w).transit,1);
+ w=JSON.parse(JSON.stringify(w));carrier=w.npcs.find(n=>n.id==="lan");seller=w.npcs.find(n=>n.id==="mi");
+ w.minute+=30;Object.assign(carrier,{x:28,y:15,location:"bakery",action:"work"});delete carrier.destination;cafeSupplyTick(w);
+ assert.equal(cafeStockView(w).transit,0);assert.equal(residentMarketView(seller).bread,5);assert.equal(npcLedgerView(w).days[0].stats.cafeReturnCount,1);assert.ok(npcLedgerView(w).days[0].balanced);
+ const reserve=cafeSupplyFixture(3);advance(reserve.w,reserve.plans,"rule");assert.equal(cafeStockView(reserve.w).transit,0);assert.equal(residentMarketView(reserve.seller).bread,3);
+});
+
+test("natural two-week no-detour cafe network conserves inventory and preserves bakery trade",()=>{
+ const w=initialWorld(),seen=new Set();let zero=0,hungry=0,work=0,chat=0,dispatch=0,arrival=0,cafe=0,bakery=0;
+ const source=new Map();
+ for(let i=0;i<672;i++){advanceLife(w,1000+i*7000);for(const n of w.npcs){zero+=n.satiety===0;hungry+=n.satiety<=45;}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);source.set(e.id,e);
+   if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;
+   if(e.eventType==="cafeDispatch")dispatch++;
+   if(e.eventType==="cafeDelivery"){arrival++;assert.equal(source.get(e.evidenceIds[0])?.eventType,"cafeDispatch");}
+   if(e.eventType==="npcTrade"){if(e.placeId==="cafe"){cafe++;assert.equal(source.get(e.evidenceIds[1])?.eventType,"cafeDelivery");}else bakery++;}
+  }
+  assert.ok(npcLedgerView(w).days.every(d=>d.balanced));
+ }
+ assert.equal(dispatch,12);assert.equal(arrival,12);assert.equal(cafe,12);assert.equal(bakery,45);
+ assert.ok(zero<=210&&hungry<=1673&&work>=133&&chat>=140);assert.equal(w.player.coins,30);
 });

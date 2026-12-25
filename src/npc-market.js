@@ -13,9 +13,9 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDelivered","berriesUsed","breadBaked","breadEaten","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount"];
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDelivered","berriesUsed","breadBaked","breadEaten","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
 function npcMarketTotals(w){
- const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}return total;
+ const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w);total.bread+=branch.transit+branch.cafe;return total;
 }
 function npcLedgerView(w){
  const now=npcMarketTotals(w),currentDay=Math.floor(w.minute/1440),ledger=Array.isArray(w.npcLedger)?w.npcLedger:[];
@@ -34,7 +34,7 @@ function residentSatiety(n){return Number.isSafeInteger(n?.satiety)?Math.max(0,M
 function residentHungry(n){return residentSatiety(n)<=SATIETY_HUNGRY}
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
- return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread"].includes(m.source)?m:null};
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread"].includes(m.source)?m:null};
 }
 
 
@@ -46,4 +46,11 @@ function shareMealView(w,n){
  const nearby=!!(w?.player&&n&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3);
  const stationary=!!n&&!n.destination&&n.action!=="walk";
  return {satiety,held,served,nearby,stationary,gain:Math.min(100-satiety,SATIETY_BREAD_MEAL),eligible:!!n&&satiety<=SATIETY_HUNGRY&&!served&&nearby&&stationary&&held>0};
+}
+
+const NPC_CAFE_RESERVE=3;
+function cafeStockView(w){
+ const p=w?.cafeParcel;
+ const valid=p&&["transit","cafe"].includes(p.phase)&&Number.isSafeInteger(p.day)&&p.day>=0&&Number.isSafeInteger(p.loadedAt)&&Math.floor(p.loadedAt/1440)===p.day&&Number.isSafeInteger(p.loadEventId)&&p.loadEventId>0&&(p.phase==="transit"||Number.isSafeInteger(p.arrivalEventId)&&p.arrivalEventId>p.loadEventId);
+ return {transit:valid&&p.phase==="transit"?1:0,cafe:valid&&p.phase==="cafe"?1:0,parcel:valid?p:null};
 }

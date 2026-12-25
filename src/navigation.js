@@ -92,6 +92,9 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="neighborMeal")return make("activity","居民互助餐食",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);
  if(type==="recoveryStarted")return make("activity","开始休整");
+ if(type==="cafeDispatch")return make("market","实际装载 · 尚未送达",true);
+ if(type==="cafeDelivery")return make("market","咖啡馆实地供货",true);
+ if(type==="cafeReturn")return make("market","未送达货物归回",true);
  if(type==="npcTrade")return make("market","实际成交",true);
  if(type==="npcSupply")return make("market","实际供货",true);
  if(type==="npcBatch")return make("market","实际生产",true);

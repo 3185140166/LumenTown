@@ -128,3 +128,5 @@
 - **v0.57.0 面包坊自主餐食互助**：参考 [MineWorld](https://github.com/yuema137/MineWorld) 的实物供求与独立生活规则及 [Village Sim](https://github.com/AnelMusic/AI-Village-Simulation) 的饥饿和邻里互助。保留市场购买优先，以现有库存实现面包师自用及公益餐；14日饱腹为零的居民步数606→427，付费交易32、工作120、会话140不变；193项测试及浏览器自然事件验证通过。
 
 - **v0.58.0 实际邮路职业**：参考 [Neighborly](https://github.com/ShiJbey/neighborly) 的职业生命周期、[FSM-CitySim](https://github.com/NicolasCalafiore/FSM-CitySim) 的作息约束。依据14天自然仿真发现邮差固定工位无法完成连续工作，改为实际两个不同日程邮路站点各30分钟，原工资不变，真实工作0→13次，饱腹为零42→1，196项测试及浏览器验证。
+
+- **v0.59.0 咖啡馆顺路代运**：参考 [RTS Logistics](https://github.com/a913cb82/rts-logistics) 的实际仓储与在途库存、[Agora](https://github.com/nicolagheza/Agora) 的库存和需求约束。验证蓝团原有中午路线，不强制额外出行；保留实际面包坊、在途、咖啡馆库存的总量守恒。14天自然仿真原45笔面包坊交易不减，增加12笔咖啡馆交易；199测试及浏览器验证通过。

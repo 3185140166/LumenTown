@@ -829,7 +829,9 @@ function recordNPCMarket(w,e){
  }else if(e.eventType==="npcBatch"){
   s.berriesUsed+=e.inputQty;s.breadBaked+=e.outputQty;s.batchCount++;
  }else if(e.eventType==="npcTrade"){
-  s.breadRevenue+=e.price;s.breadEaten++;s.saleCount++;
+  s.breadRevenue+=e.price;s.breadEaten++;s.saleCount++;if(e.placeId==="cafe")s.cafeSaleCount=(s.cafeSaleCount||0)+1;
+ }else if(["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType)){
+  const k=e.eventType==="cafeDispatch"?"cafeDispatchCount":e.eventType==="cafeDelivery"?"cafeDeliveryCount":"cafeReturnCount";s[k]=(s[k]||0)+1;
  }else if(e.eventType==="bakerySelfMeal"||e.eventType==="neighborMeal"){
   s.breadEaten++;const key=e.eventType==="bakerySelfMeal"?"selfMealCount":"communityMealCount";s[key]=(s[key]||0)+1;
  }else return;
@@ -944,6 +946,53 @@ function bakeryCommunityMeal(w,seller,shop,atBakery){
  const e=event(w,"meal",seller.name+" 在面包房分享一份公益蜜果面包给"+recipient.name+"，对方实际用餐，饱腹 +"+(recipient.satiety-hungry)+"；双方好感 +2（上限100）。");
  Object.assign(e,{eventType:"neighborMeal",npcId:recipient.id,donorId:seller.id,placeId:"bakery",itemId:"honeyBread",satietyGained:recipient.satiety-hungry,mealDay:day});
  recipient.lastMeal={source:"neighborBread",at:w.minute,eventId:e.id,gained:e.satietyGained};recordNPCMarket(w,e);remember(recipient,e);remember(seller,e);
+}
+
+function depotAt(n,id){
+ const p=PLACES[id];return !!n&&!n.destination&&n.location===id&&n.x===p.x&&n.y===p.y;
+}
+// One bakery-owned loaf follows Lan's existing noon route; never changes a
+// resident's plans. It remains in transit until an actual depot arrival.
+function cafeSupplyTick(w){
+ const carrier=w.npcs.find(n=>n.id==="lan"),seller=w.npcs.find(n=>n.id==="mi"),day=Math.floor(w.minute/1440);
+ if(!carrier||!seller)return;
+ let parcel=cafeStockView(w).parcel;
+ if(parcel?.phase==="transit"){
+  if(!depotAt(carrier,"bakery"))parcel.departed=true;
+  if(depotAt(carrier,"cafe")){
+   const e=event(w,"npcMarket",carrier.name+" 实际抵达云朵咖啡馆，卸下代运蜜果面包 ×1。");
+   Object.assign(e,{eventType:"cafeDelivery",npcId:carrier.id,placeId:"cafe",itemId:"honeyBread",evidenceIds:[parcel.loadEventId]});
+   w.cafeParcel={...parcel,phase:"cafe",arrivedAt:w.minute,arrivalEventId:e.id};recordNPCMarket(w,e);remember(carrier,e);remember(seller,e);
+  }else if(depotAt(carrier,"bakery")&&(parcel.departed||day>parcel.day)&&residentMarketView(seller).bread<NPC_BREAD_CAP){
+   const shop=residentMarketView(seller);seller.residentMarket={...shop,bread:shop.bread+1};
+   const e=event(w,"npcMarket",carrier.name+" 实际返回蜜糖面包坊，将未送达的蜜果面包 ×1 归回库存。");
+   Object.assign(e,{eventType:"cafeReturn",npcId:carrier.id,placeId:"bakery",itemId:"honeyBread",evidenceIds:[parcel.loadEventId]});
+   delete w.cafeParcel;recordNPCMarket(w,e);remember(carrier,e);
+  }
+ }
+ parcel=cafeStockView(w).parcel;
+ if(parcel?.phase==="cafe"){
+  const shop=residentMarketView(seller);
+  const buyer=shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE?null:w.npcs.filter(n=>n!==seller&&depotAt(n,"cafe")&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&residentHungry(n)&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
+   .sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];
+  if(buyer){
+   const purse=residentMarketView(buyer),energy=buyer.energy,before=residentSatiety(buyer);
+   buyer.energy=bound(energy+NPC_BREAD_ENERGY,0,100);buyer.satiety=bound(before+SATIETY_BREAD_MEAL,0,100);
+   const e=event(w,"npcMarket",buyer.name+" 在云朵咖啡馆购买并食用蜜果面包 ×1（蓝团顺路送达），向蜜芽支付 "+NPC_BREAD_PRICE+" 星币，饱腹 +"+(buyer.satiety-before)+"。");
+   Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"cafe",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-energy,satietyGained:buyer.satiety-before,evidenceIds:[parcel.loadEventId,parcel.arrivalEventId]});
+   buyer.lastMeal={source:"cafeBread",at:w.minute,eventId:e.id,gained:e.satietyGained};
+   buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,lastTradeEventId:e.id};
+   delete w.cafeParcel;recordNPCMarket(w,e);remember(buyer,e);remember(seller,e);
+  }
+ }
+ // Noon is the normal bakery-to-cafe shift, not an invented trip.
+ if(cafeStockView(w).parcel||w.lastCafeDispatchDay===day||w.minute%1440!==720||!depotAt(carrier,"bakery")||carrier.recovery||carrier.energy<35)return;
+ const shop=residentMarketView(seller),routine=rulesDecisions(w).find(d=>d.id===carrier.id),path=pathTo(carrier,PLACES.cafe);
+ if(shop.bread<=NPC_CAFE_RESERVE||routine?.destination!=="cafe"||!freePlan(routine)||!path?.length||path.length>20||remainingBlock(w,carrier)<Math.ceil(path.length/NPC_STEP_TILES)+1)return;
+ seller.residentMarket={...shop,bread:shop.bread-1};
+ const e=event(w,"npcMarket",carrier.name+" 在蜜糖面包坊领取一份代售蜜果面包，计划随原有日程带往咖啡馆（尚未抵达）。");
+ Object.assign(e,{eventType:"cafeDispatch",npcId:carrier.id,placeId:"bakery",itemId:"honeyBread"});
+ w.cafeParcel={day,loadedAt:w.minute,loadEventId:e.id,phase:"transit",departed:false};w.lastCafeDispatchDay=day;recordNPCMarket(w,e);remember(carrier,e);remember(seller,e);
 }
 function residentMarketTick(w){
  const bakery=PLACES.bakery,day=Math.floor(w.minute/1440),seller=w.npcs.find(n=>n.id==="mi");
@@ -1128,7 +1177,7 @@ function hobbyTick(w,wasAt,previousMinute){
 }
 function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute,wasPostalPlace);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
- residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
+ residentSupplyTick(w);residentMarketTick(w);cafeSupplyTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  socialExchange(w,exchange,source);neighborGreeting(w);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
@@ -1248,7 +1297,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
   const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
