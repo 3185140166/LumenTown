@@ -109,17 +109,17 @@ async function savePublicPlayer(db,uid,rev,p){
 // The two save rows must change together. D1 batch executes in a single
 // SQLite transaction. The guarded personal write first checks BOTH revisions;
 // the shared write checks a unique, private transaction nonce written by it.
-// A competing request cannot charge a second inventory without a meal, or
-// consume shared hunger without a real contribution. No migration is needed.
-async function sharePublicMeal(env,uid,body,row,p){
+// A competing request cannot debit inventory without a meal, recover
+// shared needs twice, or write an unmatched private exchange. No migration is needed.
+async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
- const receipt=shareMealAction(w,body,row.world);
- const personal={...extractPersonal(w),mealCommit:crypto.randomUUID()};
+ const receipt=body.type==="shareMeal"?shareMealAction(w,body,row.world):travelerCompanyAction(w,body,row.world);
+ const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
   db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?)").bind(JSON.stringify(personal),now,uid,p.revision,row.revision),
-  db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND json_extract(state_json,'$.mealCommit')=?)").bind(JSON.stringify(row.world),row.revision,uid,p.revision+1,personal.mealCommit)
+  db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND json_extract(state_json,'$.supportCommit')=?)").bind(JSON.stringify(row.world),row.revision,uid,p.revision+1,personal.supportCommit)
  ]);
  if(writes.some(r=>r.meta.changes!==1))throw Object.assign(Error("小镇刚刚变化，请重新同步。"),{status:409});
  return publicResponse(env,uid,{receipt});
@@ -129,7 +129,7 @@ async function publicAction(env,uid,body){
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
- if(type==="shareMeal")return sharePublicMeal(env,uid,body,row,p);
+ if(type==="shareMeal"||type==="travelerCompany")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){

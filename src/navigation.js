@@ -69,7 +69,7 @@ const LIFE_FILTERS=Object.freeze({highlights:"生活亮点",all:"全部",social:
 const LIFE_PERSONAL_KINDS=new Set(["quest","economy","farm","fish","house","daily","story","explore","mail","tour","nature"]);
 function lifeEventScope(e,publicWorld){
  if(publicWorld)return Number.isSafeInteger(e.id)&&e.id>=1000000000?"mine":"town";
- if(e.eventType==="playerChat"||LIFE_PERSONAL_KINDS.has(e.kind)&&e.eventType!=="aiCommissionOpened")return "mine";
+ if(e.eventType==="playerChat"||e.eventType==="companyContribution"||LIFE_PERSONAL_KINDS.has(e.kind)&&e.eventType!=="aiCommissionOpened")return "mine";
  return "town";
 }
 function classifyLifeEvent(e,publicWorld){
@@ -77,6 +77,7 @@ function classifyLifeEvent(e,publicWorld){
  if(scope==="mine")return {scope,category:"mine",label:"我的记录",highlight:false};
  const type=e.eventType;
  const make=(category,label,highlight=false)=>({scope,category,label,highlight});
+ if(type==="travelerCompany")return make("social","旅人陪伴问候",true);
  if(type==="neighborGreeting")return make("social","邻里问候",true);
  if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social","会话结束",true);
  if(type==="professionComplete")return make("activity","职业完成",true);

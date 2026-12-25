@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2548,4 +2548,40 @@ test("needs board never treats a moving or already served resident as eligible, 
  assert.equal(v.residents.find(n=>n.id===a.id).stationary,false);assert.equal(v.residents.find(n=>n.id===b.id).steps,null);
  w.minute+=1440;a.destination=null;a.action="rest";a.lastTravelerMealDay=Math.floor(w.minute/1440)-1;
  assert.ok(mealNeedsBoard(w).residents.find(n=>n.id===a.id).eligible);
+});
+
+test("traveler reciprocal greeting is real, free, once per resident-day and never interrupts active conversation",()=>{
+ const w=initialWorld(),n=w.npcs[0],body={npc:n.id};
+ Object.assign(w.player,{x:5,y:7});Object.assign(n,{x:5,y:7,location:"library",action:"read",socialLevel:20,energy:80});
+ const original=structuredClone(w);assert.equal(companyNeedsBoard(w).unserved,1);assert.equal(travelerCompanyView(w,n).eligible,true);assert.deepEqual(w,original);
+ n.action="rest";assert.throws(()=>travelerCompanyAction(w,body),/休息/);
+ n.action="walk";assert.throws(()=>travelerCompanyAction(w,body),/移动/);
+ n.action="read";w.conversation={participants:[{id:n.id}]};assert.throws(()=>travelerCompanyAction(w,body),/交谈/);delete w.conversation;
+ n.recovery={place:"library"};assert.throws(()=>travelerCompanyAction(w,body),/休息/);delete n.recovery;
+ w.player.x=12;w.player.y=12;assert.throws(()=>travelerCompanyAction(w,body),/附近/);Object.assign(w.player,{x:5,y:7});
+ const schedule=[n.action,n.goal,n.energy,n.x,n.y],wallet=w.player.coins,affinity=n.relationships.player;
+ travelerCompanyAction(w,body);
+ assert.equal(n.socialLevel,45);assert.deepEqual([n.action,n.goal,n.energy,n.x,n.y],schedule);assert.equal(w.player.coins,wallet);assert.equal(n.relationships.player,affinity);
+ const e=w.events.find(x=>x.eventType==="travelerCompany");assert.equal(n.lastSocial.eventId,e.id);assert.equal(n.chat.length,2);assert.deepEqual(n.chat[1].evidenceIds,[e.id]);
+ assert.match(ruleReply(w,n,"你孤单吗").reply,/一位旅人/);assert.deepEqual(ruleReply(w,n,"你孤单吗").evidenceIds,[e.id]);
+ n.socialLevel=0;assert.throws(()=>travelerCompanyAction(w,body),/今日/);w.minute+=1440;travelerCompanyAction(w,body);assert.equal(n.socialLevel,25);
+});
+test("concurrent public company greeting commits one anonymous world event and one private exchange only",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest"];for(const id of ids)await call("/api/state?world=public",id);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].socialLevel',20,'$.npcs[0].action','read') WHERE id=1").bind().run();
+ for(const id of ids)await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7) WHERE user_id=?").bind(id).run();
+ const states=await Promise.all(ids.map(async id=>(await call("/api/state?world=public",id)).j));
+ const body=s=>({type:"travelerCompany",world:"public",revision:s.revision,playerRevision:s.playerRevision,npc:"bai"});
+ const results=await Promise.all(ids.map((id,i)=>call("/api/action",id,body(states[i]))));assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const winner=results[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(async id=>(await call("/api/state?world=public",id)).j));
+ for(const v of views){assert.equal(v.world.npcs[0].socialLevel,45);assert.equal(v.world.events.filter(e=>e.eventType==="travelerCompany").length,1);assert.equal(v.model.globalUsed,0);assert.equal(v.world.player.coins,30);assert.equal(v.world.npcs[0].relationships.player,0);assert.ok(!("supportCommit" in v.world));}
+ assert.equal(views[winner].world.npcs[0].chat.length,2);assert.equal(views[loser].world.npcs[0].chat.length,0);assert.ok(!views[loser].world.npcs[0].memory.some(m=>m.eventId>=1000000000));
+ assert.equal(views[winner].world.events.filter(e=>e.eventType==="companyContribution").length,1);assert.equal(views[loser].world.events.filter(e=>e.eventType==="companyContribution").length,0);
+ assert.equal((await call("/api/action",ids[loser],body(views[loser]))).status,400);
+ assert.equal((await call("/api/state",ids[winner])).j.world.npcs[0].socialLevel,90);
+});
+test("company board uses actual social needs and route with no state mutation or artificial task",()=>{
+ const w=initialWorld();for(let i=0;i<46;i++)advanceLife(w);const before=structuredClone(w),v=companyNeedsBoard(w),mi=v.residents.find(n=>n.id==="mi");
+ assert.equal(mi.level,34);assert.equal(mi.available,true);assert.equal(mi.steps,16);assert.deepEqual(w,before);
+ movePlayer(w,mi.approach);assert.equal(companyNeedsBoard(w).residents.find(n=>n.id==="mi").eligible,true);travelerCompanyAction(w,{npc:"mi"});assert.equal(w.npcs.find(n=>n.id==="mi").socialLevel,59);assert.ok(!companyNeedsBoard(w).residents.some(n=>n.id==="mi"));
 });

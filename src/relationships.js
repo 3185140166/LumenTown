@@ -45,3 +45,20 @@ function residentSocialView(n){
  return {level,needsCompany:level<=SOCIAL_NEED_LOW,lastSocial:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&typeof m.otherId==="string"?m:null};
 }
 function residentSocialDecay(n){return n.action==="rest"?1:["lan","mi","post","hui"].includes(n.id)?2:1}
+
+// Brief, explicitly selected reciprocal greeting; no provider request. Daily cap
+// applies to the resident across all travelers, not merely each account.
+const TRAVELER_COMPANY_GAIN=25;
+function travelerCompanyView(w,n){
+ const level=residentSocialLevel(n),day=Math.floor((w?.minute||0)/1440),served=n?.lastTravelerCompanyDay===day;
+ const nearby=!!(mapPassable(w?.player?.x,w?.player?.y)&&mapPassable(n?.x,n?.y)&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3);
+ const available=!!n&&!n.destination&&n.action!=="walk"&&n.action!=="rest"&&n.arrivalAction!=="rest"&&!n.recovery&&n.energy>=25&&!(w?.conversation?.participants||[]).some(p=>p.id===n.id);
+ return {level,served,nearby,available,gain:Math.min(100-level,TRAVELER_COMPANY_GAIN),eligible:!!n&&level<=SOCIAL_NEED_LOW&&!served&&nearby&&available};
+}
+function companyNeedsBoard(w){
+ const residents=(w?.npcs||[]).filter(n=>residentSocialNeed(n)).map(n=>{
+  const v=travelerCompanyView(w,n),path=mapRoute(w?.player,n,3);
+  return {id:n.id,name:n.name,role:n.role,...v,steps:path===null?null:path.length,approach:path?.at(-1)||null};
+ }).sort((a,b)=>Number(a.served)-Number(b.served)||a.level-b.level||(a.steps??Infinity)-(b.steps??Infinity)||String(a.id).localeCompare(String(b.id)));
+ return {residents,unserved:residents.filter(n=>!n.served).length};
+}

@@ -99,7 +99,7 @@ function setControls(){
 }
 function apply(j){const old=W;W=j.world;if(worldMode==="public"&&presenceData)W.visitors=presenceData.visitors;rev=j.revision;playerRev=j.playerRevision??0;if(j.model&&typeof j.model==="object")model=j.model;if(mode==="ai"&&model.quotaReached){mode="rule";stopPlanTimer()}if(!old){renderPos={};walkRoutes={};for(const el of actorLabels.values())el.remove();actorLabels.clear()}else{for(const n of [...W.npcs,...(W.visitors||[]),{...W.player,id:"player"}]){const p=n.id==="player"?old.player:[...old.npcs,...(old.visitors||[])].find(a=>a.id===n.id);if(n.id==="player"&&j.keyboard&&keyPosition)continue;if(p&&(p.x!==n.x||p.y!==n.y)){if(!renderPos[n.id])renderPos[n.id]={x:p.x*T+16,y:p.y*T+16};let route= n.id==="player"&&j.path?j.path:routeTiles(p,n);const next=route.map(v=>({x:v.x*T+16,y:v.y*T+16}));if(n.id==="player"&&(walkRoutes.player||[]).length)walkRoutes.player=[...walkRoutes.player,...next];else walkRoutes[n.id]=next}}};if(!W.npcs.some(n=>n.id===selected))selected=W.npcs[0].id;renderUI()}
 async function getState(){if(busy||keyPosition)return;busy=true;setControls();try{const r=await fetch("/api/state?world="+worldMode,{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"连接失败");apply(j);$("save").textContent="云端存档已同步"}catch(e){show(e.message,true);$("content").innerHTML="<div class='empty'>"+esc(e.message)+"</div>";}finally{busy=false;setControls();if(W)renderUI()}}
-async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
+async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath")&&mapView==="resident")setView("follow");if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(j.skipped&&type==="aiStep"){show(j.skipped)}if(j.usage){show((j.planReady&&!j.advanced?"AI 规划已更新，下一次生活推进生效 · ":"真实模型返回 · ")+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":"")+(j.fallbackCount?" · "+j.fallbackCount+" 位使用规则补全":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="economy"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="house"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="nature"||type==="mail"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI()}}
 function setTab(name){tab=name;document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));renderPanel();if(tab==="players"){pollPresence();pollPublicChat()}}
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute);
@@ -117,7 +117,7 @@ function chatEvidenceHTML(m){
  return "";
 }
 function memoryCard(m){
- const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="commission"?"AI 委托计划 · ":m.type==="agenda"?"AI 行程记忆 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":"";
+ const tag=m.type==="quest"?"任务证据 · "+(m.questStatus==="complete"?"完成":"接取")+" · ":m.type==="daily"?"日常委托证据 · ":m.type==="story"?"居民故事证据 · ":m.type==="commission"?"AI 委托计划 · ":m.type==="agenda"?"AI 行程记忆 · ":m.type==="chat"?"会话记忆 · ":m.type==="playerChat"?"私人聊天记忆 · ":m.type==="company"?"陪伴问候 · ":"";
  const snapshot=m.sourceSnapshot?'<details class="memory-source"><summary>保存的原始记录 #'+esc(m.sourceSnapshot.eventId)+'</summary>'+esc(m.sourceSnapshot.text)+'</details>':"";
  const supporting=m.evidenceSnapshots?.length?'<details class="memory-source"><summary>保存的关联事件 '+m.evidenceSnapshots.map(e=>"#"+esc(e.eventId)).join("、")+'</summary>'+m.evidenceSnapshots.map(e=>'<div>'+esc(e.text)+'</div>').join("")+'</details>':m.evidenceIds?.length?'<div class="evidence">关联事件 ID（旧日志可能已轮转）：'+m.evidenceIds.map(id=>"#"+esc(id)).join("、")+'</div>':"";
  return '<div class="event"><span class="stamp">'+tag+'事件 #'+esc(m.eventId)+' · '+esc(dt(m.at))+'</span>'+esc(m.text)+snapshot+supporting+'</div>';
@@ -131,7 +131,7 @@ function conversationHTML(w){
 }
 function eventHTML(e,meta=null,withPeople=false){
  const greeting=e.eventType==="neighborGreeting"&&Array.isArray(e.dialogue),social=e.kind==="social"&&e.dialogue;
- const tag=greeting?"规则问候":social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",tour:"水岸漫游",nature:"自然观察",mail:"小镇来信",profession:"职业活动",aspiration:"生活目标",hobby:"休闲爱好",npcMarket:"居民交易",meal:"用餐",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
+ const tag=greeting?"规则问候":social?(e.sessionId?"会话结束":"居民对话")+" · "+(e.source==="mixed"?"AI + 规则":e.source==="ai"?"AI":"规则"):({ai:"大模型",rule:"规则",quest:"任务",economy:"生活交易",farm:"农事",fish:"钓鱼",house:"家园",daily:"日常委托",story:"居民故事",explore:"旅行印章",tour:"水岸漫游",nature:"自然观察",mail:"小镇来信",profession:"职业活动",aspiration:"生活目标",hobby:"休闲爱好",npcMarket:"居民交易",meal:"用餐",company:"旅人陪伴",festival:"多人活动",weather:"天气日历",meeting:e.origin==="ai"?"AI 自主邀约":"好友邀约",social:"社交",world:"世界"}[e.kind]||"记录");
  const body=greeting?'<div class="social-place">'+esc(e.locationLabel||"小镇街道")+' · 短暂互相问候，不占用长会话</div>'+dialogueHTML(e.dialogue):social?'<div class="social-place">'+esc(e.locationLabel||sites[e.location]?.name||"小镇街道")+(e.meetingOrigin==="ai"?" · AI 自主安排":e.meetingOrigin==="need"?" · 社交需求":e.meetingOrigin==="aspiration"?" · 生活目标约见":"")+(e.topicLabel?" · "+esc(e.topicLabel):"")+'</div>'+evidenceHTML(e.evidenceIds)+dialogueHTML(e.dialogue)+(e.closeReason?'<div class="tiny">结束：'+esc(e.closeReason)+'</div>':""):esc(e.text);
  const extra=meta?' life-event '+(meta.highlight?'highlight':meta.category==="plans"?"plan":meta.scope==="mine"?"mine":""):"";
  const status=meta?'<b class="event-status">'+esc(meta.label)+'</b> · ':"";
@@ -256,6 +256,7 @@ function renderQuickResident(){
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n;
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
  if(log.renderedHTML!==markup){log.renderedHTML=markup;log.innerHTML=markup;log.scrollTop=log.scrollHeight}
+ const company=travelerCompanyView(W,n);$("quickCompany").hidden=!n||(!company.served&&company.level>SOCIAL_NEED_LOW);$("quickCompany").disabled=!can||!company.eligible;$("quickCompany").textContent=company.served?"今日已收到陪伴问候":"陪伴问候 · 社交 +"+company.gain+"（免费）";
  const meal=shareMealView(W,n);$("quickMeal").hidden=!n||(!meal.served&&meal.satiety>SATIETY_HUNGRY);$("quickMeal").disabled=!can||!meal.eligible;$("quickMeal").textContent=meal.served?"今日已收到分享餐食":meal.held?"分享面包 ×1 · 饱腹 +"+meal.gain:"需要面包 · 背包为空";
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
 }
@@ -272,6 +273,12 @@ $("quickMeal").onclick=async()=>{
  if(nearbyLocked()||!shareMealView(W,n).eligible)return;
  const ok=await act("shareMeal",{npc:id,item:"honeyBread"});
  if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?"餐食已分享，居民实际恢复饱腹。":"分享未执行，请检查居民需求与背包。";renderQuickResident()}
+};
+$("quickCompany").onclick=async()=>{
+ const id=quickNPC,n=W?.npcs.find(a=>a.id===id);
+ if(nearbyLocked()||!travelerCompanyView(W,n).eligible)return;
+ const ok=await act("travelerCompany",{npc:id});
+ if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?"双向问候完成，居民实际恢复社交满足。":"陪伴未执行，请检查居民状态与距离。";renderQuickResident()}
 };
 $("quickForm").onsubmit=async e=>{
  e.preventDefault();const id=quickNPC,input=$("quickInput"),message=input.value.trim();
@@ -506,7 +513,7 @@ function professionHTML(w,n){
 }
 function residentSocialHTML(n){
  const v=residentSocialView(n),m=v.lastSocial,other=m&&W.npcs.find(a=>a.id===m.otherId),meet=["need","aspiration"].includes(W.friendMeeting?.origin)&&W.friendMeeting.ids.includes(n.id);
- return '<section class="need-card '+(v.needsCompany?"hungry":"")+'"><div class="row"><b>💬 社交满足</b><strong>'+v.level+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民社交满足度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.level+'"><i style="width:'+v.level+'%"></i></div><small>'+(v.needsCompany?"想找邻居聊聊 · 双方有空且路线可行时主动会面":"实际双向交流或邻里问候可恢复满足度")+'</small>'+(meet?'<p class="tiny">'+(W.friendMeeting.origin==="aspiration"?"生活目标约见":"主动会面")+' · '+esc(sites[W.friendMeeting.destination]?.name||"小镇")+' · '+(W.friendMeeting.phase==="talking"?"正在交谈":"尚未抵达")+' · #'+W.friendMeeting.eventId+'</p>':'')+(other?'<p class="tiny">最近实际'+(m.kind==="greeting"?"问候":"交流")+'：'+esc(other.name)+' · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+'</section>';
+ return '<section class="need-card '+(v.needsCompany?"hungry":"")+'"><div class="row"><b>💬 社交满足</b><strong>'+v.level+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民社交满足度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.level+'"><i style="width:'+v.level+'%"></i></div><small>'+(v.needsCompany?"想找邻居聊聊 · 双方有空且路线可行时主动会面":"实际双向交流或邻里问候可恢复满足度")+'</small>'+(meet?'<p class="tiny">'+(W.friendMeeting.origin==="aspiration"?"生活目标约见":"主动会面")+' · '+esc(sites[W.friendMeeting.destination]?.name||"小镇")+' · '+(W.friendMeeting.phase==="talking"?"正在交谈":"尚未抵达")+' · #'+W.friendMeeting.eventId+'</p>':'')+(m?.kind==="traveler"?'<p class="tiny">最近实际问候：一位旅人 · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':other?'<p class="tiny">最近实际'+(m.kind==="greeting"?"问候":"交流")+'：'+esc(other.name)+' · +'+m.gained+' 社交 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+'</section>';
 }
 function residentNeedHTML(n){
  const v=residentNeedView(n),m=v.lastMeal,meal=shareMealView(W,n);return '<section class="need-card '+(v.hungry?"hungry":"")+'"><div class="row"><b>🍽 饱腹</b><strong>'+v.satiety+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.satiety+'"><i style="width:'+v.satiety+'%"></i></div><small>'+(v.hungry?"需要用餐 · 有库存、星币和空闲时间才会采购":"饱腹会随活动下降，实际用餐后恢复")+'</small>'+(m?'<p class="tiny">最近用餐：'+(m.source==="bread"?"购买蜜果面包":m.source==="travelMeal"?"旅人分享蜜果面包":m.source==="bakerySelf"?"自己烘焙的蜜果面包":m.source==="neighborBread"?"面包房公益蜜果面包":m.source==="cafeBread"?"咖啡馆代售蜜果面包":"每日家中简餐")+' · +'+m.gained+' 饱腹 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+(meal.served?'<p class="tiny">今日已收到旅人餐食。</p>':v.hungry?'<div class="actions"><button class="primary" data-share-meal="'+esc(n.id)+'" '+(!meal.eligible||busy||playerTraveling()?"disabled":"")+' >分享面包 ×1 · 饱腹 +'+meal.gain+'</button></div><p class="tiny">'+(!meal.held?"背包暂无蜜果面包；可在面包房购买。":!meal.stationary?"待居民停下后再分享。":!meal.nearby?"走到居民附近再分享。":"直接消耗你的一份面包，实际恢复居民饱腹；每位每日一次。")+'</p>':'')+'</section>';
@@ -530,8 +537,9 @@ function marketOverviewHTML(w){
 }
 function updateMealNeedsHUD(){
  const count=(W?.npcs||[]).filter(n=>residentHungry(n)&&!shareMealView(W,n).served).length;
- $("needsOpen").textContent="居民餐食 · "+count;
- $("needsOpen").setAttribute("aria-label","查看居民餐食 · "+count+" 位尚未受助");
+ const social=(W?.npcs||[]).filter(n=>residentSocialNeed(n)&&!travelerCompanyView(W,n).served).length;
+ $("needsOpen").textContent="居民需求 · "+(count+social);
+ $("needsOpen").setAttribute("aria-label","居民需求 · 餐食 "+count+" 位 · 陪伴 "+social+" 位");
 }
 function renderMealNeeds(){
  const view=mealNeedsBoard(W),locked=busy||playerTraveling()||heldKeys.size>0;
@@ -541,12 +549,17 @@ function renderMealNeeds(){
   const range=r.steps===null?"暂不可达":r.steps===0?"已在3格内":r.steps+"格路线至互动范围";
   return '<article class="meal-card '+(r.satiety<=15&&!r.served?"urgent":"")+'"><div class="row"><b>'+esc(r.name)+' · '+esc(r.role)+'</b><span class="pill">'+(r.served?"已受助":r.satiety<=15?"很饿":"饥饿")+'</span></div><div class="meter">饱腹<div class="bar" role="progressbar" aria-label="'+esc(r.name)+' 饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.satiety+'"><i style="width:'+r.satiety+'%"></i></div>'+r.satiety+'/100</div><small>'+esc(npcLocation(n))+' · '+range+'</small><small class="meal-note">'+state+'</small><button data-meal-go="'+esc(r.id)+'" '+(locked||r.steps===null?"disabled":"")+'>'+(r.steps===0?(r.eligible?"打开分享餐食":"快捷交谈"):"前往 "+esc(r.name)+" 当前附近")+'</button></article>';
  }).join("");
- const host=$("content"),html=title+'<div class="meal-grid">'+(rows||'<div class="empty">现在没有饥饿居民，大家暂时不需要餐食援助。</div>')+'</div>';
+ const social=companyNeedsBoard(W);
+ const socialRows=social.residents.map(r=>{
+  const n=W.npcs.find(a=>a.id===r.id),status=r.served?"今日已收到旅人陪伴":!r.available?"正在移动、休息或交谈，请稍后再来":r.eligible?"在附近，可免费问候":"靠近后可问候",range=r.steps===null?"暂不可达":r.steps===0?"已在3格内":r.steps+"格路线至互动范围";
+  return '<article class="meal-card '+(r.level<=15&&!r.served?"urgent":"")+'"><div class="row"><b>'+esc(r.name)+' · '+esc(r.role)+'</b><span class="pill">'+(r.served?"已受助":"想交流")+'</span></div><div class="meter">社交<div class="bar" role="progressbar" aria-label="'+esc(r.name)+' 社交满足" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+r.level+'"><i style="width:'+r.level+'%"></i></div>'+r.level+'/100</div><small>'+esc(npcLocation(n))+' · '+range+'</small><small class="meal-note">'+status+'</small><button data-company-go="'+esc(r.id)+'" '+(locked||r.steps===null?"disabled":"")+'>'+(r.steps===0?(r.eligible?"打开陪伴问候":"快捷交谈"):"前往 "+esc(r.name)+" 当前附近")+'</button></article>';
+ }).join("");
+ const host=$("content"),html=title+'<div class="meal-grid">'+(rows||'<div class="empty">现在没有饥饿居民，大家暂时不需要餐食援助。</div>')+'</div><div class="meal-head" style="margin-top:14px"><h3>💬 居民陪伴需求</h3><p>社交满足 ≤35 · '+social.unserved+' 位今日尚未受助。靠近后明确选择一次免费、固定规则的双向问候，恢复25点社交满足；不打断正在进行的居民会话，不增加金币或好感。</p></div><div class="meal-grid">'+(socialRows||'<div class="empty">目前没有低社交满足的居民。</div>')+'</div>';
  if(host.innerHTML!==html)host.innerHTML=html;
  $("needsBag").onclick=()=>setTab("bag");
- host.querySelectorAll("[data-meal-go]").forEach(b=>b.onclick=()=>{
+ host.querySelectorAll("[data-meal-go],[data-company-go]").forEach(b=>b.onclick=()=>{
   if(!W||busy||playerTraveling()||heldKeys.size)return;
-  const r=mealNeedsBoard(W).residents.find(a=>a.id===b.dataset.mealGo);
+  const r=(b.dataset.companyGo?companyNeedsBoard(W):mealNeedsBoard(W)).residents.find(a=>a.id===(b.dataset.companyGo||b.dataset.mealGo));
   if(!r||r.steps===null){show("居民状态已更新，请重新查看需求。");renderPanel();return}
   setView("follow");
   if(r.steps===0){openQuickResident(r.id);return}

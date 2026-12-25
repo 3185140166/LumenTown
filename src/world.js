@@ -115,6 +115,30 @@ function economyAction(w,data){
 // For a public town, shared is the authoritative world and w is only the
 // contributor's personal view. No player identity or personal chat is written
 // into shared state; public and private receipts occupy distinct event namespaces.
+function travelerCompanyAction(w,data,shared=w){
+ const own=w.npcs.find(n=>n.id===data.npc),n=shared.npcs.find(n=>n.id===data.npc);
+ if(!n||!own)throw Error("居民不存在。");
+ // Public player view has the current shared conversation, but server authority
+ // comes from the actual shared resident, never from client-supplied values.
+ const v=travelerCompanyView({...shared,player:w.player},n);
+ if(!v.nearby)throw Error("请先走到居民附近。");
+ if(!v.available)throw Error("居民正在移动、休息或交谈，请稍后再来。");
+ if(v.served)throw Error("这位居民今日已收到旅人的陪伴问候。");
+ if(v.level>SOCIAL_NEED_LOW)throw Error("居民目前不需要陪伴援助。");
+ const day=Math.floor(shared.minute/1440);
+ n.socialLevel=v.level+v.gain;n.lastTravelerCompanyDay=day;
+ const e=event(shared,"company",n.name+" 与一位旅人互相问候，社交满足 +"+v.gain+"。");
+ Object.assign(e,{eventType:"travelerCompany",npcId:n.id,socialGained:v.gain,companyDay:day,source:"rule"});
+ n.lastSocial={eventId:e.id,at:shared.minute,otherId:"traveler",gained:v.gain,kind:"traveler"};
+ remember(n,e,"我和一位旅人互相问候，实际恢复了 "+v.gain+" 点社交满足。");
+ const question="你好，今天辛苦了！来和你打个招呼。",reply="谢谢你特意来打招呼。有人记挂着我，感觉好多了！";
+ const contribution=event(w,"rule","你与"+own.name+"互相问候，社交满足 +"+v.gain+"。");
+ Object.assign(contribution,{eventType:"companyContribution",npcId:own.id,socialGained:v.gain,evidenceIds:[e.id]});
+ remember(own,contribution,"旅行者和我互相问候，实际恢复了 "+v.gain+" 点社交满足。");
+ own.chat.push({at:w.minute,from:"player",text:question},{at:w.minute,from:own.id,text:reply,source:"rule",evidenceIds:[e.id]});own.chat=own.chat.slice(-40);
+ // No currency, affinity farming, movement changes, or modeled chat quota.
+ return contribution.text;
+}
 function shareMealAction(w,data,shared=w){
  const own=w.npcs.find(n=>n.id===data.npc),n=shared.npcs.find(n=>n.id===data.npc);
  if(!n||!own||data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("分享餐食或居民无效。");
@@ -1300,7 +1324,7 @@ function ruleReply(w,n,q){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?"吃了一位旅人分享的蜜果面包":v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
-  const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
+  const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(v.lastSocial?.kind==="traveler"?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"与一位旅人互相问候。":other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
  }
  if(/^(?:你的?)?(?:目前|现在)?(?:生活目标|三日目标|长期目标|最近的目标|有什么目标)(?:是什么|完成了吗|进度如何|怎么样)?[？?。!！]*$/.test(q)){
   const v=residentAspiration(w,n);if(!v)return {reply:"我还没有开始新的三日生活目标。"};
