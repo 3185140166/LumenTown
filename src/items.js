@@ -100,16 +100,25 @@ function fishAvailableAt(id,minute){
  const condition=FISH_SPECIES[id].window,c=climateAt(minute);
  return condition==="all"||condition==="rain"&&c.weather==="rain"||condition==="night"&&c.night;
 }
+// One actual starberry shortens a long wait by one engine step. It does not
+// alter fish species, weather or price; ordinary 30-minute lines need no bait.
+function fishWaitMinutes(id,bait){
+ const spec=Object.hasOwn(FISH_SPECIES,id)?FISH_SPECIES[id]:null;
+ if(!spec)return null;
+ if(bait===undefined)return spec.minutes;
+ return bait==="starberry"&&spec.minutes>30?spec.minutes-30:null;
+}
 function fishOfferView(w,spot){
- return Object.entries(FISH_SPECIES).filter(([,s])=>s.spot===spot).map(([id,s])=>({id,...s,available:fishAvailableAt(id,w?.minute)}));
+ const held=w?.player?.inventory?.starberry,count=Number.isSafeInteger(held)&&held>=1&&held<=ITEMS.starberry.max?held:0;
+ return Object.entries(FISH_SPECIES).filter(([,s])=>s.spot===spot).map(([id,s])=>({id,...s,available:fishAvailableAt(id,w?.minute),baitMinutes:fishWaitMinutes(id,"starberry"),baitHeld:count}));
 }
 function fishingView(w){
  const line=w?.player?.fishing,id=line?.item??FISHING[line?.spot]?.item;
  if(!line||!Object.hasOwn(FISHING,line.spot)||!Object.hasOwn(FISH_SPECIES,id)||!Number.isSafeInteger(line.startedAt)||!Number.isSafeInteger(line.readyAt))return {stage:"idle",remaining:0,progress:0};
- const spec=FISH_SPECIES[id];
- if(spec.spot!==line.spot||line.readyAt!==line.startedAt+spec.minutes||!fishAvailableAt(id,line.startedAt))return {stage:"idle",remaining:0,progress:0};
+ const spec=FISH_SPECIES[id],duration=fishWaitMinutes(id,line.bait);
+ if(spec.spot!==line.spot||duration===null||line.readyAt!==line.startedAt+duration||!fishAvailableAt(id,line.startedAt))return {stage:"idle",remaining:0,progress:0};
  const remaining=Math.max(0,line.readyAt-w.minute);
- return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/spec.minutes*100)))};
+ return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,...(line.bait?{bait:line.bait}:{}),progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/duration*100)))};
 }
 
 // One actual exhibit per species per world. A personal receipt is counted

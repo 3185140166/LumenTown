@@ -264,3 +264,5 @@
 - **v0.125.0 青禾果园真实直售**：参考 [Exchange Shop](https://github.com/SmallJoker/exchange_shop) 的实际库存和资金交换，以及 [Merchant](https://github.com/Mushymato/Merchant) 的有限商店供给。原创真实驻留、工作完成及2份原料保护、4币双向转移、每世界每日限量与原子结算，居民账本外来收入、实际记忆和匿名/私人事件分离。366项测试；实际浏览器购买、问答、后续面包坊供货与刷新全流程。下一轮优先不同型的生活反馈或可玩互动，而非继续增加相同商店。
 
 - **v0.126.0 五类生活导航**：参考 [Luanti sfinv 注册页面与导航](https://github.com/luanti-org/minetest_game/blob/master/game_api.txt) 及 [FLARE 分类游戏菜单](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创覆盖22种实际玩法的五分类、自动换行、分类内最近子页及共同快捷路径、键盘可达与选中语义。368项测试及实际浏览器5类切换、跨类入口、个人存档连续移动验证。下一轮优先真实可玩居民生活/区域互动，而非不断增加菜单。
+
+- **v0.127.0 星莓鱼饵**：参考 [MinetestForFun Fishing](https://github.com/MinetestForFun/fishing) 的实物鱼饵及 [Ethereal](https://github.com/minetest-mirrors/ethereal) 的缩短等待机制，原创真实资源投入和固定提前一节拍、已有鱼种条件/售价不变，取消不返还、普通鱼线兼容、两世界私人原子保存。371项测试，隔离浏览器真实农田→码头→钓鱼、取消与普通等待刷新验证。下一轮优先居民生活/探索，不连续增加相似配方。

@@ -241,11 +241,12 @@ function farmAction(w,data){
 function fishAction(w,data){
  const p=w.player,bag=p.inventory||{},line=fishingView(w),op=data.operation;
  if(data.quantity!==undefined&&data.quantity!==1)throw Error("钓鱼或售卖数量无效。");
+ if(data.bait!==undefined&&(op!=="cast"||data.bait!=="starberry"))throw Error("鱼饵无效。");
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
  const receipt=(text,fields={})=>{Object.assign(event(w,"fish",text),fields);return text};
  if(op==="cancel"){
   if(line.stage==="idle")throw Error("当前没有鱼线。");
-  delete p.fishing;return receipt("已收起鱼线，没有获得鱼。");
+  delete p.fishing;return receipt("已收起鱼线，没有获得鱼。"+(line.bait?"已使用的星莓鱼饵不会返还。":""));
  }
  if(op==="cast"||op==="reel"){
   if(typeof data.spot!=="string"||!Object.hasOwn(FISHING,data.spot))throw Error("钓点无效。");
@@ -258,11 +259,19 @@ function fishAction(w,data){
   if(count>=item.max)throw Error(item.name+"已达背包上限，请先出售。");
   if(op==="cast"){
    if(!fishAvailableAt(id,w.minute))throw Error(item.name+"的出现条件尚未满足："+spec.hint+"。");
-   p.fishing={spot:data.spot,item:id,startedAt:w.minute,readyAt:w.minute+spec.minutes};
-   return receipt("在"+spot.name+"选择"+item.name+"抛竿，"+spec.minutes+" 游戏分钟后咬钩。",{eventType:"fishCast",placeId:data.spot,itemId:id});
+   const duration=fishWaitMinutes(id,data.bait);
+   if(duration===null)throw Error("这种鱼无需星莓鱼饵。");
+   if(data.bait){
+    const path=mapRoute(p,spot);if(!path||path.length>3)throw Error("请沿可通行路线走到钓点3格内。");
+    const held=bag.starberry;
+    if(!Number.isSafeInteger(held)||held<1||held>ITEMS.starberry.max)throw Error("背包没有可用星莓鱼饵。");
+    const next={...bag};if(--next.starberry===0)delete next.starberry;recordCollection(p);p.inventory=next;
+   }
+   p.fishing={spot:data.spot,item:id,startedAt:w.minute,readyAt:w.minute+duration,...(data.bait?{bait:data.bait}:{})};
+   return receipt("在"+spot.name+"选择"+item.name+"抛竿，"+(data.bait?"使用星莓 ×1 作鱼饵，":"")+duration+" 游戏分钟后咬钩。",{eventType:"fishCast",placeId:data.spot,itemId:id,...(data.bait?{bait:data.bait,baitQuantity:1}:{})});
   }
   recordCollection(p,id,1);p.inventory={...bag,[id]:count+1};delete p.fishing;
-  return receipt("钓到"+item.name+" ×1，已放入背包！",{eventType:"fishCaught",placeId:data.spot,itemId:id,quantity:1});
+  return receipt("钓到"+item.name+" ×1，已放入背包！",{eventType:"fishCaught",placeId:data.spot,itemId:id,quantity:1,...(line.bait?{bait:line.bait}:{})});
  }
  if(op==="sell"){
   if(typeof data.item!=="string"||!Object.hasOwn(FISH_SPECIES,data.item))throw Error("鱼种无效。");

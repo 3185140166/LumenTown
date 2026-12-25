@@ -4591,3 +4591,55 @@ test("public orchard transaction races are atomic with private buyer receipt, no
  for(const s of [a,b]){const n=s.world.npcs.find(n=>n.id==="qing");assert.equal(residentMarketView(n).berries,3);assert.equal(residentMarketView(n).coins,8);assert.ok(npcLedgerView(s.world).days[0].balanced);assert.equal(s.world.events.filter(x=>x.eventType==="orchardRetailSale").length,1);assert.ok(!JSON.stringify(s.world.events).includes("private-owner")&&!JSON.stringify(s.world.events).includes("private-guest"));assert.equal(s.model.globalUsed,0)}
  assert.ok(winner.world.player.orchardRetailReceipt);assert.equal(loser.world.player.orchardRetailReceipt,undefined);assert.ok(!loser.world.events.some(e=>e.eventType==="orchardRetailReceipt"));
 });
+
+test("starberry bait connects actual farm harvest to shorter fishing while preserving weather, fish and collection",()=>{
+ const w=initialWorld(),act=(operation,extra={})=>fishAction(w,{operation,...extra});
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant"});for(let i=0;i<3;i++)advanceLife(w);farmAction(w,{operation:"harvest"});
+ assert.equal(w.player.inventory.starberry,2);const originalCount=collectionView(w).entries.find(e=>e.id==="starberry").count;
+ movePlayer(w,{x:17,y:25});
+ const view=()=>fishingView(w),before=structuredClone(w);
+ assert.equal(fishOfferView(w,"harbor").find(o=>o.id==="moonbass").baitMinutes,30);
+ assert.throws(()=>act("cast",{spot:"harbor",item:"stareel",bait:"starberry"}),/条件/);
+ assert.throws(()=>act("cast",{spot:"harbor",item:"moonbass",bait:"invalid"}),/鱼饵/);assert.deepEqual(w,before);
+ act("cast",{spot:"harbor",item:"moonbass",bait:"starberry",readyAt:0});assert.equal(w.player.inventory.starberry,1);
+ assert.equal(view().remaining,30);assert.equal(view().bait,"starberry");assert.equal(w.events.at(-1).baitQuantity,1);
+ assert.throws(()=>act("cast",{spot:"harbor",item:"moonbass",bait:"starberry"}),/已有/);
+ assert.throws(()=>act("reel",{spot:"harbor"}),/等待/);
+ advanceLife(w);assert.equal(view().progress,100);act("reel",{spot:"harbor",item:"moonbass"});
+ assert.equal(w.player.inventory.moonbass,1);assert.equal(w.events.at(-1).bait,"starberry");
+ assert.equal(collectionView(w).entries.find(e=>e.id==="starberry").count,originalCount);
+ w.minute=19*60;act("cast",{spot:"harbor",item:"stareel",bait:"starberry"});assert.equal(view().remaining,60);
+ assert.equal(w.player.inventory.starberry,undefined);act("cancel");assert.equal(view().stage,"idle");assert.equal(w.player.inventory.stareel,undefined);
+ const after=structuredClone(w);assert.throws(()=>act("cast",{spot:"harbor",item:"stareel",bait:"starberry"}),/星莓/);assert.deepEqual(w,after);
+ movePlayer(w,{x:12,y:17});w.player.inventory.starberry=1;assert.throws(()=>act("cast",{spot:"pond",item:"silverfish",bait:"starberry"}),/无需/);
+ assert.equal(w.player.inventory.starberry,1);act("cast",{spot:"pond"});assert.equal(view().remaining,30);
+});
+
+test("public baited cast and reel are atomic across competing requests and private from other travelers",async()=>{
+ const {db,call}=cadenceFixture();await call("/api/state?world=public","owner");await call("/api/state?world=public","guest");
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',17,'$.player.y',25,'$.player.inventory.starberry',2) WHERE user_id='owner'").bind().run();
+ const state=async id=>(await call("/api/state?world=public",id)).j,body=(s,extra)=>({type:"fish",world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=await state("owner");let req=body(a,{operation:"cast",spot:"harbor",item:"moonbass",bait:"starberry"});
+ let rs=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=await state("owner");assert.equal(a.world.player.inventory.starberry,1);assert.equal(fishingView(a.world).remaining,30);
+ assert.equal(fishingView((await state("guest")).world).stage,"idle");
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',?) WHERE id=1").bind(a.world.minute+30).run();
+ a=await state("owner");assert.equal(fishingView(a.world).stage,"ready");req=body(a,{operation:"reel",spot:"harbor",item:"moonbass"});
+ rs=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=await state("owner");const b=await state("guest");
+ assert.equal(a.world.player.inventory.starberry,1);assert.equal(a.world.player.inventory.moonbass,1);assert.equal(b.world.player.inventory.starberry,undefined);assert.equal(b.world.player.inventory.moonbass,undefined);
+ assert.ok(!b.world.events.some(e=>e.bait));assert.equal(a.model.globalUsed,0);
+ const personal=(await call("/api/state","owner")).j;assert.equal(personal.world.player.inventory.starberry,undefined);
+});
+
+test("baited and old fish line durations are derived from validated species and never from forged save metadata",()=>{
+ const w=initialWorld();w.minute=12*60;
+ for(const line of [
+  {spot:"pond",item:"silverfish",startedAt:480,readyAt:480,bait:"starberry"},
+  {spot:"harbor",item:"moonbass",startedAt:480,readyAt:490,bait:"starberry"},
+  {spot:"harbor",item:"moonbass",startedAt:480,readyAt:510,bait:"other"},
+  {spot:"harbor",item:"stareel",startedAt:480,readyAt:540,bait:"starberry"}
+ ]){w.player.fishing=line;assert.equal(fishingView(w).stage,"idle")}
+ w.player.fishing={spot:"harbor",item:"moonbass",startedAt:480,readyAt:540};assert.equal(fishingView(w).stage,"ready");
+ w.player.fishing={spot:"harbor",item:"moonbass",startedAt:480,readyAt:510,bait:"starberry"};assert.equal(fishingView(w).stage,"ready");
+});
