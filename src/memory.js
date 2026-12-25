@@ -49,6 +49,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(e.eventType==="homeMeal"){
   Object.assign(m,{type:"meal",placeId:e.placeId,sourceSnapshot:eventSnapshot(e)});
+ }else if(e.eventType==="hobbyCompleted"){
+  Object.assign(m,{type:"hobby",sourceSnapshot:eventSnapshot(e),placeId:e.placeId,evidenceIds:(e.evidenceIds||[]).slice(0,2)});
  }else if(e.eventType==="aspirationCompleted"){
   Object.assign(m,{type:"aspiration",sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,2)});
  }else if(e.eventType==="professionComplete"){

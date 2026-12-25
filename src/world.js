@@ -977,10 +977,76 @@ function progressResidentAspirations(w,events){
   }
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq;startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
+// Low-priority optional hobby excursion: at most one attempt per game day.
+// The itinerary can be interrupted by any higher-priority resident need.
+function hobbyBlocked(w,n){
+ return !!(n.recovery||w.conversation?.participants.some(p=>p.id===n.id)||w.friendMeeting?.ids.includes(n.id)||w.socialInvitation?.ids.includes(n.id)||w.shoppingTrip?.id===n.id||w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage)));
+}
+const hobbyGoal=spec=>"休闲爱好 · "+spec.label;
+function hobbyCandidates(w,plans){
+ if(w.minute%1440<15*60||w.hobbyTrip||w.lastHobbyAttemptDay===Math.floor(w.minute/1440))return [];
+ const routine=rulesDecisions(w),wet=["rain","snow"].includes(climateAt(w.minute).weather),out=[];
+ for(const n of w.npcs){
+  const spec=hobbySpec(n),g=residentAspiration(w,n),day=Math.floor(w.minute/1440),market=residentMarketView(n);
+  if(!spec||n.id==="mi"&&market.lastBatchDay!==day||n.id==="qing"&&market.lastSupplyDay!==day||n.destination||n.energy<45||residentSatiety(n)<=40||residentSocialLevel(n)<55||Math.floor(w.minute/1440)-(n.lastHobbyAttemptDay??-3)<3||hobbyBlocked(w,n)||!professionView(w,n).complete||
+  g&&!g.complete&&g.kind!=="craft"||!freePlan(routine.find(d=>d.id===n.id))||!freePlan(plans.find(d=>d.id===n.id)))continue;
+  const selected=plans.find(d=>d.id===n.id);
+  for(const place of spec.places){
+   if(place===selected.destination||place===professionSpec(n).place||wet&&OUTDOOR_LEISURE.has(place))continue;
+   const route=pathTo(n,PLACES[place]);if(!route||route.length===0||route.length>10||remainingBlock(w,n)<Math.ceil(route.length/NPC_STEP_TILES)+1)continue;
+   out.push({id:n.id,place,steps:route.length,last:n.lastHobbyAttemptDay??-1});
+  }
+ }
+ return out.sort((a,b)=>a.last-b.last||a.steps-b.steps||a.id.localeCompare(b.id)||a.place.localeCompare(b.place));
+}
+function cancelHobby(w,t,n,reason){
+ const spec=hobbySpec(n);
+ if(n?.destination===t.place&&spec&&n.arrivalGoal===hobbyGoal(spec)){delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;}
+ const e=event(w,"hobby",(n?.name||"居民")+" 的休闲爱好计划取消："+reason+"，未记为完成。");
+ Object.assign(e,{eventType:"hobbyCancelled",npcId:t.id,placeId:t.place,evidenceIds:[t.eventId]});delete w.hobbyTrip;
+}
+function hobbyPlans(w,plans,allowCreate=true){
+ let t=w.hobbyTrip;
+ if(t){
+  const n=w.npcs.find(n=>n.id===t.id),spec=hobbySpec(n),routine=rulesDecisions(w).find(d=>d.id===t.id);
+  if(!n||!spec||!spec.places.includes(t.place)||w.turn>=t.expiresTurn||hobbyBlocked(w,n)||n.energy<35||residentSatiety(n)<=30||residentSocialLevel(n)<=25||!freePlan(routine)||!freePlan(plans.find(d=>d.id===t.id))||n.destination&&n.destination!==t.place||["rain","snow"].includes(climateAt(w.minute).weather)&&OUTDOOR_LEISURE.has(t.place)){
+   cancelHobby(w,t,n,"日程、需求或其他活动优先");t=null;
+  }
+ }
+ if(!t&&allowCreate){
+  const c=hobbyCandidates(w,plans)[0];if(c){
+   const n=w.npcs.find(n=>n.id===c.id),spec=hobbySpec(n),day=Math.floor(w.minute/1440),e=event(w,"hobby",n.name+" 想在空闲时前往"+PLACES[c.place].name+"："+spec.label+"（尚未完成）。");
+   Object.assign(e,{eventType:"hobbyIntent",npcId:n.id,placeId:c.place});
+   t=w.hobbyTrip={id:c.id,place:c.place,phase:"walking",eventId:e.id,expiresTurn:w.turn+Math.ceil(c.steps/NPC_STEP_TILES)+2};
+   n.lastHobbyAttemptDay=w.lastHobbyAttemptDay=day;
+  }
+ }
+ if(!t)return plans;
+ const spec=hobbySpec(w.npcs.find(n=>n.id===t.id));return plans.map(d=>d.id===t.id?{...d,destination:t.place,action:spec.action,goal:hobbyGoal(spec),say:""}:d);
+}
+function hobbyAt(w,n,t){
+ const spec=hobbySpec(n);return !!(t&&spec&&n&&!n.destination&&n.location===t.place&&distance(n,PLACES[t.place])===0&&n.action===spec.action&&n.goal===hobbyGoal(spec)&&!hobbyBlocked(w,n));
+}
+function hobbyTick(w,wasAt,previousMinute){
+ const t=w.hobbyTrip;if(!t)return;const n=w.npcs.find(n=>n.id===t.id),spec=hobbySpec(n);
+ if(!hobbyAt(w,n,t)){
+  if(!n||hobbyBlocked(w,n)||w.turn>=t.expiresTurn)cancelHobby(w,t,n,"到访或停留未完成");return;
+ }
+ if(t.phase==="walking"){
+  const e=event(w,"hobby",n.name+" 实际抵达"+PLACES[t.place].name+"，开始"+spec.label+"。");
+  Object.assign(e,{eventType:"hobbyArrived",npcId:n.id,placeId:t.place,evidenceIds:[t.eventId]});
+  t.phase="staying";t.arrivedEventId=e.id;return;
+ }
+ if(t.phase==="staying"&&wasAt&&w.minute-previousMinute===30){
+  const e=event(w,"hobby",n.name+" 在"+PLACES[t.place].name+"连续休闲半小时，完成了「"+spec.label+"」。");
+  Object.assign(e,{eventType:"hobbyCompleted",npcId:n.id,placeId:t.place,minutes:30,evidenceIds:[t.eventId,t.arrivedEventId]});
+  n.lastHobby={place:t.place,at:w.minute,eventId:e.id};remember(n,e);delete w.hobbyTrip;
+ }
+}
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
-socialExchange(w,exchange,source);neighborGreeting(w);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+socialExchange(w,exchange,source);neighborGreeting(w);hobbyTick(w,hobbyWasAt,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -1063,7 +1129,7 @@ function installLifePlan(w,result,model,now=Date.now()){
 function advanceLife(w,now=Date.now()){
  const plan=w.lifePlan;
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
-  delete w.lifePlan;return advance(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w))),"rule");
+  delete w.lifePlan;return advance(w,hobbyPlans(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w)))),"rule");
  }
  if(w.friendMeeting?.phase!=="talking"&&!["ai","need","aspiration"].includes(w.friendMeeting?.origin))delete w.friendMeeting;
  const {decisions,fallbackIds}=mergeModelDecisions(w,plan);
@@ -1072,7 +1138,7 @@ function advanceLife(w,now=Date.now()){
  const source=fallbackIds.length===w.npcs.length?"rule":"ai";
  const activePlans=w.friendMeeting&&!["ai","need","aspiration"].includes(w.friendMeeting.origin)?planned:friendMeetingPlans(w,planned,false,true);
  const shopping=shoppingPlans(w,activePlans,plan.shopping,false);if(w.shoppingTrip?.origin==="rule"&&!fallbackIds.includes(w.shoppingTrip.id))fallbackIds.push(w.shoppingTrip.id);
- advance(w,shopping,source,plan.exchange,fallbackIds);
+ advance(w,hobbyPlans(w,shopping,false),source,plan.exchange,fallbackIds);
  updateAgendas(w,plan);
  // Never replay old speech even if the original plan spans several movement ticks.
  plan.decisions=plan.decisions.map(d=>({...d,say:""}));plan.exchange=null;plan.meeting=null;plan.shopping=null;
@@ -1107,6 +1173,11 @@ function ruleReply(w,n,q){
   const v=residentAspiration(w,n);if(!v)return {reply:"我还没有开始新的三日生活目标。"};
   const ids=v.completedEventId&&n.memory.some(m=>m.eventId===v.completedEventId)?[v.completedEventId]:[];
   return {reply:"我的三日生活目标是「"+v.title+"」，"+(v.complete?"已经通过真实生活活动完成。":"实际完成 "+v.progress.length+"/"+v.target+" 天，还在努力。"),evidenceIds:ids};
+ }
+ if(/^(?:你的?)?(?:最近|今天)?(?:爱好|休闲爱好|休闲活动)(?:是什么|做了什么|完成了吗|怎么样)?[？?。!！]*$/.test(q)){
+  const v=hobbyView(w,n);if(!v)return {reply:"我暂时没有专属休闲爱好记录。"};
+  const ids=v.last&&n.memory.some(m=>m.eventId===v.last.eventId)?[v.last.eventId]:[];
+  return {reply:"我喜欢"+v.label+"。"+(v.last?"最近一次实际休闲是在"+PLACES[v.last.place].name+"，"+clockDisplay(v.last.at)+"。":"目前还没有实际完成爱好的记录。"),evidenceIds:ids};
  }
  const diaryQuery=q.match(/^(?:你)?(?:昨天(?:的)?(?:日记|做了什么|经历了什么)|第([1-9][0-9]{0,5})天(?:的)?日记)[？?。!！]*$/);
  if(diaryQuery){

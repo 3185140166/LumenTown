@@ -55,3 +55,24 @@ function aspirationPriority(w,n,kind){
  const g=residentAspiration(w,n);
  return g?.kind===kind&&!g.complete&&!g.expired?1:0;
 }
+
+// Original role-specific leisure alternatives, not paid work or player tasks.
+const HOBBIES=Object.freeze({
+ bai:{label:"安静读闲书",icon:"📖",places:["pond","park","cafe"],action:"read"},
+ cheng:{label:"记录花草笔记",icon:"📝",places:["garden","plaza"],action:"wander"},
+ lan:{label:"在水边寻找食谱灵感",icon:"🥣",places:["pond","garden"],action:"wander"},
+ mi:{label:"观察花朵配色",icon:"🌼",places:["garden","plaza","orchard"],action:"wander"},
+ shi:{label:"观察街巷手工装饰",icon:"🛠",places:["market","cafe","atelier"],action:"wander"},
+ qing:{label:"观察野生花草",icon:"🌱",places:["garden","meadow","park"],action:"wander"},
+ xi:{label:"岸边散步",icon:"🌊",places:["park","pond","tea"],action:"wander"},
+ ye:{label:"观察水岸与云影",icon:"🌙",places:["harbor","park","meadow"],action:"wander"},
+ hui:{label:"采集风景写生灵感",icon:"🎨",places:["meadow","orchard","garden"],action:"wander"},
+ post:{label:"阅读旅行小记",icon:"✉️",places:["cafe","library","garden"],action:"read"}
+});
+function hobbySpec(n){return Object.hasOwn(HOBBIES,n?.id)?HOBBIES[n.id]:null}
+function hobbyView(w,n){
+ const spec=hobbySpec(n);if(!spec)return null;
+ const t=w.hobbyTrip?.id===n.id?w.hobbyTrip:null,last=n.lastHobby;
+ const done=last&&spec.places.includes(last.place)&&Number.isSafeInteger(last.at)&&Number.isSafeInteger(last.eventId)&&last.eventId>0?{place:last.place,at:last.at,eventId:last.eventId}:null;
+ return {...spec,active:t&&spec.places.includes(t.place)?{place:t.place,phase:t.phase,eventId:t.eventId}:null,last:done};
+}
