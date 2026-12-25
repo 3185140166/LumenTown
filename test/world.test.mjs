@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){return{async run(){return {meta:{changes:Number(db.prepare(sql).run(...vals).changes)}}},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -1898,7 +1898,8 @@ test("life highlights surface completed events buried under travel in a natural 
   if(i===47||i===95){
    const highlights=nav.lifeEventFeed(w,false,"highlights"),all=nav.lifeEventFeed(w,false,"all");
    assert.ok(highlights.length>0);assert.equal(all.length,w.events.length);
-   assert.ok(all.slice(0,3).every(x=>x.category==="travel"));
+   assert.ok(all.slice(0,3).some(x=>x.category==="travel"));
+   assert.ok(all.slice(0,3).every(x=>x.category==="travel"||x.event.eventType==="aspirationCompleted"));
    assert.ok(highlights.slice(0,3).every(x=>x.highlight&&x.category!=="travel"));
    assert.ok(highlights.every(x=>w.events.some(e=>e===x.event)));
    assert.ok(highlights.some(x=>x.category==="social"||x.category==="activity"));
@@ -2153,4 +2154,40 @@ test("public artist story has isolated memories, selected observations and one-t
  assert.equal(b.world.npcs.find(n=>n.id==="hui").relationships.player,0);assert.ok(!b.world.npcs.find(n=>n.id==="hui").memory.some(m=>m.storyId==="scenery-postcard"));
  assert.ok(b.world.visitors.every(v=>!("postcardStory" in v)));assert.ok(!b.world.events.some(e=>e.storyId==="scenery-postcard"));
  assert.equal(postcardView((await call("/api/state","owner")).j.world).status,"available");assert.equal(a.model.globalUsed,0);assert.deepEqual(await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),raw);
+});
+
+test("resident aspirations start prospectively, count only matching actual distinct days, complete with evidence and retain history",()=>{
+ const w=initialWorld(),[a,b,c]=w.npcs;w.minute=480;b.socialLevel=10;c.satiety=15;
+ startResidentAspirations(w);assert.equal(residentAspiration(w,a).kind,"craft");assert.equal(residentAspiration(w,b).kind,"social");assert.equal(residentAspiration(w,c).kind,"wellness");
+ const before=w.seq;progressResidentAspirations(w,[{id:before+1,at:479,eventType:"professionComplete",npcId:a.id},{id:before+2,at:480,eventType:"departure",npcId:a.id}]);assert.equal(residentAspiration(w,a).progress.length,0);
+ function simulate(e){w.seq=Math.max(w.seq,e.id);w.minute=e.at;progressResidentAspirations(w,[e])}
+ simulate({id:10,at:540,eventType:"professionComplete",npcId:a.id});
+ simulate({id:11,at:600,eventType:"professionComplete",npcId:a.id});assert.equal(residentAspiration(w,a).progress.length,1);
+ simulate({id:12,at:630,kind:"social",dialogue:[{id:b.id},{id:a.id}],eventType:"neighborGreeting"});assert.equal(residentAspiration(w,b).progress.length,0);
+ simulate({id:13,at:660,kind:"social",sessionId:"social-1",dialogue:[{id:b.id}]});assert.equal(residentAspiration(w,b).progress.length,0);
+ simulate({id:14,at:690,kind:"social",sessionId:"social-2",dialogue:[{id:b.id},{id:a.id}]});assert.equal(residentAspiration(w,b).progress.length,1);
+ simulate({id:15,at:720,eventType:"npcTrade",buyerId:c.id,satietyGained:0});assert.equal(residentAspiration(w,c).progress.length,0);
+ simulate({id:16,at:750,eventType:"homeMeal",npcId:c.id});assert.equal(residentAspiration(w,c).progress.length,1);
+ simulate({id:17,at:1440+540,eventType:"professionComplete",npcId:a.id});const g=residentAspiration(w,a);assert.equal(g.complete,true);assert.equal(g.progress.length,2);const e=w.events.find(e=>e.id===g.completedEventId);assert.deepEqual(e.evidenceIds,[10,17]);assert.equal(a.memory.find(m=>m.eventId===e.id).type,"aspiration");assert.equal(ruleReply(w,a,"你的三日目标是什么？").evidenceIds[0],e.id);assert.match(ruleReply(w,a,"你的三日目标是什么？").reply,/我的三日生活目标/);
+ simulate({id:19,at:1440+600,eventType:"professionComplete",npcId:a.id});assert.equal(w.events.filter(e=>e.eventType==="aspirationCompleted").length,1);
+ w.minute=3*1440;startResidentAspirations(w);assert.equal(residentAspiration(w,a).history[0].complete,true);assert.equal(residentAspiration(w,b).history[0].complete,false);assert.equal(residentAspiration(w,a).progress.length,0);assert.equal(residentAspiration(w,a).untilDay,6);
+ assert.equal(residentAspiration(JSON.parse(JSON.stringify(w)),JSON.parse(JSON.stringify(a))).history[0].completedEventId,e.id);
+});
+test("seven-day actual simulation fulfills aspirations without changing baseline profession, meals or social activity",()=>{
+ const w=initialWorld(),seen=new Set(),goals=new Set(),kinds=new Set();let work=0,chat=0,meals=0,greetings=0,completed=0;
+ for(let i=0;i<336;i++){
+  advanceLife(w,1000+i*7000);
+  for(const n of w.npcs){const v=residentAspiration(w,n);kinds.add(v.kind);assert.ok(v.progress.length<=2);assert.ok(v.history.length<=3);}
+  for(const e of w.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.eventType==="professionComplete")work++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="homeMeal"||e.eventType==="npcTrade")meals++;if(e.eventType==="neighborGreeting")greetings++;if(e.eventType==="aspirationCompleted"){completed++;goals.add(e.npcId);assert.equal(e.evidenceIds.length,2);assert.ok(e.evidenceIds.every(id=>seen.has(id)));}}
+ }
+ assert.deepEqual([work,chat,meals,greetings],[60,71,86,19]);assert.ok(completed>=15);assert.ok(goals.size>=8);assert.deepEqual([...kinds].sort(),["craft","social","wellness"]);assert.equal(w.player.coins,30);
+});
+test("public aspirations synchronize shared facts without touching players, and old private save starts prospectively",async()=>{
+ const {db,call}=cadenceFixture();await call("/api/state?world=public","owner");
+ let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(residentAspiration(a.world,a.world.npcs[0]),null);
+ const r=await call("/api/action","owner",{world:"public",type:"ruleStep",revision:a.revision,playerRevision:a.playerRevision});assert.equal(r.status,200);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.deepEqual(a.world.npcs.map(n=>n.aspiration),b.world.npcs.map(n=>n.aspiration));assert.equal(a.world.npcs[0].aspiration.kind,"craft");assert.equal(a.world.player.coins,30);assert.equal(b.world.player.coins,30);
+ const own=(await call("/api/state","owner")).j;assert.equal(residentAspiration(own.world,own.world.npcs[0]),null);assert.equal(a.model.globalUsed,0);
 });

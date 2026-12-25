@@ -456,7 +456,7 @@ function friendMeetingCandidate(w,plans,onlyNeed=false){
    const ticks=Math.max(1,Math.ceil(Math.max(pa.length,pb.length)/NPC_STEP_TILES));
    if(Math.min(remainingBlock(w,a),remainingBlock(w,b))<ticks+2)continue;
    // Bounded preference rather than letting already-close friends monopolize encounters.
-   choices.push({ids:[a.id,b.id],key,destination,ticks,steps:pa.length+pb.length,last,score:Math.min(affinity,10)-Math.floor((pa.length+pb.length)/3)+(need?6+needy.length:0),...(need?{needIds:needy.map(n=>n.id)}:{})});
+   choices.push({ids:[a.id,b.id],key,destination,ticks,steps:pa.length+pb.length,last,score:Math.min(affinity,10)-Math.floor((pa.length+pb.length)/3)+(need?6+needy.length:0)+aspirationPriority(w,a,"social")+aspirationPriority(w,b,"social"),...(need?{needIds:needy.map(n=>n.id)}:{})});
   }
  }
  return choices.sort((a,b)=>b.score-a.score||a.last-b.last||a.steps-b.steps||a.key.localeCompare(b.key)||a.destination.localeCompare(b.destination))[0]||null;
@@ -847,7 +847,7 @@ function shoppingEligible(w,n,plan,traveling=false){
 }
 function shoppingCandidates(w,plans){
  if(w.shoppingTrip)return [];
- return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>Number(residentHungry(w.npcs.find(n=>n.id===b.id)))-Number(residentHungry(w.npcs.find(n=>n.id===a.id)))||a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
+ return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>Number(residentHungry(w.npcs.find(n=>n.id===b.id)))-Number(residentHungry(w.npcs.find(n=>n.id===a.id)))||aspirationPriority(w,w.npcs.find(n=>n.id===b.id),"wellness")-aspirationPriority(w,w.npcs.find(n=>n.id===a.id),"wellness")||a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
 }
 function shoppingPlans(w,plans,requestedId=null,allowRule=true){
  let trip=w.shoppingTrip;
@@ -937,10 +937,41 @@ function archiveResidentDiaries(w,day){
   if(facts.length)n.diaries=[{day,archivedAt:w.minute,facts},...history].slice(0,DIARY_LIMIT);
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
+function startResidentAspirations(w){
+ const day=Math.floor(w.minute/1440);
+ for(const n of w.npcs){
+  const old=aspirationRecord(n.aspiration);
+  if(old&&day<old.untilDay)continue;
+  if(old)n.aspirationHistory=[old,...(Array.isArray(n.aspirationHistory)?n.aspirationHistory:[]).map(aspirationRecord).filter(Boolean)].slice(0,3);
+  // A resident adopts the most pressing long-term priority at a three-day boundary.
+  const soc=residentSocialLevel(n),food=residentSatiety(n);
+  const kind=soc<=35&&soc<=food?"social":food<=45?"wellness":"craft";
+  n.aspiration={kind,startedAt:w.minute,untilDay:day+ASPIRATION_DAYS,progress:[]};
+ }
+}
+function progressResidentAspirations(w,events){
+ for(const n of w.npcs){
+  const g=aspirationRecord(n.aspiration);if(!g||g.complete)continue;
+  for(const e of events){
+   if(e.at<g.startedAt||Math.floor(e.at/1440)>=g.untilDay||g.progress.some(p=>Math.floor(p.at/1440)===Math.floor(e.at/1440)))continue;
+   const speakers=new Set((e.dialogue||[]).map(l=>l.id));
+   const label=g.kind==="craft"&&e.eventType==="professionComplete"&&e.npcId===n.id?professionSpec(n).label:
+    g.kind==="social"&&e.kind==="social"&&e.sessionId&&speakers.size===2&&speakers.has(n.id)?"与邻居完成真实双向会话":
+    g.kind==="wellness"&&((e.eventType==="homeMeal"&&e.npcId===n.id)||(e.eventType==="npcTrade"&&e.buyerId===n.id&&e.satietyGained>0))?"实际用餐":null;
+   if(!label)continue;
+   g.progress.push({eventId:e.id,at:e.at,label});n.aspiration={...g};
+   if(g.progress.length===ASPIRATION_TARGET){
+    const done=event(w,"aspiration",n.name+" 完成了三日生活目标「"+residentAspiration(w,n).title+"」。");
+    Object.assign(done,{eventType:"aspirationCompleted",npcId:n.id,aspirationKind:g.kind,evidenceIds:g.progress.map(p=>p.eventId)});
+    n.aspiration={...g,completedEventId:done.id,completedAt:w.minute};remember(n,done);break;
+   }
+  }
+ }
+}
+function advance(w,decisions,source,exchange,fallbackIds=[]){let plans=normalizeDecisions(w,{decisions}),previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq;startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),wasAt=professionAt(n,professionSpec(n))&&!w.conversation?.participants.some(p=>p.id===n.id);moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source);professionTick(w,n,wasAt,previousMinute);residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n)}
  residentSupplyTick(w);residentMarketTick(w);ledger.end=npcMarketTotals(w);
-socialExchange(w,exchange,source);neighborGreeting(w);
+socialExchange(w,exchange,source);neighborGreeting(w);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -1062,6 +1093,11 @@ function ruleReply(w,n,q){
  }
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
   const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
+ }
+ if(/^(?:你的?)?(?:目前|现在)?(?:生活目标|三日目标|长期目标|最近的目标|有什么目标)(?:是什么|完成了吗|进度如何|怎么样)?[？?。!！]*$/.test(q)){
+  const v=residentAspiration(w,n);if(!v)return {reply:"我还没有开始新的三日生活目标。"};
+  const ids=v.completedEventId&&n.memory.some(m=>m.eventId===v.completedEventId)?[v.completedEventId]:[];
+  return {reply:"我的三日生活目标是「"+v.title+"」，"+(v.complete?"已经通过真实生活活动完成。":"实际完成 "+v.progress.length+"/"+v.target+" 天，还在努力。"),evidenceIds:ids};
  }
  const diaryQuery=q.match(/^(?:你)?(?:昨天(?:的)?(?:日记|做了什么|经历了什么)|第([1-9][0-9]{0,5})天(?:的)?日记)[？?。!！]*$/);
  if(diaryQuery){

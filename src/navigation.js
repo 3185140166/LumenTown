@@ -80,6 +80,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="neighborGreeting")return make("social","邻里问候",true);
  if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social","会话结束",true);
  if(type==="professionComplete")return make("activity","职业完成",true);
+ if(type==="aspirationCompleted")return make("activity","三日生活目标完成",true);
  if(type==="homeMeal")return make("activity","实际用餐",true);
  if(type==="recoveryComplete")return make("activity","休整完成",true);
  if(type==="recoveryStarted")return make("activity","开始休整");
