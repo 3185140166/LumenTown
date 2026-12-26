@@ -800,6 +800,23 @@ function gatherView(w){
   return {id,...node,record,near,...gatherAvailability(id,w.minute),held:collectionCount(p.inventory?.[node.item]),full:collectionCount(p.inventory?.[node.item])>=ITEMS[node.item].max};
  });
 }
+// One legal landmark tile serves all three existing coastal activities. This
+// is a read-only planning view, not a new task, stock reservation or reward.
+function coastFieldTripView(w){
+ const p=w.player,point=MAP_CONFIG.places.reedbank,path=mapRoute(p,point),tide=coastTide(w.minute),climate=climateAt(w.minute);
+ const shellRecord=gatherRecord(p,"shell",w.minute),shellAvailable=gatherAvailability("shell",w.minute).available;
+ const shellNear=(mapRoute(p,GATHER_NODES.shell)?.length??Infinity)<=3,shellHeld=collectionCount(p.inventory?.tideShell);
+ const shellStatus=shellRecord?"recorded":shellHeld>=ITEMS.tideShell.max?"full":!shellAvailable?"closed":!shellNear?"approach":"ready";
+ const mirrorRecord=natureHistory(p).find(r=>r.id===COAST_MIRROR_NOTE.id)||null,mirrorAvailable=natureCondition(COAST_MIRROR_NOTE,w.minute),mirrorNear=landmarkNear(p,"reedbank");
+ const mirrorStatus=mirrorRecord?"recorded":!mirrorAvailable?"closed":!mirrorNear?"approach":"ready";
+ const line=fishingView(w),fishNear=(mapRoute(p,FISHING.reedbank)?.length??Infinity)<=3;
+ const fish=fishOfferView(w,"reedbank").map(o=>{
+  const full=collectionCount(p.inventory?.[o.id])>=ITEMS[o.id].max,active=line.stage!=="idle"&&line.spot==="reedbank"&&line.item===o.id;
+  const status=active?(line.stage==="waiting"?"waiting":full?"full":!fishNear?"reelApproach":"reel"):line.stage!=="idle"?"otherLine":full?"full":!o.available?"closed":!fishNear?"approach":"cast";
+  return {id:o.id,available:o.available,full,active,status,minutes:o.minutes,hint:o.hint};
+ });
+ return {point:{x:point.x,y:point.y},steps:path?.length??null,tide,weather:climate.weather,weatherName:climate.weatherName,shell:{status:shellStatus,record:shellRecord,held:shellHeld,available:shellAvailable},mirror:{status:mirrorStatus,record:mirrorRecord,available:mirrorAvailable},line,fish};
+}
 const FURNITURE=Object.freeze({
  lamp:Object.freeze({name:"星灯台灯",price:5,max:3,style:"lamp",description:"琥珀色灯罩，照亮温暖的小屋。"}),
  table:Object.freeze({name:"橡木茶桌",price:8,max:3,style:"table",description:"手工木桌，适合放一杯热茶。"}),

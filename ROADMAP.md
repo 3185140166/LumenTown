@@ -356,3 +356,5 @@
 - **v0.171.0 月影潮镜**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的地方性自然景观及 [Tide](https://github.com/Lightning-64/Tide-2/blob/main/README.md) 的探索图鉴理念，原创退潮晴云天气的三处动态潮镜、真实时钟与站位校验、旧十项里程碑及明信片连接；不改变潮汐通行或鱼获。457项测试、28日NPC统计一致，真实浏览器步行→观察→涨潮→刷新，API0次。下一轮优先其他角色生活互动或多人共玩。
 
 - **v0.172.0 汐舟潮汐实践课**：参考 [NPC Adventures](https://github.com/rikai/NpcAdventures) 的角色活动互动及 [AI Town 权威状态输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创涨退潮两次辨识、真实靠近与时间版本验证、独立证据及一次性好感，免费记忆回忆；不改鱼获、采集或居民日程。459项测试、28日事件指标不变，浏览器错误→退潮→涨潮→刷新及聊天验收，API0次。下一轮优先多人协作或实际NPC自主生活。
+
+- **v0.173.0 芦苇滩一站式实地探索**：参考 [Lookup Anything 真实鱼种条件和位置](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Tide 探索图鉴](https://github.com/Lightning-64/Tide-2/blob/main/README.md)，原创汐舟课后可选实际探索，按当前游戏状态集中原有拾贝、观察与钓鱼动作，精确安全岸边路线与当前鱼线条件，不新增任务、资源或奖励。461项测试、28日事件指标不变，浏览器18:30潮镜拾贝→19:00涨潮抛竿→20:30收获与刷新通过，API0次。下一轮优先不同居民自主活动或多人协作。
