@@ -1111,6 +1111,16 @@ function travelPetView(w){
  const c=climateAt(w.minute),open=!c.night&&["clear","cloud"].includes(c.weather),fed=!!pet&&pet.lastFeedDay===day,berries=p.inventory?.starberry||0;
  return {pet,nearMeadow,nearHome,open,day,fed,berries,following:pet?.mode==="following",canAdopt:!pet&&nearMeadow&&open,canFeed:!!pet&&!fed&&pet.care<10&&(pet.mode==="following"||nearHome)&&berries>0,canToggle:!!pet&&nearHome};
 }
+// Four fixed scenic memories, opened only by a real walk with the adopted bird.
+const PET_SCENES=Object.freeze({pond:{title:"池边同游",icon:"🌊"},park:{title:"银杏树下",icon:"🍂"},spring:{title:"松泉小憩",icon:"🌲"},observatory:{title:"观星台同游",icon:"✨"}});
+function travelPetAlbumView(w){
+ const v=travelPetView(w),p=w.player||{},raw=v.pet?.album||{},entries=Object.entries(PET_SCENES).map(([place,scene])=>{
+  const point=MAP_CONFIG.places[place],r=Object.hasOwn(raw,place)?raw[place]:null,record=r?.place===place&&Number.isSafeInteger(r.eventId)&&r.eventId>v.pet.adoptEventId&&Number.isSafeInteger(r.at)&&r.at>=v.pet.adoptedAt&&r.at<=w.minute?r:null;
+  const near=Math.abs(p.x-point.x)+Math.abs(p.y-point.y)<=3&&(mapRoute(p,point)?.length??Infinity)<=3;
+  return {place,name:point.name,...scene,record,near,available:v.following&&near&&!record};
+ });
+ return {entries,count:entries.filter(e=>e.record).length,total:entries.length,following:v.following};
+}
 function travelPetVisual(w){const v=w?.player?.travelPet;return v?.id==="starfinch"&&v.mode==="following"&&Number.isSafeInteger(v.adoptEventId)&&v.adoptEventId>0?{id:"starfinch",name:"星羽雀"}:null}
 function houseView(w){
  const h=w?.player?.house||{},owned={},placements={},available={};

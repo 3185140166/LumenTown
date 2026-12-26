@@ -882,6 +882,18 @@ function travelPetAction(w,data){
   p.travelPet={id:"starfinch",adoptedAt:w.minute,adoptEventId:e.id,mode:"following",care:0};return "星羽雀愿意陪你旅行啦！";
  }
  if(!v.pet)throw Error("请先领养星羽雀。");
+ if(op==="scene"){
+  if(!v.following)throw Error("请先带星羽雀出游。");
+  const album=travelPetAlbumView(w),scene=album.entries.find(e=>e.place===data.place);
+  if(!scene)throw Error("未知旅行册景点。");
+  if(scene.record)throw Error("已经登记这份同行纪念。");
+  if(!scene.near)throw Error("请带星羽雀沿合法道路走到"+scene.name+"3格内。");
+  const e=event(w,"house","你与星羽雀在"+scene.name+"留下「"+scene.title+"」的同行纪念。");
+  Object.assign(e,{eventType:"travelPetScene",placeId:scene.place,evidenceIds:[v.pet.adoptEventId]});
+  const records=Object.fromEntries(album.entries.filter(x=>x.record).map(x=>[x.place,x.record]));
+  p.travelPet={...v.pet,album:{...records,[scene.place]:{place:scene.place,eventId:e.id,at:e.at}}};
+  return "旅行册："+scene.title+" · "+(album.count+1)+"/"+album.total+"。";
+ }
  if(op==="feed"){
   if(!v.canFeed)throw Error(v.fed?"今天已经喂过星羽雀。":v.pet.care>=10?"星羽雀的照料纪念已满。":!v.berries?"背包需要一份星莓。":"请回到小屋附近照料休息中的星羽雀。");
   const bag={...p.inventory};if(bag.starberry===1)delete bag.starberry;else bag.starberry--;recordCollection(p);p.inventory=bag;
