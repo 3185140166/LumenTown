@@ -65,6 +65,43 @@ function residentRoutineAt(n,minute,world){
  }
  return {from:day*1440+60*start,until:day*1440+60*(schedule[index+1]?.[0]??24),place,action,goal,basePlace,baseAction,sheltered};
 }
+// Night windows use the game clock, 22:00 through 06:00. Each bit is one
+// observed half-hour. A rest bit requires both endpoints at the actual home,
+// never a forecast or movement intent. No backfill, bonuses, or event-log churn.
+const NIGHT_REST_START=1320,NIGHT_REST_END=360,NIGHT_REST_MINUTES=480,NIGHT_REST_KEEP=7;
+function nightRestDay(minute){
+ if(!Number.isSafeInteger(minute)||minute<0)return null;const day=Math.floor(minute/1440),hour=minute%1440;
+ return hour>=NIGHT_REST_START?day:hour<NIGHT_REST_END&&day>0?day-1:null;
+}
+function residentNightRestAt(w,n){
+ const home=MAP_CONFIG.places[n?.home];return !!home&&n.location===n.home&&n.x===home.x&&n.y===home.y&&n.action==="rest"&&!n.destination&&!n.recovery&&!w.conversation?.participants.some(p=>p.id===n.id);
+}
+function nightRestRecords(w,n){
+ const current=nightRestDay(w.minute),latest=current??Math.floor(w.minute/1440)-1,seen=new Set(),out=[];
+ for(const r of Array.isArray(n?.nightRestRecords)?n.nightRestRecords:[]){
+  if(!Number.isSafeInteger(r?.day)||r.day<Math.max(0,latest-NIGHT_REST_KEEP)||r.day>latest||seen.has(r.day)||!Number.isSafeInteger(r.observed)||!Number.isSafeInteger(r.rest)||r.observed<=0||r.observed>65535||r.rest<0||r.rest>65535||(r.rest&~r.observed)!==0)continue;
+  const start=r.day*1440+NIGHT_REST_START,slots=Math.min(16,Math.max(0,Math.floor((w.minute-start)/30))),legal=(1<<slots)-1;
+  if((r.observed&~legal)!==0)continue;
+  seen.add(r.day);out.push({day:r.day,observed:r.observed,rest:r.rest});
+ }
+ return out.sort((a,b)=>a.day-b.day).slice(-(NIGHT_REST_KEEP+1));
+}
+function nightRestMetrics(r){
+ let observed=0,minutes=0,longest=0,run=0;
+ const slots=Array.from({length:16},(_,i)=>{const bit=1<<i;if(r.observed&bit)observed+=30;if(r.rest&bit){minutes+=30;run+=30;longest=Math.max(longest,run);return "rest"}run=0;return r.observed&bit?"other":"unknown"});
+ return {day:r.day,observed,minutes,longest,slots,complete:observed===NIGHT_REST_MINUTES};
+}
+function residentNightRestView(w,n){
+ const day=nightRestDay(w.minute),records=nightRestRecords(w,n),current=day===null?null:nightRestMetrics(records.find(r=>r.day===day)||{day,observed:0,rest:0});
+ const history=records.filter(r=>r.day!==day).slice(-NIGHT_REST_KEEP).reverse().map(nightRestMetrics);
+ const lastDay=day===null?Math.floor(w.minute/1440)-1:day-1;return {home:n?.home,active:day!==null&&residentNightRestAt(w,n),night:day!==null,current,history,last:history.find(r=>r.day===lastDay)||null};
+}
+function nightRestQuery(q){return /昨晚.*休息|昨晚.*睡|夜间休息|夜间.*睡|休息了多久|睡了多久|睡了几小时|睡得怎么样/.test(q)}
+function nightRestChatContext(w,n){
+ const v=residentNightRestView(w,n),last=v.last;
+ return {current:v.current?{day:v.current.day+1,observedMinutes:v.current.observed,actualHomeRestMinutes:v.current.minutes,longestContinuousMinutes:v.current.longest}:null,
+ lastCompleted:last?{nightStartingDay:last.day+1,observedMinutes:last.observed,actualHomeRestMinutes:last.minutes,longestContinuousMinutes:last.longest}:null,currentlyRestingAtHome:v.active,definition:"22:00–06:00 游戏时间，仅真实在归属休息点且整段未移动、未交谈或紧急休整的30分钟；未观测不等于没有休息。"};
+}
 function residentScheduleView(w,minute=w.minute){
  if(!Number.isSafeInteger(minute)||minute<0)return null;
  return {minute,weather:climateAt(minute).weather,rows:(w.npcs||[]).map(n=>{
