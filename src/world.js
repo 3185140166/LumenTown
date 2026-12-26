@@ -829,6 +829,22 @@ function hobbySignalApproach(w,data,source=w){
  return v.path.length?movePlayer(w,v.path.at(-1)):[];
 }
 // Conversation only; the resident's public schedule and needs are untouched.
+// A personal conversation about an actual published report and reading
+// receipt. Neither the shared NPC activity nor public affinity changes.
+function libraryNewsDiscussionAction(w,data,source=w){
+ const n=w.npcs.find(n=>n.id===data.npc),v=libraryNewsDiscussionView(w,n,source);
+ if(!v)throw Error("此居民没有镇报读书会。");
+ if(v.record)throw Error("这位居民的镇报读书会已记录。");
+ if(!v.note||data.readEventId!==v.note.eventId||!v.available)throw Error("请等居民实际读报后仍在图书馆空闲阅读。");
+ if(!v.near)throw Error("请沿合法路径走到图书馆居民3格内。");
+ const before=n.relationships.player||0;changeRelationship(n,"player",3);const gain=n.relationships.player-before,r=v.note,question="你读到哪条镇报消息？我们一起讨论吧。",reply="我从镇报读到："+postalBulletinHeadline(source,r.fact)+" 这是报纸报道，不是我亲眼目击。";
+ const e=event(w,"explore","你与"+n.name+"在月影图书馆交流实际读报笔记："+postalBulletinHeadline(source,r.fact)+"（报道，非本人目击）。");
+ Object.assign(e,{eventType:"libraryNewsDiscussed",npcId:n.id,placeId:"library",affinityGained:gain,evidenceIds:[r.eventId,r.issueId,r.fact.eventId]});
+ w.player.libraryNewsDiscussions={...Object.fromEntries(w.npcs.flatMap(a=>{const v=libraryNewsDiscussionView(w,a,source);return v?.record?[[a.id,v.record]]:[]})),[n.id]:{eventId:e.id,at:w.minute,readerEventId:r.eventId,issueId:r.issueId,factId:r.fact.eventId,gain}};
+ remember(n,e,"我与旅行者在月影图书馆交流实际读报笔记。"+reply);
+ n.chat.push({at:w.minute,from:"player",text:question},{at:w.minute,from:n.id,text:reply,source:"rule",evidenceIds:[e.id,r.eventId]});n.chat=n.chat.slice(-40);
+ return n.name+"的镇报读书会已纪念，好感 +"+gain+"。";
+}
 function hobbyCompanionAction(w,data,source=w){
  const n=w.npcs.find(n=>n.id===data.npc),v=hobbyCompanionView(w,n,source);
  if(!v)throw Error("未知居民爱好交流。");
@@ -2348,9 +2364,6 @@ function postalProfessionTick(w,n,wasPlace,previousMinute){
  Object.assign(done,{eventType:"professionComplete",npcId:n.id,placeId:place,professionDay:route.day,minutes:60,evidenceIds:stops.map(r=>r.eventId),postalStops:stops.map(r=>r.place)});
  Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);recordRepairedToolUse(w,n,done);remember(n,done);publishPostalBulletin(w,n,done,stops);
 }
-function libraryNewsAt(w,n){
- const p=PLACES.library;return !!(["bai","cheng"].includes(n?.id)&&n.location==="library"&&n.x===p.x&&n.y===p.y&&n.action==="read"&&!n.destination&&!n.recovery&&!w.conversation?.participants.some(r=>r.id===n.id)&&professionView(w,n).complete);
-}
 function libraryNewsBefore(w){
  const readers=w.npcs.filter(n=>libraryNewsAt(w,n)&&!residentLibraryNews(w,n)).map(n=>n.id);if(!readers.length)return null;
  const issue=postalBulletinHistory(w)[0];if(!issue?.highlights.length)return null;
@@ -3059,6 +3072,10 @@ function ruleReply(w,n,q){
   if(n.id!=="cheng")return {reply:"橙璃会和旅人整理真实职业见闻，可以去找她。",evidenceIds:[]};
   const v=professionReportView(w);
   return {reply:v.record?"记得！"+clockDisplay(v.record.at)+"，我们在"+PLACES[v.record.placeId].name+"完成了职业访学。"+professionReportReply(v):"先亲自收录三位不同居民的真实职业见闻，再等我空闲时来一起整理吧。",evidenceIds:v.record?[v.record.eventId]:[]};
+ }
+ if(/镇报读书会|一起讨论.*镇报/.test(q)){
+  const v=libraryNewsDiscussionView(w,n),r=v?.record;
+  return r?{reply:"记得！"+clockDisplay(r.at)+"，我们在月影图书馆交流了这条报道："+postalBulletinHeadline(w,v.note.fact)+" 这是报纸记载，不是我亲眼目击。",evidenceIds:[r.eventId,r.readerEventId]}:{reply:"我们还没有实际完成镇报读书会。等我读过镇报并在图书馆空闲阅读时，再来交流吧。",evidenceIds:[]};
  }
  if(/阅读交流|一起聊过.*书/.test(q)){
   if(n.id!=="bai")return {reply:"白曦在月影图书馆负责阅读交流，可以去找她。",evidenceIds:[]};

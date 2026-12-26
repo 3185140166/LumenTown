@@ -243,6 +243,17 @@ function residentLibraryNews(w,n){
  }
  return null;
 }
+function libraryNewsAt(w,n){
+ const p=MAP_CONFIG.places.library;return !!(["bai","cheng"].includes(n?.id)&&n.location==="library"&&n.x===p.x&&n.y===p.y&&n.action==="read"&&!n.destination&&!n.recovery&&!w.conversation?.participants.some(r=>r.id===n.id)&&professionView(w,n).complete);
+}
+// Only the two actual readers may discuss their own recorded report.
+function libraryNewsDiscussionView(w,n,source=w){
+ if(!["bai","cheng"].includes(n?.id)||!w?.player)return null;
+ const actual=source.npcs.find(a=>a.id===n.id),note=residentLibraryNews(source,actual),r=w.player.libraryNewsDiscussions?.[n.id];
+ const record=note&&r&&r.readerEventId===note.eventId&&r.issueId===note.issueId&&r.factId===note.fact.eventId&&Number.isSafeInteger(r.eventId)&&r.eventId>note.eventId&&Number.isSafeInteger(r.at)&&r.at>=note.at&&r.at<=w.minute&&Number.isSafeInteger(r.gain)&&r.gain>=0&&r.gain<=3?{eventId:r.eventId,at:r.at,readerEventId:r.readerEventId,issueId:r.issueId,factId:r.factId,gain:r.gain}:null;
+ const path=mapLegalRadiusRoute(w.player,MAP_CONFIG.places.library,3),near=path?.length===0,available=!!note&&libraryNewsAt(source,actual);
+ return {npc:n.id,note,record,path,near,available,ready:available&&near&&!record};
+}
 // Recent reported news is not a personal eyewitness record. The actual
 // conversation receipt and matching retained public issue are both needed.
 function residentBulletinShares(w,n){

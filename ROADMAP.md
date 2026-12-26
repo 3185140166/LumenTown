@@ -474,3 +474,6 @@
 
 
 - **v0.223.0 星夜鳗暖煲**：参考 [Luanti Food 的原料与食物配方](https://github.com/rubenwardy/food) 和 [Terminal-Farming 的熟食与实际消耗](https://github.com/artofscripting/Terminal-Farming)，原创夜钓鱼获+农田向居民食物援助的完整链条、24项图鉴和14项成就、实际爱心餐取用证据、共享CAS隔离。下一轮优先不同类别的NPC生活或合作玩法。
+
+
+- **v0.224.0 月影图书馆镇报读书会**：参考 [AI Town 的真实世界状态与互动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [NPC Dialogue Log 的个人对话历史](https://github.com/JoinFreeMe/npc-dialogue-log)，原创两位实际读报者的近距互动、真实报道凭证、永久私人纪念和CAS隔离；修复浏览器与服务端共享地点别名，新增VM回归。后续优先多人活动或不同居民自主生活。
