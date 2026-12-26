@@ -2753,6 +2753,21 @@ function advanceLife(w,now=Date.now()){
  w.lastDecision.reason=protectedWork.protectedIds.length?"保护已实际完成半小时的职业活动，随后仍可执行有效 AI 意图。":w.lastDecision.protectedConversation?"暂缓可选的 AI 走路计划，先完成正在进行的真实闲聊。":source==="ai"?"沿用有效 AI 行动意图，规则引擎继续走路与社交。":"模型行程已结束或不可用，规则引擎继续生活。";
  return w;
 }
+// A deliberate personal-world time advance; reuse every ordinary local
+// engine tick, including midnight diaries, actual work and needs. Never call
+// an LLM, never jump over an NPC step, and never alter the player's position.
+function homeRestAction(w,data,now=Date.now()){
+ const v=homeRestView(w);
+ if(!v.near)throw Error("请先沿可通行路线走到居民小屋3格内。");
+ if(!v.available||v.steps<1||v.steps>16)throw Error("固定床仅在22:00至次日06:00前开放夜间休息。");
+ if(data.targetAt!==v.targetAt)throw Object.assign(Error("休息时刻已变化，请重新查看。"),{status:409});
+ const from=w.minute;
+ for(let i=0;i<v.steps;i++)advanceLife(w,now+i*7000);
+ const e=event(w,"house","在自己的小屋休息到清晨，期间小镇照常经过"+v.steps+"次生活节拍。");
+ Object.assign(e,{eventType:"homeRested",placeId:HOUSE.location,from,steps:v.steps});
+ w.player.lastHomeRest={eventId:e.id,from,at:w.minute,steps:v.steps};
+ return "早安！已休息到"+clockDisplay(w.minute)+"，真实推进"+v.steps+"次生活节拍。";
+}
 function recordChat(w,n,result,question,source,candidates=[]){
  const answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");
  const actual=new Set(n.memory.map(m=>m.eventId));

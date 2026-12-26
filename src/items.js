@@ -1006,6 +1006,20 @@ function houseView(w){
  return {owned,placements,available,count:Object.keys(placements).length,storage,stored,capacity:CHEST_CAPACITY,chestPlaced:Object.values(placements).includes("chest"),stovePlaced:Object.values(placements).includes("stove")};
 }
 
+// The bed is fixed in every personal cottage, including old saves. A
+// rest window is at most sixteen real half-hour simulation steps.
+function homeRestTarget(minute){
+ if(!Number.isSafeInteger(minute)||minute<0||minute%30||minute>Number.MAX_SAFE_INTEGER-1440)return null;
+ const day=Math.floor(minute/1440),time=minute%1440;
+ return time>=1320?(day+1)*1440+360:time<360?day*1440+360:null;
+}
+function homeRestView(w){
+ const target=homeRestTarget(w?.minute),near=landmarkNear(w?.player,HOUSE.location),r=w?.player?.lastHomeRest;
+ const valid=r&&Number.isSafeInteger(r.eventId)&&r.eventId>0&&r.eventId<(1000000000)&&r.eventId<=w.seq&&homeRestTarget(r.from)===r.at&&Number.isSafeInteger(r.steps)&&r.steps>=1&&r.steps<=16&&r.at-r.from===r.steps*30&&r.at<=w.minute;
+ const e=valid?w.events?.find(e=>e.id===r.eventId):null,last=valid&&(!e||e.eventType==="homeRested"&&e.at===r.at&&e.from===r.from&&e.steps===r.steps&&e.placeId===HOUSE.location)?{eventId:r.eventId,from:r.from,at:r.at,steps:r.steps}:null;
+ const next=target!==null?target:(Math.floor(w.minute/1440)+(w.minute%1440>=1320?1:0))*1440+1320;
+ return {near,available:near&&target!==null,targetAt:target,steps:target===null?0:(target-w.minute)/30,nextBedtime:target===null?next:null,last};
+}
 // The shelf projects real achievements already recorded in this personal
 // world. Nothing is consumed, granted again, or copied between saves.
 const MEDAL_SHELF_SLOTS=3;

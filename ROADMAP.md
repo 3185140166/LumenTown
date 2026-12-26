@@ -394,3 +394,5 @@
 - **v0.190.0 居民自主艺术交流**：参考 [AI Town 会话与记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Generative Agents 关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创真实居民观画→自然会话→画师实际回复→画廊回顾及当事人记忆，无额外会面或奖励；498项测试、实测自然会话与刷新，API0次。下一轮优先不同的可玩内容或多人合作。
 
 - **v0.191.0 双旅人星灯棋**：参考 [boardgame.io 回合制状态](https://github.com/boardgameio/boardgame.io) 和 [Colyseus 服务端权威](https://github.com/colyseus/colyseus)，原创公共棋桌状态机、现场双方同意/轮流移动、D1 CAS、真实胜负匿名事件、可取消与超时恢复，无赌注和奖励，保留原NPC棋局与隐私。500项测试、双模拟身份浏览器完成5步星位胜及刷新，API0。下一轮优先不同的NPC或单人生活。
+
+- **v0.192.0 小屋夜间休息到清晨**：参考 [Minetest Game Beds](https://github.com/minetest-game/beds) 单人夜间休息与共享时钟隔离，原创实际近距固定床夜晚开放、最多16次真实引擎节拍、既有作物/鱼线/居民/日历自然演化、明确暂停并私人凭证，不让一个旅人改变共享世界。502项测试、浏览器真实休息至06:00后收竿与收获及刷新，无新API。下一轮优先其他NPC生活或地图玩法。

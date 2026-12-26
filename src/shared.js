@@ -392,6 +392,7 @@ async function sharePublicSupport(env,uid,body,row,p){
 }
 async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
+ if(type==="homeRest")throw Error("共享小镇不允许单人跳过夜晚。请切换个人小镇。");
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
  if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
