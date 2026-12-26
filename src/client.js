@@ -743,7 +743,7 @@ function placeGuideHTML(){
  const status=moving?"旅行者正在行走":g.near?"已到地标附近 · 可互动":g.distance===null?"暂无可通行路线":"沿合法道路步行 "+g.distance+" 格";
  const card=(n,arriving=false)=>'<div class="place-resident"><div><b>'+esc(n.name)+'</b><small>'+esc(arriving?"正在前往 · "+n.tiles+" 格未抵达":(n.destination?"附近经过 · 前往 "+(sites[n.destination]?.name||"小镇"):(actionNames[n.action]||n.action)+" · 距地标 "+n.tiles+" 格"))+'</small></div><button data-guide-observe="'+esc(n.id)+'">观察 '+esc(n.name)+'</button></div>';
  const tv=tourView(W),tourHint=tv.next?.id===g.id?'<div class="actions"><span class="pill">漫游第 '+(tv.count+1)+' 站</span><button data-tour-stop="'+g.id+'" '+(disabled||!g.near?"disabled":"")+'>记录此站</button><button data-collection-tab="quests">漫游进度</button></div>':"";
- return '<section class="place-card"><span class="eyebrow">'+esc(g.area)+' · 地标详情</span><h3>'+g.icon+' '+esc(g.name)+'</h3><p>'+esc(g.desc)+'</p><canvas id="placePreview" class="place-preview" width="320" height="192" aria-label="地标地图剪影"></canvas><div class="place-status"><span class="pill">'+esc(status)+'</span><span class="pill">'+(g.stamp?"✓ 已盖章":"尚未盖章")+'</span></div><div class="actions"><button class="primary" data-guide-go="'+g.id+'" '+(disabled||g.distance===null||g.distance===0?"disabled":"")+'>前往 '+esc(g.name)+'</button><button data-explore-stamp="'+g.id+'" '+(disabled||!g.near||g.stamp?"disabled":"")+' aria-label="为'+esc(g.name)+'盖章">盖章</button><button data-collection-tab="explore">旅行图鉴</button></div>'+(g.stamp?'<small class="tiny">盖章记录 #'+g.stamp.eventId+' · '+esc(dt(g.stamp.at))+'</small>':'<small class="tiny">实际抵达地标3个可通行格范围后可盖章。</small>')+tourHint+'</section>'+(g.id==='library'?libraryTrailHTML()+chronicleHTML():'')+natureHTML(g.id)+forestPlaceVisitors(W,g.id)+'<h3>这里可以做什么</h3>'+g.services.filter(([t])=>worldMode==="public"||!["coop","players"].includes(t)).map(([tab,title,desc])=>'<div class="place-service"><div><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></div><button data-guide-service="'+tab+'" aria-label="打开'+esc(title)+'">打开</button></div>').join("")+'<p class="tiny">快捷入口不直接购买、领取或完成任务，原有距离和库存校验仍适用。</p><h3>附近居民 · '+g.local.length+'</h3><div class="place-people">'+(g.local.length?g.local.map(n=>card(n)).join(""):'<div class="empty">当前没有居民在地标3个可通行格内。</div>')+'</div><h3>正在前往 · '+g.coming.length+'</h3><div class="place-people">'+(g.coming.length?g.coming.map(n=>card(n,true)).join(""):'<div class="empty">当前没有居民在远处向这里移动。</div>')+'</div>';
+ return '<section class="place-card"><span class="eyebrow">'+esc(g.area)+' · 地标详情</span><h3>'+g.icon+' '+esc(g.name)+'</h3><p>'+esc(g.desc)+'</p><canvas id="placePreview" class="place-preview" width="320" height="192" aria-label="地标地图剪影"></canvas><div class="place-status"><span class="pill">'+esc(status)+'</span><span class="pill">'+(g.stamp?"✓ 已盖章":"尚未盖章")+'</span></div><div class="actions"><button class="primary" data-guide-go="'+g.id+'" '+(disabled||g.distance===null||g.distance===0?"disabled":"")+'>前往 '+esc(g.name)+'</button><button data-explore-stamp="'+g.id+'" '+(disabled||!g.near||g.stamp?"disabled":"")+' aria-label="为'+esc(g.name)+'盖章">盖章</button><button data-collection-tab="explore">旅行图鉴</button></div>'+(g.stamp?'<small class="tiny">盖章记录 #'+g.stamp.eventId+' · '+esc(dt(g.stamp.at))+'</small>':'<small class="tiny">实际抵达地标3个可通行格范围后可盖章。</small>')+tourHint+'</section>'+(g.id==='library'?libraryTrailHTML()+chronicleHTML():'')+(g.id==='cafe'?cafeCargoPlaceHTML(W):'')+natureHTML(g.id)+forestPlaceVisitors(W,g.id)+'<h3>这里可以做什么</h3>'+g.services.filter(([t])=>worldMode==="public"||!["coop","players"].includes(t)).map(([tab,title,desc])=>'<div class="place-service"><div><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></div><button data-guide-service="'+tab+'" aria-label="打开'+esc(title)+'">打开</button></div>').join("")+'<p class="tiny">快捷入口不直接购买、领取或完成任务，原有距离和库存校验仍适用。</p><h3>附近居民 · '+g.local.length+'</h3><div class="place-people">'+(g.local.length?g.local.map(n=>card(n)).join(""):'<div class="empty">当前没有居民在地标3个可通行格内。</div>')+'</div><h3>正在前往 · '+g.coming.length+'</h3><div class="place-people">'+(g.coming.length?g.coming.map(n=>card(n,true)).join(""):'<div class="empty">当前没有居民在远处向这里移动。</div>')+'</div>';
 }
 function drawPlacePreview(){
  const preview=$("placePreview");if(!preview||!W)return;
@@ -1106,6 +1106,10 @@ function residentNeedHTML(n){
  const last=m?(m.source==="bread"?"购买蜜果面包":m.source==="travelMeal"?(m.pantry?"咖啡馆爱心餐架 · ":"旅人分享")+travelerMealName(m):m.source==="bakerySelf"?"自己烘焙的蜜果面包":m.source==="neighborBread"?"面包房公益蜜果面包":m.source==="cafeBread"?"咖啡馆代售蜜果面包":"每日家中简餐"):"";
  return '<section class="need-card '+(v.hungry?"hungry":"")+'"><div class="row"><b>🍽 饱腹</b><strong>'+v.satiety+' / 100</strong></div><div class="farm-progress" role="progressbar" aria-label="居民饱腹" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+v.satiety+'"><i style="width:'+v.satiety+'%"></i></div><small>'+(v.hungry?"需要用餐 · 有库存和星币才会采购；严重饥饿且空闲时可短途回家吃简餐":"饱腹会随活动下降，实际用餐后恢复")+'</small>'+(m?'<p class="tiny">最近用餐：'+esc(last)+' · +'+m.gained+' 饱腹 · '+esc(dt(m.at))+' · #'+m.eventId+'</p>':'')+(meal.served?'<p class="tiny">今日已收到旅人餐食。</p>':v.hungry?'<div class="actions">'+actions+'</div><p class="tiny">'+(!held?"背包暂无餐食；可购买面包或熬制暖汤。":!meal.stationary?"待居民停下后再分享。":!meal.nearby?"走到居民附近再分享。":"直接消耗选定的一份餐食，实际恢复饱腹；所有餐食共用每位居民每日一次上限。")+'</p>':'')+'</section>';
 }
+function cafeCargoPlaceHTML(w){
+ const c=cafeDeliveryVisual(w);
+ return '<section class="collection-overview" aria-label="咖啡馆代售面包实况"><b>🍞 代售面包柜台</b><p>'+(!c?"当前没有可核实的在途或待售面包。":c.phase==="transit"?"蓝团实际已装载，尚未卸货 · #"+c.eventId:"实际已卸货 · 1份等待居民购买 · #"+c.eventId)+'</p><small>仅居民经济代售库存；与旅人的爱心餐架、商店及背包独立。实际售出后货篮消失。</small></section>';
+}
 function residentMarketHTML(w,n){
  const branch=cafeStockView(w),m=residentMarketView(n),day=Math.floor(w.minute/1440),latest=m.lastTradeEventId&&n.memory.find(v=>v.eventId===m.lastTradeEventId&&v.type==="npcTrade"),supply=m.lastSupplyEventId&&n.memory.find(v=>v.eventId===m.lastSupplyEventId&&v.type==="npcTrade"),batch=m.lastBatchEventId&&n.memory.find(v=>v.eventId===m.lastBatchEventId&&v.type==="npcTrade");
  return '<section class="npc-market-card"><div class="row"><b>🪙 居民钱包</b><strong>'+m.coins+' 星币</strong></div><small>'+(m.lastWageDay===day?"今日职业补贴 +"+m.lastWage+" 星币":"今日尚未获得补贴")+' · 与玩家钱包独立</small>'+(n.id==="mi"?'<div class="row"><span>🍞 居民专用面包库存</span><b>'+m.bread+' / '+NPC_BREAD_CAP+'</b></div><small>完成真实烘焙可补充 '+NPC_BREAD_BATCH+' 份，居民可在面包房自助购买食用。</small>':'')+(["mi","qing"].includes(n.id)?'<div class="row"><span>🫐 '+(n.id==="mi"?"星莓原料":"居民专用星莓库存")+'</span><b>'+m.berries+' / '+NPC_BERRY_CAP+'</b></div><small>'+(n.id==="mi"?"供货柜台采购2份后实际工作可补充2份面包。":"完成果园工作可收获4份，实际前往面包坊供货2份。")+'</small>':'')+(supply?'<p>'+esc(supply.text)+' <small>#'+supply.eventId+'</small></p>':'')+(batch?'<p>'+esc(batch.text)+' <small>#'+batch.eventId+'</small></p>':'')+(n.id==="lan"&&branch.transit?'<div class="shopping-intent"><b>📦 顺路代运面包</b><small>实际已领取1份 · 等待抵达咖啡馆或归回面包房 · #'+branch.parcel.loadEventId+'</small></div>':"")+(w.shoppingTrip?.id===n.id?'<div class="shopping-intent"><b>🛒 '+(w.shoppingTrip.origin==="ai"?"AI 自主采购":"自主采购")+'</b><small>前往蜜糖面包坊 · '+(w.shoppingTrip.reason==="hunger"?"饥饿需求 · ":"")+'尚未成交 · 计划 #'+w.shoppingTrip.eventId+'</small></div>':'')+(latest?'<p>'+esc(latest.text)+' <small>#'+latest.eventId+(latest.evidenceIds?.length?' · 计划依据 #'+latest.evidenceIds[0]:'')+'</small></p>':'')+'</section>';
@@ -1129,10 +1133,10 @@ function residentPlanAuditHTML(w,n){
 }
 function residentTodayHTML(w,n){
  const v=residentTodayTimeline(w,n.id,worldMode==="public");if(!v)return "";
- const c=v.current,expanded=todayExpanded.has(worldMode+":"+n.id),visible=v.entries.slice(0,expanded?12:3);
+ const cargo=cafeDeliveryVisual(w),c=v.current,expanded=todayExpanded.has(worldMode+":"+n.id),visible=v.entries.slice(0,expanded?12:3);
  const leisure=residentActivityVisual(w,n,{x:n.x*32+16,y:n.y*32+16});
  const status=c.destination?"前往 "+c.destination+" · "+(c.steps===null?"路线暂不可用":c.steps+" 格剩余")+"（尚未抵达）":((leisure?.kind.startsWith("hobby-")?leisure.icon+" "+leisure.label:actionNames[c.action]||c.action))+" · "+c.place;
- return '<section class="diary-card resident-today" aria-label="居民今日实况"><div class="row"><b>🕰 今日实况</b><span class="pill">第 '+(v.day+1)+' 天</span></div><div class="profession-card"><b>'+esc(status)+'</b><small>'+esc(c.context)+(c.origin?' · '+esc(c.origin):'')+' · 坐标 ('+c.x+', '+c.y+')</small><div class="actions"><button data-guide-observe="'+esc(n.id)+'">观察当前行动</button></div></div>'+residentPlanAuditHTML(w,n)+'<h4>已实际发生 · 近期保留 '+v.retained+' 条</h4>'+(visible.length?visible.map(r=>'<div class="diary-fact"><span class="eyebrow">'+esc(dt(r.at))+' · '+esc(r.label)+'</span><p>'+esc(r.detail)+(r.origin?' · '+esc(r.origin):'')+'</p><div class="row"><small>真实事件 #'+r.id+'</small>'+(r.locatable?'<button data-today-locate="'+r.id+'" aria-label="定位今日事件 #'+r.id+'">📍 定位</button>':'')+'</div></div>').join(""):'<small>今日尚无保留的实际活动记录。当前目标不等于完成。</small>')+(v.entries.length>3?'<button data-today-expand="'+esc(n.id)+'" aria-expanded="'+expanded+'">'+(expanded?"收起今日实况":"查看更多今日实况")+'</button>':'')+'<p class="tiny">只取本世界今日仍保留的真实事件，最近12条；不含私人聊天、礼物或未执行计划。午夜后今日列表重新开始，既有生活日记继续保留。靠近后可问「你今天做了什么？」、「今天去了哪些地方？」或「今天和谁聊天了？」。</p></section>';
+ return '<section class="diary-card resident-today" aria-label="居民今日实况"><div class="row"><b>🕰 今日实况</b><span class="pill">第 '+(v.day+1)+' 天</span></div><div class="profession-card"><b>'+esc(status)+'</b><small>'+esc(c.context)+(c.origin?' · '+esc(c.origin):'')+' · 坐标 ('+c.x+', '+c.y+')</small>'+(cargo?.phase==="transit"&&cargo.carrierId===n.id?'<small class="cargo-state">📦 '+esc(cargo.label)+' · '+esc(cargo.status)+' · 真实记录 #'+cargo.eventId+'</small>':"")+'<div class="actions"><button data-guide-observe="'+esc(n.id)+'">观察当前行动</button></div></div>'+residentPlanAuditHTML(w,n)+'<h4>已实际发生 · 近期保留 '+v.retained+' 条</h4>'+(visible.length?visible.map(r=>'<div class="diary-fact"><span class="eyebrow">'+esc(dt(r.at))+' · '+esc(r.label)+'</span><p>'+esc(r.detail)+(r.origin?' · '+esc(r.origin):'')+'</p><div class="row"><small>真实事件 #'+r.id+'</small>'+(r.locatable?'<button data-today-locate="'+r.id+'" aria-label="定位今日事件 #'+r.id+'">📍 定位</button>':'')+'</div></div>').join(""):'<small>今日尚无保留的实际活动记录。当前目标不等于完成。</small>')+(v.entries.length>3?'<button data-today-expand="'+esc(n.id)+'" aria-expanded="'+expanded+'">'+(expanded?"收起今日实况":"查看更多今日实况")+'</button>':'')+'<p class="tiny">只取本世界今日仍保留的真实事件，最近12条；不含私人聊天、礼物或未执行计划。午夜后今日列表重新开始，既有生活日记继续保留。靠近后可问「你今天做了什么？」、「今天去了哪些地方？」或「今天和谁聊天了？」。</p></section>';
 }
 function diaryHTML(n){
  const history=diaryHistory(n),offset=Math.min(diaryOffsets[n.id]||0,Math.max(0,history.length-1)),d=history[offset];
@@ -1503,7 +1507,7 @@ syncTabSelection(tab);
 /* Pixel world, all art is drawn locally from original geometric primitives. */
 function rect(g,x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
 function rnd(x,y){let z=(x*92837111+y*689287499)>>>0;z=(z^(z>>>13))*1274126177;return ((z^(z>>>16))>>>0)%1000/1000}
-function sprite(g,x,y,n,scale=2,pose=null,activity=null,frame=0,gear=null){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
+function sprite(g,x,y,n,scale=2,pose=null,activity=null,frame=0,gear=null,cargo=null){g.save();g.translate(Math.round(x),Math.round(y));g.scale(scale,scale);let color=n.color||"#e2cd8c",accent=n.accent||"#9e8148",isPlayer=n.id==="player"||n.id?.startsWith("remote-");
 const facing=pose?.facing||"south",side=facing==="east"||facing==="west",back=facing==="north",walking=pose?.step||0;
 if(gear?.splash){const side=walking>=0?1:-1;rect(g,side*9-2,10,5,1,"#8fc8dc");rect(g,-side*10,8,2,2,"#a9d9ed");rect(g,side*14,7,2,2,"#b9e7ea")}
 rect(g,-7,8,14,2,"#213c36");g.translate(0,-(pose?.lift||0));if(facing==="west")g.scale(-1,1);
@@ -1536,6 +1540,7 @@ if(gear?.kind==="scarf"){
  rect(g,-6,-3,12,3,"#314d65");rect(g,-5,-3,10,2,"#b6e5f4");rect(g,back?-5:3,-1,3,6,"#6bb8d5");rect(g,back?-5:3,3,3,2,"#d7eff7");
 }
 if(activity)drawResidentProp(g,activity.kind,frame);
+if(cargo?.phase==="transit"){g.save();g.translate(side?-9:back?2:-9,back?0:3);drawBreadParcel(g);g.restore()}
 if(gear?.kind==="umbrella"){
  rect(g,9,-23,2,25,"#374351");rect(g,9,0,4,2,"#d1bb8d");
  // Stepped dome, contrasting panels and scalloped rim.
@@ -1548,6 +1553,19 @@ if(gear?.kind==="umbrella"){
  rect(g,1,-36,3,2,"#f2e3bd");
 }
 g.restore()}
+// A small original wicker basket and a single glazed loaf. The same sprite
+// moves with actual cargo, then appears on the café counter after delivery.
+function drawBreadParcel(g){
+ rect(g,-7,-3,14,10,"#5c4238");rect(g,-6,-2,12,8,"#ba8650");
+ rect(g,-5,0,10,5,"#d3a565");rect(g,-5,2,10,1,"#95683d");rect(g,-3,0,1,6,"#996b46");rect(g,2,0,1,6,"#996b46");
+ rect(g,-5,-6,10,5,"#f4c179");rect(g,-3,-8,6,2,"#f4c179");rect(g,-4,-5,8,3,"#dc964d");
+ rect(g,-2,-6,1,2,"#fff1c8");rect(g,1,-6,1,2,"#fff1c8");
+}
+function drawCafeDeliveredParcel(delivery){
+ if(delivery?.phase!=="cafe")return;const p=sites.cafe;
+ ctx.save();ctx.translate(p.x*T+16+24,p.y*T+16+8);ctx.scale(1.45,1.45);
+ rect(ctx,-9,5,18,5,"#795b46");rect(ctx,-8,5,16,2,"#d3ac78");drawBreadParcel(ctx);ctx.restore();
+}
 // Original small job props, drawn in the foreground at the hands. The
 // two-frame task motion is decorative and never marks a task as completed.
 function drawResidentProp(g,kind,frame){
@@ -1804,7 +1822,8 @@ function updateObserverHUD(){
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;
  const description="观察 "+ob.name+" · "+(ob.destination?"前往 "+sites[ob.destination].name+" · "+(ob.path?ob.path.length+" 格剩余":"路线暂不可用"):(actionNames[ob.action]||ob.action)+" · "+(sites[ob.location]?.name||"小镇街道"));
- if(status.textContent!==description)status.textContent=description;
+ const cargo=cafeDeliveryVisual(W),message=description+(cargo?.phase==="transit"&&cargo.carrierId===ob.id?" · "+cargo.label+" · 尚未卸货 #"+cargo.eventId:"");
+ if(status.textContent!==message)status.textContent=message;
 }
 for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>{setView(key);revealMapForMove()};
 $("miniToggle").onclick=()=>setMiniVisible($("miniPanel").hidden);
@@ -1909,14 +1928,14 @@ function openActorNameplate(id){
  if(type==="resident"){if(mapView==="resident")observeResident(id);else{selected=id;draft="";$("residentLocate").value=id;setTab("people")}}
  else if(type==="visitor"&&selectVisitorMeetup(id,{overview:mapView==="resident"}))setTab("players");
 }
-function actorLabel(n,x,y,activity=null,gear=null){
+function actorLabel(n,x,y,activity=null,gear=null,cargo=null){
  let el=actorLabels.get(n.id);
  if(!el){el=document.createElement(n.id==="player"?"span":"button");el.className="actor-name";
   if(n.id!=="player"){el.type="button";el.title="查看档案或会合路线，不移动旅行者";const id=n.id;el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))openActorNameplate(id)}}else el.setAttribute("aria-hidden","true");
   $("mapLabels").append(el);actorLabels.set(n.id,el)}
  if(n.id!=="player"){const aria=(n.id.startsWith("remote-")?"查看旅人 ":"查看居民 ")+n.name+(n.id.startsWith("remote-")?" · "+n.id.slice(-4).toUpperCase():"")+" 的地图档案";if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria)}
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
- const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":activity?activity.icon+" ":gear?gear.label+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
+ const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":cargo?cargo.icon+" ":activity?activity.icon+" ":gear?gear.label+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(cargo?.label||activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("cargo-loaded",!!cargo);el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
@@ -1938,7 +1957,7 @@ function layoutMapLabels(now){
  const host=$("mapLabels"),box=host.getBoundingClientRect(),labels=[];
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
- for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:40,...bounds(el)});
+ for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:40,...bounds(el)});
  const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,basketLabel,gardenLabel,mosaicLabel,...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
@@ -2152,7 +2171,7 @@ function drawWeather(c){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();drawPlazaSnowLights();
+if(!W){farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();drawPlazaSnowLights();const cargoView=cafeDeliveryVisual(W);drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];
@@ -2168,8 +2187,8 @@ const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=route.length|
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y};
 const activity=camera.scale>=.65&&!route.length?residentActivityVisual(W,n,p,T):null,pose=activity?{facing:"south",step:0,lift:0}:p.pose;
-const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y-size*(gear?.labelHeight||21)-6;
-sprite(ctx,p.x+spread,p.y-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches),gear);actorLabel(n,p.x+spread,labelY,activity,gear);drawActorEmote(n,p.x+spread,labelY)}
+const cargo=cargoView?.phase==="transit"&&cargoView.carrierId===n.id?cargoView:null;const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y-size*(gear?.labelHeight||21)-6;
+sprite(ctx,p.x+spread,p.y-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches),gear,cargo);actorLabel(n,p.x+spread,labelY,activity,gear,cargo);drawActorEmote(n,p.x+spread,labelY)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}

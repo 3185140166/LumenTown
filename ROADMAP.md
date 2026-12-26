@@ -342,3 +342,5 @@
 - **v0.164.0 白曦的阅读交流**：参考 [AI Town 的角色与状态交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的经历记忆](https://github.com/joonspk-research/generative_agents)，原创三册实际归还凭证、白曦在馆状态与合法近距验证，独立阅读话题、私人一次好感与长期记忆；443项测试、28日NPC统计不变、浏览器实地借阅归还交流刷新通过。API0次。下一轮优先不同角色或其他类型互动。
 
 - **v0.165.0 料理原料指南**：参考 [Lookup Anything](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 的实时物品用途与作物状态展示及 [Luanti/Minetest Game](https://github.com/luanti-org/minetest_game) 的采集/制作流程，原创缺量和实际库存、储藏箱、田地、鱼线、季节性采集/商店来源与导航，保留返回配方及进度。445项测试、28日NPC指标不变，实地播种→收获→购买→制作及天气不满足只查看的浏览器验收通过，API0次。下一轮优先实际居民生活互动或多人协作。
+
+- **v0.166.0 可见面包运送**：参考 [AI Town 移动与渲染分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [OpenTTD 真实载货状态与车辆精灵](https://github.com/OpenTTD/OpenTTD/blob/master/src/train_cmd.cpp)，原创按实际装载与卸货凭证控制像素面包篮、观察标签及咖啡馆待售柜台，保持原有步态、风雨和NPC经济不变；447项测试、28日NPC统计一致；自然浏览器真实装载→雨天运输→卸货→购买消失验收通过，API0次。下一轮优先不同类型互动或多人协作。

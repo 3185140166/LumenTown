@@ -130,6 +130,28 @@ function cafeStockView(w){
  return {transit:valid&&p.phase==="transit"?1:0,cafe:valid&&p.phase==="cafe"?1:0,parcel:valid?p:null};
 }
 
+// Visualize one actual parcel, never a destination string or a plan.
+// The world-owned receipt is checked against retained public facts, with
+// carrier memory and the bounded delivery chronicle for rotated event logs.
+function cafeDeliveryVisual(w){
+ const p=cafeStockView(w).parcel,n=w?.npcs?.find(n=>n.id==="lan"),validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ if(!p||!n||!validId(p.loadEventId)||p.loadedAt>w.minute)return null;
+ const events=w.events||[],load=events.find(e=>e.id===p.loadEventId);
+ const loaded=load?load.eventType==="cafeDispatch"&&load.npcId==="lan"&&load.placeId==="bakery"&&load.itemId==="honeyBread"&&load.at===p.loadedAt:
+  (n.memory||[]).some(m=>m.type==="npcTrade"&&m.eventId===p.loadEventId&&m.at===p.loadedAt&&m.placeId==="bakery"&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at&&typeof m.sourceSnapshot?.text==="string"&&m.sourceSnapshot.text.includes("领取一份代售蜜果面包"));
+ const linked=events.filter(e=>e.evidenceIds?.includes(p.loadEventId));
+ if(linked.some(e=>e.eventType==="cafeReturn"||e.eventType==="npcTrade"&&e.placeId==="cafe"&&e.itemId==="honeyBread"))return null;
+ if(p.phase==="transit"){
+  if(!loaded||linked.some(e=>e.eventType==="cafeDelivery")||!mapPassable(n.x,n.y))return null;
+  return {phase:"transit",carrierId:"lan",item:"honeyBread",icon:"📦",label:"携带蜜果面包 ×1",status:"实际已装载 · 尚未卸货",eventId:p.loadEventId,at:p.loadedAt};
+ }
+ if(!validId(p.arrivalEventId)||!Number.isSafeInteger(p.arrivedAt)||p.arrivedAt<=p.loadedAt||p.arrivedAt>w.minute)return null;
+ const arrival=events.find(e=>e.id===p.arrivalEventId);
+ const archived=(Array.isArray(w.cafeChronicle)?w.cafeChronicle:[]).some(r=>r&&r.loadEventId===p.loadEventId&&r.loadedAt===p.loadedAt&&r.arrivalEventId===p.arrivalEventId&&r.arrivedAt===p.arrivedAt&&!r.sale);
+ if(arrival&&(arrival.eventType!=="cafeDelivery"||arrival.npcId!=="lan"||arrival.placeId!=="cafe"||arrival.itemId!=="honeyBread"||arrival.at!==p.arrivedAt||!arrival.evidenceIds?.includes(p.loadEventId)))return null;
+ if(!(loaded&&arrival||archived))return null;
+ return {phase:"cafe",item:"honeyBread",icon:"🍞",label:"代售面包 ×1",status:"实际已卸货 · 等待居民购买",eventId:p.arrivalEventId,loadEventId:p.loadEventId,at:p.arrivedAt};
+}
 // A bounded world-only archive of *completed deliveries*, optionally followed
 // by a verified purchase. Dispatch intents, returns and player trades are not
 // publications. Only structured facts, never the original free-text logs.
