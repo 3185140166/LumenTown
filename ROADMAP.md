@@ -346,3 +346,5 @@
 - **v0.166.0 可见面包运送**：参考 [AI Town 移动与渲染分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [OpenTTD 真实载货状态与车辆精灵](https://github.com/OpenTTD/OpenTTD/blob/master/src/train_cmd.cpp)，原创按实际装载与卸货凭证控制像素面包篮、观察标签及咖啡馆待售柜台，保持原有步态、风雨和NPC经济不变；447项测试、28日NPC统计一致；自然浏览器真实装载→雨天运输→卸货→购买消失验收通过，API0次。下一轮优先不同类型互动或多人协作。
 
 - **v0.167.0 季节食材互助**：参考 [AI Town 权威输入与共享状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [StardewValleyMP 的共享协作物资](https://github.com/spacechase0/StardewValleyMP)，原创既有共享篮新增两种真实采集原料库存及配方实时共享来源，不改变跨类别每日限制、私有库存、NPC日程及API。449项测试、28日事件指标不变，双模拟身份浏览器实际采集→存入→领取→烹饪与刷新、私人隔离通过。下一轮优先不同机制或居民行为。
+
+- **v0.168.0 共享寻料额度规划**：参考 [Lookup Anything 的库存与配方状态展示](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 和 [AI Town 权威状态输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创跨缺料的一次领取选择与保守替代来源建议，明确不预留库存及游戏日刷新。451项测试、28日NPC指标不变；真实来源回放与实际浏览器领取雨露菇、另行钓鱼、烹饪和刷新验证，API0次。下一轮恢复不同角色生活或原创活动。

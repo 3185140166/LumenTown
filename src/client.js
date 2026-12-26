@@ -395,7 +395,9 @@ let recipeSourceReturn=null;
 function recipeIngredientGuideHTML(recipe){
  const missing=recipeIngredientGuide(W,recipe.output,worldMode==="public"),locked=busy||playerTraveling()||heldKeys.size>0;
  if(!missing.length)return "";
- return '<div class="ingredient-guide" aria-label="'+esc(recipe.name)+'原料指南"><b>🧭 补齐原料</b>'+missing.map(m=>'<div class="ingredient-source"><strong>'+esc(ITEMS[m.id].name)+' · 缺 '+m.missing+' 份</strong>'+m.sources.map(src=>'<div><small>'+esc(src.label)+' · '+esc(src.status)+'</small><button data-recipe-source="'+src.kind+'" data-source-recipe="'+recipe.output+'" data-source-item="'+m.id+'" data-source-target="'+src.target+'" '+(locked?"disabled":"")+'>'+esc(src.travel?"前往"+src.label:"查看"+src.label)+'</button></div>').join("")+'</div>').join("")+'<p class="tiny">根据当前存档和世界时间提示；只导航，不自动购买、收获或消耗物品。</p></div>';
+ const plan=recipeBasketPlan(W,recipe.output,worldMode==="public",missing);
+ const planHTML=plan?'<div class="basket-plan" role="note"><b>🧺 互助篮：每人每游戏日所有物资合计限领1份</b><small>'+esc(plan.remaining===0?"今日领取已用完；游戏日刷新后若库存仍在，可再领取。":plan.recommended?"建议把今日唯一领取机会留给"+ITEMS[plan.recommended].name+"，其他原料目前有正常获取途径。":plan.needLater?"这几种原料当前缺少可在今日完成的其他途径：今天只能选1份，剩余可等以后开放或下一游戏日库存仍在时领取。":plan.options.length>1?"以下是可选项，今天最多选择其中1份；其他原料请通过普通方式获取。":"今日还可选择1份。")+'</small><small>建议仅供参考，不预留库存；天气、时段及其他旅人操作可能改变可用性。</small></div>':"";
+ return '<div class="ingredient-guide" aria-label="'+esc(recipe.name)+'原料指南"><b>🧭 补齐原料</b>'+planHTML+missing.map(m=>'<div class="ingredient-source"><strong>'+esc(ITEMS[m.id].name)+' · 缺 '+m.missing+' 份</strong>'+m.sources.map(src=>'<div><small>'+esc(src.label)+' · '+esc(src.status)+'</small><button data-recipe-source="'+src.kind+'" data-source-recipe="'+recipe.output+'" data-source-item="'+m.id+'" data-source-target="'+src.target+'" '+(locked?"disabled":"")+'>'+esc(src.travel?"前往"+src.label:"查看"+src.label)+'</button></div>').join("")+'</div>').join("")+'<p class="tiny">根据当前存档和世界时间提示；只导航，不自动购买、收获或消耗物品。</p></div>';
 }
 function recipeSourceReturnHTML(){
  const r=recipeSourceReturn;if(!r||r.world!==worldMode||r.tab!==tab||!Object.hasOwn(RECIPES,r.recipe))return "";

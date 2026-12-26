@@ -87,30 +87,44 @@ function recipeStatus(bag,recipe){
 // crop/line receipts and current game conditions. No automatic transactions.
 function recipeIngredientGuide(w,key,publicWorld=false){
  const recipe=Object.hasOwn(RECIPES,key)?RECIPES[key]:null;if(!recipe||!w?.player)return [];
- const p=w.player,bag=p.inventory||{},house=houseView(w),line=fishingView(w),basket=publicWorld&&p.publicId?travelerBasketView(w):null;
+ const p=w.player,bag=p.inventory||{},house=houseView(w),line=fishingView(w),basket=publicWorld&&p.publicId?travelerBasketView(w):null,untilMidnight=1440-w.minute%1440;
  return recipeStatus(bag,recipe).missing.map(([id,count])=>{
   const held=collectionCount(bag[id]),missing=count-held,sources=[];
-  if(house.chestPlaced&&house.storage[id]>0)sources.push({kind:"chest",target:"cottage",label:"小屋储藏箱",status:"箱内 "+house.storage[id]+" 份 · 取出后才能制作",travel:true});
+  if(house.chestPlaced&&house.storage[id]>0)sources.push({kind:"chest",target:"cottage",label:"小屋储藏箱",status:"箱内 "+house.storage[id]+" 份 · 取出后才能制作",travel:true,canSupplyToday:house.storage[id]>=missing});
   const shared=basket?.entries.find(e=>e.id===id);
-  if(shared?.count>0)sources.push({kind:"basket",target:"plaza",label:"广场互助篮",status:"共享库存 "+shared.count+"/"+shared.cap+" · "+(basket.take?"今日已领取1份":held>=ITEMS[id].max?"背包已满":"今日可领取1份，无需重新采集"),travel:!basket.take&&held<ITEMS[id].max});
+  if(shared?.count>0)sources.push({kind:"basket",target:"plaza",label:"广场互助篮",status:"共享库存 "+shared.count+"/"+shared.cap+" · "+(basket.take?"今日已领取1份":held>=ITEMS[id].max?"背包已满":"可选作今日唯一领取的1份，无需重新采集"),travel:!basket.take&&held<ITEMS[id].max});
   if(id==="honeyBread"){
-   const price=ITEMS[id].price; sources.push({kind:"shop",target:"bakery",label:"蜜芽面包房",status:price+" 星币/份 · "+(p.coins>=price?"可购买":"星币不足"),travel:p.coins>=price});
+   const price=ITEMS[id].price; sources.push({kind:"shop",target:"bakery",label:"蜜芽面包房",status:price+" 星币/份 · "+(p.coins>=price?"可购买":"星币不足"),travel:p.coins>=price,canSupplyToday:p.coins>=price*missing});
   }else if(Object.hasOwn(CROPS,id)){
    const plots=Object.keys(FARM_PLOTS).filter(k=>farmPlotUnlocked(w,k)).map(k=>({key:k,view:cropView(w,k)}));
    const same=plots.filter(r=>r.view.kind===id).sort((a,b)=>a.view.remaining-b.view.remaining),plot=same[0]||plots.find(r=>r.view.stage==="empty")||plots[0];
    const c=plot.view,spec=CROPS[id],name=FARM_PLOTS[plot.key].name;
    const status=c.kind===id?(c.stage==="ready"?"已成熟 · 可收获 "+spec.yield+" 份":"正在生长 · 还需 "+c.remaining+" 游戏分钟"):(c.stage==="empty"?"空地 · 种子 "+spec.seedCost+" 星币 · "+spec.growMinutes+" 分钟成熟"+(p.coins<spec.seedCost?" · 星币不足":""):"田里已有 "+ITEMS[c.kind].name+" · 先收获后再播种");
-   sources.push({kind:"farm",target:plot.key,label:"晨露果园 · "+name,status,travel:c.kind===id||c.stage!=="empty"||p.coins>=spec.seedCost});
+   sources.push({kind:"farm",target:plot.key,label:"晨露果园 · "+name,status,travel:c.kind===id||c.stage!=="empty"||p.coins>=spec.seedCost,canSupplyToday:spec.yield>=missing&&(c.kind===id?c.remaining<untilMidnight:c.stage==="empty"&&p.coins>=spec.seedCost&&spec.growMinutes<untilMidnight)});
   }else if(Object.hasOwn(FISH_SPECIES,id)){
    const spec=FISH_SPECIES[id],active=line.stage!=="idle",same=line.item===id,spot=active?line.spot:spec.spot;
    const status=active?(same?(line.stage==="ready"?"已咬钩 · 返回原钓点收竿":"已有鱼线 · 还需 "+line.remaining+" 游戏分钟"):"已有"+ITEMS[line.item].name+"鱼线 · 先收竿或取消"):(fishAvailableAt(id,w.minute,spot)?"当前可抛竿 · 等待 "+spec.minutes+" 游戏分钟":spec.hint+" · 当前条件不满足");
-   sources.push({kind:"fish",target:spot,label:FISHING[spot].name,status,travel:active||fishAvailableAt(id,w.minute,spot)});
+   sources.push({kind:"fish",target:spot,label:FISHING[spot].name,status,travel:active||fishAvailableAt(id,w.minute,spot),canSupplyToday:missing===1&&(active?same&&line.remaining<untilMidnight:fishAvailableAt(id,w.minute,spot)&&spec.minutes<untilMidnight)});
   }else{
    const g=gatherView(w).find(a=>a.item===id);
-   if(g)sources.push({kind:"gather",target:g.id,label:MAP_CONFIG.places[g.place].name+" · 采集点",status:g.record?"今日已采集 · 等待下次开放日":!g.available?g.reason:"当前可采集 · 每日最多1份",travel:g.available&&!g.record&&!g.full});
+   if(g)sources.push({kind:"gather",target:g.id,label:MAP_CONFIG.places[g.place].name+" · 采集点",status:g.record?"今日已采集 · 等待下次开放日":!g.available?g.reason:"当前可采集 · 每日最多1份",travel:g.available&&!g.record&&!g.full,canSupplyToday:missing===1&&g.available&&!g.record&&!g.full});
   }
   return {id,held,missing,sources};
  });
+}
+// Basket entries are alternative uses of one shared daily claim, not
+// independent entitlements. Recommendations are estimates, never reservations.
+function recipeBasketPlan(w,key,publicWorld=false,guide=recipeIngredientGuide(w,key,publicWorld)){
+ if(!publicWorld||!w?.player?.publicId)return null;
+ const stocked=guide.filter(r=>r.sources.some(s=>s.kind==="basket"));
+ if(!stocked.length)return null;
+ const v=travelerBasketView(w),remaining=v.take?0:1;
+ const options=stocked.filter(r=>r.sources.some(s=>s.kind==="basket"&&s.travel)).map(r=>r.id);
+ const alternatives=r=>r.sources.some(s=>s.kind!=="basket"&&s.canSupplyToday);
+ const unmet=guide.filter(r=>!alternatives(r)).map(r=>r.id);
+ const difficult=options.filter(id=>unmet.includes(id));
+ const recommended=remaining&&options.length>1&&difficult.length===1?difficult[0]:null;
+ return {remaining,options,stocked:stocked.map(r=>r.id),recommended,unmet,needLater:options.length>1&&difficult.length>1};
 }
 function giftPoints(resident,itemId){
  if(!Object.hasOwn(ITEMS,itemId))return 0;const item=ITEMS[itemId];
