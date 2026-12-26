@@ -546,3 +546,6 @@
 
 
 - **v0.247.0 附近在线旅人快捷互动**：参考 [AI Town 的真实世界位置与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Colyseus](https://github.com/colyseus/colyseus) 的权威多人同步理念，复用原在线心跳的有界合法距离投影，真实3格相遇时主动公开挥手，堵住隔河误判，同步过期关闭，不增加网络循环。下一轮优先NPC自主生活或公共合作。
+
+
+- **v0.248.0 居民合作九灯**：参考 [boardgame.io 状态、回合与行动](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/concepts.md) 和 [AI Town 权威世界节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，复用现有九灯纯函数，原创居民棋桌、自然同场闲暇两节拍逐次操作、有限规则求解、打断取消、历史凭证及回忆。玩家棋局完全独立，7日原事件计数一致。下一轮优先不同地图活动或多人合作。

@@ -337,17 +337,6 @@ async function travelerBoardAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("棋桌或旅人状态刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
-// Independent cooperative Lights Out-style puzzle. A move flips a cell and
-// its orthogonal neighbors; both players alternate, no stakes or rewards.
-const LIGHT_PUZZLE_SEEDS=Object.freeze([[0,2,4,8],[1,3,5,7],[0,4,6,8]].map(Object.freeze)),LIGHT_PUZZLE_LIMIT=12;
-function lightPuzzleReplay(day,moves){
- if(!Number.isSafeInteger(day)||day<0||!Array.isArray(moves)||moves.length>LIGHT_PUZZLE_LIMIT)return null;
- const cells=Array(9).fill(true),flip=i=>{for(let j=0;j<9;j++)if(Math.abs(Math.floor(i/3)-Math.floor(j/3))+Math.abs(i%3-j%3)<=1)cells[j]=!cells[j]};
- for(const i of LIGHT_PUZZLE_SEEDS[day%LIGHT_PUZZLE_SEEDS.length])flip(i);
- for(const i of moves){if(!Number.isInteger(i)||i<0||i>8||cells.every(Boolean))return null;flip(i)}
- const result=cells.every(Boolean)?"solved":moves.length===LIGHT_PUZZLE_LIMIT?"retry":null;
- return {cells,result,turn:result?null:moves.length%2?"moon":"star"};
-}
 function lightPuzzleRecord(w,now=Date.now()){
  const r=w.lightPuzzleRecord,board=lightPuzzleReplay(r?.day,r?.moves);
  if(!board||!parcelId(r.token)||!parcelId(r.starId)||!Number.isSafeInteger(r.expiresAt)||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute||r.day!==Math.floor(r.startedAt/1440))return null;
@@ -629,9 +618,9 @@ async function publicAction(env,uid,body){
  if(type==="lightPuzzle")return lightPuzzleAction(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
- if(type==="forestInvite"||type==="localHobbyInvite"||type==="harborWatch"||type==="orchardWeatherOpen"||type==="workshopFollowupOpen"||type==="cafeFeedbackOpen"||type==="libraryBookClubOpen"){
+ if(type==="forestInvite"||type==="localHobbyInvite"||type==="harborWatch"||type==="orchardWeatherOpen"||type==="workshopFollowupOpen"||type==="cafeFeedbackOpen"||type==="libraryBookClubOpen"||type==="residentLampOpen"){
   if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
-  const receipt=(type==="forestInvite"?forestInviteAction:type==="harborWatch"?harborSamplingOpenAction:type==="orchardWeatherOpen"?orchardWeatherOpenAction:type==="workshopFollowupOpen"?workshopFollowupOpenAction:type==="cafeFeedbackOpen"?cafeFeedbackOpenAction:type==="libraryBookClubOpen"?libraryBookClubOpenAction:localHobbyInviteAction)({player:p.personal.player},body,row.world);
+  const receipt=(type==="forestInvite"?forestInviteAction:type==="harborWatch"?harborSamplingOpenAction:type==="orchardWeatherOpen"?orchardWeatherOpenAction:type==="workshopFollowupOpen"?workshopFollowupOpenAction:type==="cafeFeedbackOpen"?cafeFeedbackOpenAction:type==="libraryBookClubOpen"?libraryBookClubOpenAction:type==="residentLampOpen"?residentLampOpenAction:localHobbyInviteAction)({player:p.personal.player},body,row.world);
   const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)").bind(JSON.stringify(row.world),row.revision,uid,p.revision).run();
   if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   return publicResponse(env,uid,{receipt});

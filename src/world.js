@@ -37,6 +37,34 @@ function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
 function pathTo(from,to){return mapRoute(from,to)}
+function residentLampOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||residentLampOpen(shared))throw Error("居民合阵棋桌已开放或操作无效。");
+ if(!w.player||(mapRoute(w.player,PLACES.plaza)?.length??Infinity)>3)throw Error("请实际走到星灯广场3个合法通行格内。");
+ shared.residentLampOpenedAt=shared.minute;return "已开放居民合阵棋桌，等待空闲居民实际自然同场。";
+}
+function residentLampGameTick(w,previousMinute,traces,before){
+ if(!residentLampOpen(w)||w.minute-previousMinute!==30)return;
+ const day=Math.floor(w.minute/1440),r=before;
+ if(r){
+  delete w.residentLampGame;
+  const present=r.ids.every((id,i)=>{const n=w.npcs.find(n=>n.id===id),p=r.positions[i],t=traces.get(id);return residentLampAt(w,n)&&n.x===p.x&&n.y===p.y&&t?.length===1&&t[0].x===p.x&&t[0].y===p.y});
+  const moves=present&&r.day===day?[...r.moves,...residentLampNextMoves(r.day,r.moves)]:null;
+  if(!moves||moves.length!==4||lightPuzzleReplay(day,moves)?.result!=="solved"){
+   const e=event(w,"hobby","居民合阵因生活日程或位置变化而结束，未完成九灯。");Object.assign(e,{eventType:"residentLampGameCancelled",npcIds:r.ids,placeId:"plaza",evidenceIds:[r.startId]});return;
+  }
+  const names=r.ids.map(id=>w.npcs.find(n=>n.id===id).name),e=event(w,"hobby",names.join("与")+" 在星灯广场连续空闲合作，轮流完成四次翻灯，九盏灯全部亮起。");
+  Object.assign(e,{eventType:"residentLampGameSolved",npcIds:r.ids,placeId:"plaza",positions:r.positions,moves,evidenceIds:[r.startId]});
+  w.residentLampHistory=[{ids:r.ids,day,startedAt:r.startedAt,startId:r.startId,positions:r.positions,moves,at:e.at,eventId:e.id},...residentLampHistory(w)].slice(0,7);
+  for(const id of r.ids)remember(w.npcs.find(n=>n.id===id),e);return;
+ }
+ if(w.residentLampGame)delete w.residentLampGame;
+ const attempts=w.residentLampLastDay===day?Math.max(1,Number.isInteger(w.residentLampAttempts)?w.residentLampAttempts:1):0;
+ if(attempts>=2||attempts&&w.minute-(w.residentLampLastAttemptAt??w.minute)<120||residentLampHistory(w).some(r=>r.day===day)||w.minute%1440>=1410)return;
+ const pair=w.npcs.filter(n=>residentLampAt(w,n)).slice(0,2);if(pair.length!==2)return;
+ const moves=residentLampNextMoves(day,[]);if(moves.length!==2||lightPuzzleReplay(day,moves)?.result)return;
+ const ids=pair.map(n=>n.id),positions=pair.map(n=>({id:n.id,x:n.x,y:n.y})),e=event(w,"hobby",pair.map(n=>n.name).join("与")+" 在星灯广场自然同场休闲，开始合作合阵，各实际翻了一盏灯。");
+ Object.assign(e,{eventType:"residentLampGameStarted",npcIds:ids,placeId:"plaza",positions,moves});w.residentLampGame={ids,positions,day,startedAt:w.minute,startId:e.id,moves};w.residentLampLastDay=day;w.residentLampAttempts=attempts+1;w.residentLampLastAttemptAt=w.minute;
+}
 function lampPatrolAction(w,data){
  const v=lampPatrolView(w),p=w.player;
  if(v.night===null||data.night!==v.night)throw Error("仅19:00至次日04:30前可完成当夜巡灯，请同步当前夜晚。");
@@ -3070,12 +3098,12 @@ function trackResidentFootsteps(w,traces,previousMinute){
   n.recentFootsteps=residentRecentTrail(w,n).rows;
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),newsBefore=libraryNewsBefore(w),bookClubBefore=libraryBookClubBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),residentLampBefore=residentLampActive(w),newsBefore=libraryNewsBefore(w),bookClubBefore=libraryBookClubBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  trackResidentFootsteps(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -3263,6 +3291,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/居民合阵|合作九灯|居民九灯/.test(q)){
+  const rows=residentLampHistory(w).filter(r=>r.ids.includes(n.id));return {reply:rows.length?rows.slice(0,3).map(r=>clockDisplay(r.at)+"，我和"+w.npcs.find(x=>x.id===r.ids.find(id=>id!==n.id)).name+"在星灯广场轮流翻灯，成功点亮九盏灯。").join(" "):"我还没有实际完成过居民合作九灯。",evidenceIds:rows.slice(0,3).map(r=>r.eventId)};
+ }
+
  if(/共读交流|共读讨论|读后交流/.test(q)){
   const rows=["bai","cheng"].includes(n.id)?libraryBookDiscussionHistory(w):[];
   return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，我和"+(n.id==="bai"?"橙璃":"白曦")+"在图书馆实际见面，交流了各自读完的《"+LIBRARY_TRAILS.find(b=>b.id===r.bookId).title+"》。").join(" "):"我目前没有实际共读交流记录。",evidenceIds:rows.map(r=>r.eventId)};

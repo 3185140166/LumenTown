@@ -804,6 +804,52 @@ const DRIFT_BOTTLES=Object.freeze([
 ].map(Object.freeze));
 // Five bridge lanes, west to east, sharing the authoritative map geometry.
 const BRIDGE_WALK_NAMES=Object.freeze(["银杏桥","晨曦桥","晨风桥","松语桥","溪谷桥"]);
+// Independent cooperative Lights Out-style puzzle. A move flips a cell and
+// its orthogonal neighbors; both players alternate, no stakes or rewards.
+const LIGHT_PUZZLE_SEEDS=Object.freeze([[0,2,4,8],[1,3,5,7],[0,4,6,8]].map(Object.freeze)),LIGHT_PUZZLE_LIMIT=12;
+function lightPuzzleReplay(day,moves){
+ if(!Number.isSafeInteger(day)||day<0||!Array.isArray(moves)||moves.length>LIGHT_PUZZLE_LIMIT)return null;
+ const cells=Array(9).fill(true),flip=i=>{for(let j=0;j<9;j++)if(Math.abs(Math.floor(i/3)-Math.floor(j/3))+Math.abs(i%3-j%3)<=1)cells[j]=!cells[j]};
+ for(const i of LIGHT_PUZZLE_SEEDS[day%LIGHT_PUZZLE_SEEDS.length])flip(i);
+ for(const i of moves){if(!Number.isInteger(i)||i<0||i>8||cells.every(Boolean))return null;flip(i)}
+ const result=cells.every(Boolean)?"solved":moves.length===LIGHT_PUZZLE_LIMIT?"retry":null;
+ return {cells,result,turn:result?null:moves.length%2?"moon":"star"};
+}
+// The resident board is independent of player matches. Solve the current
+// nine-light state by deterministic bounded search, never by inventing a win.
+function residentLampNextMoves(day,moves){
+ const board=lightPuzzleReplay(day,moves);if(!board||board.result)return [];
+ const mask=board.cells.reduce((m,c,i)=>m|(c?1<<i:0),0),goal=511,flips=Array.from({length:9},(_,i)=>Array.from({length:9},(_,j)=>Math.abs(Math.floor(i/3)-Math.floor(j/3))+Math.abs(i%3-j%3)<=1?1<<j:0).reduce((m,v)=>m|v,0));
+ const q=[{mask,path:[]}],seen=new Set([mask]);for(let i=0;i<q.length;i++){const p=q[i];if(p.mask===goal)return p.path.slice(0,2);for(let j=0;j<9;j++){const next=p.mask^flips[j];if(!seen.has(next)){seen.add(next);q.push({mask:next,path:[...p.path,j]})}}}
+ return [];
+}
+function residentLampOpen(w){return Number.isSafeInteger(w?.residentLampOpenedAt)&&w.residentLampOpenedAt>=0&&w.residentLampOpenedAt<=w.minute}
+function residentLampAt(w,n){
+ const p=MAP_CONFIG.places.plaza;
+ return !!n&&WITNESS_IDS.includes(n.id)&&mapPassable(n.x,n.y)&&Math.abs(n.x-p.x)+Math.abs(n.y-p.y)<=2&&n.location==="plaza"&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&!w.conversation?.participants.some(r=>r.id===n.id)&&w.hobbyTrip?.id!==n.id;
+}
+function validResidentLampPair(w,r){
+ return residentLampOpen(w)&&r&&Array.isArray(r.ids)&&r.ids.length===2&&r.ids[0]!==r.ids[1]&&r.ids.every(id=>WITNESS_IDS.includes(id)&&w.npcs.some(n=>n.id===id))&&Number.isSafeInteger(r.day)&&r.day>=0&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=w.residentLampOpenedAt&&r.startedAt<=w.minute&&Math.floor(r.startedAt/1440)===r.day&&Number.isSafeInteger(r.startId)&&r.startId>0&&r.startId<1000000000;
+}
+function residentLampActive(w){
+ const r=w?.residentLampGame;if(!validResidentLampPair(w,r)||!Array.isArray(r.moves)||r.moves.length!==2||!lightPuzzleReplay(r.day,r.moves)||lightPuzzleReplay(r.day,r.moves).result||r.startedAt!==w.minute||!Array.isArray(r.positions)||r.positions.length!==2||r.positions.some((p,i)=>p.id!==r.ids[i]||!mapPassable(p.x,p.y)||Math.abs(p.x-12)+Math.abs(p.y-10)>2))return null;
+ const e=w.events?.find(e=>e.id===r.startId);if(e&&(e.eventType!=="residentLampGameStarted"||e.at!==r.startedAt||e.npcIds?.join("|")!==r.ids.join("|")||e.moves?.join("|")!==r.moves.join("|")||!r.positions.every((p,i)=>e.positions?.[i]?.id===p.id&&e.positions[i].x===p.x&&e.positions[i].y===p.y)))return null;
+ return {...r,board:lightPuzzleReplay(r.day,r.moves)};
+}
+function residentLampHistory(w){
+ const out=[],days=new Set(),ids=new Set();
+ for(const r of Array.isArray(w?.residentLampHistory)?w.residentLampHistory:[]){
+  if(!validResidentLampPair(w,r)||days.has(r.day)||ids.has(r.eventId)||!Number.isSafeInteger(r.at)||r.at!==r.startedAt+30||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.eventId)||r.eventId<=r.startId||r.eventId>=1000000000||!Array.isArray(r.moves)||r.moves.length!==4||lightPuzzleReplay(r.day,r.moves)?.result!=="solved"||!Array.isArray(r.positions)||r.positions.length!==2||r.positions.some((p,i)=>p.id!==r.ids[i]||!mapPassable(p.x,p.y)||Math.abs(p.x-12)+Math.abs(p.y-10)>2))continue;
+  const start=w.events?.find(e=>e.id===r.startId),end=w.events?.find(e=>e.id===r.eventId);
+  if(start&&(start.eventType!=="residentLampGameStarted"||start.at!==r.startedAt||start.npcIds?.join("|")!==r.ids.join("|")||start.moves?.join("|")!==r.moves.slice(0,2).join("|")||!r.positions.every((p,i)=>start.positions?.[i]?.id===p.id&&start.positions[i].x===p.x&&start.positions[i].y===p.y))||end&&(end.eventType!=="residentLampGameSolved"||end.at!==r.at||end.npcIds?.join("|")!==r.ids.join("|")||end.moves?.join("|")!==r.moves.join("|")||end.evidenceIds?.[0]!==r.startId||!r.positions.every((p,i)=>end.positions?.[i]?.id===p.id&&end.positions[i].x===p.x&&end.positions[i].y===p.y)))continue;
+  out.push({ids:r.ids.slice(),day:r.day,startedAt:r.startedAt,startId:r.startId,positions:r.positions.map(p=>({...p})),moves:r.moves.slice(),at:r.at,eventId:r.eventId});days.add(r.day);ids.add(r.eventId);
+ }
+ return out.sort((a,b)=>b.at-a.at).slice(0,7);
+}
+function residentLampView(w){
+ const opened=residentLampOpen(w),active=residentLampActive(w),history=residentLampHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.plaza,3):null;
+ return {opened,active,history,path,near:path?.length===0,board:active?.board||lightPuzzleReplay(Math.floor(w.minute/1440),[]),readyResidents:opened?w.npcs.filter(n=>residentLampAt(w,n)).map(n=>n.id):[]};
+}
 // Same-night physical streetlamp inspection; the actual lamps already exist
 // in MAP_LAMPS. Inspections never change shared lighting or NPC behavior.
 const LAMP_PATROL=Object.freeze([
