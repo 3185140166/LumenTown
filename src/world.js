@@ -659,6 +659,17 @@ function starChartAction(w,data){
  w.player.starCharts=[...v.history,{id:v.spec.id,at:w.minute,eventId:e.id,orientation:v.orientation}];
  return "成功收录「"+v.spec.title+"」星图！ "+w.player.starCharts.length+"/"+STAR_CHARTS.length+(w.player.starCharts.length===STAR_CHARTS.length?" · 四季观星纪念完成":"，下一季继续观察。");
 }
+function butterflyAction(w,data){
+ const v=butterflyView(w),s=v.entries.find(s=>s.id===data.id);
+ if(!s)throw Error("未知蝴蝶种类。");
+ if(s.record)throw Error("已经记录这只蝴蝶的种类。");
+ if(data.minute!==w.minute||!s.point||data.x!==s.point.x||data.y!==s.point.y)throw Object.assign(Error("蝴蝶刚刚换位或飞走，请同步后再观察。"),{status:409});
+ if(!s.near)throw Error("请先走到蝴蝶当前所在格2个可通行格内。");
+ const e=event(w,"nature","旅行者在"+PLACES[s.place].name+"实际靠近并记录了「"+s.title+"」，没有捕捉或惊扰。");
+ Object.assign(e,{eventType:"butterflyObserved",speciesId:s.id,placeId:s.place,observedX:s.point.x,observedY:s.point.y,playerX:w.player.x,playerY:w.player.y});
+ w.player.butterflyNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,x:s.point.x,y:s.point.y,playerX:w.player.x,playerY:w.player.y}];
+ return "已记录「"+s.title+"」！"+w.player.butterflyNotes.length+"/"+v.total+(w.player.butterflyNotes.length===v.total?" · 溪谷蝶谱完成":"");
+}
 function natureAction(w,data){
  const v=natureView(w),s=v.entries.find(s=>s.id===data.id);
  if(!s)throw Error("未知自然观察记录。");

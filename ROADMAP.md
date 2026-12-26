@@ -418,3 +418,5 @@
 - **v0.202.0 自主溪谷写生**：参考 [AI Town 的路径移动/行动引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 的日常计划及地点状态](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)。玩家实际探索开启区域后，绘溪独立中午出游、真实抵达停驻半小时、证据记忆、回住所工作；保留旧邀约与私人档案隔离。523项测试、未探索原28日指标完全一致，开启后职业/交易/家餐/货运不降，实际浏览器走21格、见闻、返程和刷新，API0。下一轮可继续让其他居民参与新地图或将写生见闻扩展成实际作品。
 
 - **v0.203.0 溪谷写生到正式作品**：参考 [Generative Agents 的真实经历与行动](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 、[开放式画廊收藏展示](https://github.com/mocaOS/moca-website)，原创已核实溪谷写生#482→画室实际工作→集市实际展出→居民和旅人实际观画。经典六景收藏不回退，新增第7幅花坡画。525项测试、默认28日指标完全一致，已探索世界只增加真实艺术证据与一条感想，浏览器完整时间链与刷新通过，API0。下一轮优先其他独立生活和探索玩法。
+
+- **v0.204.0 溪谷蝶谱**：参考 [Minetest Game 蝴蝶与萤火虫环境实体](https://github.com/luanti-org/minetest_game/issues/2786) 和 [Ethereal 生态区域](https://github.com/AntumLuanti/mod-ethereal)，原创三类非捕捉式蝴蝶、四个真实栖息格按时钟换位、可见地图与安全合法接近、过时状态校验，个人图鉴独立保存。527项测试，原已探索及未探索的自然模拟指标精确一致，实际三种追踪/刷新、API0。下一轮优先不同生活或协作玩法。

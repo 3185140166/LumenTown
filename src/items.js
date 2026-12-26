@@ -660,6 +660,38 @@ function valleyNatureVisual(minute,frame=0,reduced=false){
  const dusk=natureCondition(VALLEY_DUSK_NOTE,minute)?Array.from({length:8},(_,i)=>({x:64.5+(-39+i*7)/32,y:29.5+(-30+i*7)/32,width:Math.round(26+5*Math.cos(t+i*.9)),alpha:.55+.25*Math.sin(t*.5+i)})):[];
  return {dew,dusk};
 }
+// Original, fictional butterflies. Their current perch is a deterministic
+// function of the authoritative game half-hour, so all visitors see the same
+// individual. The small wing animation never changes the legal target tile.
+const BUTTERFLY_SPECIES=Object.freeze([
+ {id:"rosewing",title:"晴岚粉蝶",place:"flowerSlope",color:"#f3a9ce",edge:"#a85788",from:360,to:660,seasons:["spring","summer"],hint:"春夏 06:00–11:00",perches:[[61,8],[65,8],[65,12],[61,13]],note:"淡粉翅缘与花瓣相映，常停在晴岚野花间。"},
+ {id:"jadewing",title:"松泉翠蝶",place:"spring",color:"#8ee0bc",edge:"#378c7c",from:540,to:960,seasons:["spring","summer","autumn"],hint:"春夏秋 09:00–16:00",perches:[[52,9],[52,11],[55,11],[57,10]],note:"青绿色小翅，沿着泉边松林换位。"},
+ {id:"goldwing",title:"望涛金蝶",place:"waveDeck",color:"#f8d67b",edge:"#b67e39",from:780,to:1080,seasons:["spring","summer","autumn"],hint:"春夏秋 13:00–18:00",perches:[[61,27],[65,27],[65,31],[61,31]],note:"暖金色翅尖，喜欢溪谷南岸木台边的草地。"}
+].map(s=>Object.freeze({...s,seasons:Object.freeze(s.seasons),perches:Object.freeze(s.perches.map(Object.freeze))})));
+function butterflyAt(id,minute){
+ const spec=BUTTERFLY_SPECIES.find(s=>s.id===id);
+ if(!spec||!Number.isSafeInteger(minute)||minute<0)return null;
+ const c=climateAt(minute),m=minute%1440;if(!spec.seasons.includes(c.season)||!["clear","cloud"].includes(c.weather)||m<spec.from||m>=spec.to)return null;
+ const phase=(Math.floor(minute/30)+BUTTERFLY_SPECIES.indexOf(spec))%spec.perches.length,[x,y]=spec.perches[phase];return mapPassable(x,y)?{x,y,phase}:null;
+}
+function butterflyHistory(w){
+ const rows=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(w?.player?.butterflyNotes)?w.player.butterflyNotes:[]){
+  const p=butterflyAt(r?.id,r?.at);
+  if(!p||seen.has(r.id)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.at>w.minute||r.x!==p.x||r.y!==p.y||!mapPassable(r.playerX,r.playerY)||(mapRoute({x:r.playerX,y:r.playerY},p)?.length??Infinity)>2)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="butterflyObserved"||e.speciesId!==r.id||e.at!==r.at||e.observedX!==p.x||e.observedY!==p.y||e.playerX!==r.playerX||e.playerY!==r.playerY))continue;
+  rows.push({id:r.id,at:r.at,eventId:r.eventId,x:p.x,y:p.y,playerX:r.playerX,playerY:r.playerY});seen.add(r.id);ids.add(r.eventId);
+ }
+ return rows;
+}
+function butterflyView(w){
+ const history=butterflyHistory(w);
+ return {count:history.length,total:BUTTERFLY_SPECIES.length,complete:history.length===BUTTERFLY_SPECIES.length,history,entries:BUTTERFLY_SPECIES.map(s=>{
+  const point=butterflyAt(s.id,w?.minute),record=history.find(r=>r.id===s.id)||null,route=point&&!record&&w.player?mapLegalRadiusRoute(w.player,point,2):null;
+  return {...s,point,record,route,near:route?.length===0};
+ })};
+}
 function natureHistory(player){
  const rows=Array.isArray(player?.natureNotes)?player.natureNotes:[],seen=new Set(),history=[];
  for(const r of rows){
