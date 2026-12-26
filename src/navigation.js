@@ -1,3 +1,9 @@
+// Nameplate selection is read-only and always resolves against current world.
+function mapActorLabelTarget(w,id,worldMode){
+ if(!w||typeof id!=="string"||id==="player")return null;
+ if(w.npcs?.some(n=>n.id===id))return "resident";
+ return worldMode==="public"&&id.startsWith("remote-")&&w.visitors?.some(v=>v.id===id)?"visitor":null;
+}
 // Navigation is read-only until the player explicitly chooses to walk.
 // Targets derive solely from this account's current world view.
 // Both the task map and the explicit navigation action use the same guide.

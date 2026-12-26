@@ -1703,7 +1703,7 @@ function observedRoute(){
 function updateObserverHUD(){
  const status=$("observerStatus"),hint=$("placeHint"),ob=observedRoute(),active=!!ob;
  status.hidden=!active;$("viewResident").disabled=!W;
- const tip=active?"观察模式 · 点击居民切换 · 方向键返回旅行者":mapView==="survey"?"自由视野 · 小地图平移 · 主地图点击寻路":"点击地图寻路 · 按住方向键移动";
+ const tip=active?"观察模式 · 点击居民或名字牌切换 · 方向键返回旅行者":mapView==="survey"?"自由视野 · 点击名字牌查看档案 · 地图寻路":"点名字牌查看 · 点角色走近 · 按住方向键移动";
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;
  const description="观察 "+ob.name+" · "+(ob.destination?"前往 "+sites[ob.destination].name+" · "+(ob.path?ob.path.length+" 格剩余":"路线暂不可用"):(actionNames[ob.action]||ob.action)+" · "+(sites[ob.location]?.name||"小镇街道"));
@@ -1806,9 +1806,18 @@ function currentGreetingIds(w){
  if(w!==greetingWorld){greetingWorld=w;greetingIds=new Set((w?.events||[]).filter(e=>e.at===w.minute&&e.eventType==="neighborGreeting").flatMap(e=>e.participants||[]))}
  return greetingIds;
 }
+function openActorNameplate(id){
+ if(busy||keyPosition||heldKeys.size)return;
+ const type=mapActorLabelTarget(W,id,worldMode);
+ if(type==="resident"){if(mapView==="resident")observeResident(id);else{selected=id;draft="";$("residentLocate").value=id;setTab("people")}}
+ else if(type==="visitor"&&selectVisitorMeetup(id,{overview:mapView==="resident"}))setTab("players");
+}
 function actorLabel(n,x,y,activity=null,gear=null){
  let el=actorLabels.get(n.id);
- if(!el){el=document.createElement("span");el.className="actor-name";$("mapLabels").append(el);actorLabels.set(n.id,el)}
+ if(!el){el=document.createElement(n.id==="player"?"span":"button");el.className="actor-name";
+  if(n.id!=="player"){el.type="button";el.title="查看档案或会合路线，不移动旅行者";const id=n.id;el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))openActorNameplate(id)}}else el.setAttribute("aria-hidden","true");
+  $("mapLabels").append(el);actorLabels.set(n.id,el)}
+ if(n.id!=="player"){const aria=(n.id.startsWith("remote-")?"查看旅人 ":"查看居民 ")+n.name+(n.id.startsWith("remote-")?" · "+n.id.slice(-4).toUpperCase():"")+" 的地图档案";if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria)}
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
  const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&observedNPC===n.id,greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":activity?activity.icon+" ":gear?gear.label+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);if(el.textContent!==name)el.textContent=name;
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);

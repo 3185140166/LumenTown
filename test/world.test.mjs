@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -5240,4 +5240,12 @@ test("public watering uses private revision, one-time action and keeps both othe
  const req=body(a,"farm",{operation:"water",item:"starberry"}),rs=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
  assert.equal(cropView(a.world).remaining,60);assert.equal(cropView(a.world).watered,true);assert.equal(cropView(b.world).stage,"empty");assert.ok(!b.world.events.some(e=>e.eventType==="farmWatered"));assert.equal(cropView((await call("/api/state","owner")).j.world).stage,"empty");assert.equal(a.model.globalUsed,0);
+});
+
+
+test("map nameplates resolve current resident and public visitor only, never change player state",()=>{
+ const nav=navigationFixture(),w=initialWorld(),snapshot=structuredClone(w);
+ assert.equal(nav.mapActorLabelTarget(w,"bai","private"),"resident");assert.equal(nav.mapActorLabelTarget(w,"player","private"),null);assert.equal(nav.mapActorLabelTarget(w,"remote-ghost","public"),null);
+ assert.deepEqual(w,snapshot);w.visitors=[{id:"remote-abcd",name:"Test",x:12,y:12}];
+ assert.equal(nav.mapActorLabelTarget(w,"remote-abcd","public"),"visitor");assert.equal(nav.mapActorLabelTarget(w,"remote-abcd","private"),null);w.visitors=[];assert.equal(nav.mapActorLabelTarget(w,"remote-abcd","public"),null);assert.equal(nav.mapActorLabelTarget(null,"bai","private"),null);
 });

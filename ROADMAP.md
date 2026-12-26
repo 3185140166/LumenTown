@@ -310,3 +310,5 @@
 - **v0.148.0 夏夜钓鱼小旅行**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 地域钓鱼玩法，原创鱼线等待与真实萤火场景联动、合法路径与直接观察、已收录及截止时段检查；无新资源/奖励及API。发布校验编译嵌入的浏览器脚本，隔离坏版本验证拒绝；413项测试，浏览器实地往返、跨22点收竿与刷新验证。
 
 - **v0.149.0 个人农田浇水**：参考 [Luanti Farming](https://github.com/luanti-org/minetest_game/wiki/Farming) 的湿润土壤与作物生长机制，原创可选免费浇水、每茬一次提前30分钟成熟、真实合法位置、两块田及玩家存档独立，湿润地图效果；415项测试、浏览器独立播种/浇水/刷新/提前收获验证，API0次。
+
+- **v0.150.0 地图名字牌交互**：参考 [AI Town 地图与人物交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [W3C 键盘可访问性](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)，原创真实当前世界居民名字牌直达档案、键盘操作、在线旅人会合预览及旧点击寻路独立；416项测试、双模拟身份实际浏览器和切换隔离通过，API0次。
