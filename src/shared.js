@@ -156,6 +156,64 @@ async function scenicPairAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("小镇或参与旅人的位置刚刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
+// A shared mobile target, distinct from the fixed landmark scenic outing.
+// Server-only participant identifiers never leave the world row.
+const BUTTERFLY_PAIR_TTL=60000;
+function butterflyPairNear(player,point){
+ return !!point&&mapPassable(player?.x,player?.y)&&(mapRoute(player,point)?.length??Infinity)<=2;
+}
+function butterflyPairHistory(w){
+ const out=[],keys=new Set(),events=new Set();
+ for(const r of (Array.isArray(w.butterflyPairRecords)?w.butterflyPairRecords:[]).filter(r=>r&&typeof r==="object").sort((a,b)=>b.at-a.at||b.eventId-a.eventId)){
+  const p=butterflyAt(r?.id,r?.at),key=r?.day+"|"+r?.id;
+  if(!p||!Number.isSafeInteger(r.day)||r.day!==Math.floor(r.at/1440)||r.at>w.minute||r.x!==p.x||r.y!==p.y||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>w.seq||r.eventId>=PERSONAL_EVENT_BASE||keys.has(key)||events.has(r.eventId)||!Array.isArray(r.ids)||r.ids.length!==2||new Set(r.ids).size!==2||r.ids.some(id=>typeof id!=="string"||!id.trim())||!Array.isArray(r.positions)||r.positions.length!==2||!r.positions.every(q=>butterflyPairNear(q,p))||(mapRoute(r.positions[0],r.positions[1])?.length??Infinity)>3)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="butterflyPairObserved"||e.speciesId!==r.id||e.at!==r.at||e.observedX!==p.x||e.observedY!==p.y||e.participantsCount!==2))continue;
+  out.push(r);keys.add(key);events.add(r.eventId);if(out.length>=21)break;
+ }
+ return out;
+}
+function butterflyPairView(w,publicId,now=Date.now()){
+ const day=Math.floor(w.minute/1440),history=butterflyPairHistory(w),r=w.butterflyPairPending;
+ const pending=r?.day===day&&BUTTERFLY_SPECIES.some(s=>s.id===r.id)&&typeof r.token==="string"&&typeof r.waitingId==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now&&!history.some(h=>h.day===day&&h.id===r.id);
+ const project=h=>({id:h.id,day:h.day,at:h.at,x:h.x,y:h.y,eventId:h.eventId,joined:h.ids.includes(publicId)});
+ return {day,today:history.filter(h=>h.day===day).map(project),mine:history.filter(h=>h.ids.includes(publicId)).map(project),pending:pending?{id:r.id,token:r.token,mine:r.waitingId===publicId,expiresAt:r.expiresAt,remainingMs:r.expiresAt-now}:null};
+}
+async function butterflyPairAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=butterflyPairView(w,me.publicId,now),op=body.operation,id=body.id,conflict=message=>Object.assign(Error(message),{status:409});
+ if(body.revision!==row.revision||body.playerRevision!==p.revision||body.day!==v.day)throw conflict("世界或旅人位置已变化，请同步。");
+ if(!["start","confirm","cancel"].includes(op))throw Error("无效共同观蝶操作。");
+ let peer=null,receipt;
+ if(op==="cancel"){
+  if(!v.pending?.mine||v.pending.token!==body.token||v.pending.id!==id)throw conflict("当前没有你的观蝶登记。");
+  delete w.butterflyPairPending;receipt="已取消共同观蝶登记。";
+ }else{
+  const point=butterflyAt(id,w.minute),s=BUTTERFLY_SPECIES.find(s=>s.id===id);
+  if(!s||!point||body.minute!==w.minute||body.x!==point.x||body.y!==point.y)throw conflict("蝴蝶已经换位或飞走，请重新同步当前栖息格。");
+  if(v.today.some(r=>r.id===id))throw Error("今日此种蝴蝶已完成共同观察。");
+  if(!butterflyPairNear(me,point))throw Error("请实际走到当前蝴蝶2个可通行格内。");
+  if(op==="start"){
+   if(v.pending)throw conflict("已有另一组等待，请选择确认或等待登记到期。");
+   w.butterflyPairPending={id,day:v.day,waitingId:me.publicId,token:crypto.randomUUID(),expiresAt:now+BUTTERFLY_PAIR_TTL};
+   receipt="已登记共同观蝶意愿，另一位在线旅人需实际靠近当前蝴蝶并确认。";
+  }else{
+   if(!v.pending||v.pending.id!==id||v.pending.mine||body.token!==v.pending.token)throw conflict("需要另一位旅人的有效观蝶登记。");
+   peer=await scenicWaitingPeer(db,uid,w.butterflyPairPending.waitingId,now);
+   if(!peer||!butterflyPairNear(peer,point))throw conflict("等待旅人不在蝴蝶现有栖息格附近或已离线。");
+   if((mapRoute(me,peer)?.length??Infinity)>3)throw Error("两位旅人还需彼此靠近3个可通行格。");
+   if(v.pending.expiresAt<=Date.now())throw conflict("观蝶登记已到期。");
+   const e=event(w,"festival","两位旅人在"+PLACES[s.place].name+"实际共同观察「"+s.title+"」，留下同行蝶谱纪念。");
+   Object.assign(e,{eventType:"butterflyPairObserved",speciesId:id,placeId:s.place,day:v.day,observedX:point.x,observedY:point.y,participantsCount:2});
+   const record={id,day:v.day,at:w.minute,x:point.x,y:point.y,eventId:e.id,ids:[w.butterflyPairPending.waitingId,me.publicId],positions:[{x:peer.x,y:peer.y},{x:me.x,y:me.y}]};
+   w.butterflyPairRecords=[record,...butterflyPairHistory(w)].slice(0,21);delete w.butterflyPairPending;
+   receipt="共同观蝶成功！两位旅人留下了同行蝶谱纪念。";
+  }
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra).bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,now-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("世界或参与旅人的位置刚刚变化，请重新同步。");
+ return publicResponse(env,uid,{receipt});
+}
 // One public plaza table, separate from the private NPC game. No wager,
 // asset transfer or model call. Only the server may advance alternating moves.
 const TRAVELER_BOARD_WAIT=60000,TRAVELER_BOARD_IDLE=180000;
@@ -311,6 +369,7 @@ function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
+ w.butterflyPair=butterflyPairView(shared,p.player.publicId);delete w.butterflyPairPending;delete w.butterflyPairRecords;
  w.travelerBoard=travelerBoardView(shared,p.player);delete w.travelerBoardRecord;
  w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;delete w.communityGardenHarvests;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
@@ -375,6 +434,11 @@ async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
  world.travelerBoard=travelerBoardView(row.world,p.personal.player,world.visitors);
+ if(world.butterflyPair.pending&&!world.butterflyPair.pending.mine){
+ const point=butterflyAt(world.butterflyPair.pending.id,row.world.minute),peer=await scenicWaitingPeer(db,uid,row.world.butterflyPairPending.waitingId,Date.now());
+ world.butterflyPair.peerNear=!!peer&&butterflyPairNear(peer,point);
+ world.butterflyPair.ready=world.butterflyPair.peerNear&&butterflyPairNear(world.player,point)&&(mapRoute(world.player,peer)?.length??Infinity)<=3;
+ }
  world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
@@ -407,6 +471,7 @@ async function publicAction(env,uid,body){
  if(type==="homeRest")throw Error("共享小镇不允许单人跳过夜晚。请切换个人小镇。");
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
+ if(type==="butterflyPair")return butterflyPairAction(env,uid,body);
  if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
