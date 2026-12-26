@@ -170,6 +170,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
   if(e.bulletinExchange&&["post",e.bulletinExchange.listenerId].includes(n.id))m.bulletinExchange={...e.bulletinExchange};
+  if(e.hobbyShare&&[e.hobbyShare.npcId,e.hobbyShare.listenerId].includes(n.id))m.hobbyShare=structuredClone(e.hobbyShare);
  }else if(e.eventType==="starLinkCompleted"){Object.assign(m,{type:"starLink",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds?.slice(0,1)||[]});
  }else if(e.eventType==="playerChat")m.type="playerChat";
  else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});

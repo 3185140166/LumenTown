@@ -1827,6 +1827,31 @@ function recordArtistFeedback(w,session,e){
  // Keep other existing work/reunion evidence intact; feedback has its own receipt.
  w.artistFeedback=[...history.map(({lines,...row})=>row),{npcId,place,visitId,exhibitId,eventId:e.id,openedAt:session.openedAt,at:e.at,location:e.location}];
 }
+// Only use an actual completed leisure interval, never a walking intent or
+// a traveler's private hobby chat. Existing special exchanges take priority.
+function hobbyShareCandidate(w,session,a,b){
+ if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule")||["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion"].some(k=>session[k]))return null;
+ const eligible=[a,b].flatMap(n=>{
+  const r=hobbyView(w,n)?.last,spec=hobbySpec(n);
+  if(!r||r.at>session.openedAt||session.openedAt-r.at>3*1440||r.eventId>=MEMORY_PERSONAL_EVENT_BASE||r.eventId<=(hobbyShareView(w,n)?.hobbyEventId??0))return [];
+  const m=n.memory.find(m=>m.eventId===r.eventId&&["hobby","valleySketch"].includes(m.type)&&m.placeId===r.place&&m.at===r.at&&m.sourceSnapshot?.eventId===r.eventId&&m.sourceSnapshot?.at===r.at);
+  if(!m||!Array.isArray(m.evidenceIds)||m.evidenceIds.length!==2||!m.evidenceIds.every((id,i)=>Number.isSafeInteger(id)&&id>0&&id<(i?r.eventId:m.evidenceIds[1])))return [];
+  const expected=n.name+" 在"+PLACES[r.place].name+"连续休闲半小时，完成了「"+spec.label+"」。";
+  if(m.sourceSnapshot.text!==expected)return [];
+  const e=w.events.find(x=>x.id===r.eventId),intent=w.events.find(x=>x.id===m.evidenceIds[0]),arrival=w.events.find(x=>x.id===m.evidenceIds[1]);
+  if(e&&(e.eventType!=="hobbyCompleted"||e.npcId!==n.id||e.placeId!==r.place||e.at!==r.at||e.minutes!==30||e.evidenceIds?.join("|")!==m.evidenceIds.join("|"))||intent&&(intent.eventType!=="hobbyIntent"||intent.npcId!==n.id||intent.placeId!==r.place||intent.at>=r.at-30)||arrival&&(arrival.eventType!=="hobbyArrived"||arrival.npcId!==n.id||arrival.placeId!==r.place||arrival.at!==r.at-30||arrival.evidenceIds?.[0]!==m.evidenceIds[0]))return [];
+  return [{npcId:n.id,listenerId:n===a?b.id:a.id,place:r.place,hobbyAt:r.at,hobbyEventId:r.eventId,snapshot:m.sourceSnapshot,lines:[{id:n.id,text:socialLine("我在"+PLACES[r.place].name+"实际待了半小时，完成了"+spec.label+"。")},{id:n===a?b.id:a.id,text:socialLine("谢谢你分享！这是你的亲身经历，我只是听你讲述。")}]}];
+ }).sort((x,y)=>x.hobbyAt-y.hobbyAt||x.npcId.localeCompare(y.npcId));
+ return eligible[0]||null;
+}
+function recordHobbyShare(w,session,e){
+ const r=session.hobbyShare;if(!r||e.source!=="rule"||session.dialogue.length<2||e.at-session.openedAt>60)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=hobbyShareCandidate(w,session,a,b);
+ if(!actual||actual.hobbyEventId!==r.hobbyEventId||actual.npcId!==r.npcId||actual.listenerId!==r.listenerId||actual.place!==r.place||actual.hobbyAt!==r.hobbyAt||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.source==="rule"&&session.dialogue[i]?.at===session.openedAt))return;
+ const {lines,...facts}=actual,n=w.npcs.find(n=>n.id===facts.npcId);
+ e.hobbyShare=facts;n.lastHobbyShare={...facts,eventId:e.id,openedAt:session.openedAt,at:e.at};
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -1934,7 +1959,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2000,6 +2025,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare&&!session.cafeFeedback){
   const d=libraryBookDiscussionCandidate(w,session,a,b);
   if(d){session.libraryBookDiscussion=d;session.topic={...session.topic,label:session.topic.label+" · 共读交流",evidenceIds:[...new Set([d.baiId,d.chengId,...session.topic.evidenceIds])].slice(0,3)};lines=d.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const h=hobbyShareCandidate(w,session,a,b);
+  if(h){const {lines:spoken,...facts}=h;session.hobbyShare=facts;session.topic={...session.topic,label:session.topic.label+" · 爱好分享"};lines=spoken;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;

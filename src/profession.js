@@ -754,6 +754,16 @@ function hobbyView(w,n){
  return {...spec,active:t&&spec.places.includes(t.place)?{place:t.place,phase:t.phase,eventId:t.eventId}:null,last:done};
 }
 
+// A bounded public receipt of an actual resident-to-resident exchange.
+// The listener's role is hearsay, never another completed hobby.
+function hobbyShareView(w,n){
+ const r=n?.lastHobbyShare,spec=hobbySpec(n);
+ if(!r||!spec||!spec.places.includes(r.place)||r.npcId!==n.id||r.listenerId===n.id||!w.npcs.some(x=>x.id===r.listenerId)||!Number.isSafeInteger(r.hobbyAt)||r.hobbyAt<30||!Number.isSafeInteger(r.openedAt)||r.openedAt<r.hobbyAt||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at>w.minute||r.at-r.openedAt>60||!Number.isSafeInteger(r.hobbyEventId)||r.hobbyEventId<=0||!Number.isSafeInteger(r.eventId)||r.eventId<=r.hobbyEventId||r.eventId>=1000000000||r.snapshot?.eventId!==r.hobbyEventId||r.snapshot?.at!==r.hobbyAt||r.snapshot?.text!==n.name+" 在"+MAP_CONFIG.places[r.place].name+"连续休闲半小时，完成了「"+spec.label+"」。")return null;
+ const e=w.events?.find(e=>e.id===r.eventId),h=w.events?.find(e=>e.id===r.hobbyEventId);
+ if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.openedAt!==r.openedAt||e.hobbyShare?.npcId!==n.id||e.hobbyShare?.listenerId!==r.listenerId||e.hobbyShare?.hobbyEventId!==r.hobbyEventId)||h&&(h.eventType!=="hobbyCompleted"||h.npcId!==n.id||h.placeId!==r.place||h.minutes!==30||h.at!==r.hobbyAt))return null;
+ return r;
+}
+
 // A short private conversation can happen during real leisure; unlike a
 // hobby completion it does not imply the traveler stayed for the next tick.
 const HOBBY_COMPANION=Object.freeze({
