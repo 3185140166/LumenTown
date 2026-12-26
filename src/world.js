@@ -735,6 +735,19 @@ function townMailAction(w,data){
   w.player.mailbox=history.map(r=>r.id===l.id?{...r,readAt:w.minute,readEventId:e.id}:r);
   return "已阅读「"+l.title+"」。";
  }
+ if(data.operation==="reply"){
+  const v=mailReplyOpportunity(w,l),n=w.npcs.find(n=>n.id===l.sender);
+  if(!v)throw Error("请先阅读可当面回应的纪念来信。");
+  if(v.record)throw Error("这封来信已经当面回应。");
+  if(!v.ready)throw Error(v.wait||"请沿可通行路线走到寄信居民身边3格内。");
+  const before=n.relationships.player||0;changeRelationship(n,"player",2);
+  const e=event(w,"mail",n.name+" 收到了旅行者对「"+l.title+"」的当面回应。");
+  Object.assign(e,{eventType:"townMailReplied",letterId:l.id,npcId:n.id,affinityGained:n.relationships.player-before,evidenceIds:[l.record.readEventId]});
+  w.player.mailbox=history.map(r=>r.id===l.id?{...r,reply:{at:w.minute,eventId:e.id,readEventId:l.record.readEventId,x:n.x,y:n.y,affinityGained:e.affinityGained}}:r);
+  remember(n,e,"旅行者当面回应了我的来信「"+l.title+"」："+v.question+" 我回答："+v.reply);
+  n.chat.push({at:w.minute,from:"player",text:v.question},{at:w.minute,from:n.id,text:v.reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+  return "已当面回应"+n.name+"的来信，好感 +"+e.affinityGained+"。";
+ }
  throw Error("未知信件操作。");
 }
 // Pick up one sealed in-game letter; deliver only to the actual stationary
@@ -3239,6 +3252,11 @@ function ruleReply(w,n,q){
   const m=residentMarketView(n);return {reply:"我的居民钱包里有 "+m.coins+" 星币。"+(m.lastWageDay===Math.floor(w.minute/1440)?"今天实际获得职业补贴 "+m.lastWage+" 星币。":"今天还没有获得职业补贴。")+(n.id==="mi"?"居民专用面包库存 "+m.bread+" 份，星莓原料 "+m.berries+" 份。":n.id==="qing"?"居民专用星莓库存 "+m.berries+" 份。":"")+" 这与你的玩家钱包独立。"};
  }
  if(/邮局.{0,6}(?:在哪|哪里|怎么走)/.test(q))return {reply:"星光邮局位于小镇东区，在探索地点选「星光邮局」前往即可。"};
+ if(/回信|回应.{0,6}来信|当面.{0,6}来信/.test(q)){
+  const letters=mailView(w).letters.filter(l=>l.sender===n.id&&Object.hasOwn(MAIL_REPLIES,l.id)),l=letters.find(l=>l.record?.reply);
+  if(l)return {reply:"我记得，你当面回应过我的「"+l.title+"」。"+MAIL_REPLIES[l.id].reply,evidenceIds:[l.record.reply.eventId]};
+  if(letters.length)return {reply:"我没有收到可核实的当面回执。阅读我的纪念来信后，可以在我停下时走近回应。"};
+ }
  if(/来信|信箱|信件|感谢信|欢迎信|便笺|寄.{0,4}信/.test(q)){
   const box=mailView(w);
   if(n.id==="post")return {reply:"这是小镇的游戏内信箱。现在有 "+box.ready+" 封待领取、"+box.unread+" 封未读信件，到星光邮局领取后就可以随时阅读。"};

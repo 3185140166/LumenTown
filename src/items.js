@@ -844,13 +844,32 @@ const TOWN_LETTERS=Object.freeze([
  Object.freeze({id:"cheng-friend",sender:"cheng",title:"橙璃的一盏茶",condition:"与橙璃好感达到20，并实际赠送过星莓茶",friendship:Object.freeze({threshold:20,item:"starberryTea"}),text:"亲爱的旅行者：谢谢你送来的星莓茶。看到这份茶礼，我觉得在小镇结识朋友本身也是一种收获。下次路过咖啡馆，让我们再慢慢聊一聊吧。"}),
  Object.freeze({id:"xi-friend",sender:"xi",title:"汐舟的潮音来信",condition:"与汐舟好感达到20，并实际赠送过潮音贝",friendship:Object.freeze({threshold:20,item:"tideShell"}),text:"亲爱的旅行者：谢谢你送来的潮音贝。它让我想起月湾静静的水面和船靠岸时的微风。我很珍惜你特地去潮岸拾取的心意。等我忙完码头的工作，有空一起聊聊海边的生活吧。"})
 ]);
+// These four commemorative letters (not the existing friendship outings)
+// can be answered in person. The server chooses the fixed original dialogue.
+const MAIL_REPLIES=Object.freeze({
+ "welcome-post":Object.freeze({question:"谢谢你的欢迎信，我会慢慢探索小镇。",reply:"真好！每次路过邮局，都可以看看有没有新的消息。祝你旅途愉快。"}),
+ "book-thanks":Object.freeze({question:"谢谢你写信给我，送书的经历很开心。",reply:"我也很高兴。那些书页之间的故事，因为有人分享才更温暖。"}),
+ "moonflower-note":Object.freeze({question:"谢谢你记下月光标本，我们还可以一起看看星空。",reply:"当然。那朵月光花已经是我们共同留下的纪念，夜空里还会有新的发现。"}),
+ "atelier-note":Object.freeze({question:"谢谢你的画室邀请，我想继续收集小镇的风景。",reply:"那就多留意每天的颜色吧！即使同一个地方，光线不同也会有新的美。"})
+});
+function mailReplyOpportunity(w,l){
+ const spec=Object.hasOwn(MAIL_REPLIES,l?.id)?MAIL_REPLIES[l.id]:null;
+ if(!spec||l.status!=="read")return null;
+ const n=w?.npcs?.find(n=>n.id===l.sender),r=l.record?.reply;
+ const record=r&&r.at<=w.minute?r:null;
+ const wait=!n||!mapPassable(n.x,n.y)?"居民暂不可用":climateAt(w.minute).night?"夜间休息时段":n.destination||n.action==="walk"?"正在行走":n.recovery||n.action==="rest"?"正在休息":w.conversation?.participants?.some(p=>p.id===n.id)?"正在交谈":"";
+ const path=wait||record||!w.player?null:mapLegalRadiusRoute(w.player,n,3);
+ return {...spec,record,ready:!!path&&path.length===0,steps:path?.length??null,wait:wait||(!record&&!path?"暂无合法路线":""),target:path?.length?path.at(-1):null};
+}
 function mailHistory(player){
  const list=Array.isArray(player?.mailbox)?player.mailbox:[],known=new Map();
  for(const r of list){
   if(!r||!TOWN_LETTERS.some(l=>l.id===r.id)||known.has(r.id)||!Number.isSafeInteger(r.receivedAt)||r.receivedAt<0||!Number.isSafeInteger(r.eventId)||r.eventId<1)continue;
   const safe={id:r.id,receivedAt:r.receivedAt,eventId:r.eventId};
   if(Number.isSafeInteger(r.sourceEventId)&&r.sourceEventId>0)safe.sourceEventId=r.sourceEventId;
-  if(Number.isSafeInteger(r.readAt)&&r.readAt>=r.receivedAt&&Number.isSafeInteger(r.readEventId)&&r.readEventId>0){safe.readAt=r.readAt;safe.readEventId=r.readEventId}
+  if(Number.isSafeInteger(r.readAt)&&r.readAt>=r.receivedAt&&Number.isSafeInteger(r.readEventId)&&r.readEventId>0){safe.readAt=r.readAt;safe.readEventId=r.readEventId;
+   const x=r.reply;if(Object.hasOwn(MAIL_REPLIES,r.id)&&x&&Number.isSafeInteger(x.at)&&x.at>=r.readAt&&Number.isSafeInteger(x.eventId)&&x.eventId>r.readEventId&&x.readEventId===r.readEventId&&mapPassable(x.x,x.y)&&Number.isSafeInteger(x.affinityGained)&&x.affinityGained>=0&&x.affinityGained<=2)safe.reply={at:x.at,eventId:x.eventId,readEventId:x.readEventId,x:x.x,y:x.y,affinityGained:x.affinityGained};
+  }
   known.set(r.id,safe);
  }
  return [...known.values()];
@@ -929,7 +948,7 @@ function quickResidentActions(w,id){
  return {gifts,daily,courier};
 }
 function mailContext(w,n){
- return mailView(w).letters.filter(l=>l.sender===n.id).map(l=>({title:l.title,status:l.status,sourceEventId:l.sourceEventId||null}));
+ return mailView(w).letters.filter(l=>l.sender===n.id).map(l=>({title:l.title,status:l.status,sourceEventId:l.sourceEventId||null,...(l.record?.reply?{repliedAt:l.record.reply.at,replyEventId:l.record.reply.eventId}: {})}));
 }
 
 // One short, actual leisure conversation after each friendship letter.

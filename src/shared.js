@@ -613,7 +613,7 @@ async function publicAction(env,uid,body){
   if(body.revision!==row.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   if(type==="courier")extra.receipt=courierAction(w,body);else{extra.path=courierApproach(w,body);extra.receipt=extra.path.length?"已按收件居民当前位置规划路线。":"已在收件居民附近。"}
  }
- else if(type==="mail")extra.receipt=townMailAction(w,body);
+ else if(type==="mail"){if(body.operation==="reply"&&body.revision!==row.revision)throw Object.assign(Error("居民状态已变化，请重新同步。"),{status:409});extra.receipt=townMailAction(w,body);}
  else if(type==="hobbySignalApproach"){
   if(body.revision!==row.revision)throw Object.assign(Error("居民活动已变化，请重新同步。"),{status:409});
   extra.path=hobbySignalApproach(w,body,row.world);extra.receipt="已按当前实际休闲地点规划会合，抵达后再确认交流。";

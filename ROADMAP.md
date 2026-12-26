@@ -483,3 +483,6 @@
 
 
 - **v0.226.0 青禾果园气象观察册**：参考 [AI Town 的世界状态与活动执行](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的现场感知记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py)，原创实地开启、完成职业后连续30分钟实际工作与气象一致性、四种天气永久证据及可见观察动作。默认未开启时不改仿真。下一轮优先不同居民生活或多人共建。
+
+
+- **v0.227.0 居民纪念来信当面回执**：参考 [FLARE 的实际交互任务状态](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [AI Town 的会话记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创四封信的已读→寻找实际寄信人→主动回应→永久私人回执；保留跑动、休息与会话守卫，原信箱和友谊活动兼容。下一轮优先不同居民生活或多人共建。
