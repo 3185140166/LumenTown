@@ -218,7 +218,7 @@ function memorySearchText(m){
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
  const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),trail=isTrailSightQuery(q),memories=retainMemory(n.memory||[]);
- if(/码头试钓|试钓放流|放流鲈鱼/.test(q))return n.id==="xi"?memories.filter(m=>m.type==="harborSampling"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8)):[];
+ if(harborSamplingIntent(q))return n.id==="xi"&&harborSamplingIntent(q)!=="current"?memories.filter(m=>m.type==="harborSampling"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8)):[];
  if(/农事实习|农事手册|农事证书/.test(q))return n.id==="qing"?memories.filter(m=>m.type==="farmStudy"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1).slice(0,bound(limit,0,8)):[];
  if(/看过.*画|观画经历|居民观画|画廊访客/.test(q))return memories.filter(m=>m.type==="residentArtViewed"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(/集市画展|集市画廊|现场观画|展画纪念/.test(q))return n.id==="hui"?memories.filter(m=>m.type==="artistExhibited"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8)):[];
@@ -313,6 +313,12 @@ function todayRecallContext(w,n,q){
 }
 function isValleySketchQuery(q){return /晴岚花坡|远东溪谷|溪谷写生/.test(q)&&/去过|到过|见过|写生|见闻|记得|游览|观察/.test(q)}
 function chatMemorySelection(w,n,q){
+ const harbor=harborSamplingChatContext(w,n,q);
+ if(harbor){
+  const allowed=new Set(harbor.completed?.map(r=>r.eventId)||[]),candidates=retrieve(n,q).filter(m=>allowed.has(m.eventId));
+  return {candidates,relevantMemories:candidates.map(memoryProjection),todayActivity:null,harborSampling:true};
+ }
+
  if(isValleySketchQuery(q)){
   const v=residentValleyVisit(w,n),candidates=v?[{eventId:v.eventId,at:v.at,type:"valleySketch",text:"绘溪沿合法路线亲自抵达晴岚花坡，连续停留半小时采集写生灵感（计划 #"+v.evidenceIds[0]+"，实际抵达 #"+v.evidenceIds[1]+"）。"}]:[];
   return {candidates,relevantMemories:candidates,todayActivity:null};

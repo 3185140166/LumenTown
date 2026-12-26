@@ -312,6 +312,20 @@ function harborSamplingView(w){
  const active=harborSamplingActive(w),history=harborSamplingHistory(w);
  return {opened:harborSamplingOpen(w),active,history,near:!!w.player&&(mapRoute(w.player,FISHING.harbor)?.length??Infinity)<=3};
 }
+// Current observations and completed autobiographical evidence are distinct.
+// Explicit back-looking questions win over generic "now remember" wording;
+// an explicit current activity plus a past question requests both.
+function harborSamplingIntent(q){
+ if(!/码头.{0,5}试钓|试钓.{0,5}放流|放流.{0,5}鲈鱼|试钓/.test(q))return null;
+ const past=/上(?:一)?次|以前|之前|曾经|记得|回忆|记录|做过|试钓过|放流过/.test(q),current=/现在|正在|此刻|当前|目前|这次|这会儿|还在|进行中/.test(q);
+ return past&&/正在|此刻|这会儿|还在/.test(q)?"both":past?"past":current?"current":"general";
+}
+function harborSamplingChatContext(w,n,q){
+ const intent=harborSamplingIntent(q);if(!intent)return undefined;
+ if(n.id!=="xi")return {intent,participant:false,note:"这不是该居民的亲历，不可声称自己完成试钓或放流。"};
+ const v=harborSamplingView(w),includePast=intent==="past"||intent==="both"||intent==="general"&&!v.active;
+ return {intent,participant:true,opened:v.opened,current:{state:v.active?"in_progress":"not_sampling",...(v.active?{elapsed:w.minute-v.active.startedAt,castEventId:v.active.castEventId,startedAt:v.active.startedAt}: {})},completed:includePast?v.history:[],note:"current 是此刻真实状态，in_progress 只代表抛竿进行中，未完成放流。问现在只答当前；问过去只用 completed；两者都问时分开说明。不得把旧完成记录当成本次完成。"};
+}
 // A player's own witness of a real sample is distinct from the public record.
 // Standing within the legal radius, recording the active cast, and not
 // moving until the actual release are required. A later visit is not evidence.

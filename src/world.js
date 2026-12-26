@@ -2913,10 +2913,14 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
- if(/码头试钓|试钓放流|放流鲈鱼/.test(q)){
+ const harborIntent=harborSamplingIntent(q);
+ if(harborIntent){
   if(n.id!=="xi")return {reply:"码头试钓由汐舟自行进行，请问他本人。",evidenceIds:[]};
-  const v=harborSamplingView(w),last=v.history[0];
-  return last?{reply:clockDisplay(last.at)+"，我在月湾码头实际试钓60分钟，观察到一条月湾鲈鱼并将它放回水中。",evidenceIds:[last.eventId]}:v.active?{reply:"我正在月湾码头试钓，鱼线还没有收起，不能算作完成。",evidenceIds:[]}:{reply:"我还没有完成过码头试钓放流记录。观察牌开放后，我会在适合的上午完成工作再试钓。",evidenceIds:[]};
+  const v=harborSamplingView(w),last=v.history[0],current=v.active?"我正在月湾码头试钓，已持续 "+(w.minute-v.active.startedAt)+"/60 游戏分钟，尚未收竿放流。":"我现在没有在码头试钓。";
+  const past=last?clockDisplay(last.at)+"，我在月湾码头实际试钓60分钟，观察到一条月湾鲈鱼并将它放回水中。":"我还没有完成过码头试钓放流记录。";
+  if(harborIntent==="current"||harborIntent==="general"&&v.active)return {reply:current,evidenceIds:[]};
+  if(harborIntent==="both")return {reply:current+" 上次记录："+past,evidenceIds:last?[last.eventId]:[]};
+  return {reply:past,evidenceIds:last?[last.eventId]:[]};
  }
 
  if(/农事实习|农事手册|农事证书/.test(q)){

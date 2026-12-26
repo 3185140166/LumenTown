@@ -438,3 +438,6 @@
 
 
 - **v0.211.0 现场试钓观察笔记**：参考 [AI Town 权威位置与引擎状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，把既有汐舟真实放流事件与旅人实际驻留的私人笔记分离，新增明确开始/结束、移动中断、过时状态及并发校验。543项测试、实际浏览器移动取消再驻留30分钟、登记与刷新、公共切换验证，API0。下一轮优先其他居民的实际生活或多人新活动。
+
+
+- **v0.212.0 汐舟当前与历史对话一致性**：根据实际第8天第二次抛竿回归修复旧记录覆盖当前状态，参考 [Generative Agents 区分当前状态与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)。原创当前/回忆/同问区分、当前进度、证据门控和模型上下文分离。545项测试，实际浏览器第二轮0→30→完成时当前与旧回忆变化正确，模拟供应商检查双世界请求，真实API0次。下一轮优先不同居民生活或多人玩法。
