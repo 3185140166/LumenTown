@@ -270,6 +270,19 @@ function residentBulletinShares(w,n){
  return out;
 }
 function professionSpec(n){return Object.hasOwn(PROFESSIONS,n?.id)?PROFESSIONS[n.id]:PROFESSIONS.custom}
+// Up to six observed half-hour engine intervals. Never reconstruct earlier
+// footsteps from destination, event summaries, or client-side interpolations.
+const RESIDENT_TRAIL_TICKS=6,RESIDENT_TRAIL_STEP_CAP=5;
+function residentRecentTrail(w,n){
+ const rows=[],validPoint=p=>p&&mapPassable(p.x,p.y),same=(a,b)=>a?.x===b?.x&&a?.y===b?.y;
+ if(!Number.isSafeInteger(w?.minute)||!validPoint(n))return {rows,steps:0,minutes:0};
+ let at=w.minute,end={x:n.x,y:n.y};
+ for(const r of (Array.isArray(n.recentFootsteps)?n.recentFootsteps.slice(-RESIDENT_TRAIL_TICKS).reverse():[])){
+  if(!r||r.at!==at||r.at<30||!Array.isArray(r.points)||r.points.length<1||r.points.length>RESIDENT_TRAIL_STEP_CAP+1||!r.points.every(validPoint)||!same(r.points.at(-1),end)||!r.points.every((p,i)=>!i||Math.abs(p.x-r.points[i-1].x)+Math.abs(p.y-r.points[i-1].y)===1))break;
+  rows.unshift({at:r.at,points:r.points.map(p=>({x:p.x,y:p.y}))});at-=30;end=r.points[0];
+ }
+ return {rows,steps:rows.reduce((sum,r)=>sum+r.points.length-1,0),minutes:rows.length*30};
+}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;
  const valid=record?.day===day&&[0,30,60].includes(record.minutes),complete=!!(valid&&record.minutes===60&&Number.isSafeInteger(record.eventId)&&record.eventId>0&&Number.isSafeInteger(record.completedAt));

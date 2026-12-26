@@ -495,3 +495,6 @@
 
 
 - **v0.230.0 私人月湾水景缸**：参考 [Stardew Aquarium 开源模组的动态水族展示](https://github.com/ChroniclerCherry/stardew-valley-mods)，原创采集→工坊制作→小屋摆放→真实鱼获保管与取回，五种鱼的像素水景展示；不复制素材、不增加鱼获、奖励、保养负担或模型消耗。后续优先不同NPC生活与多人共建。
+
+
+- **v0.231.0 居民真实步行足迹**：参考 [Godot AStarGrid2D 的合法格子路径](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml) 与 [AI Town 的模拟引擎路径](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，但原创新增权威引擎已实际走过的轨迹，不从未来目标倒推。6节拍连续合法校验、观察镜头区分金色实际与青色规划、公共NPC与私人角色数据分隔。下一轮优先新的自由生活或多人活动。

@@ -1516,8 +1516,9 @@ function residentTodayHTML(w,n){
  const v=residentTodayTimeline(w,n.id,worldMode==="public");if(!v)return "";
  const cargo=cafeDeliveryVisual(w),c=v.current,expanded=todayExpanded.has(worldMode+":"+n.id),visible=v.entries.slice(0,expanded?12:3);
  const leisure=residentActivityVisual(w,n,{x:n.x*32+16,y:n.y*32+16});
+ const trail=residentRecentTrail(w,n),footprints=trail.minutes?"最近 "+trail.minutes+" 游戏分钟实际步行 "+trail.steps+" 格":"尚无实际足迹（不补写旧档）";
  const status=c.destination?"前往 "+c.destination+" · "+(c.steps===null?"路线暂不可用":c.steps+" 格剩余")+"（尚未抵达）":((leisure?.kind.startsWith("hobby-")?leisure.icon+" "+leisure.label:actionNames[c.action]||c.action))+" · "+c.place;
- return '<section class="diary-card resident-today" aria-label="居民今日实况"><div class="row"><b>🕰 今日实况</b><span class="pill">第 '+(v.day+1)+' 天</span></div><div class="profession-card"><b>'+esc(status)+'</b><small>'+esc(c.context)+(c.origin?' · '+esc(c.origin):'')+' · 坐标 ('+c.x+', '+c.y+')</small>'+(cargo?.phase==="transit"&&cargo.carrierId===n.id?'<small class="cargo-state">📦 '+esc(cargo.label)+' · '+esc(cargo.status)+' · 真实记录 #'+cargo.eventId+'</small>':"")+'<div class="actions"><button data-guide-observe="'+esc(n.id)+'">观察当前行动</button></div></div>'+residentPlanAuditHTML(w,n)+'<h4>已实际发生 · 近期保留 '+v.retained+' 条</h4>'+(visible.length?visible.map(r=>'<div class="diary-fact"><span class="eyebrow">'+esc(dt(r.at))+' · '+esc(r.label)+'</span><p>'+esc(r.detail)+(r.origin?' · '+esc(r.origin):'')+'</p><div class="row"><small>真实事件 #'+r.id+'</small>'+(r.locatable?'<button data-today-locate="'+r.id+'" aria-label="定位今日事件 #'+r.id+'">📍 定位</button>':'')+'</div></div>').join(""):'<small>今日尚无保留的实际活动记录。当前目标不等于完成。</small>')+(v.entries.length>3?'<button data-today-expand="'+esc(n.id)+'" aria-expanded="'+expanded+'">'+(expanded?"收起今日实况":"查看更多今日实况")+'</button>':'')+'<p class="tiny">只取本世界今日仍保留的真实事件，最近12条；不含私人聊天、礼物或未执行计划。午夜后今日列表重新开始，既有生活日记继续保留。靠近后可问「你今天做了什么？」、「今天去了哪些地方？」或「今天和谁聊天了？」。</p></section>';
+ return '<section class="diary-card resident-today" aria-label="居民今日实况"><div class="row"><b>🕰 今日实况</b><span class="pill">第 '+(v.day+1)+' 天</span></div><div class="profession-card"><b>'+esc(status)+'</b><small>'+esc(c.context)+(c.origin?' · '+esc(c.origin):'')+' · 坐标 ('+c.x+', '+c.y+')</small>'+(cargo?.phase==="transit"&&cargo.carrierId===n.id?'<small class="cargo-state">📦 '+esc(cargo.label)+' · '+esc(cargo.status)+' · 真实记录 #'+cargo.eventId+'</small>':"")+'<div class="actions"><button data-guide-observe="'+esc(n.id)+'">观察当前行动</button></div><small>'+esc(footprints)+' · 观察地图：金色实线为已走过，青色虚线为剩余规划路线。</small></div>'+residentPlanAuditHTML(w,n)+'<h4>已实际发生 · 近期保留 '+v.retained+' 条</h4>'+(visible.length?visible.map(r=>'<div class="diary-fact"><span class="eyebrow">'+esc(dt(r.at))+' · '+esc(r.label)+'</span><p>'+esc(r.detail)+(r.origin?' · '+esc(r.origin):'')+'</p><div class="row"><small>真实事件 #'+r.id+'</small>'+(r.locatable?'<button data-today-locate="'+r.id+'" aria-label="定位今日事件 #'+r.id+'">📍 定位</button>':'')+'</div></div>').join(""):'<small>今日尚无保留的实际活动记录。当前目标不等于完成。</small>')+(v.entries.length>3?'<button data-today-expand="'+esc(n.id)+'" aria-expanded="'+expanded+'">'+(expanded?"收起今日实况":"查看更多今日实况")+'</button>':'')+'<p class="tiny">只取本世界今日仍保留的真实事件，最近12条；不含私人聊天、礼物或未执行计划。午夜后今日列表重新开始，既有生活日记继续保留。靠近后可问「你今天做了什么？」、「今天去了哪些地方？」或「今天和谁聊天了？」。</p></section>';
 }
 function diaryHTML(n){
  const history=diaryHistory(n),offset=Math.min(diaryOffsets[n.id]||0,Math.max(0,history.length-1)),d=history[offset];
@@ -2328,7 +2329,7 @@ function updateObserverHUD(){
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;
  if(pair){const text="观察对话 "+pair.names.join(" ↔ ")+" · "+(W.conversation.topic?.label||"真实交谈");if(status.textContent!==text)status.textContent=text;return}
- const description="观察 "+ob.name+" · "+(ob.destination?"前往 "+sites[ob.destination].name+" · "+(ob.path?ob.path.length+" 格剩余":"路线暂不可用"):(actionNames[ob.action]||ob.action)+" · "+(sites[ob.location]?.name||"小镇街道"));
+ const description="观察 "+ob.name+" · "+(ob.destination?"前往 "+sites[ob.destination].name+" · "+(ob.path?ob.path.length+" 格剩余":"路线暂不可用"):(actionNames[ob.action]||ob.action)+" · "+(sites[ob.location]?.name||"小镇街道"))+" · 金色实际足迹／青色规划";
  const cargo=cafeDeliveryVisual(W),postal=ob.id==="post"?currentPostalFrame():null,meal=residentMealVisual(W,W.npcs.find(n=>n.id===ob.id)),message=description+(meal?" · "+meal.label+" · 饱腹 +"+meal.gain+" · #"+meal.eventId:"")+(postal?" · 邮路 "+postal.count+"/2站 · "+(postal.issued?"镇报已发行":postal.phase==="travel"?"尚未抵达":postal.phase==="work"?"实际工作":"非邮路工作"):"")+(cargo?.phase==="transit"&&cargo.carrierId===ob.id?" · "+cargo.label+" · 尚未卸货 #"+cargo.eventId:"");
  if(status.textContent!==message)status.textContent=message;
 }
@@ -2720,7 +2721,18 @@ function drawNavigationRoute(){
  const end=pixels.at(-1);ctx.strokeStyle=preview?"#d9b6ff":historic?"#9fe8ff":meetup?"#92f0b7":"#ffdd83";ctx.lineWidth=2/camera.scale;ctx.beginPath();ctx.arc(end.x,end.y,8/camera.scale,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
 function drawObservedRoute(){
- const ob=observedRoute();if(!ob?.destination||!ob.path?.length)return;
+ const ob=observedRoute();if(!ob)return;
+ const n=W.npcs.find(n=>n.id===ob.id),trail=residentRecentTrail(W,n);
+ // Solid amber records from authoritative movement traces, behind the
+ // existing turquoise dashed prediction. Keep old and future paths distinct.
+ if(trail.steps>0){ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
+  for(let i=0;i<trail.rows.length;i++){const r=trail.rows[i];if(r.points.length<2)continue;
+   ctx.globalAlpha=.35+.65*(i+1)/trail.rows.length;ctx.beginPath();ctx.moveTo(r.points[0].x*T+16,r.points[0].y*T+16);
+   for(const p of r.points.slice(1))ctx.lineTo(p.x*T+16,p.y*T+16);
+   ctx.strokeStyle="#523f2d";ctx.lineWidth=6/camera.scale;ctx.stroke();ctx.strokeStyle="#e7b766";ctx.lineWidth=3/camera.scale;ctx.stroke();
+   for(const p of r.points.slice(1)){ctx.fillStyle="#ffe1a3";ctx.beginPath();ctx.arc(p.x*T+16,p.y*T+16,2.5/camera.scale,0,Math.PI*2);ctx.fill()}
+  }ctx.restore()}
+ if(!ob.destination||!ob.path?.length)return;
  const points=ob.path.map(p=>({x:p.x*T+16,y:p.y*T+16})),previous=walkRoutes[ob.id]||[],start=renderPos[ob.id]||{x:ob.x*T+16,y:ob.y*T+16};
  const remaining=[...previous,...points];ctx.save();ctx.beginPath();ctx.moveTo(start.x,start.y);for(const p of remaining)ctx.lineTo(p.x,p.y);
  ctx.lineJoin="round";ctx.lineCap="round";ctx.strokeStyle="#163b40";ctx.lineWidth=7/camera.scale;ctx.stroke();ctx.strokeStyle="#87e5e4";ctx.lineWidth=3/camera.scale;ctx.setLineDash([7/camera.scale,5/camera.scale]);ctx.stroke();ctx.setLineDash([]);
