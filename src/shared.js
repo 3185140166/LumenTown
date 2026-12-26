@@ -162,6 +162,24 @@ const BUTTERFLY_PAIR_TTL=60000;
 function butterflyPairNear(player,point){
  return !!point&&mapPassable(player?.x,player?.y)&&(mapRoute(player,point)?.length??Infinity)<=2;
 }
+// Find the shortest legal endpoint satisfying BOTH the current perch's
+// two-tile radius and the waiting partner's three-tile radius. No peer
+// identifier, guessed position, or automatic confirmation goes to the client.
+function butterflyPairMeetupPath(from,peer,point){
+ if(!mapPassable(from?.x,from?.y)||!butterflyPairNear(peer,point))return null;
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1]],key=p=>p.x+","+p.y,inner=[{x:point.x,y:point.y,d:0}],seen=new Set([key(point)]),targets=new Set();
+ for(let i=0;i<inner.length;i++){
+  const p=inner[i];if((mapRoute(p,peer)?.length??Infinity)<=3)targets.add(key(p));
+  if(p.d>=2)continue;
+  for(const [dx,dy] of dirs){const q={x:p.x+dx,y:p.y+dy,d:p.d+1},k=key(q);if(mapPassable(q.x,q.y)&&!seen.has(k)){seen.add(k);inner.push(q)}}
+ }
+ const queue=[{x:from.x,y:from.y,path:[]}],visited=new Set([key(from)]);
+ for(let i=0;i<queue.length;i++){
+  const p=queue[i];if(targets.has(key(p)))return p.path;
+  for(const [dx,dy] of dirs){const q={x:p.x+dx,y:p.y+dy},k=key(q);if(mapPassable(q.x,q.y)&&!visited.has(k)){visited.add(k);queue.push({...q,path:[...p.path,q]})}}
+ }
+ return null;
+}
 function butterflyPairHistory(w){
  const out=[],keys=new Set(),events=new Set();
  for(const r of (Array.isArray(w.butterflyPairRecords)?w.butterflyPairRecords:[]).filter(r=>r&&typeof r==="object").sort((a,b)=>b.at-a.at||b.eventId-a.eventId)){
@@ -182,7 +200,7 @@ function butterflyPairView(w,publicId,now=Date.now()){
 async function butterflyPairAction(env,uid,body){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=butterflyPairView(w,me.publicId,now),op=body.operation,id=body.id,conflict=message=>Object.assign(Error(message),{status:409});
  if(body.revision!==row.revision||body.playerRevision!==p.revision||body.day!==v.day)throw conflict("世界或旅人位置已变化，请同步。");
- if(!["start","confirm","cancel"].includes(op))throw Error("无效共同观蝶操作。");
+ if(!["start","confirm","cancel","approach"].includes(op))throw Error("无效共同观蝶操作。");
  let peer=null,receipt;
  if(op==="cancel"){
   if(!v.pending?.mine||v.pending.token!==body.token||v.pending.id!==id)throw conflict("当前没有你的观蝶登记。");
@@ -191,6 +209,19 @@ async function butterflyPairAction(env,uid,body){
   const point=butterflyAt(id,w.minute),s=BUTTERFLY_SPECIES.find(s=>s.id===id);
   if(!s||!point||body.minute!==w.minute||body.x!==point.x||body.y!==point.y)throw conflict("蝴蝶已经换位或飞走，请重新同步当前栖息格。");
   if(v.today.some(r=>r.id===id))throw Error("今日此种蝴蝶已完成共同观察。");
+  if(op==="approach"){
+   if(!v.pending||v.pending.id!==id||v.pending.mine||body.token!==v.pending.token)throw conflict("需要另一位旅人的有效观蝶登记。");
+   const partner=await scenicWaitingPeer(db,uid,w.butterflyPairPending.waitingId,now),path=butterflyPairMeetupPath(me,partner,point);
+   if(path===null)throw conflict("登记者已离开蝴蝶附近或离线，请同步后重试。");
+   if(v.pending.expiresAt<=Date.now())throw conflict("观蝶登记已到期。");
+   if(!path.length)return publicResponse(env,uid,{receipt:"已在双方共同观蝶范围内，请另行确认。",path:[]});
+   movePlayer({player:me},path.at(-1));
+   // Commit only the joiner's movement if the world revision, peer position,
+   // and own save revision still agree. Shared waiting token remains intact.
+   const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,partner.user_id,partner.revision,now-PRESENCE_TTL_MS).run();
+   if(result.meta.changes!==1)throw conflict("蝴蝶或登记者位置刚刚变化，请重新同步。");
+   return publicResponse(env,uid,{receipt:"已按当前蝴蝶与登记者的位置规划会合路线，抵达后请单独确认。",path});
+  }
   if(!butterflyPairNear(me,point))throw Error("请实际走到当前蝴蝶2个可通行格内。");
   if(op==="start"){
    if(v.pending)throw conflict("已有另一组等待，请选择确认或等待登记到期。");
@@ -437,7 +468,8 @@ async function publicResponse(env,uid,extra={}){
  if(world.butterflyPair.pending&&!world.butterflyPair.pending.mine){
  const point=butterflyAt(world.butterflyPair.pending.id,row.world.minute),peer=await scenicWaitingPeer(db,uid,row.world.butterflyPairPending.waitingId,Date.now());
  world.butterflyPair.peerNear=!!peer&&butterflyPairNear(peer,point);
- world.butterflyPair.ready=world.butterflyPair.peerNear&&butterflyPairNear(world.player,point)&&(mapRoute(world.player,peer)?.length??Infinity)<=3;
+ const path=butterflyPairMeetupPath(world.player,peer,point);
+ world.butterflyPair.ready=path?.length===0;world.butterflyPair.approachSteps=path?.length??null;
  }
  world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
