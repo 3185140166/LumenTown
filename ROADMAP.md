@@ -408,3 +408,5 @@
 - **v0.197.0 居民需求可见地图图层**：参考 [LibColony 实际饱腹/社交需求与自主任务](https://github.com/mafik/libcolony) 和 [OpenTTD 状态界面](https://wiki.openttd.org/en/Manual/Status%20bar)，原创当前世界实际需求颜色、值、已受助标记和小地图、直接帮助卡入口；完全只读投影，真实走动、物品消耗、日限制仍原校验。512项测试、实际绘溪双需求→真实供餐和问候→恢复、刷新及图层关闭，API0。下一轮优先新的地图探索/职业内容。
 
 - **v0.198.0 图书馆居民自主读报**：参考 [AI Town 的实际活动与 Agent 记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的观察/记忆](https://github.com/joonspk-research/generative_agents)，原创真实休闲阅读两端和同一已发行镇报→本人第一份读报证据，区分报纸报道、真实会话及亲眼目击。自然28日新增白曦#221和橙璃#222两项，其他指标一致；515项测试、浏览器实际阅读和问答刷新、API0。下一轮优先玩家实地探索，或有条件的不同居民行动。
+
+- **v0.199.0 三处实体风景长椅**：参考 [Solarus 地图实体与持久交互](https://docs.solarus-games.org/lua-api/map-entities/chest/) 和 [SuperTuxKart 探索挑战](https://supertuxkart.github.io/stk-website/Discover)，原创池畔/松泉/风铃三个非地标实体格、玩家连续静坐与走动中断、私人风景记录、明确完成，保持原地图可通行性及世界活动。517项测试、实际三处走动静坐和刷新，API0。下一轮可优先不同生活交互、地图探索或NPC自治。

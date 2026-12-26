@@ -468,6 +468,38 @@ function tourView(w){
   stops:SCENIC_TOUR.stops.map((s,i)=>({...s,name:MAP_CONFIG.places[s.id].name,record:history[i]||null}))};
 }
 
+// Original outdoor benches at legal, nonblocking tiles, distinct from
+// landmark passport stamps. All state belongs to the traveling player.
+const REST_BENCHES=Object.freeze({
+ pond:Object.freeze({id:"pond",x:15,y:17,name:"池畔长椅",short:"池畔",note:"静听池水轻轻拍向岸边。"}),
+ spring:Object.freeze({id:"spring",x:52,y:10,name:"松泉长椅",short:"松泉",note:"泉水从松影之间流过，清凉而平缓。"}),
+ forest:Object.freeze({id:"forest",x:55,y:30,name:"风铃长椅",short:"风铃",note:"林间微风掠过枝叶，风铃轻轻摇曳。"})
+});
+const REST_BENCH_MINUTES=30;
+function restBenchHistory(w){
+ const p=w?.player,seen=new Set(),out=[];
+ for(const r of Array.isArray(p?.restBenchNotes)?p.restBenchNotes:[]){
+  const b=Object.hasOwn(REST_BENCHES,r?.id)?REST_BENCHES[r.id]:null;
+  if(!b||seen.has(r.id)||r.x!==b.x||r.y!==b.y||!Number.isSafeInteger(r.startId)||r.startId<=0||!Number.isSafeInteger(r.eventId)||r.eventId<=r.startId||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||!Number.isSafeInteger(r.at)||r.at<r.startedAt+REST_BENCH_MINUTES||r.at>w.minute||r.weather!==climateAt(r.at).weather)continue;
+  const e=w.events?.find(e=>e.id===r.eventId),start=w.events?.find(e=>e.id===r.startId);
+  if(e&&(e.eventType!=="restBenchRecorded"||e.benchId!==r.id||e.at!==r.at||e.evidenceIds?.[0]!==r.startId)||start&&(start.eventType!=="restBenchStarted"||start.benchId!==r.id||start.at!==r.startedAt))continue;
+  seen.add(r.id);out.push({...r});
+ }
+ return out.slice(0,3);
+}
+function restBenchCurrent(w,history=restBenchHistory(w)){
+ const p=w?.player,r=p?.restBench,b=Object.hasOwn(REST_BENCHES,r?.id)?REST_BENCHES[r.id]:null;
+ if(!b||p.x!==b.x||p.y!==b.y||history.some(x=>x.id===r.id)||!Number.isSafeInteger(r.startId)||r.startId<1||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute)return null;
+ const e=w.events?.find(e=>e.id===r.startId);
+ if(e&&(e.eventType!=="restBenchStarted"||e.benchId!==r.id||e.at!==r.startedAt))return null;
+ const remaining=Math.max(0,r.startedAt+REST_BENCH_MINUTES-w.minute);
+ return {...r,remaining,ready:remaining===0};
+}
+function restBenchView(w){
+ const history=restBenchHistory(w),active=restBenchCurrent(w,history);
+ return {history,active,count:history.length,total:3,complete:history.length===3,benches:Object.values(REST_BENCHES).map(b=>({...b,near:w?.player?.x===b.x&&w.player.y===b.y,record:history.find(r=>r.id===b.id)||null}))};
+}
+
 // Original one-time private riddle: solve each clue by actual visiting the
 // guessed landmark, then use the three discovered glyphs at the plaza.
 const STAR_RIDDLE=Object.freeze({title:"星轨寻谜",reward:12,answer:"泉星月",stops:Object.freeze([

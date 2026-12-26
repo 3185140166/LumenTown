@@ -466,6 +466,7 @@ async function publicAction(env,uid,body){
  else if(type==="house")extra.receipt=houseAction(w,body);
  else if(type==="explore")extra.receipt=explorationAction(w,body);
  else if(type==="tour")extra.receipt=tourAction(w,body);
+ else if(type==="restBench"){if(body.revision!==row.revision)throw Object.assign(Error("世界时间已变化，请再次确认。"),{status:409});extra.receipt=restBenchAction(w,body);}
  else if(type==="starRiddle")extra.receipt=starRiddleAction(w,body);
  else if(type==="libraryTrail"){if(body.revision!==row.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});extra.receipt=libraryTrailAction(w,body)}
  else if(type==="nature")extra.receipt=natureAction(w,body);

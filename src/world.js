@@ -37,7 +37,7 @@ function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
 function pathTo(from,to){return mapRoute(from,to)}
-function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");w.player.x=x;w.player.y=y;return path}
+function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length)delete w.player.restBench;w.player.x=x;w.player.y=y;return path}
 // A short keyboard batch is atomic: every cell must be legal and adjacent.
 function movePlayerPath(w,data){
  if(!Array.isArray(data.steps)||data.steps.length<1||data.steps.length>8)throw Error("移动批次无效");
@@ -46,7 +46,7 @@ function movePlayerPath(w,data){
   if(!step||!Number.isInteger(step.x)||!Number.isInteger(step.y)||!passable(step.x,step.y)||distance(pos,step)!==1)throw Error("移动经过了不可通行格");
   pos={x:step.x,y:step.y};path.push(pos);
  }
- Object.assign(w.player,pos);return path;
+ delete w.player.restBench;Object.assign(w.player,pos);return path;
 }
 // Only an accepted movement ending near a free resident can trigger this.
 // Strictly personal, with no need/affinity reward or simulation changes.
@@ -510,6 +510,23 @@ function tourAction(w,data){
  player.tour=[...v.history,{id,at:w.minute,eventId:e.id}];
  if(completed)player.coins+=v.reward;
  return completed?"水岸漫游全部完成！获得 "+v.reward+" 星币。":"已记录第 "+(v.count+1)+" / "+v.total+" 站："+v.next.name;
+}
+function restBenchAction(w,data){
+ const p=w.player,v=restBenchView(w),b=typeof data.bench==="string"&&Object.hasOwn(REST_BENCHES,data.bench)?REST_BENCHES[data.bench]:null,op=data.operation;
+ if(op==="cancel"){if(!v.active||v.active.startId!==data.startId)throw Error("当前静坐已变化。");delete p.restBench;return "已结束静坐，没有新增纪念。"}
+ if(!b||typeof data.bench!=="string")throw Error("长椅无效。");
+ if(p.x!==b.x||p.y!==b.y)throw Error("请实际走到长椅所在格。");
+ if(v.history.some(r=>r.id===b.id))throw Error("这处风景已记录。");
+ if(op==="start"){
+  if(v.active)throw Error("已有正在进行的静坐。");
+  const e=event(w,"explore","旅行者坐在"+b.name+"，开始静坐观景。");Object.assign(e,{eventType:"restBenchStarted",benchId:b.id,x:b.x,y:b.y});
+  p.restBench={id:b.id,startId:e.id,startedAt:w.minute};return "已坐下。保持当前位置30游戏分钟，再记录风景。";
+ }
+ if(op!=="finish"||!v.active||v.active.id!==b.id||v.active.startId!==data.startId||!v.active.ready)throw Error("请在长椅连续停留满30游戏分钟，移动会结束静坐。");
+ const c=climateAt(w.minute),e=event(w,"explore","旅行者在"+b.name+"连续静坐后记录了风景："+b.note);
+ Object.assign(e,{eventType:"restBenchRecorded",benchId:b.id,x:b.x,y:b.y,weather:c.weather,evidenceIds:[v.active.startId]});
+ p.restBenchNotes=[...v.history,{id:b.id,x:b.x,y:b.y,startId:v.active.startId,startedAt:v.active.startedAt,at:w.minute,eventId:e.id,weather:c.weather}];delete p.restBench;
+ return p.restBenchNotes.length===3?"三处静坐风景已收齐！永久静坐手册。":"已记录「"+b.name+"」风景。";
 }
 // Player guesses a landmark, not a client-selected coordinate or reward.
 // Wrong guesses and wrong final answers leave all authoritative state intact.
