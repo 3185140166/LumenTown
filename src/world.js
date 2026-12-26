@@ -1089,9 +1089,27 @@ function homeAquariumAction(w,data){
  recordCollection(p);bag[id]=held+1;p.inventory=bag;delete p.homeAquarium;
  const e=event(w,"house","从私人月湾水景缸取回"+ITEMS[id].name+" ×1。");Object.assign(e,{eventType:"homeAquariumWithdrawn",placeId:HOUSE.location,itemId:id,quantity:1,evidenceIds:[v.fish.eventId]});return e.text;
 }
+function homePortraitWallAction(w,data){
+ const v=homePortraitWallView(w),slot=data.slot,op=data.operation,p=w.player;
+ if(!HOME_PORTRAIT_SLOTS.includes(slot)||!["portraitDisplay","portraitClear"].includes(op))throw Error("未知合影墙位置或操作。");
+ if(!v.near)throw Error("请实际走到居民小屋3个合法通行格内布置合影墙。");
+ const prior=v.slots[slot],saved=Object.fromEntries(HOME_PORTRAIT_SLOTS.filter(s=>v.slots[s]).map(s=>{const {id,portraitId,eventId,at}=v.slots[s];return [s,{id,portraitId,eventId,at}]}));
+ if(op==="portraitClear"){
+  if(!prior||data.displayId!==prior.eventId)throw Error("画框状态已变化，请重新同步。");
+  delete saved[slot];p.homePortraitWall=saved;const e=event(w,"house","旅人取下小屋的一张旅行合影，原纪念卡仍在合影册。");Object.assign(e,{eventType:"homePortraitCleared",slot,npcId:prior.id,placeId:"cottage",evidenceIds:[prior.eventId,prior.portraitId]});return e.text;
+ }
+ const photo=v.records.find(r=>r.id===data.id&&r.eventId===data.portraitId);
+ if(!photo)throw Error("请先亲自取得对应居民的原始合影。");
+ if((prior?.eventId??null)!==data.displayId)throw Error("画框状态已变化，请重新同步。");
+ if(Object.values(v.slots).some(r=>r?.id===photo.id))throw Error("同一张合影已挂在画框里，请先取下。");
+ const n=w.npcs.find(n=>n.id===photo.id),e=event(w,"house","旅人在私人小屋"+(slot==="left"?"左":"右")+"侧画框展示了与"+(n?.name||"居民")+"的真实旅行合影。");
+ Object.assign(e,{eventType:"homePortraitDisplayed",slot,npcId:photo.id,placeId:"cottage",evidenceIds:[photo.eventId]});
+ p.homePortraitWall={...saved,[slot]:{id:photo.id,portraitId:photo.eventId,eventId:e.id,at:e.at}};return "已"+(prior?"更换":"挂上")+"合影，原纪念卡保留。";
+}
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
  if(op==="medalDisplay"||op==="medalClear")return medalShelfAction(w,data);
+ if(op==="portraitDisplay"||op==="portraitClear")return homePortraitWallAction(w,data);
  if(op==="tankStock"||op==="tankWithdraw")return homeAquariumAction(w,data);
  // Real inventory transfers are atomic with the current authenticated save.
  // Furniture inventory and quest-only goods never enter this chest.

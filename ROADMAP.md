@@ -549,3 +549,6 @@
 
 
 - **v0.248.0 居民合作九灯**：参考 [boardgame.io 状态、回合与行动](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/concepts.md) 和 [AI Town 权威世界节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，复用现有九灯纯函数，原创居民棋桌、自然同场闲暇两节拍逐次操作、有限规则求解、打断取消、历史凭证及回忆。玩家棋局完全独立，7日原事件计数一致。下一轮优先不同地图活动或多人合作。
+
+
+- **v0.249.0 小屋旅行合影墙**：参考 [Luanti 家具模组的私人布置](https://github.com/minetest-mods/ts_furniture) 和 [Stardew Content Patcher 的像素肖像与家具](https://github.com/Pathoschild/StardewMods/blob/develop/ContentPatcher/docs/author-guide.md)，原创双固定画框引用既有实地旅行照片证据，独立私人展示、清晰像素渲染及可逆替换，原相册及道具不变。下一轮优先独立多人玩法或不同居民自主活动。

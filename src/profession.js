@@ -366,6 +366,21 @@ function residentPortraitView(w){
  });
  return {history,entries,count:history.length,total:WITNESS_IDS.length};
 }
+// Two fixed wall frames refer to real, already-earned private portraits.
+// Display is reversible and neither consumes the original card nor creates a new one.
+const HOME_PORTRAIT_SLOTS=Object.freeze(["left","right"]);
+function homePortraitWallView(w){
+ const records=residentPortraitHistory(w),raw=w?.player?.homePortraitWall,used=new Set(),slots={left:null,right:null};
+ for(const slot of HOME_PORTRAIT_SLOTS){
+  const r=raw?.[slot],photo=records.find(p=>p.id===r?.id&&p.eventId===r?.portraitId);
+  if(!photo||used.has(photo.id)||!Number.isSafeInteger(r.eventId)||r.eventId<=photo.eventId||!Number.isSafeInteger(r.at)||r.at<photo.at||r.at>w.minute)continue;
+  const e=w.events?.find(x=>x.id===r.eventId);
+  if(e&&(e.eventType!=="homePortraitDisplayed"||e.at!==r.at||e.slot!==slot||e.npcId!==photo.id||e.evidenceIds?.[0]!==photo.eventId))continue;
+  slots[slot]={slot,id:photo.id,portraitId:photo.eventId,eventId:r.eventId,at:r.at,photo};used.add(photo.id);
+ }
+ const path=w?.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.cottage,3):null;
+ return {slots,records,count:used.size,total:2,path,near:path?.length===0};
+}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;
  const valid=record?.day===day&&[0,30,60].includes(record.minutes),complete=!!(valid&&record.minutes===60&&Number.isSafeInteger(record.eventId)&&record.eventId>0&&Number.isSafeInteger(record.completedAt));
