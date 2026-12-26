@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -7358,4 +7358,19 @@ test("starfinch route replans from actual current place and only missing memorie
  travelPetAction(w,{operation:"scene",place:"pond"});const plan=travelPetRoutePlan(w,false);assert.equal(plan.visits.length,3);assert.ok(!plan.visits.some(v=>v.place==="pond"));
  let p=w.player;for(const step of plan.path){assert.equal(Math.abs(step.x-p.x)+Math.abs(step.y-p.y),1);assert.equal(pathTo(p,step)?.length,1);p=step}
  assert.equal(travelPetAlbumView(w).count,1);
+});
+
+test("two resident conversation camera uses true proximity, same live session and valid visual midpoint without mutation",()=>{
+ const {conversationObservation:focus}=navigationFixture(),a={id:"a",name:"甲",x:9,y:10},b={id:"b",name:"乙",x:10,y:10},w={turn:3,npcs:[a,b],conversation:{id:"session-one",phase:"participating",expiresTurn:5,participants:[{id:"a"},{id:"b"}]}},pos={a:{x:304,y:336},b:{x:336,y:336}},copy=structuredClone(w);
+ let f=focus(w,pos,"session-one");assert.equal(f.center.x,320);assert.equal(f.center.y,336);assert.deepEqual(Array.from(f.ids),["a","b"]);assert.deepEqual(w,copy);
+ pos.b.x=999;f=focus(w,pos,"session-one");assert.equal(f.center.x,320);assert.equal(focus(w,pos,"different"),null);
+ b.x=12;assert.equal(focus(w),null);b.x=10;
+ w.conversation.phase="walkingOver";assert.equal(focus(w),null);w.conversation.phase="continuing";assert.ok(focus(w));
+ w.turn=5;assert.equal(focus(w),null);w.turn=3;w.conversation.participants[1].id="player";assert.equal(focus(w),null);
+});
+test("camera reads a naturally started NPC conversation but does not carry focus into a subsequent session",()=>{
+ const {conversationObservation:focus}=navigationFixture(),w=initialWorld();
+ advanceLife(w,1000);const c=focus(w);assert.ok(c);const initial=structuredClone(w);assert.equal(c.ids.length,2);assert.deepEqual(w,initial);
+ for(let i=1;i<12&&w.conversation?.id===c.id;i++)advanceLife(w,1000+i*7000);
+ assert.equal(focus(w,{},c.id),null);assert.equal(w.player.x,12);assert.equal(w.player.y,12);
 });

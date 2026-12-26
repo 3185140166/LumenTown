@@ -459,3 +459,6 @@
 
 
 - **v0.218.0 星羽雀四景最短同行路线**：参考 [Godot 网格寻路](https://docs.godotengine.org/en/4.5/classes/class_astargrid2d.html) 与实际小镇行程回归，原创格子×未访问景点状态的精确 BFS、可选回家终点、动态重算及明确下一站移动；不自动登记、不耗模型。下一轮优先不同NPC生活或多人活动。
+
+
+- **v0.219.0 居民双人对话观察镜头**：参考 [AI Town 的参与会话和实际移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [Godot Camera2D](https://docs.godotengine.org/en/4.5/classes/class_camera2d.html)，原创同一有效会话的双人中心、真实近距与视觉插值保护、双入口、自动结束和不移动旅人。下一轮优先不同可玩内容或居民自主日程。

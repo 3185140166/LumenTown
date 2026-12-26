@@ -217,6 +217,21 @@ function residentObservation(w,id){
  return {id:n.id,name:n.name,x:n.x,y:n.y,action:n.action,goal:n.goal,location:n.location,destination:destination?n.destination:null,path};
 }
 
+// Read-only two-resident camera target. An invitation, old session, distant
+// participants or private player dialogue cannot activate this view.
+function conversationObservation(w,positions={},expectedId=null,tile=32){
+ const c=w?.conversation;
+ if(!c||typeof c.id!=="string"||!c.id||expectedId!==null&&c.id!==expectedId||!["participating","continuing"].includes(c.phase)||!Number.isSafeInteger(c.expiresTurn)||c.expiresTurn<=w.turn)return null;
+ const ids=c.participants?.map(p=>p.id)||[];
+ if(ids.length!==2||ids[0]===ids[1])return null;
+ const residents=ids.map(id=>w.npcs?.find(n=>n.id===id));
+ if(residents.some(n=>!n||!mapPassable(n.x,n.y))||Math.abs(residents[0].x-residents[1].x)+Math.abs(residents[0].y-residents[1].y)>2)return null;
+ const actual=residents.map(n=>({x:n.x*tile+tile/2,y:n.y*tile+tile/2}));
+ const visual=ids.map((id,i)=>{const p=positions[id],a=actual[i];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x-a.x)+Math.abs(p.y-a.y)<=2*tile+4?p:a});
+ // A walking interpolation from outside the encounter must not widen the camera.
+ const pair=Math.abs(visual[0].x-visual[1].x)+Math.abs(visual[0].y-visual[1].y)<=2*tile+4?visual:actual;
+ return {id:c.id,ids,names:residents.map(n=>n.name),center:{x:(pair[0].x+pair[1].x)/2,y:(pair[0].y+pair[1].y)/2}};
+}
 // A local map excerpt is only derived from the active, authoritative NPC session.
 function mapConversationBubble(w,positions,camera,width,height,tileSize=32){
  const c=w?.conversation;if(!c||!["participating","continuing"].includes(c.phase)||camera.scale<.6||c.expiresTurn<=w.turn)return null;
