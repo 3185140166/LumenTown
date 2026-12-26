@@ -365,6 +365,9 @@ function chatMemorySelection(w,n,q){
   return {candidates,relevantMemories:candidates,todayActivity:null};
  }
 
+ if(/代售反馈|面包反馈|面包售后/.test(q)){
+  const candidates=["lan","mi"].includes(n.id)?cafeFeedbackHistory(w).map(r=>({eventId:r.eventId,at:r.at,type:"cafeFeedback",text:"蓝团与蜜芽实际反馈真实面包代售，送达 #"+r.deliveryId+"，"+w.npcs.find(x=>x.id===r.buyerId).name+"实际购买用餐 #"+r.saleId+"；蓝团听取售出结果，并非亲眼目击交易。"})):[];return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
  if(/工具回访|工坊回访|维修反馈/.test(q)){
   const candidates=workshopFollowupHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"workshopFollowup",text:(w.npcs.find(x=>x.id===r.npcId)?.name||"居民")+"实际对砾石反馈已在职业工作中使用"+WORKSHOP_REPAIRS[r.npcId].tool+"（交接 #"+r.handoffId+"，实际使用 #"+r.useId+"）。"}));
   return {candidates,relevantMemories:candidates,todayActivity:null};

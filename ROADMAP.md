@@ -513,3 +513,6 @@
 
 
 - **v0.236.0 潮岸漂流札记**：参考 [Lookup Anything 采集事实与位置](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 和小镇既有权威潮汐，原创三处轮换真实地图拾取、下一次有效时段、私人匿名札记与公开同潮汐独立进度。下一轮优先多人实际活动或居民自主生活。
+
+
+- **v0.237.0 面包代售反馈簿**：参考 [Generative Agents 现场感知、经历检索与计划执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)，原创物流→真实购买用餐→自然会话反馈，区别蓝团实际送货与听闻售出，不增加自动行程、资源和模型消耗。下一轮优先多人玩法或新区域探索。

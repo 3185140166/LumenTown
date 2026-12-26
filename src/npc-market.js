@@ -226,6 +226,26 @@ function cafeDeliveryVisual(w){
 // by a verified purchase. Dispatch intents, returns and player trades are not
 // publications. Only structured facts, never the original free-text logs.
 const CAFE_CHRONICLE_LIMIT=3;
+// Only an actual completed cafe sale can be discussed. The carrier knows
+// the delivery, the seller knows the transaction; the reply adds no trade.
+function cafeFeedbackOpen(w){return Number.isSafeInteger(w?.cafeFeedbackOpenedAt)&&w.cafeFeedbackOpenedAt>=0&&w.cafeFeedbackOpenedAt<=w.minute}
+function cafeFeedbackHistory(w){
+ if(!cafeFeedbackOpen(w))return [];
+ const id=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000,seen=new Set(),out=[],chain=cafeChronicleHistory(w);
+ for(const r of Array.isArray(w.cafeFeedbacks)?w.cafeFeedbacks:[]){
+  if(!r||!id(r.saleId)||!id(r.deliveryId)||r.deliveryId>=r.saleId||!id(r.eventId)||r.eventId<=r.saleId||seen.has(r.saleId)||!Number.isSafeInteger(r.saleAt)||!Number.isSafeInteger(r.openedAt)||!Number.isSafeInteger(r.at)||r.saleAt<0||r.openedAt<Math.max(r.saleAt,w.cafeFeedbackOpenedAt)||r.at<r.openedAt||r.at>w.minute||!w.npcs?.some(n=>n.id===r.buyerId&&n.id!=="mi")||r.placeId!==null&&!Object.hasOwn(MAP_CONFIG.places,r.placeId))continue;
+  const c=chain.find(x=>x.arrivalEventId===r.deliveryId),e=w.events?.find(e=>e.id===r.eventId),sale=w.events?.find(e=>e.id===r.saleId);
+  if(c&&(c.sale?.eventId!==r.saleId||c.sale.buyerId!==r.buyerId||c.sale.at!==r.saleAt))continue;
+  if(sale&&(sale.eventType!=="npcTrade"||sale.placeId!=="cafe"||sale.itemId!=="honeyBread"||sale.sellerId!=="mi"||sale.buyerId!==r.buyerId||sale.at!==r.saleAt||sale.evidenceIds?.[1]!==r.deliveryId))continue;
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.openedAt!==r.openedAt||e.location!==r.placeId||e.cafeFeedback?.saleId!==r.saleId||e.cafeFeedback?.deliveryId!==r.deliveryId||e.cafeFeedback?.buyerId!==r.buyerId||e.dialogue?.[0]?.id!=="lan"||e.dialogue?.[1]?.id!=="mi"))continue;
+  seen.add(r.saleId);out.push({saleId:r.saleId,deliveryId:r.deliveryId,buyerId:r.buyerId,saleAt:r.saleAt,eventId:r.eventId,openedAt:r.openedAt,at:r.at,placeId:r.placeId});
+ }
+ return out.sort((a,b)=>b.saleId-a.saleId).slice(0,4);
+}
+function cafeFeedbackView(w){
+ const rows=cafeFeedbackHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.cafe,3):null;
+ return {opened:cafeFeedbackOpen(w),rows,path,near:path?.length===0};
+}
 function cafeChronicleHistory(w){
  const now=w?.minute,validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
  const validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=now;

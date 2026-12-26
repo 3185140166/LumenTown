@@ -1618,6 +1618,27 @@ function recordOrchardWeatherShare(w,session,e){
  e.orchardWeatherShare={noteId:r.noteId,weather:r.weather,listenerId:r.listenerId};
  w.orchardWeatherShares=[...rows,{...e.orchardWeatherShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
 }
+function cafeFeedbackOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||cafeFeedbackOpen(shared))throw Error("代售反馈簿已开放或操作无效。");
+ if(!w.player||(mapRoute(w.player,PLACES.cafe)?.length??Infinity)>3)throw Error("请实际走到云朵咖啡馆3个合法通行格内。");
+ shared.cafeFeedbackOpenedAt=shared.minute;return "已开放面包代售反馈簿，等待蓝团与蜜芽自然会合。";
+}
+function cafeFeedbackCandidate(w,session,a,b){
+ if(!cafeFeedbackOpen(w)||session.openedAt<w.cafeFeedbackOpenedAt||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||![a.id,b.id].includes("lan")||![a.id,b.id].includes("mi"))return null;
+ const last=cafeFeedbackHistory(w)[0]?.saleId??0;
+ const r=cafeChronicleHistory(w).filter(r=>r.sale&&r.sale.at<=session.openedAt&&session.openedAt-r.sale.at<=7*1440&&r.sale.eventId>last&&r.sale.satietyGained>0&&w.npcs.some(n=>n.id===r.sale.buyerId)).sort((a,b)=>a.sale.eventId-b.sale.eventId)[0];
+ if(!r)return null;
+ const buyer=w.npcs.find(n=>n.id===r.sale.buyerId);
+ return {saleId:r.sale.eventId,deliveryId:r.arrivalEventId,buyerId:buyer.id,saleAt:r.sale.at,lines:[{id:"lan",text:socialLine("蜜芽，我之前顺路送到咖啡馆的那份蜜果面包，有人买到了吗？")},{id:"mi",text:socialLine("有的！"+buyer.name+"实际买了并吃掉那份面包，付了3星币。谢谢你帮忙送到。")}]};
+}
+function recordCafeFeedback(w,session,e){
+ const r=session.cafeFeedback;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=cafeFeedbackCandidate(w,session,a,b);
+ if(!actual||actual.saleId!==r.saleId||actual.deliveryId!==r.deliveryId||actual.buyerId!==r.buyerId||actual.saleAt!==r.saleAt||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const rows=cafeFeedbackHistory(w);e.cafeFeedback={saleId:r.saleId,deliveryId:r.deliveryId,buyerId:r.buyerId,saleAt:r.saleAt};
+ w.cafeFeedbacks=[{...e.cafeFeedback,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location},...rows].slice(0,4);
+}
 function workshopFollowupOpenAction(w,data,shared=w){
  if(data.operation!=="open")throw Error("未知工具回访操作。");
  if(workshopFollowupOpen(shared))throw Error("工具回访簿已经开放。");
@@ -1772,7 +1793,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -1830,6 +1851,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup){
   const share=orchardWeatherShareCandidate(w,session,a,b);
   if(share){session.orchardWeatherShare=share;session.topic={...session.topic,label:session.topic.label+" · 果园气象见闻",evidenceIds:[...new Set([share.noteId,...session.topic.evidenceIds])].slice(0,3)};lines=share.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare){
+  const f=cafeFeedbackCandidate(w,session,a,b);
+  if(f){session.cafeFeedback=f;session.topic={...session.topic,label:session.topic.label+" · 面包代售反馈",evidenceIds:[...new Set([f.deliveryId,f.saleId,...session.topic.evidenceIds])].slice(0,3)};lines=f.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3166,6 +3191,10 @@ function ruleReply(w,n,q){
  if(/工具回访|工坊回访|维修反馈/.test(q)){
   const rows=workshopFollowupHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id);
   return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="shi"?w.npcs.find(x=>x.id===r.npcId)?.name+"告诉我":"我告诉砾石")+"：修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"已经在实际职业工作中用过了。").join(" "):"尚无实际工具回访交流。需要先交接、实际使用，再与砾石自然相遇后谈起。",evidenceIds:rows.map(r=>r.eventId)};
+ }
+ if(/代售反馈|面包反馈|面包售后/.test(q)){
+  const rows=["lan","mi"].includes(n.id)?cafeFeedbackHistory(w):[];
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="lan"?"我询问蜜芽送到咖啡馆的面包是否售出，她告诉我":"我告诉蓝团，")+w.npcs.find(x=>x.id===r.buyerId).name+"已实际购买并食用这份面包。").join(" "):"尚无实际面包代售反馈会话。",evidenceIds:rows.map(r=>r.eventId)};
  }
  if(/工坊修理|修好的工具|修理记录|修理工具/.test(q)){
   const rows=workshopRepairHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id);
