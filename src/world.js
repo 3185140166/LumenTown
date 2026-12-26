@@ -1798,6 +1798,39 @@ function cafePantryDonate(w,data,shared=w){
  }
  return "已存放"+name+" ×1；实际饥饿居民到咖啡馆后可自主取用。";
 }
+// All personal debits, escrow and shelf changes use the existing two-row CAS.
+function communitySoupAction(w,data,shared){
+ const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("共煮鱼汤仅在共享小镇开放。");
+ const v=communitySoupView(shared,p),op=data.operation,id=data.item;
+ if(data.day!==v.day||!["offer","finish","reclaim"].includes(op)||data.quantity!==undefined&&data.quantity!==1||!COMMUNITY_SOUP_ITEMS.includes(id)||op!=="offer"&&data.eventId!==v.eventId)throw Error("共煮状态已变化，请重新查看。");
+ if(!v.near)throw Error("请沿合法路线到云朵咖啡馆3格内。");
+ const entry=v.entries.find(e=>e.id===id);
+ if(op==="offer"&&!entry.canOffer||op==="finish"&&(!v.canFinish||id!==v.missing)||op==="reclaim"&&(!v.canReclaim||id!==v.item))throw Error("食材、餐架或参与条件不满足。");
+ const bag={...p.inventory};recordCollection(p);
+ const label=ITEMS[id].name;let e,receipt;
+ if(op==="offer"){
+  e=event(shared,"economy","一位旅人为共煮暖湾鱼汤寄存"+label+" ×1，等待另一位旅人补齐食材。");
+  Object.assign(e,{eventType:"communitySoupOffered",itemId:id,quantity:1,placeId:"cafe"});
+  shared.communitySoupRecord={owner:p.publicId,item:id,at:shared.minute,eventId:e.id};
+  receipt="已寄存"+label+" ×1，等待另一位旅人补齐；共煮前可取回。";
+ }else if(op==="reclaim"){
+  e=event(shared,"economy","一位旅人取回尚未共煮的"+label+" ×1。");
+  Object.assign(e,{eventType:"communitySoupReclaimed",itemId:id,quantity:1,placeId:"cafe",evidenceIds:[v.eventId]});
+  delete shared.communitySoupRecord;receipt="已取回"+label+" ×1，未制作鱼汤。";
+ }else{
+  const ledger=npcLedgerDay(shared);
+  e=event(shared,"npcMarket","两位不同旅人共同熬制暖湾鱼汤 ×1，已放入云朵咖啡馆爱心餐架，等待实际饥饿居民。");
+  Object.assign(e,{eventType:"cafePantryStocked",placeId:"cafe",itemId:"riverSoup",quantity:1,communitySoup:true,evidenceIds:[v.eventId]});
+  shared.communitySoupRecord={...communitySoupRecord(shared),partner:p.publicId,stockEventId:e.id,finishedAt:shared.minute};delete shared.communitySoupRecord.complete;
+  shared.cafePantry={day:v.day,at:shared.minute,eventId:e.id,itemId:"riverSoup"};
+  recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);ledger.cookedEnd=cafePantryCookedStock(shared);
+  receipt="两位旅人的食材已熬成暖湾鱼汤 ×1，全部放入爱心餐架。";
+ }
+ bag[id]=collectionCount(bag[id])+(op==="reclaim"?1:-1);if(!bag[id])delete bag[id];p.inventory=bag;
+ const own=event(w,"economy",receipt);Object.assign(own,{eventType:"communitySoupReceipt",operation:op,itemId:id,quantity:1,placeId:"cafe",evidenceIds:[e.id]});
+ p.communitySoupReceipt={operation:op,item:id,at:shared.minute,eventId:own.id,worldEventId:e.id};
+ return receipt;
+}
 // A nearby, genuinely hungry and unoccupied resident can choose a short
 // detour to a stocked shelf. A normal visit wins; no work, active journey,
 // conversation, recovery, or appointment is displaced. A real planned pantry arrival may eat donated food before a paid café purchase.

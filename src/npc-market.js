@@ -84,6 +84,27 @@ function cafePantryView(w){
  const entries=Object.keys(TRAVELER_MEALS).map(id=>{const held=collectionCount(w?.player?.inventory?.[id]);return {id,held,gain:TRAVELER_MEALS[id],eligible:!!w?.player&&!reason&&near&&held>=1}});
  return {day,stock,breadStock:stock&&record.itemId==="honeyBread"?1:0,cookedStock:cafePantryCookedStock(w),near,held:entries[0].held,record,reason,eligible:entries[0].eligible,entries,personal:w?.player?.cafePantryReceipt||null};
 }
+// One real ingredient held in shared escrow until a different traveler
+// provides the complement, or the original contributor reclaims it.
+const COMMUNITY_SOUP_ITEMS=Object.freeze(["silverfish","sunroot"]);
+function communitySoupRecord(w){
+ const r=w?.communitySoupRecord,validId=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000;
+ if(!r||!COMMUNITY_SOUP_ITEMS.includes(r.item)||typeof r.owner!=="string"||!r.owner||!validId(r.eventId)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute)return null;
+ if(r.stockEventId!==undefined){
+  if(!validId(r.stockEventId)||r.stockEventId<=r.eventId||!Number.isSafeInteger(r.finishedAt)||r.finishedAt<r.at||r.finishedAt>w.minute||typeof r.partner!=="string"||!r.partner||r.partner===r.owner)return null;
+  return {...r,complete:true};
+ }
+ return {...r,complete:false};
+}
+function communitySoupView(w,p){
+ const r=communitySoupRecord(w),pantry=cafePantryView({...w,player:p}),pending=!!r&&!r.complete,mine=r?.owner===p?.publicId,partner=r?.partner===p?.publicId,near=pantry.near;
+ const missing=pending?COMMUNITY_SOUP_ITEMS.find(id=>id!==r.item):null;
+ const entries=COMMUNITY_SOUP_ITEMS.map(id=>({id,held:Math.min(ITEMS[id].max,collectionCount(p?.inventory?.[id])),canOffer:!!p?.publicId&&near&&!pending&&!pantry.reason&&Number.isSafeInteger(p.inventory?.[id])&&p.inventory[id]>=1&&p.inventory[id]<=ITEMS[id].max}));
+ const held=missing?entries.find(e=>e.id===missing).held:0,proof=r?.complete?soupPantryProofs(w).find(q=>q.stockId===r.stockEventId&&q.stockedAt===r.finishedAt):null;
+ return {day:pantry.day,near,reason:pantry.reason,pending,complete:!!r?.complete,mine:!!mine,participated:!!r?.complete&&(mine||partner),item:r?.item||null,missing,at:r?.at??null,eventId:r?.eventId??null,stockEventId:r?.stockEventId??null,finishedAt:r?.finishedAt??null,
+  mealEventId:proof?.mealId??null,mealNpcId:proof?.recipient??null,
+  entries,canFinish:!!p?.publicId&&near&&pending&&!mine&&!pantry.reason&&held>=1&&Number.isSafeInteger(p.inventory?.[missing])&&p.inventory[missing]<=ITEMS[missing].max,canReclaim:!!p?.publicId&&near&&pending&&mine&&collectionCount(p.inventory?.[r.item])<ITEMS[r.item].max};
+}
 // A separate need, not an energy alias. Old records start prospectively with
 // a comfortable level, without fabricating meals or changing existing balances.
 const SATIETY_INITIAL=90,SATIETY_HUNGRY=45,SATIETY_HOME_MEAL=60,SATIETY_BREAD_MEAL=40;

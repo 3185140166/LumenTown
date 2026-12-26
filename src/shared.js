@@ -221,6 +221,7 @@ function playerView(shared,p,includeSharedEvents=true){
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
  w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;delete w.communityGardenHarvests;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
+ w.communitySoup=communitySoupView(shared,p.player);delete w.communitySoupRecord;
  w.parcels=parcelView(shared,p.player);delete w.parcelRecords;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
@@ -297,7 +298,7 @@ async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
  const target=body.type==="travelerParcel"&&body.operation==="send"?(await otherVisitors(db,uid)).find(v=>v.id===body.target):null;
- const receipt=body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="bakeryRetail"?bakeryRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):aquariumDonate(w,body,row.world);
+ const receipt=body.type==="communitySoup"?communitySoupAction(w,body,row.world):body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="bakeryRetail"?bakeryRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):aquariumDonate(w,body,row.world);
  const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
@@ -320,7 +321,7 @@ async function publicAction(env,uid,body){
   if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   return publicResponse(env,uid,{receipt});
  }
- if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="travelerParcel")return sharePublicSupport(env,uid,body,row,p);
+ if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="travelerParcel"||type==="communitySoup")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){
