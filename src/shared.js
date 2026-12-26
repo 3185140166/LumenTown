@@ -535,18 +535,23 @@ function lightPuzzleMapSnapshot(w,now){
 async function presenceCoopSignals(db,visitors,now){
  // Project only the small waiting records from the shared JSON, not a full
  // world read/migration or a second expensive path search on every heartbeat.
- const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle FROM public_worlds WHERE id=?").bind(1).first();
- if(!r)return {signals:[],lightPuzzleMap:null};
+ const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp FROM public_worlds WHERE id=?").bind(1).first();
+ if(!r)return {signals:[],lightPuzzleMap:null,residentLampLive:null,worldMinute:null};
  const parse=x=>{try{return JSON.parse(x)}catch{return null}};
  const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle)};
- return {signals:publicCoopSignals(w,visitors,now),lightPuzzleMap:lightPuzzleMapSnapshot(w,now)};
+ // Only during the short active scene read authoritative resident state; no
+ // private player save or additional client poll is needed. If the tick raced,
+ // use the newer confirmed minute and never keep a stale live marker.
+ const candidate=parse(r.residentLamp);let residentLampLive=null,worldMinute=r.minute;
+ if(candidate&&candidate.startedAt===r.minute){const current=await getShared(db);worldMinute=current.world.minute;residentLampLive=residentLampLiveView(current.world)}
+ return {signals:publicCoopSignals(w,visitors,now),lightPuzzleMap:lightPuzzleMapSnapshot(w,now),residentLampLive,worldMinute};
 }
 async function presence(env,uid){
  const db=env.DB,p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const now=Date.now(),visitors=await otherVisitors(db,uid,now);
  const count=await db.prepare("SELECT COUNT(*) AS n FROM public_players WHERE active_at_ms>=?").bind(now-PRESENCE_TTL_MS).first();
  const [emotes,coop]=await Promise.all([recentPublicEmotes(db,p.personal.player.publicId,visitors,now),presenceCoopSignals(db,visitors,now)]);
- return {visitors,online:Number(count?.n||0),at:now,emotes,coopSignals:coop.signals,lightPuzzleMap:coop.lightPuzzleMap};
+ return {visitors,online:Number(count?.n||0),at:now,emotes,coopSignals:coop.signals,lightPuzzleMap:coop.lightPuzzleMap,residentLampLive:coop.residentLampLive,worldMinute:coop.worldMinute};
 }
 async function publicMessages(db){
  const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? AND NOT(kind='wave' AND text IN (?,?,?)) ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000,...EMOTE_MARKERS).all();

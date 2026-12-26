@@ -846,6 +846,25 @@ function residentLampHistory(w){
  }
  return out.sort((a,b)=>b.at-a.at).slice(0,7);
 }
+// Only a canonical, currently valid two-move session is a live scene.
+// A finished or cancelled game is never projected as a live map marker.
+function residentLampLiveView(w){
+ const r=residentLampActive(w);if(!r||!r.positions.every((p,i)=>{const n=w.npcs.find(n=>n.id===r.ids[i]);return residentLampAt(w,n)&&n.x===p.x&&n.y===p.y}))return null;
+ return {ids:r.ids.slice(),positions:r.positions.map(p=>({...p})),startId:r.startId,at:r.startedAt,lit:r.board.cells.filter(Boolean).length,moves:r.moves.slice(),cells:r.board.cells.slice()};
+}
+function residentLampPresenceView(presence,now,hidden=false){
+ const v=presence?.residentLampLive;
+ if(hidden||!Number.isFinite(now)||!Number.isFinite(presence?.receivedAt)||now<presence.receivedAt||now-presence.receivedAt>5000||!v||v.at!==presence.worldMinute||!Number.isSafeInteger(v.at)||v.at<0||!Number.isSafeInteger(v.startId)||v.startId<=0||v.startId>=1000000000||!Array.isArray(v.ids)||v.ids.length!==2||v.ids[0]===v.ids[1]||!v.ids.every(id=>WITNESS_IDS.includes(id))||!Array.isArray(v.positions)||v.positions.length!==2||v.positions.some((p,i)=>p.id!==v.ids[i]||!mapPassable(p.x,p.y)||Math.abs(p.x-12)+Math.abs(p.y-10)>2)||!Array.isArray(v.moves)||v.moves.length!==2)return null;
+ const board=lightPuzzleReplay(Math.floor(v.at/1440),v.moves);if(!board||board.result||v.lit!==board.cells.filter(Boolean).length||!Array.isArray(v.cells)||v.cells.length!==9||v.cells.some((c,i)=>c!==board.cells[i]))return null;
+ return {ids:v.ids.slice(),positions:v.positions.map(p=>({id:p.id,x:p.x,y:p.y})),startId:v.startId,at:v.at,lit:v.lit,moves:v.moves.slice(),cells:board.cells};
+}
+function residentLampReplayView(w,eventId,ply){
+ if(!Number.isSafeInteger(eventId)||!Number.isInteger(ply)||ply<0||ply>4)return null;
+ const r=residentLampHistory(w).find(r=>r.eventId===eventId);if(!r)return null;
+ const board=lightPuzzleReplay(r.day,r.moves.slice(0,ply));if(!board)return null;
+ const step=ply?{residentId:r.ids[(ply-1)%2],cell:r.moves[ply-1],at:ply<=2?r.startedAt:r.at,eventId:ply<=2?r.startId:r.eventId}:null;
+ return {eventId:r.eventId,startId:r.startId,ids:r.ids.slice(),at:r.at,startedAt:r.startedAt,ply,total:r.moves.length,step,cells:board.cells.slice(),lit:board.cells.filter(Boolean).length,solved:board.result==="solved"};
+}
 function residentLampView(w){
  const opened=residentLampOpen(w),active=residentLampActive(w),history=residentLampHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.plaza,3):null;
  return {opened,active,history,path,near:path?.length===0,board:active?.board||lightPuzzleReplay(Math.floor(w.minute/1440),[]),readyResidents:opened?w.npcs.filter(n=>residentLampAt(w,n)).map(n=>n.id):[]};

@@ -552,3 +552,5 @@
 
 
 - **v0.249.0 小屋旅行合影墙**：参考 [Luanti 家具模组的私人布置](https://github.com/minetest-mods/ts_furniture) 和 [Stardew Content Patcher 的像素肖像与家具](https://github.com/Pathoschild/StardewMods/blob/develop/ContentPatcher/docs/author-guide.md)，原创双固定画框引用既有实地旅行照片证据，独立私人展示、清晰像素渲染及可逆替换，原相册及道具不变。下一轮优先独立多人玩法或不同居民自主活动。
+
+- **v0.250.0 居民合阵现场与回放**：参考 [NPC Map Locations](https://github.com/bouhm/stardew-valley-mods/tree/main/NPCMapLocations) 的实际地图位置呈现和 [boardgame.io](https://github.com/boardgameio/boardgame.io) 的行动日志思想，原创居民真实现场提醒、复用公共心跳的小快照、只读历史逐步回放及事件证据，避免把取消当胜利或回放改变世界。623项测试通过，实际浏览器自然现场、取消、完整历史回放已验收。下一轮优先不同生活活动或多人合作。
