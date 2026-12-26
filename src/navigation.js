@@ -206,6 +206,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="residentFairVisited")return make("activity","居民节庆见闻",true);
  if(type==="residentTrailSighted")return make("activity",e.phase==="night"?"居民夜间灯道见闻":"居民灯道见闻",true);
  if(type==="lanternTrailBuilt")return make("activity",e.trailComplete?"月湾灯道建成":"灯道捐建完成",true);
+ if(type==="residentFireflySighted")return make("activity","居民萤火夜游",true);
  if(type==="residentAquariumSighted")return make("activity","居民水族见闻",true);
  if(type==="aquariumExhibited")return make("activity","水族展品入驻",true);
  if(type==="travelerCompany")return make("social","旅人陪伴问候",true);
@@ -265,7 +266,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","professionWitnessed","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","libraryBookBorrowed","libraryBookRead","libraryBookReturned"]);
+const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","professionWitnessed","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","libraryBookBorrowed","libraryBookRead","libraryBookReturned"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  if(e.eventType==="residentGardenSighted"&&e.placeId==="plaza"&&gardenSightDistance({x:e.observedX,y:e.observedY})!==null)return {eventId:e.id,at:e.at,x:e.observedX,y:e.observedY,placeId:"plaza",name:"公共星莓花圃附近",precision:"居民实际观察坐标",step:e.traceStep};

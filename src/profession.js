@@ -38,12 +38,26 @@ function coastMosaicOutingDay(world,day){
  for(let d=start;d<start+7;d++)if(["clear","cloud"].includes(climateAt(d*1440+720).weather))return d===day;
  return false;
 }
+function residentFireflyHistory(n){
+ const years=new Set(),rows=[];
+ for(const m of (n?.memory||[]).slice().reverse()){
+  if(m.type!=="fireflySight"||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=1000000000||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||!natureCondition(GARDEN_FIREFLY_NOTE,m.at))continue;
+  const year=climateAt(m.at).year;if(!years.has(year)){years.add(year);rows.push({at:m.at,eventId:m.eventId,year})}
+ }
+ return rows.slice(0,2);
+}
+function fireflyOutingUnlocked(w){
+ if(!w)return false;
+ if(w.communityGarden?.harvestEventId||!w.player&&w.communityGardenRecord&&communityGardenView(w,null).harvestEventId)return true;
+ return !!w.player&&!w.player.publicId&&natureHistory(w.player).some(r=>r.id===GARDEN_FIREFLY_NOTE.id&&r.at<=w.minute);
+}
 function residentRoutineAt(n,minute,world){
  const day=Math.floor(minute/1440),m=minute-day*1440,schedule=Object.hasOwn(SCHEDULES,n?.id)?SCHEDULES[n.id]:CUSTOM_SCHEDULE;
  const index=schedule.findIndex((row,i)=>m>=row[0]*60&&m<(schedule[i+1]?.[0]??24)*60);
  let [start,place,action,task]=schedule[index],basePlace=place,baseAction=action,c=climateAt(minute),sheltered=false;
  // Public artwork inspires a low-frequency morning visit, subject to existing life priorities.
  if(n?.id==="ye"&&start===10&&coastMosaicOutingDay(world,c.day)){place=basePlace="reedbank";task="沿南境潮岸散步，观察贝壳画与芦苇"}
+ if(n?.id==="lan"&&start===18&&c.season==="summer"&&c.seasonDay===1&&["clear","cloud"].includes(c.weather)&&fireflyOutingUnlocked(world)){place=basePlace="garden";action=baseAction="wander";task="夏夜花园散步，等候萤火"}
  let goal=MAP_CONFIG.places[place].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]));
  if(["rain","snow"].includes(c.weather)&&OUTDOOR_LEISURE.has(place)&&["wander","socialize"].includes(action)){
   const [shelter,activity,label]=Object.hasOwn(SHELTER_PLANS,n?.id)?SHELTER_PLANS[n.id]:SHELTER_PLANS.custom;

@@ -2037,6 +2037,18 @@ function residentForestTick(w,before,previousMinute){
   n.forestVisits=[...history,{place,at:e.at,eventId:e.id,weather:c.weather}];remember(n,e);
  }
 }
+function fireflyResidentAt(w,n){
+ const p=PLACES.garden;
+ return n?.location==="garden"&&n.x===p.x&&n.y===p.y&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&!w.conversation?.participants.some(r=>r.id===n.id);
+}
+function residentFireflyTick(w,before,previousMinute){
+ if(w.minute-previousMinute!==30||!natureCondition(GARDEN_FIREFLY_NOTE,previousMinute)||!natureCondition(GARDEN_FIREFLY_NOTE,w.minute))return;
+ const year=climateAt(w.minute).year;
+ for(const n of w.npcs){
+  if(!before.has(n.id)||!fireflyResidentAt(w,n)||residentFireflyHistory(n).some(r=>r.year===year))continue;
+  const e=event(w,"hobby",n.name+" 在萤火花园实际停留半小时，看到了萤火夜舞。");Object.assign(e,{eventType:"residentFireflySighted",npcId:n.id,placeId:"garden",minutes:30});remember(n,e,"我在萤火花园亲眼看到了花丛间金绿色的萤火夜舞。");
+ }
+}
 function aquariumResidentAt(w,n){
  const p=PLACES.harbor;
  return n?.location==="harbor"&&n.x===p.x&&n.y===p.y&&!n.destination&&!n.recovery&&["work","wander","read","socialize"].includes(n.action)&&!w.conversation?.participants.some(r=>r.id===n.id);
@@ -2189,11 +2201,11 @@ function residentGardenHarvestWitness(w){
  const v=communityGardenView(w,null);if(!v.harvestEventId||w.communityGardenRecord?.harvestedAt!==w.minute)return;
  for(const n of w.npcs)if(n.action!=="rest"&&!n.recovery&&gardenSightDistance(n)!==null)recordResidentGardenSight(w,n,"harvested",{x:n.x,y:n.y,step:0},v);
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -2361,6 +2373,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/萤火(?:夜舞|虫|时光)/.test(q)&&/亲眼|见过|看见|看到|看过|记得/.test(q)){
+  const r=residentFireflyHistory(n)[0];return r?{reply:clockDisplay(r.at)+"，我在萤火花园实际停留半小时，亲眼看到了金绿色的萤火夜舞。",evidenceIds:[r.eventId]}:{reply:"我还没有亲眼见到萤火夜舞的记录。春夏晴天或多云的19:00–22:00前，可以到萤火花园看看。",evidenceIds:[]};
+ }
+
  if(/水族(?:馆|展柜)/.test(q)&&/亲眼|见过|看见|看到|看过|记得/.test(q)){
   const rows=residentAquariumHistory(w,n).slice(0,3);
   return rows.length?{reply:rows.map(r=>clockDisplay(r.at)+"，我在月湾码头亲眼看到了"+ITEMS[r.item].name+"。").join(" "),evidenceIds:rows.map(r=>r.eventId)}:{reply:"我还没有亲眼观察水族展柜的可核实记录，不能把鱼的入驻当成我的亲身经历。",evidenceIds:[]};
