@@ -429,3 +429,6 @@
 
 
 - **v0.208.0 青禾的农事实习手册**：参考 [godot-farming 的播种浇水收获阶段](https://github.com/dongyu-games/godot-farming) 与 [Bloomrise 的居民引导农事教程](https://github.com/Ellemire/Bloomrise)，原创实际种植链证据、两种必修及选修花卉、合法接近青禾与私人一次性证书。不补写旧历史、不改变作物产量和经济。536项测试、两类28日指标完全一致，实际浏览器完整种植、走近核验、刷新和免费对话验证，API0。下一轮优先不同的居民生活或协作内容。
+
+
+- **v0.209.0 移动居民提前会合**：参考 [AI Town 的引擎移动到实际目的地](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [HelloStardew 读取居民当前行程](https://github.com/HeptaneL/helloStardew)，原创当前坐标与已承诺行程终点分离、锁定选择、等待与真实抵达区分、改道后旧路线失效且不自动追逐。537项测试，实际浏览器从集市等候到目标改道、再走画室与世界切换，API0。下一轮优先新增不同居民生活或合作玩法。

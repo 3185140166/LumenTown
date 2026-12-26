@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -7085,4 +7085,17 @@ test("public farm apprenticeship is private, shared clock advances normally and 
  assert.ok(!b.world.events.some(e=>e.eventType==="farmStudyCertified"||e.eventType==="farmHarvested"));
  assert.ok(!b.world.npcs.find(n=>n.id==="qing").memory.some(m=>m.eventId===a.world.player.farmStudyCertificate.eventId));
  assert.equal(farmStudyView((await call("/api/state","owner")).j.world).count,0);assert.equal(a.model.globalUsed,0);
+});
+
+test("resident meeting preview pins a currently active destination, distinguishes waiting and actual arrival, invalidates a changed agenda",()=>{
+ const nav=navigationFixture(),w=initialWorld(),n=w.npcs.find(a=>a.id==="hui");
+ assert.equal(nav.residentMeetingOption(w,"hui"),null);
+ Object.assign(n,{x:44,y:8,destination:"market",location:"workshop"});const before=JSON.stringify(w),v=nav.residentMeetingOption(w,"hui");
+ assert.equal(v.state,"approaching");assert.equal(v.key,"meeting:hui:market");assert.equal(v.residentRemaining,pathTo(n,{x:v.x,y:v.y}).length);assert.equal(JSON.stringify(w),before);
+ assert.deepEqual(Array.from(v.path,p=>[p.x,p.y]),Array.from(mapLegalRadiusRoute(w.player,v,3),p=>[p.x,p.y]));
+ movePlayer(w,v.path.at(-1));let live=nav.destinationFinderPlan(w,v.key);assert.equal(live.distance,0);assert.equal(live.state,"approaching");assert.equal(w.player.coins,30);assert.equal(w.quest.status,"available");
+ Object.assign(n,{x:v.x,y:v.y});assert.equal(nav.destinationFinderPlan(w,v.key).state,"approaching");
+ delete n.destination;n.location="market";assert.equal(nav.destinationFinderPlan(w,v.key).state,"arrived");
+ n.destination="workshop";live=nav.destinationFinderPlan(w,v.key);assert.equal(live.state,"changed");assert.equal(live.path,null);assert.equal(nav.residentMeetingOption(w,"hui").placeId,"workshop");
+ assert.equal(nav.destinationFinderPlan(w,"meeting:hui:__proto__"),null);assert.equal(nav.destinationFinderPlan(w,"meeting:unknown:market"),null);assert.equal(nav.destinationFinderPlan(w,"meeting:hui:market:extra"),null);
 });

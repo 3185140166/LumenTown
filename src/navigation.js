@@ -45,7 +45,26 @@ function destinationFinderChoices(w,query="",kind="all"){
   const path=destinationFieldPath(field,t);return {...t,path,distance:path?.length??null};
  }).sort((a,b)=>(q?Number(norm(b.name)===q)-Number(norm(a.name)===q):0)||(a.distance??Infinity)-(b.distance??Infinity)||a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
 }
+// A traveller may go to a resident's actual current destination without
+// chasing their moving coordinate. Pin the selected place, never redirect
+// on a changed agenda, and distinguish an intended arrival from a real one.
+function residentMeetingPlan(w,key){
+ if(!w?.player||typeof key!=="string"||!key.startsWith("meeting:"))return null;
+ const [prefix,id,placeId,...extra]=key.split(":"),n=w.npcs?.find(a=>a.id===id),place=Object.hasOwn(MAP_CONFIG.places,placeId)?MAP_CONFIG.places[placeId]:null;
+ if(extra.length||!n||!place||!mapPassable(n.x,n.y))return null;
+ const approaching=n.destination===placeId,arrived=!n.destination&&n.location===placeId&&n.x===place.x&&n.y===place.y;
+ const remaining=approaching?mapRoute(n,place):null,state=arrived?"arrived":approaching&&remaining!==null?"approaching":"changed";
+ const path=state==="changed"?null:mapLegalRadiusRoute(w.player,place,3);
+ return {key,kind:"meeting",id,placeId,name:n.name+" · "+place.name,x:place.x,y:place.y,radius:3,state,residentRemaining:state==="approaching"?remaining.length:0,placeName:place.name,residentName:n.name,path,distance:path?.length??null};
+}
+function residentMeetingOption(w,id){
+ const n=w?.npcs?.find(a=>a.id===id);
+ if(!n?.destination)return null;
+ const v=residentMeetingPlan(w,"meeting:"+id+":"+n.destination);
+ return v?.state==="approaching"&&v.path!==null?v:null;
+}
 function destinationFinderPlan(w,key){
+ if(typeof key==="string"&&key.startsWith("meeting:"))return residentMeetingPlan(w,key);
  const t=destinationTargets(w).find(t=>t.key===key);if(!t)return null;
  const path=t.radius?mapLegalRadiusRoute(w.player,t,t.radius):mapRoute(w.player,t);
  return {...t,path,distance:path?.length??null};

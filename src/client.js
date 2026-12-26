@@ -2199,9 +2199,22 @@ function currentDestinationPreview(){
 }
 function updateDestinationHUD(){
  const panel=$("destinationRouteHUD"),v=currentDestinationPreview();if(!panel)return;panel.hidden=!destinationKey||!W;if(panel.hidden)return;
- const title=v?"🧭 路线预览："+v.name:"目的地暂不可用",detail=!v?"目标已经离开当前小镇。":playerTraveling()?"正在沿合法路线步行 · 不自动追赶目标":v.path===null?"当前位置无可通行路径":!v.path.length?"已到达 "+(v.kind==="resident"?"居民3个可通行格内":"目的地")+" · 清除后恢复任务路线":"目标位置 ("+v.x+", "+v.y+") · "+v.distance+" 个合法步行格 · 紫色虚线（原任务保留）";
+ let title=v?"🧭 路线预览："+v.name:"目的地暂不可用",detail=!v?"目标已经离开当前小镇。":playerTraveling()?"正在沿合法路线步行 · 不自动追赶目标":v.path===null?"当前位置无可通行路径":!v.path.length?"已到达 "+(v.kind==="resident"?"居民3个可通行格内":"目的地")+" · 清除后恢复任务路线":"目标位置 ("+v.x+", "+v.y+") · "+v.distance+" 个合法步行格 · 紫色虚线（原任务保留）";
+ const meet=$("destinationRouteMeet"),option=v?.kind==="resident"?residentMeetingOption(W,v.id):null;
+ if(v?.kind==="meeting"){
+  title="🧭 提前会合："+v.name;
+  if(v.state==="changed")detail=v.residentName+" 的行程已变更或已离开 "+v.placeName+"。未自动改路线；返回当前居民位置重新选择。";
+  else if(playerTraveling())detail="正在沿合法路线前往 "+v.placeName+" · 不自动追赶";
+  else{
+   const resident=v.state==="arrived"?v.residentName+" 已实际抵达":v.residentName+" 仍在途中 · 剩余 "+v.residentRemaining+" 格（非保证到达时间）";
+   detail=resident+"；"+(v.path===null?"当前位置无可通行路径":v.distance===0?(v.state==="arrived"?"你已在地标3个可通行格内，可查看居民档案":"你已到等候点，等待居民实际抵达"):"你还需 "+v.distance+" 个合法步行格")+"。";
+  }
+ }
  if($("destinationRouteTitle").textContent!==title)$("destinationRouteTitle").textContent=title;if($("destinationRouteDetail").textContent!==detail)$("destinationRouteDetail").textContent=detail;
+ $("destinationRouteGo").textContent=v?.kind==="meeting"?"前往等候点":"按预览步行";
  $("destinationRouteGo").disabled=!v?.path?.length||busy||playerTraveling()||!!heldKeys.size;
+ meet.hidden=!(v?.kind==="meeting"||option);meet.disabled=busy||playerTraveling()||!!heldKeys.size;
+ if(!meet.hidden)meet.textContent=v.kind==="meeting"?"返回当前居民位置":"提前去 "+option.placeName+" 等候";
 }
 function updateDestinationFinder(){
  const root=$("destinationFinder");if(!root)return;root.hidden=!W;updateDestinationHUD();if(!W||!root.open)return;
@@ -2217,6 +2230,8 @@ function clearDestinationFinder(reset=false){
 }
 $("destinationFinder").addEventListener("toggle",updateDestinationFinder);$("destinationQuery").addEventListener("input",updateDestinationFinder);$("destinationKind").addEventListener("change",updateDestinationFinder);
 $("destinationRouteClear").onclick=()=>clearDestinationFinder();
+$("destinationRouteMeet").onclick=()=>{const v=currentDestinationPreview(),option=v?.kind==="resident"?residentMeetingOption(W,v.id):null;if(!v||busy||playerTraveling()||heldKeys.size)return;const key=v.kind==="meeting"?"resident:"+v.id:option?.key;if(!key)return;destinationKey=key;destinationCacheWorld=null;updateDestinationHUD();setView("overview");};
+
 $("destinationRouteGo").onclick=()=>{const v=currentDestinationPreview(),p=v?.path?.at(-1);if(p&&!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",p)}};
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
 $("bookmarkOpen").onclick=()=>{setTab("place");$("travelBookmarks")?.scrollIntoView({block:"start"})};
@@ -2508,7 +2523,7 @@ function drawFishingSpots(){
  }
 }
 function drawNavigationRoute(){
- if(mapView==="resident")return;const nav=navigation(),walking=playerTraveling(),preview=!walking?currentDestinationPreview():null,historical=!walking&&!preview&&eventPin?currentEventRoute():null,historic=!!historical?.path.length,visitor=!walking&&!preview&&!historic?currentVisitorMeetup():null,meetup=visitor?.state==="fresh"&&!!visitor.path?.length;
+ if(mapView==="resident")return;const nav=navigation(),walking=playerTraveling(),previewPlan=!walking?currentDestinationPreview():null,preview=previewPlan?.state==="changed"?null:previewPlan,historical=!walking&&!preview&&eventPin?currentEventRoute():null,historic=!!historical?.path.length,visitor=!walking&&!preview&&!historic?currentVisitorMeetup():null,meetup=visitor?.state==="fresh"&&!!visitor.path?.length;
  const pixels=walking?(walkRoutes.player||[]):((preview?preview.path:historic?historical.path:meetup?visitor.path:nav?.path)||[]).map(p=>({x:p.x*T+16,y:p.y*T+16}));
  const start=walking?renderPos.player:{x:W.player.x*T+16,y:W.player.y*T+16};
  if(!start||!pixels.length)return;
