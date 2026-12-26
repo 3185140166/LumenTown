@@ -129,6 +129,7 @@ function remember(n,e,summary){
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
+  if(e.bulletinExchange&&["post",e.bulletinExchange.listenerId].includes(n.id))m.bulletinExchange={...e.bulletinExchange};
  }else if(e.eventType==="starLinkCompleted"){Object.assign(m,{type:"starLink",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds?.slice(0,1)||[]});
  }else if(e.eventType==="playerChat")m.type="playerChat";
  else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});
@@ -189,6 +190,7 @@ function retrieve(n,query,limit=8){
  const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),trail=isTrailSightQuery(q),memories=retainMemory(n.memory||[]);
  if(isOrchardRetailQuery(q))return orchardRetailMemories(n).slice(0,bound(limit,0,8));
  if(isGardenSightQuery(q))return gardenSightMemories(n,q).slice(0,bound(limit,0,8));
+ if(/听过.*镇报|聊过.*镇报|分享.*镇报|镇报消息/.test(q))return memories.filter(m=>m.type==="chat"&&m.bulletinExchange&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,3));
  if(/潮汐实践课|潮岸学徒/.test(q))return memories.filter(m=>m.type==="tideLesson"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1).slice(0,bound(limit,0,8));
  if(/职业访学|访学报告/.test(q))return memories.filter(m=>m.type==="professionReport"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1).slice(0,bound(limit,0,8));
  if(/阅读交流|一起聊过.*书/.test(q))return memories.filter(m=>m.type==="libraryDiscussion"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));

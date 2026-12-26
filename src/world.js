@@ -1314,6 +1314,24 @@ function pantryExchangeCandidate(w,session,a,b){
  if(!snapshot)return null;
  return {npcId:c.n.id,otherId:other.id,item:c.r.item,donationId:c.r.donationId,snapshot,lines:[{id:c.n.id,text:"我在咖啡馆爱心餐架吃过"+ITEMS[c.r.item].name+"，谢谢那位好心的旅人！"},{id:other.id,text:"原来爱心餐架真的帮到了你！谢谢你分享这件事。"}]};
 }
+// Only a naturally started rule conversation may share an issue the
+// post carrier already published. No new meetings, events or social gains.
+function bulletinExchangeCandidate(w,session,a,b){
+ const post=[a,b].find(n=>n.id==="post"),listener=post===a?b:a;
+ if(!post||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
+ const issue=postalBulletinHistory(w).find(r=>r.at<=session.openedAt&&session.openedAt-r.at<=1440&&r.eventId>(post.lastBulletinSharedEventId??0));
+ if(!issue)return null;
+ const fact=issue.highlights.find(h=>h.kind!=="conversation"&&!h.residentIds.includes(listener.id))||issue.highlights.find(h=>!h.residentIds.includes(listener.id)&&!h.residentIds.includes("post"));
+ if(!fact)return null;
+ // A publication receipt is structured; if a matching raw event is still
+ // present, recheck it too rather than trusting a goal or arbitrary dialogue.
+ const done=w.events.find(e=>e.id===issue.eventId);
+ if(done&&(done.eventType!=="professionComplete"||done.npcId!=="post"||done.at!==issue.at||done.evidenceIds?.join("|")!==issue.stops.map(s=>s.eventId).join("|")))return null;
+ const raw=w.events.find(e=>e.id===fact.eventId);
+ if(raw){const actual=postalBulletinFact(w,raw);if(!actual||actual.at!==fact.at||actual.kind!==fact.kind||actual.placeId!==fact.placeId||actual.residentIds.join("|")!==fact.residentIds.join("|"))return null;}
+ const lines=[{id:"post",text:"镇报记下了："+postalBulletinHeadline(w,fact)},{id:listener.id,text:"谢谢小邮告诉我！这是镇报里的消息，我可不能说自己亲眼看过。"}].map(l=>({...l,text:socialLine(l.text)}));
+ return {issueEventId:issue.eventId,issueAt:issue.at,factEventId:fact.eventId,factAt:fact.at,listenerId:listener.id,lines};
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -1328,19 +1346,19 @@ function followUp(session,a,b,w){
  const achievement=reunion?null:aspirationExchangeCandidate(w,session,a,b);
  if(achievement){
   session.aspirationExchange={npcId:achievement.npcId,snapshot:achievement.snapshot};
-  topic.label=topic.key==="daily"?"聊聊三日生活目标":topic.label+" · 三日生活目标";
+  topic.label=topic.key==="daily"&&!session.bulletinExchange?"聊聊三日生活目标":topic.label+" · 三日生活目标";
   topic.evidenceIds=[...new Set([achievement.snapshot.eventId,...topic.evidenceIds])].slice(0,3);
   return achievement.lines;
  }
  if(work){
   session.workExchange={day:work.day,evidenceSnapshots:work.records.map(r=>r.snapshot)};
-  topic.label=topic.key==="daily"?"聊聊今日工作":topic.label+" · 今日工作";
+  topic.label=topic.key==="daily"&&!session.bulletinExchange?"聊聊今日工作":topic.label+" · 今日工作";
   topic.evidenceIds=[...new Set([...work.records.map(r=>r.eventId),...topic.evidenceIds])].slice(0,3);
   return work.lines;
  }
  if(reunion){
   session.reunionExchange={day:reunion.day,snapshot:reunion.snapshot};
-  topic.label=topic.key==="daily"?"聊聊上次相遇":topic.label+" · 上次相遇";
+  topic.label=topic.key==="daily"&&!session.bulletinExchange?"聊聊上次相遇":topic.label+" · 上次相遇";
   topic.evidenceIds=[...new Set([reunion.snapshot.eventId,...topic.evidenceIds])].slice(0,3);
   return reunion.lines;
  }
@@ -1405,6 +1423,14 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
+ if(session.bulletinExchange&&session.dialogue.length>=2&&origin==="rule"){
+  const {lines,...facts}=session.bulletinExchange,post=w.npcs.find(n=>n.id==="post"),listener=w.npcs.find(n=>n.id===facts.listenerId);
+  const actual=post&&listener?bulletinExchangeCandidate(w,session,post,listener):null;
+  if(actual&&actual.issueEventId===facts.issueEventId&&actual.factEventId===facts.factEventId&&actual.issueAt===facts.issueAt&&actual.factAt===facts.factAt&&lines?.length===2&&actual.lines.every((l,i)=>session.dialogue[i].id===l.id&&session.dialogue[i].text===l.text)){
+   post.lastBulletinSharedEventId=facts.issueEventId;e.bulletinExchange=facts;
+   // Keep standalone news provenance separate from the work/reunion topic evidence.
+  }
+ }
  if(session.aspirationExchange&&session.dialogue.length===4){
   const {npcId,snapshot}=session.aspirationExchange,n=w.npcs.find(n=>n.id===npcId);
   if(n&&session.participants.some(p=>p.id===npcId)&&snapshot.eventId<(MEMORY_PERSONAL_EVENT_BASE)&&snapshot.eventId>(n.lastAspirationSharedEventId??0)){
@@ -1450,6 +1476,10 @@ function startConversation(w,pair,lines=null){
    if(pantry){const {lines:spoken,...facts}=pantry;session.pantryExchange=facts;
     session.topic={...topic,label:"聊聊爱心餐架",evidenceIds:[...new Set([facts.snapshot.eventId,facts.donationId,...topic.evidenceIds])].slice(0,3)};lines=spoken;}
   }
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange){
+  const news=bulletinExchangeCandidate(w,session,a,b);
+  if(news){session.bulletinExchange=news;session.topic={...session.topic,label:session.topic.label+" · 镇报消息"};lines=news.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -2510,6 +2540,11 @@ function ruleReply(w,n,q){
  if(/爱好交流|一起聊过爱好/.test(q)){
   const v=hobbyCompanionView(w,n),r=v?.record;
   return {reply:r?"记得！"+clockDisplay(r.at)+"，我们在"+PLACES[r.place].name+"聊起我的爱好。你问："+v.question+" 我回答："+v.reply:"我们还没有记录过实际爱好交流。等我真正抵达休闲地点后，可以走近我聊聊。",evidenceIds:r?[r.eventId]:[]};
+ }
+ if(/听过.*镇报|聊过.*镇报|分享.*镇报|镇报消息/.test(q)){
+  const rows=residentBulletinShares(w,n);
+  if(!rows.length)return {reply:n.id==="post"?"我还没有近期和其他居民分享镇报消息的实地会话记录。":"我还没有听小邮分享镇报的近期实际会话记录。可以到邮局阅读公开镇报。",evidenceIds:[]};
+  return {reply:rows.map(r=>clockDisplay(r.at)+"，"+(r.role==="speaker"?"我把镇报消息讲给了"+w.npcs.find(x=>x.id===r.listenerId).name:"我听小邮分享了镇报消息")+"："+postalBulletinHeadline(w,r.fact)).join(" ")+" 这是交流报纸记载，不代表亲眼见到。",evidenceIds:rows.map(r=>r.eventId)};
  }
  if(/星灯镇报|小镇新闻|今日镇报/.test(q)){
   const r=postalBulletinHistory(w)[0];

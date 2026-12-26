@@ -169,6 +169,21 @@ function postalBulletinHeadline(w,h){
  const names=h.residentIds.map(id=>w.npcs.find(n=>n.id===id)?.name||"居民"),place=h.placeId?MAP_CONFIG.places[h.placeId].name:"小镇街道";
  return (h.carry?"【上期之后】":"")+(h.kind==="work"?names[0]+"在"+place+"实际完成了"+(h.carry?"":"今日")+"职业活动。":h.kind==="trade"?names[0]+"在"+place+"向"+names[1]+"购买了蜜果面包。":names[0]+"与"+names[1]+"在"+place+"完成了一次真实会话。");
 }
+// Recent reported news is not a personal eyewitness record. The actual
+// conversation receipt and matching retained public issue are both needed.
+function residentBulletinShares(w,n){
+ const issues=postalBulletinHistory(w),out=[],seen=new Set();
+ for(const m of (n?.memory||[]).slice().reverse()){
+  const f=m.bulletinExchange;
+  if(!f||m.type!=="chat"||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=1000000000||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||m.at>w.minute||
+     !w.npcs?.some(x=>x.id===f.listenerId&&x.id!=="post")||!["post",f.listenerId].includes(n.id)||!m.sessionId?.endsWith("-"+["post",f.listenerId].sort().join("|"))||seen.has(f.issueEventId))continue;
+  const issue=issues.find(r=>r.eventId===f.issueEventId&&r.at===f.issueAt&&r.at<=m.at&&r.eventId<m.eventId);
+  const fact=issue?.highlights.find(h=>h.eventId===f.factEventId&&h.at===f.factAt);if(!fact)continue;
+  seen.add(f.issueEventId);out.push({role:n.id==="post"?"speaker":"listener",listenerId:f.listenerId,eventId:m.eventId,at:m.at,issueEventId:issue.eventId,issueAt:issue.at,fact});
+  if(out.length===3)break;
+ }
+ return out;
+}
 function professionSpec(n){return Object.hasOwn(PROFESSIONS,n?.id)?PROFESSIONS[n.id]:PROFESSIONS.custom}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;
