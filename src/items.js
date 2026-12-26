@@ -238,6 +238,22 @@ function fishingView(w){
  return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,...(line.bait?{bait:line.bait}:{}),progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/duration*100)))};
 }
 
+// Presence only exposes the spot of an active, locally tended fish line.
+ // No caught species, timing, bait, inventory, receipts or private player data.
+function visitorFishingSpot(v){
+ const spot=Object.hasOwn(FISHING,v?.fishingSpot)?FISHING[v.fishingSpot]:null;
+ return spot&&mapPassable(v.x,v.y)&&Math.abs(v.x-spot.x)+Math.abs(v.y-spot.y)<=3&&(mapRoute(v,spot)?.length??Infinity)<=3?v.fishingSpot:null;
+}
+function publicFishingPose(p){
+ if(!Number.isSafeInteger(p?.worldMinute)||p.worldMinute<0||!Number.isSafeInteger(p.fishStartedAt)||p.fishStartedAt<0||p.fishStartedAt>p.worldMinute)return null;
+ const line={spot:p.fishSpot,item:p.fishItem??undefined,startedAt:p.fishStartedAt,readyAt:p.fishReadyAt,...(p.fishBait==null?{}:{bait:p.fishBait})};
+ const f=fishingView({player:{fishing:line},minute:p.worldMinute});
+ return f.stage!=="idle"?visitorFishingSpot({x:p.x,y:p.y,fishingSpot:f.spot}):null;
+}
+function ownFishingPose(w){
+ const f=fishingView(w);return f.stage!=="idle"?visitorFishingSpot({...w.player,fishingSpot:f.spot}):null;
+}
+
 // Map/HUD is a private projection of the authoritative cast, never a new catch.
 function fishingMapStatus(w){
  const f=fishingView(w);if(f.stage==="idle")return null;

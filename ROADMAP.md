@@ -486,3 +486,6 @@
 
 
 - **v0.227.0 居民纪念来信当面回执**：参考 [FLARE 的实际交互任务状态](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [AI Town 的会话记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创四封信的已读→寻找实际寄信人→主动回应→永久私人回执；保留跑动、休息与会话守卫，原信箱和友谊活动兼容。下一轮优先不同居民生活或多人共建。
+
+
+- **v0.228.0 多人同钓**：参考 [Colyseus 的服务器权威位置与状态同步](https://github.com/colyseus/colyseus) 和实际现有鱼线、位置心跳，原创仅在真实在场钓鱼时投影钓点及角色鱼竿，钓点同钓人数和公开名单，离场或结束即撤销。独立鱼获不混合、不新增网络循环或模型请求。后续优先新的居民自主生活。
