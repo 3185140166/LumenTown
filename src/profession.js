@@ -351,6 +351,30 @@ function artistGallery(w,n){
  }
  return rows;
 }
+// Artwork is exhibited only after its author physically brings it to the
+// market during a real settled half-hour. Six original landscapes, no fabricated historical entries.
+function artistExhibitHistory(w){
+ const gallery=artistGallery(w,w.npcs?.find(n=>n.id==="hui")),seen=new Set(),ids=new Set(),out=[];
+ for(const r of Array.isArray(w.artistExhibits)?w.artistExhibits:[]){
+  const paint=gallery.find(g=>g.place===r?.place)?.painting;
+  if(!paint||seen.has(r.place)||ids.has(r.eventId)||r.paintingId!==paint.eventId||!Number.isSafeInteger(r.eventId)||r.eventId<=paint.eventId||r.eventId>=1000000000||!Number.isSafeInteger(r.at)||r.at<paint.at+30||r.at>w.minute||!forestHobbyWeather(r.at-30)||!forestHobbyWeather(r.at))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="artistExhibited"||e.npcId!=="hui"||e.placeId!=="market"||e.landscapePlace!==r.place||e.at!==r.at||e.evidenceIds?.[0]!==paint.eventId))continue;
+  out.push({place:r.place,paintingId:r.paintingId,eventId:r.eventId,at:r.at});seen.add(r.place);ids.add(r.eventId);
+ }
+ return out.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
+}
+function artistExhibitView(w){
+ const exhibits=artistExhibitHistory(w),ids=new Set(),visited=new Set(),history=[],p=w.player,near=!!p&&landmarkNear(p,"market");
+ for(const r of Array.isArray(p?.artExhibitVisits)?p.artExhibitVisits:[]){
+  const ex=exhibits.find(e=>e.place===r?.place&&e.eventId===r.exhibitId);
+  if(!ex||visited.has(r.place)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<=ex.eventId||!Number.isSafeInteger(r.at)||r.at<ex.at||r.at>w.minute)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="artistExhibitViewed"||e.placeId!=="market"||e.landscapePlace!==r.place||e.at!==r.at||e.evidenceIds?.[0]!==ex.eventId))continue;
+  history.push({place:r.place,exhibitId:r.exhibitId,eventId:r.eventId,at:r.at});visited.add(r.place);ids.add(r.eventId);
+ }
+ return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
+}
 // Durable, validated NPC records can locate historical landmarks even
 // after the public event feed rotates. They are not current actor positions.
 function residentHistorySite(w,kind,key,stage){

@@ -219,6 +219,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="hobbyArrived")return make("activity","爱好实际抵达");
  if(type==="artistStudy")return make("activity","绘溪实地写生",true);
  if(type==="artistPainting")return make("activity","画室作品完成",true);
+ if(type==="artistExhibited")return make("activity","绘溪集市展画",true);
+ if(type==="artistExhibitViewed")return make("activity","现场观画纪念",true);
  if(type==="hobbyCompleted")return make("activity","休闲爱好完成",true);
  if(type==="residentCoastVisited")return make("activity","南境实地见闻",true);
  if(type==="residentForestVisited")return make("activity","东境居民见闻",true);
@@ -269,7 +271,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["artistStudy","artistPainting","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","bakeryRetailSale","bakeryRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","starChartObserved","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
+const EVENT_ACTUAL_PLACES=new Set(["artistStudy","artistPainting","artistExhibited","artistExhibitViewed","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","bakeryRetailSale","bakeryRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","starChartObserved","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  if(e.eventType==="residentGardenSighted"&&e.placeId==="plaza"&&gardenSightDistance({x:e.observedX,y:e.observedY})!==null)return {eventId:e.id,at:e.at,x:e.observedX,y:e.observedY,placeId:"plaza",name:"公共星莓花圃附近",precision:"居民实际观察坐标",step:e.traceStep};

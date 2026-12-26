@@ -376,3 +376,5 @@
 - **v0.181.0 四季星图观测小游戏**：参考 [Stellarium 时间驱动星图与显示层](https://github.com/Stellarium/stellarium/blob/master/guide/app_config_ini.tex) 和 [Luanti 星空渲染](https://github.com/luanti-org/luanti/blob/master/src/client/sky.cpp)，原创四个虚构星座几何、晴夜时钟/实际观星台条件、凌晨镜像与私人识别收藏，无外部星图或API依赖。479项测试、28日原事件指标一致；实际浏览器黄昏→晴夜→错误重试→春铃收录、夜铃回忆、刷新；四季和共享隔离规则测试通过。下一轮优先其他可玩生活或多人互动。
 
 - **v0.182.0 双旅人共煮暖湾鱼汤**：参考 [Colyseus 服务端权威共享状态](https://github.com/colyseus/colyseus) 与 [Unified Inventory 原料制作](https://github.com/minetest-mods/unified_inventory/blob/master/README.md)，原创两位旅人的真实原料寄存/补齐/退回、共享爱心餐架原额度及NPC实际用餐闭环、两行CAS和匿名公共证据。481项测试，28日原指标一致，真实双模拟身份浏览器完成寄存、实际步行、共煮、蓝团真实用餐与刷新隔离，API0次。下一轮优先独立可玩探索、地图生活或居民自主行为。
+
+- **v0.183.0 绘溪自主集市展画**：参考 [AI Town 共享世界活动与移动状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 的事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创已完成作品→真实集市停驻→像素展墙与独立现场观画凭证，绘溪长期真实记忆；不强行变更日程、经济和共享公开/私人记录。483项测试，28日原指标一致、额外1次展画，实际浏览器查看0→1、步行观赏、免费回忆和刷新，API0次。下一轮优先独立居民生活或其他可玩探索。
