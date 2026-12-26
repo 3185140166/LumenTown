@@ -396,3 +396,5 @@
 - **v0.191.0 双旅人星灯棋**：参考 [boardgame.io 回合制状态](https://github.com/boardgameio/boardgame.io) 和 [Colyseus 服务端权威](https://github.com/colyseus/colyseus)，原创公共棋桌状态机、现场双方同意/轮流移动、D1 CAS、真实胜负匿名事件、可取消与超时恢复，无赌注和奖励，保留原NPC棋局与隐私。500项测试、双模拟身份浏览器完成5步星位胜及刷新，API0。下一轮优先不同的NPC或单人生活。
 
 - **v0.192.0 小屋夜间休息到清晨**：参考 [Minetest Game Beds](https://github.com/minetest-game/beds) 单人夜间休息与共享时钟隔离，原创实际近距固定床夜晚开放、最多16次真实引擎节拍、既有作物/鱼线/居民/日历自然演化、明确暂停并私人凭证，不让一个旅人改变共享世界。502项测试、浏览器真实休息至06:00后收竿与收获及刷新，无新API。下一轮优先其他NPC生活或地图玩法。
+
+- **v0.193.0 夜铃自主四季星谱**：参考 [AI Town 活动与记忆解耦](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创真实晴夜观星台半小时研读→四季公开星谱→夜铃真实问答，保留个人星图谜题与日程，不凭空补旧档。自然28日4幅、原指标一致，504项测试和浏览器实际观测与刷新、API0。下一轮优先地图或可玩任务，避免连续重复星谱。

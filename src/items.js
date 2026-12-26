@@ -547,6 +547,20 @@ function starChartHistory(w){
  }
  return rows;
 }
+// Night Bell's sky notebook is the resident's own public memory, not a
+// traveler puzzle result. Each new season needs a full clear-night read interval.
+function residentStarNotebook(w){
+ const n=w?.npcs?.find(n=>n.id==="ye"),rows=[],seen=new Set(),ids=new Set();
+ if(!n)return rows;
+ for(const m of Array.isArray(n.memory)?n.memory:[]){
+  const spec=STAR_CHARTS.find(s=>s.id===m?.chartId);
+  if(m?.type!=="residentStarObserved"||m.placeId!=="observatory"||!spec||seen.has(spec.id)||ids.has(m.eventId)||!Number.isSafeInteger(m.eventId)||m.eventId<1||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<30||m.at>w.minute||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at||m.minutes!==30||!starChartCondition(m.at-30)||!starChartCondition(m.at)||climateAt(m.at-30).season!==spec.season||climateAt(m.at).season!==spec.season||m.orientation!==starChartOrientation(m.at)||m.orientation!==starChartOrientation(m.at-30))continue;
+  const e=w.events?.find(e=>e.id===m.eventId);
+  if(e&&(e.eventType!=="residentStarObserved"||e.npcId!=="ye"||e.placeId!=="observatory"||e.chartId!==m.chartId||e.season!==spec.season||e.weather!=="clear"||e.at!==m.at||e.minutes!==30||e.orientation!==m.orientation))continue;
+  rows.push({id:spec.id,eventId:m.eventId,at:m.at,orientation:m.orientation});seen.add(spec.id);ids.add(m.eventId);
+ }
+ return rows.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
+}
 function nextStarChartTime(minute,missing){
  if(!missing.length||!Number.isSafeInteger(minute)||minute<0)return null;
  const start=Math.floor(minute/1440);

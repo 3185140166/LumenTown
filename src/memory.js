@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6,residentArtViewed:6};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6,residentArtViewed:6,residentStarObserved:4};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -20,6 +20,7 @@ function memoryTier(m){
  if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
  if(["artistStudy","artistPainting"].includes(m?.type)&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return m.type;
+ if(m?.type==="residentStarObserved"&&m.placeId==="observatory"&&STAR_CHARTS.some(s=>s.id===m.chartId)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "residentStarObserved";
  if(m?.type==="residentArtViewed"&&m.placeId==="market"&&Object.hasOwn(ARTIST_LANDSCAPES,m.landscapePlace)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "residentArtViewed";
  if(m?.type==="artistExhibited"&&m.placeId==="market"&&Object.hasOwn(ARTIST_LANDSCAPES,m.landscapePlace)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "artistExhibited";
  if(m?.type==="fishTour"&&m.sourceSnapshot?.eventId===m.eventId)return "fishTour";
@@ -117,6 +118,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"residentFair",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),season:e.season});
  }else if(e.eventType==="residentCoastVisited"){
   Object.assign(m,{type:"coastVisit",placeId:e.placeId,weather:e.weather,sourceSnapshot:eventSnapshot(e)});
+ }else if(e.eventType==="residentStarObserved"&&n.id==="ye"){
+  Object.assign(m,{type:"residentStarObserved",placeId:"observatory",chartId:e.chartId,orientation:e.orientation,minutes:e.minutes,sourceSnapshot:eventSnapshot(e)});
  }else if(e.eventType==="residentArtViewed"&&e.npcId===n.id){
   Object.assign(m,{type:"residentArtViewed",viewerId:n.id,placeId:"market",landscapePlace:e.landscapePlace,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,1)});
  }else if(e.eventType==="artistExhibited"&&n.id==="hui"){
@@ -297,6 +300,11 @@ function todayRecallContext(w,n,q){
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ if(/夜铃星谱|观星笔记|星图夜记|星谱记录/.test(q)){
+  const candidates=n.id==="ye"?residentStarNotebook(w).map(r=>({eventId:r.eventId,at:r.at,type:"residentStarObserved",text:"夜铃在观星台实际晴夜研读半小时，记录了《"+STAR_CHARTS.find(s=>s.id===r.id).title+"》星图。"})):[];
+  return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
+
  if(/画展感想|画作反馈|艺术交流|对.*画.*感想|谁.*画.*建议/.test(q)){
   const candidates=artistFeedbackHistory(w).filter(r=>n.id==="hui"||r.npcId===n.id).slice(-8).map(r=>({eventId:r.eventId,at:r.at,type:"artFeedback",text:(w.npcs.find(v=>v.id===r.npcId)?.name||"居民")+"向绘溪实际分享："+r.lines[0].text+"（观画 #"+r.visitId+"、展出 #"+r.exhibitId+"）"}));
   return {candidates,relevantMemories:candidates,todayActivity:null};
