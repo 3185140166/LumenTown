@@ -3,7 +3,7 @@ import {test} from "node:test";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
-import {residentNeedMap,soloStarLinkChoices,fishingMapStatus,travelerBoardMapVisual,residentStarNotebook,residentStarAt,residentStarTick,homeRestTarget,homeRestView,homeRestAction,travelerBoardReplay,travelerBoardRecord,travelerBoardView,travelerBoardPairNear,artistFeedbackHistory,artistFeedbackCandidate,recordArtistFeedback,fishWindowForecast,residentArtVisits,residentArtTick,residentArtAt,medalShelfView,medalShelfAction,fishTourView,fishTourAction,nightRestDay,nightRestRecords,residentNightRestAt,residentNightRestView,trackResidentNightRest,artistExhibitView,artistExhibitHistory,artistExhibitTick,artistExhibitAction,communitySoupView,communitySoupAction,starChartView,starChartAction,starChartCondition,starChartHistory,bakeryRetailView,bakeryRetailAction,residentHistorySite,workshopRepairHistory,artistGallery,artistStudyTick,scenicMeetupPath,residentBulletinShares,coastFieldTripView,tideLessonView,tideLessonAction,postalLiveView,professionReportView,recipeBasketPlan,cafeDeliveryVisual,recipeIngredientGuide,quickHobbyOpportunity,communityGardenHarvestHistory,communityGardenHarvestAlbum,gardenPrivateReceipts,hobbyCompanionView,hobbyCompanionAction,hobbyCompanionRecord,postalBulletinHistory,postalBulletinHeadline,residentPantryMeals,residentFireflyHistory,residentFireflyTick,summerFishingOuting,residentAquariumHistory,residentAquariumTick,residentPlanAuditView,soupStoryView,travelBookmarkView,travelBookmarkAction,residentCoastHistory,residentCoastTick,coastMosaicView,coastMosaicAction,travelerGreetingHistory,travelerArrivalGreeting,coastTide,starLinkView,starLinkAction,starLinkBoard,starLinkOpponentMove,orchardRetailView,orchardRetailAction,starRiddleView,starRiddleAction,residentGardenHistory,residentGardenTick,residentGardenHarvestWitness,communityGardenView,communityGardenAction,residentRoutineAt,residentScheduleView,marketOrderView,marketOrderAction,localHobbyInviteChoices,localHobbyInviteAction,townLightProfile,mapLightAnchors,professionWitnessView,professionWitnessAction,travelerBasketView,travelerBasketAction,residentActivityVisual,residentActivityFrame,cafePantryView,cafePantryDonate,cafePantryTick,farmPlotUnlocked,farmPlotNear,quickResidentActions,bakeryDonationView,bakeryDonate,courierView,courierAction,courierApproach,todayRecallContext,chatMemorySelection,libraryTrailView,libraryTrailAction,cafeChronicleHistory,libraryChronicleView,chronicleSite,chronicleChapters,gatherAvailability,friendshipOpportunityView,friendshipApproach,friendshipMomentView,friendshipMomentAction,mergePublicEmotes,visitorMeetupRoute,mapLegalRadiusRoute,forestStoryView,cropUnlocked,forestStoryAction,forestInviteAction,forestInviteChoices,residentForestHistory,residentForestTick,residentTrailHistory,residentTrailTick,trailView,trailInstall,gatherView,gatherAction,homeStoryView,fairSocialView,fairSocialHistory,residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
+import {residentLibraryNews,libraryNewsAt,libraryNewsBefore,libraryNewsTick,residentNeedMap,soloStarLinkChoices,fishingMapStatus,travelerBoardMapVisual,residentStarNotebook,residentStarAt,residentStarTick,homeRestTarget,homeRestView,homeRestAction,travelerBoardReplay,travelerBoardRecord,travelerBoardView,travelerBoardPairNear,artistFeedbackHistory,artistFeedbackCandidate,recordArtistFeedback,fishWindowForecast,residentArtVisits,residentArtTick,residentArtAt,medalShelfView,medalShelfAction,fishTourView,fishTourAction,nightRestDay,nightRestRecords,residentNightRestAt,residentNightRestView,trackResidentNightRest,artistExhibitView,artistExhibitHistory,artistExhibitTick,artistExhibitAction,communitySoupView,communitySoupAction,starChartView,starChartAction,starChartCondition,starChartHistory,bakeryRetailView,bakeryRetailAction,residentHistorySite,workshopRepairHistory,artistGallery,artistStudyTick,scenicMeetupPath,residentBulletinShares,coastFieldTripView,tideLessonView,tideLessonAction,postalLiveView,professionReportView,recipeBasketPlan,cafeDeliveryVisual,recipeIngredientGuide,quickHobbyOpportunity,communityGardenHarvestHistory,communityGardenHarvestAlbum,gardenPrivateReceipts,hobbyCompanionView,hobbyCompanionAction,hobbyCompanionRecord,postalBulletinHistory,postalBulletinHeadline,residentPantryMeals,residentFireflyHistory,residentFireflyTick,summerFishingOuting,residentAquariumHistory,residentAquariumTick,residentPlanAuditView,soupStoryView,travelBookmarkView,travelBookmarkAction,residentCoastHistory,residentCoastTick,coastMosaicView,coastMosaicAction,travelerGreetingHistory,travelerArrivalGreeting,coastTide,starLinkView,starLinkAction,starLinkBoard,starLinkOpponentMove,orchardRetailView,orchardRetailAction,starRiddleView,starRiddleAction,residentGardenHistory,residentGardenTick,residentGardenHarvestWitness,communityGardenView,communityGardenAction,residentRoutineAt,residentScheduleView,marketOrderView,marketOrderAction,localHobbyInviteChoices,localHobbyInviteAction,townLightProfile,mapLightAnchors,professionWitnessView,professionWitnessAction,travelerBasketView,travelerBasketAction,residentActivityVisual,residentActivityFrame,cafePantryView,cafePantryDonate,cafePantryTick,farmPlotUnlocked,farmPlotNear,quickResidentActions,bakeryDonationView,bakeryDonate,courierView,courierAction,courierApproach,todayRecallContext,chatMemorySelection,libraryTrailView,libraryTrailAction,cafeChronicleHistory,libraryChronicleView,chronicleSite,chronicleChapters,gatherAvailability,friendshipOpportunityView,friendshipApproach,friendshipMomentView,friendshipMomentAction,mergePublicEmotes,visitorMeetupRoute,mapLegalRadiusRoute,forestStoryView,cropUnlocked,forestStoryAction,forestInviteAction,forestInviteChoices,residentForestHistory,residentForestTick,residentTrailHistory,residentTrailTick,trailView,trailInstall,gatherView,gatherAction,homeStoryView,fairSocialView,fairSocialHistory,residentFairHistory,residentFairView,fairView,fairAction,aquariumView,aquariumDonate,fishAvailableAt,fishOfferView,actualPathEncounter,travelerCompanyView,travelerCompanyAction,companyNeedsBoard,mealNeedsBoard,cafeStockView,cafeSupplyTick,postalRouteView,postalStationAt,bakeryCommunityMeal,residentMarketTick,shareMealView,shareMealAction,nearbyResidentView,starterView,recordChat,professionFocus,hobbyView,hobbyCandidates,hobbyPlans,residentAspiration,startResidentAspirations,progressResidentAspirations,postcardAction,postcardView,natureAction,natureView,tourAction,tourView,neighborGreeting,residentSocialLevel,residentSocialView,residentSatiety,residentNeedView,npcLedgerView,shoppingCandidates,shoppingPlans,residentMarketView,diaryHistory,professionView,townMailAction,mailView,explorationAction,explorationView,landmarkNear,storyAction,storyView,friendMeetingCandidate,socialPairs,relationshipView,ownAffinityView,climateAt,climateForecast,climateContext,initialWorld,rulesDecisions,advance,questAction,economyAction,farmAction,cropView,fishAction,fishingView,collectionView,houseAction,houseView,dailyAction,dailyView,createNPC,normalizeDecisions,route,complete,pathTo,movePlayer,migrateWorld,mergeModelDecisions,movePlayerPath,installLifePlan,advanceLife,remember,retainMemory,retrieve,recentMemory,bookStatus,ruleReply} from "../worker/index.js";
 const mkDB=(through=Infinity)=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")&&Number(p.slice(0,4))<=through).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
 test("authoritative simulation and quest memory",()=>{const w=initialWorld();const p=pathTo(w.player,w.npcs[0]);assert.ok(p.length>0);w.player.x=5;w.player.y=7;questAction(w,"bai");w.player.x=19;w.player.y=7;questAction(w,"cheng");assert.equal(w.quest.status,"complete");assert.equal(w.player.coins,50);assert.throws(()=>questAction(w,"cheng"));assert.equal(w.player.coins,50);assert.ok(w.npcs.every(n=>n.memory.some(x=>x.text.includes("故事集")||x.text.includes("送书"))));advance(w,rulesDecisions(w),"rule");assert.equal(w.minute,510);assert.ok(w.events.length>1);createNPC(w,{name:"测试居民",personality:"热爱阅读"});assert.equal(w.npcs.length,11);assert.throws(()=>normalizeDecisions(w,{decisions:[{id:"bai",destination:"external"}]}))});
 test("worker endpoints persist state, reject anonymous and invalid rev",async()=>{const env={DB:mkDB()};const call=async(path,uid,body)=>{let r=await route(new Request("https://example.test"+path,{headers:{...(uid?{"oai-authenticated-user-id":uid}:{}),...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}};assert.equal((await call("/api/state",null)).status,401);let first=await call("/api/state","one");assert.equal(first.data.world.minute,480);let tick=await call("/api/action","one",{revision:0,type:"ruleStep"});assert.equal(tick.status,200);assert.equal(tick.data.world.minute,510);assert.equal((await call("/api/state","one")).data.world.minute,510);assert.equal((await call("/api/state","two")).data.world.minute,480);assert.equal((await call("/api/action","one",{revision:0,type:"ruleStep"})).status,409)});
@@ -2762,7 +2762,7 @@ test("historical event locations use recorded coordinates or actual structured s
 });
 test("world event map navigation resolves actual natural farewell, marks location not new NPC position",()=>{
  const nav=navigationFixture(),w=initialWorld();for(let i=0;i<105;i++)advanceLife(w,1000+i*7000);
- const event=w.events.find(e=>e.farewellEncounter);assert.equal(event.id,316);const site=nav.lifeEventSite(event);assert.equal(site.x,16);assert.equal(site.y,25);assert.equal(site.name,"月湾码头");assert.equal(site.step,1);
+ const event=w.events.find(e=>e.farewellEncounter);assert.equal(event.id,318);const site=nav.lifeEventSite(event);assert.equal(site.x,16);assert.equal(site.y,25);assert.equal(site.name,"月湾码头");assert.equal(site.step,1);
  assert.equal(w.npcs.find(n=>n.id==="xi").x,12);const route=nav.eventSiteRoute(w,site);assert.ok(route.path.length>0);
  assert.equal(nav.lifeEventSite({...event,farewellEncounter:undefined}).x,17);
  const planned=w.events.find(e=>e.eventType==="departure");assert.equal(nav.lifeEventSite(planned),null);
@@ -2963,7 +2963,7 @@ test("actual festival greeting uses the selected pair and real prior attendance 
  const [a,b]=["mi","hui"].map(id=>w.npcs.find(n=>n.id===id));assert.equal(w.minute,19*1440+780);
  const before=w.seq;assert.equal(fairSocialView(w,"autumn"),null);advanceLife(w,1000+922*7000);
  const event=w.events.find(e=>e.id>before&&e.fairExchange);assert.equal(event.eventType,"neighborGreeting");assert.deepEqual(event.participants,[a.id,b.id]);assert.equal(event.encounter,undefined);assert.equal(event.location,"market");
- assert.deepEqual(event.evidenceIds,[2653,2607]);assert.deepEqual(event.evidenceSnapshots.map(x=>x.eventId),event.evidenceIds);assert.match(event.dialogue[0].text,/秋实集市/);assert.match(event.dialogue[1].text,/画册/);
+ assert.deepEqual(event.evidenceIds,[2655,2609]);assert.deepEqual(event.evidenceSnapshots.map(x=>x.eventId),event.evidenceIds);assert.match(event.dialogue[0].text,/秋实集市/);assert.match(event.dialogue[1].text,/画册/);
  assert.equal(navigationFixture().classifyLifeEvent(event,true).label,"节庆问候");assert.equal(navigationFixture().lifeEventSite(event).placeId,"market");
  for(const n of [a,b])assert.deepEqual(n.memory.find(m=>m.eventId===event.id).evidenceIds,event.evidenceIds);
  const view=fairSocialView(w,"autumn");assert.equal(view.kind,"greeting");assert.equal(view.eventId,event.id);assert.equal(view.lines.length,2);
@@ -2991,7 +2991,7 @@ test("shared festival evidence is available to both accounts, never records a tr
  const w=initialWorld();for(let i=0;i<922;i++)advanceLife(w,1000+i*7000);delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
  await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
  const a=(await call("/api/state?world=public","owner")).j,r=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:a.revision,playerRevision:a.playerRevision});assert.equal(r.status,200);
- const b=(await call("/api/state?world=public","guest")).j;assert.deepEqual(fairSocialView(r.j.world,"autumn"),fairSocialView(b.world,"autumn"));assert.equal(fairSocialView(b.world,"autumn").eventId,2659);assert.equal(fairView(b.world).count,0);assert.equal(b.model.globalUsed,0);
+ const b=(await call("/api/state?world=public","guest")).j;assert.deepEqual(fairSocialView(r.j.world,"autumn"),fairSocialView(b.world,"autumn"));assert.equal(fairSocialView(b.world,"autumn").eventId,2661);assert.equal(fairView(b.world).count,0);assert.equal(b.model.globalUsed,0);
  assert.equal(fairSocialView((await call("/api/state","owner")).j.world,"autumn"),null);
 });
 
@@ -4992,14 +4992,14 @@ test("residents celebrate a verified completed three-day aspiration once in a na
  assert.ok(count>=4);
 });
 test("aspiration dialogue refuses missing, mismatched, private, already shared and model-origin evidence",()=>{
- const make=()=>{const w=initialWorld();for(let i=0;i<245;i++)advanceLife(w,1000+i*7000);return {w,n:w.npcs.find(n=>n.id==="post"),proof:w.events.find(e=>e.id===626)}};
- for(const mutate of [f=>f.w.events=f.w.events.filter(e=>e.id!==626),f=>f.proof.npcId="bai",f=>f.proof.evidenceIds=[1,2],
-   f=>f.n.lastAspirationSharedEventId=626,f=>f.w.conversation.dialogue[0].source="ai",
-   f=>{f.proof.id=1000000626;for(const r of [f.n.aspiration,...f.n.aspirationHistory])if(r?.completedEventId===626)r.completedEventId=1000000626}]){
+ const make=()=>{const w=initialWorld();for(let i=0;i<245;i++)advanceLife(w,1000+i*7000);return {w,n:w.npcs.find(n=>n.id==="post"),proof:w.events.find(e=>e.id===628)}};
+ for(const mutate of [f=>f.w.events=f.w.events.filter(e=>e.id!==628),f=>f.proof.npcId="bai",f=>f.proof.evidenceIds=[1,2],
+   f=>f.n.lastAspirationSharedEventId=628,f=>f.w.conversation.dialogue[0].source="ai",
+   f=>{f.proof.id=1000000628;for(const r of [f.n.aspiration,...f.n.aspirationHistory])if(r?.completedEventId===628)r.completedEventId=1000000628}]){
   const f=make();mutate(f);advanceLife(f.w,1000+245*7000);assert.equal(f.w.conversation?.aspirationExchange,undefined);
  }
- const f=make();advanceLife(f.w,1000+245*7000);assert.equal(f.w.conversation?.aspirationExchange?.snapshot.eventId,626);
- const saved=JSON.parse(JSON.stringify(f.w));advanceLife(saved,1000+246*7000);assert.equal(saved.events.find(e=>e.id===703).aspirationExchange.completedEventId,626);
+ const f=make();advanceLife(f.w,1000+245*7000);assert.equal(f.w.conversation?.aspirationExchange?.snapshot.eventId,628);
+ const saved=JSON.parse(JSON.stringify(f.w));advanceLife(saved,1000+246*7000);assert.equal(saved.events.find(e=>e.id===705).aspirationExchange.completedEventId,628);
 });
 
 test("scenic album preserves actual two-day outings after the daily record and log rotate, without exposing fellow traveler IDs",async()=>{
@@ -5492,14 +5492,14 @@ test("town bulletin bridges the midnight boundary once with actual retained prio
  const w=initialWorld(),post=w.npcs.find(n=>n.id==="post");
  for(let i=0;i<100;i++)advanceLife(w,1000+i*7000);
  const missing=structuredClone(w);delete missing.npcs.find(n=>n.id==="post").bulletins;
- advanceLife(missing,1000+100*7000);assert.equal(postalBulletinHistory(missing)[0].eventId,288);
+ advanceLife(missing,1000+100*7000);assert.equal(postalBulletinHistory(missing)[0].eventId,290);
  assert.ok(postalBulletinHistory(missing)[0].highlights.every(h=>!h.carry&&Math.floor(h.at/1440)===2));
  for(let i=100;i<102;i++)advanceLife(w,1000+i*7000);
  const [r,prior]=postalBulletinHistory(w),carry=r.highlights.find(h=>h.carry),event=w.events.find(e=>e.id===carry.eventId);
- assert.deepEqual([prior.eventId,prior.at,r.eventId,r.at],[217,2460,288,3510]);
+ assert.deepEqual([prior.eventId,prior.at,r.eventId,r.at],[217,2460,290,3510]);
  assert.deepEqual(r.priorIssue,{eventId:217,at:2460});assert.equal(r.highlights.length,3);
- assert.deepEqual(carry,{eventId:235,at:2700,kind:"conversation",residentIds:["bai","cheng"],placeId:"library",carry:true});
- assert.equal(event.at,2700);assert.equal(event.kind,"social");assert.equal(event.location,"library");assert.ok(!prior.highlights.some(h=>h.eventId===235));
+ assert.deepEqual(carry,{eventId:237,at:2700,kind:"conversation",residentIds:["bai","cheng"],placeId:"library",carry:true});
+ assert.equal(event.at,2700);assert.equal(event.kind,"social");assert.equal(event.location,"library");assert.ok(!prior.highlights.some(h=>h.eventId===237));
  assert.equal(r.highlights.filter(h=>Math.floor(h.at/1440)===r.day).length,2);
  assert.match(postalBulletinHeadline(w,carry),/上期之后.*白曦与橙璃.*月影图书馆/);
  assert.match(ruleReply(w,post,"星灯镇报").reply,/21:00.*上期之后/);
@@ -5516,13 +5516,13 @@ test("town bulletin bridges the midnight boundary once with actual retained prio
   post.bulletins=structuredClone(saved);alter(post.bulletins);assert.equal(postalBulletinHistory(w)[0].highlights.filter(h=>h.carry).length,0);
  }
  post.bulletins=structuredClone(saved);
- post.bulletins[0].highlights.unshift({...carry,eventId:229,at:2610});assert.equal(postalBulletinHistory(w)[0].highlights.filter(h=>h.carry).length,1);
+ post.bulletins[0].highlights.unshift({...carry,eventId:231,at:2610});assert.equal(postalBulletinHistory(w)[0].highlights.filter(h=>h.carry).length,1);
  post.bulletins=structuredClone(saved);
  // The earliest retained issue preserves the original cutoff even after
  // its preceding issue has rotated out; it does not depend on the event feed.
  for(let i=102;i<48*9;i++)advanceLife(w,1000+i*7000);
  const oldest=postalBulletinHistory(w).at(-1);assert.equal(postalBulletinHistory(w).length,7);
- assert.equal(oldest.eventId,288);assert.deepEqual(oldest.priorIssue,{eventId:217,at:2460});assert.ok(!w.events.some(e=>e.id===235));assert.equal(postalBulletinHistory(w).flatMap(x=>x.highlights).filter(h=>h.eventId===235&&h.carry).length,1);
+ assert.equal(oldest.eventId,290);assert.deepEqual(oldest.priorIssue,{eventId:217,at:2460});assert.ok(!w.events.some(e=>e.id===237));assert.equal(postalBulletinHistory(w).flatMap(x=>x.highlights).filter(h=>h.eventId===237&&h.carry).length,1);
  assert.deepEqual(postalBulletinHistory(JSON.parse(JSON.stringify(w))).at(-1),oldest);
 });
 
@@ -6055,7 +6055,7 @@ test("actual shared artist gallery shows identical NPC evidence to both accounts
  await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
  const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
  const gallery=x=>artistGallery(x.world,x.world.npcs.find(n=>n.id==="hui"));
- assert.equal(gallery(a)[0].painting.eventId,297);assert.deepEqual(gallery(a),gallery(b));assert.equal(natureView(a.world).count,0);assert.equal(natureView(b.world).count,0);assert.equal(a.model.globalUsed,0);
+ assert.equal(gallery(a)[0].painting.eventId,299);assert.deepEqual(gallery(a),gallery(b));assert.equal(natureView(a.world).count,0);assert.equal(natureView(b.world).count,0);assert.equal(a.model.globalUsed,0);
  assert.equal(gallery((await call("/api/state","owner")).j).length,0);
 });
 
@@ -6176,13 +6176,13 @@ test("durable historical workshop locations remain distinct from residents today
 });
 test("artist study and painting provenance locate only independently certified sites, not repaired tool use",()=>{
  const w=initialWorld(),nav=navigationFixture();for(let i=0;i<97;i++)advanceLife(w,1000+i*7000);
- const study=residentHistorySite(w,"art","market","study");assert.deepEqual([study.eventId,study.placeId,study.at],[272,"market",3390]);
+ const study=residentHistorySite(w,"art","market","study");assert.deepEqual([study.eventId,study.placeId,study.at],[274,"market",3390]);
  assert.equal(residentHistorySite(w,"art","market","painting"),null);
  for(let i=97;i<103;i++)advanceLife(w,1000+i*7000);
  const painting=residentHistorySite(w,"art","market","painting"),repair=residentHistorySite(w,"repair","hui","use");
- assert.deepEqual([painting.eventId,painting.placeId,painting.at],[297,"atelier",3570]);assert.equal(repair.eventId,34);assert.notEqual(painting.eventId,repair.eventId);
- const wrong=structuredClone(w);wrong.events.find(e=>e.id===297).landscapePlace="forest";assert.equal(residentHistorySite(wrong,"art","market","painting"),null);
- const fake=structuredClone(w);fake.npcs.find(n=>n.id==="hui").memory=fake.npcs.find(n=>n.id==="hui").memory.filter(m=>m.eventId!==272);assert.equal(residentHistorySite(fake,"art","market","painting"),null);
+ assert.deepEqual([painting.eventId,painting.placeId,painting.at],[299,"atelier",3570]);assert.equal(repair.eventId,34);assert.notEqual(painting.eventId,repair.eventId);
+ const wrong=structuredClone(w);wrong.events.find(e=>e.id===299).landscapePlace="forest";assert.equal(residentHistorySite(wrong,"art","market","painting"),null);
+ const fake=structuredClone(w);fake.npcs.find(n=>n.id==="hui").memory=fake.npcs.find(n=>n.id==="hui").memory.filter(m=>m.eventId!==274);assert.equal(residentHistorySite(fake,"art","market","painting"),null);
  for(let i=103;i<220;i++)advanceLife(w,1000+i*7000);
  assert.deepEqual(residentHistorySite(w,"art","market","study"),study);assert.deepEqual(residentHistorySite(w,"art","market","painting"),painting);
  assert.ok(nav.eventSiteRoute(w,painting).path.length>0);
@@ -6555,19 +6555,19 @@ test("时刻表只读，开放与结束仍由真实抛竿规则校验，锁定�
 test("居民观画后自然遇见绘溪才分享亲眼见闻，双方真实对话与永久画展记录",()=>{
  const w=initialWorld();for(let i=0;i<157;i++)advanceLife(w,1000+i*7000);
  const mi=w.npcs.find(n=>n.id==="mi"),hui=w.npcs.find(n=>n.id==="hui");
- assert.equal(artistFeedbackHistory(w).length,0);assert.equal(residentArtVisits(w,mi)[0].eventId,465);assert.equal(w.conversation?.artFeedback,undefined);
+ assert.equal(artistFeedbackHistory(w).length,0);assert.equal(residentArtVisits(w,mi)[0].eventId,467);assert.equal(w.conversation?.artFeedback,undefined);
  advanceLife(w,1000+157*7000);const c=w.conversation;
- assert.deepEqual(c.participants.map(p=>p.id).sort(),["hui","mi"]);assert.equal(c.artFeedback.visitId,465);assert.equal(c.artFeedback.exhibitId,422);assert.equal(c.dialogue.length,2);assert.deepEqual(c.dialogue.map(l=>l.id),["mi","hui"]);assert.match(c.dialogue[0].text,/炉火/);assert.match(c.dialogue[1].text,/谢谢/);assert.equal(artistFeedbackHistory(w).length,0);
+ assert.deepEqual(c.participants.map(p=>p.id).sort(),["hui","mi"]);assert.equal(c.artFeedback.visitId,467);assert.equal(c.artFeedback.exhibitId,424);assert.equal(c.dialogue.length,2);assert.deepEqual(c.dialogue.map(l=>l.id),["mi","hui"]);assert.match(c.dialogue[0].text,/炉火/);assert.match(c.dialogue[1].text,/谢谢/);assert.equal(artistFeedbackHistory(w).length,0);
  for(const change of [v=>v.dialogue[0].source="ai",v=>v.dialogue[1].text="随便聊聊天",v=>v.artFeedback.visitId++,v=>v.participants[0].id="post"]){
   const bad=structuredClone(w),session=bad.conversation;change(session);const e={id:999999,at:bad.minute+30,kind:"social",source:"rule",location:null};recordArtistFeedback(bad,session,e);assert.equal(artistFeedbackHistory(bad).length,0);assert.equal(e.artFeedback,undefined);
  }
- const no=structuredClone(w),n=no.npcs.find(n=>n.id==="mi"),h=no.npcs.find(n=>n.id==="hui");n.memory=n.memory.filter(m=>m.eventId!==465);assert.equal(artistFeedbackCandidate(no,no.conversation,n,h),null);
+ const no=structuredClone(w),n=no.npcs.find(n=>n.id==="mi"),h=no.npcs.find(n=>n.id==="hui");n.memory=n.memory.filter(m=>m.eventId!==467);assert.equal(artistFeedbackCandidate(no,no.conversation,n,h),null);
  advanceLife(w,1000+158*7000);const r=artistFeedbackHistory(w)[0],e=w.events.find(e=>e.id===r.eventId);
- assert.equal(r.eventId,489);assert.equal(r.at,5250);assert.equal(r.openedAt,5220);assert.equal(r.visitId,465);assert.equal(r.exhibitId,422);assert.equal(e.artFeedback.snapshot.eventId,465);assert.equal(e.dialogue.length,2);assert.equal(artistExhibitView(w).entries[0].feedback[0].eventId,489);assert.equal(artistExhibitView(w).count,0);assert.equal(w.player.coins,30);
- assert.deepEqual(ruleReply(w,hui,"画展感想").evidenceIds,[489]);assert.deepEqual(ruleReply(w,mi,"艺术交流").evidenceIds,[489]);assert.deepEqual(ruleReply(w,w.npcs.find(n=>n.id==="bai"),"画展感想").evidenceIds,[]);assert.deepEqual(chatMemorySelection(w,hui,"画作反馈").candidates.map(m=>m.eventId),[489]);
- const wrong=structuredClone(w);wrong.artistFeedback[0].visitId=466;assert.equal(artistFeedbackHistory(wrong).length,0);
- const wrongLine=structuredClone(w);wrongLine.events.find(e=>e.id===489).dialogue[1].text="伪造";assert.equal(artistFeedbackHistory(wrongLine).length,0);
- for(let i=159;i<48*12;i++)advanceLife(w,1000+i*7000);assert.equal(w.events.some(e=>e.id===489),false);assert.deepEqual(artistFeedbackHistory(JSON.parse(JSON.stringify(w))),[r]);assert.equal(residentArtVisits(w,mi).length,1);assert.equal(artistFeedbackCandidate(w,c,mi,hui),null);
+ assert.equal(r.eventId,491);assert.equal(r.at,5250);assert.equal(r.openedAt,5220);assert.equal(r.visitId,467);assert.equal(r.exhibitId,424);assert.equal(e.artFeedback.snapshot.eventId,467);assert.equal(e.dialogue.length,2);assert.equal(artistExhibitView(w).entries[0].feedback[0].eventId,491);assert.equal(artistExhibitView(w).count,0);assert.equal(w.player.coins,30);
+ assert.deepEqual(ruleReply(w,hui,"画展感想").evidenceIds,[491]);assert.deepEqual(ruleReply(w,mi,"艺术交流").evidenceIds,[491]);assert.deepEqual(ruleReply(w,w.npcs.find(n=>n.id==="bai"),"画展感想").evidenceIds,[]);assert.deepEqual(chatMemorySelection(w,hui,"画作反馈").candidates.map(m=>m.eventId),[491]);
+ const wrong=structuredClone(w);wrong.artistFeedback[0].visitId=468;assert.equal(artistFeedbackHistory(wrong).length,0);
+ const wrongLine=structuredClone(w);wrongLine.events.find(e=>e.id===491).dialogue[1].text="伪造";assert.equal(artistFeedbackHistory(wrongLine).length,0);
+ for(let i=159;i<48*12;i++)advanceLife(w,1000+i*7000);assert.equal(w.events.some(e=>e.id===491),false);assert.deepEqual(artistFeedbackHistory(JSON.parse(JSON.stringify(w))),[r]);assert.equal(residentArtVisits(w,mi).length,1);assert.equal(artistFeedbackCandidate(w,c,mi,hui),null);
 });
 test("画展反馈在公共世界共享，玩家私人聊天和个人画展记录不混入",async()=>{
  const {db,call}=cadenceFixture();for(const id of ["owner","guest"])await call("/api/state?world=public",id);
@@ -6575,7 +6575,7 @@ test("画展反馈在公共世界共享，玩家私人聊天和个人画展记�
  await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
  const a=(await call("/api/state?world=public","owner")).j;assert.equal(artistFeedbackHistory(a.world).length,0);
  const stepped=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:a.revision,playerRevision:a.playerRevision});assert.equal(stepped.status,200);
- const b=(await call("/api/state?world=public","guest")).j,v=artistFeedbackHistory(stepped.j.world);assert.equal(v[0].eventId,489);assert.deepEqual(artistFeedbackHistory(b.world),v);assert.equal(artistExhibitView(b.world).count,0);assert.equal(b.model.globalUsed,0);assert.equal(artistFeedbackHistory((await call("/api/state","owner")).j.world).length,0);
+ const b=(await call("/api/state?world=public","guest")).j,v=artistFeedbackHistory(stepped.j.world);assert.equal(v[0].eventId,491);assert.deepEqual(artistFeedbackHistory(b.world),v);assert.equal(artistExhibitView(b.world).count,0);assert.equal(b.model.globalUsed,0);assert.equal(artistFeedbackHistory((await call("/api/state","owner")).j.world).length,0);
 });
 
 test("双旅人星灯棋服务端从合法交替落子重建棋盘，拒绝重复和终局后的落子",()=>{
@@ -6648,7 +6648,7 @@ test("夜铃真实晴夜研读四季星谱，独立于旅人星图且长期保�
  const blank=structuredClone(w),b=blank.npcs.find(n=>n.id==="ye");blank.minute=1260;residentStarTick(blank,false,1230);assert.equal(residentStarNotebook(blank).length,0);
  b.destination="harbor";residentStarTick(blank,true,1230);assert.equal(residentStarNotebook(blank).length,0);b.destination=null;b.action="work";residentStarTick(blank,true,1230);assert.equal(residentStarNotebook(blank).length,0);
  advanceLife(w,1000+25*7000);const first=residentStarNotebook(w)[0],e=w.events.find(e=>e.id===first.eventId);assert.equal(first.id,"spring-bell");assert.equal(first.eventId,124);assert.equal(first.at,1260);assert.equal(e.minutes,30);assert.equal(e.placeId,"observatory");assert.equal(starChartView(w).count,0);assert.deepEqual(ruleReply(w,n,"观星笔记").evidenceIds,[124]);assert.deepEqual(chatMemorySelection(w,n,"观星笔记").candidates.map(m=>m.eventId),[124]);assert.equal(navigationFixture().lifeEventSite(e).placeId,"observatory");
- for(let i=26;i<48*28;i++)advanceLife(w,1000+i*7000);const rows=residentStarNotebook(w);assert.deepEqual(rows.map(r=>r.id),["spring-bell","summer-sail","autumn-leaf","winter-crystal"]);assert.deepEqual(rows.map(r=>r.eventId),[124,1078,2169,3219]);assert.equal(w.events.some(e=>e.id===124),false);assert.equal(starChartView(w).count,0);assert.deepEqual(residentStarNotebook(JSON.parse(JSON.stringify(w))),rows);
+ for(let i=26;i<48*28;i++)advanceLife(w,1000+i*7000);const rows=residentStarNotebook(w);assert.deepEqual(rows.map(r=>r.id),["spring-bell","summer-sail","autumn-leaf","winter-crystal"]);assert.deepEqual(rows.map(r=>r.eventId),[124,1080,2171,3221]);assert.equal(w.events.some(e=>e.id===124),false);assert.equal(starChartView(w).count,0);assert.deepEqual(residentStarNotebook(JSON.parse(JSON.stringify(w))),rows);
  const bad=structuredClone(w),m=bad.npcs.find(n=>n.id==="ye").memory.find(m=>m.eventId===124);m.orientation="mirror";assert.equal(residentStarNotebook(bad).length,3);assert.equal(chatMemorySelection(bad,bad.npcs.find(n=>n.id==="ye"),"观星笔记").candidates.length,3);
 });
 test("夜铃自主星谱共享，个人观星图鉴与私人世界不混入",async()=>{
@@ -6749,4 +6749,44 @@ test("map need projection naturally matches actual meal and company boards over 
   low+=v.length;
  }
  assert.ok(low>0);
+});
+
+
+test("natural library readers record a real published issue after half hour leisure only, not eyewitness",()=>{
+ const w=initialWorld();for(let i=0;i<67;i++)advanceLife(w,1000+i*7000);
+ const bai=w.npcs.find(n=>n.id==="bai"),cheng=w.npcs.find(n=>n.id==="cheng");
+ assert.equal(residentLibraryNews(w,bai),null);assert.equal(residentLibraryNews(w,cheng),null);assert.equal(libraryNewsAt(w,bai),true);
+ const before=libraryNewsBefore(w);assert.ok(before.readers.includes("bai"));assert.ok(before.readers.includes("cheng"));
+ advanceLife(w,1000+67*7000);
+ const a=residentLibraryNews(w,bai),b=residentLibraryNews(w,cheng);assert.ok(a&&b);assert.equal(a.issueId,b.issueId);assert.notEqual(a.fact.eventId,b.fact.eventId);
+ assert.equal(a.at,w.minute);assert.equal(w.events.find(e=>e.id===a.eventId).minutes,30);
+ assert.match(ruleReply(w,bai,"图书馆读报笔记").reply,/不代表我亲眼见过/);assert.deepEqual(ruleReply(w,bai,"图书馆读报笔记").evidenceIds,[a.eventId]);
+ assert.equal(chatMemorySelection(w,bai,"图书馆读报笔记").candidates[0].eventId,a.eventId);
+ assert.equal(residentLibraryNews(w,w.npcs.find(n=>n.id==="post")),null);assert.deepEqual(ruleReply(w,w.npcs.find(n=>n.id==="post"),"图书馆读报笔记").evidenceIds,[]);
+ for(let i=68;i<48*28;i++)advanceLife(w,1000+i*7000);
+ assert.equal(residentLibraryNews(w,bai).eventId,a.eventId);assert.equal(residentLibraryNews(w,cheng).eventId,b.eventId);
+});
+test("library news refuses interrupted, wrong place, wrong issue and wrong length",()=>{
+ const w=initialWorld();for(let i=0;i<67;i++)advanceLife(w,1000+i*7000);
+ const before=libraryNewsBefore(w),at=w.minute,wcopy=structuredClone(w);wcopy.minute+=30;
+ const bai=wcopy.npcs.find(n=>n.id==="bai");bai.destination="cafe";
+ libraryNewsTick(wcopy,before,at);assert.equal(residentLibraryNews(wcopy,bai),null);
+ const wrong=structuredClone(w);wrong.minute+=30;libraryNewsTick(wrong,{...before,issueId:999},at);assert.equal(residentLibraryNews(wrong,wrong.npcs.find(n=>n.id==="bai")),null);
+ const short=structuredClone(w);short.minute+=15;libraryNewsTick(short,before,at);assert.equal(residentLibraryNews(short,short.npcs.find(n=>n.id==="bai")),null);
+});
+
+
+test("library reading evidence is shared between visitors, preserved after log rotation, not private history",async()=>{
+ const {db,call}=cadenceFixture();for(const id of ["owner","guest"])await call("/api/state?world=public",id);
+ const w=initialWorld();for(let i=0;i<67;i++)advanceLife(w,1000+i*7000);
+ delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
+ const a=(await call("/api/state?world=public","owner")).j,reader=x=>x.world.npcs.find(n=>n.id==="bai");
+ assert.equal(residentLibraryNews(a.world,reader(a)),null);
+ const r=await call("/api/action","owner",{type:"ruleStep",world:"public",revision:a.revision,playerRevision:a.playerRevision});assert.equal(r.status,200);
+ const b=(await call("/api/state?world=public","guest")).j,proof=residentLibraryNews(r.j.world,reader(r.j));
+ assert.equal(proof.eventId,221);assert.deepEqual(residentLibraryNews(b.world,reader(b)),proof);
+ const bad=structuredClone(b.world),n=bad.npcs.find(n=>n.id==="bai");n.memory.find(m=>m.eventId===221).libraryNews.fact.eventId=193;
+ assert.equal(residentLibraryNews(bad,n),null);
+ const personal=(await call("/api/state","owner")).j;assert.equal(residentLibraryNews(personal.world,reader(personal)),null);assert.equal(b.model.globalUsed,0);
 });

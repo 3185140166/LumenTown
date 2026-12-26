@@ -206,6 +206,24 @@ function postalBulletinHeadline(w,h){
  const names=h.residentIds.map(id=>w.npcs.find(n=>n.id===id)?.name||"居民"),place=h.placeId?MAP_CONFIG.places[h.placeId].name:"小镇街道";
  return (h.carry?"【上期之后】":"")+(h.kind==="work"?names[0]+"在"+place+"实际完成了"+(h.carry?"":"今日")+"职业活动。":h.kind==="trade"?names[0]+"在"+place+"向"+names[1]+"购买了蜜果面包。":names[0]+"与"+names[1]+"在"+place+"完成了一次真实会话。");
 }
+// A bounded first library reading note per resident; both the actual
+// settled reading and the published report are kept distinct from eyewitness.
+function residentLibraryNews(w,n){
+ if(!["bai","cheng"].includes(n?.id)||!n.memory?.some(m=>m.type==="residentLibraryNews"))return null;
+ const pub=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000,issues=postalBulletinHistory(w);
+ for(const m of (n.memory||[]).slice().reverse()){
+  const f=m.libraryNews,s=m.sourceSnapshot;
+  if(m.type!=="residentLibraryNews"||m.placeId!=="library"||m.readerId!==n.id||!pub(m.eventId)||s?.eventId!==m.eventId||s.at!==m.at||!Number.isSafeInteger(m.at)||m.at>w.minute||m.minutes!==30||!f||!pub(f.issueId)||!pub(f.fact?.eventId)||f.fact.eventId>=f.issueId||f.issueId>=m.eventId||!Number.isSafeInteger(f.issueAt)||f.issueAt>m.at-30||!Number.isSafeInteger(f.fact.at)||f.fact.at>f.issueAt||!Array.isArray(f.fact.residentIds)||!f.fact.residentIds.every(id=>w.npcs.some(x=>x.id===id)))continue;
+  const fact=f.fact,valid=fact.kind==="work"&&fact.residentIds.length===1&&fact.placeId===professionSpec(w.npcs.find(x=>x.id===fact.residentIds[0])).place||fact.kind==="trade"&&fact.residentIds.length===2&&fact.residentIds[0]!==fact.residentIds[1]&&["cafe","bakery"].includes(fact.placeId)||fact.kind==="conversation"&&fact.residentIds.length===2&&fact.residentIds[0]!==fact.residentIds[1]&&(fact.placeId===null||Object.hasOwn(MAP_CONFIG.places,fact.placeId));
+  if(!valid)continue;
+  const issue=issues.find(i=>i.eventId===f.issueId),raw=w.events.find(e=>e.id===m.eventId);
+  if(raw&&(raw.eventType!=="residentLibraryNews"||raw.npcId!==n.id||raw.placeId!=="library"||raw.at!==m.at||raw.libraryNews?.issueId!==f.issueId||raw.libraryNews?.fact?.eventId!==fact.eventId))continue;
+  if(issue){const original=issue.highlights.find(h=>h.eventId===fact.eventId);if(issue.at!==f.issueAt||!original||original.at!==fact.at||original.kind!==fact.kind||original.placeId!==fact.placeId||original.residentIds.join("|")!==fact.residentIds.join("|"))continue}
+  else if(!issues.length||issues.some(i=>i.at<=f.issueAt))continue;
+  return {readerId:n.id,eventId:m.eventId,at:m.at,issueId:f.issueId,issueAt:f.issueAt,fact:{...fact,residentIds:fact.residentIds.slice()}};
+ }
+ return null;
+}
 // Recent reported news is not a personal eyewitness record. The actual
 // conversation receipt and matching retained public issue are both needed.
 function residentBulletinShares(w,n){
