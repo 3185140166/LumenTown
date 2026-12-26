@@ -5440,7 +5440,7 @@ test("seasonal fish already held can be shared across days, respect per-fish cap
  assert.ok(!a.events.some(e=>e.eventType==="fishCaught"));
 });
 
-test("postal bulletin is published only after actual two-stop route and holds verified same-day public facts, not private chat",()=>{
+test("postal bulletin is published only after actual two-stop route and holds verified same-day and since-last-issue public facts, not private chat",()=>{
  const w=initialWorld(),post=w.npcs.find(n=>n.id==="post"),blue=w.npcs.find(n=>n.id==="lan");let last=0,issues=[],events=new Map();
  for(let i=0;i<48*14;i++){
   if(i===60){recordChat(w,blue,{reply:"私聊内容不应见报"},"秘密玩家消息","rule");}
@@ -5449,7 +5449,7 @@ test("postal bulletin is published only after actual two-stop route and holds ve
   if(r&&r.eventId!==issues.at(-1)?.eventId){
    const done=events.get(r.eventId);assert.equal(done.eventType,"professionComplete");assert.equal(done.npcId,"post");assert.deepEqual(done.evidenceIds,r.stops.map(s=>s.eventId));assert.deepEqual(done.postalStops,r.stops.map(s=>s.place));assert.equal(done.at,r.at);
    for(const stop of r.stops){const e=events.get(stop.eventId);assert.equal(e.eventType,"postalStop");assert.equal(e.placeId,stop.place);assert.equal(e.minutes,30);}
-   for(const h of r.highlights){const e=events.get(h.eventId);assert.ok(e);assert.equal(e.at,h.at);assert.equal(Math.floor(h.at/1440),r.day);assert.ok(h.eventId<r.eventId);assert.ok(!JSON.stringify(h).includes("秘密"));assert.ok(!Object.hasOwn(h,"text"));assert.match(postalBulletinHeadline(w,h),/实际完成|购买|真实会话/);}
+   for(const h of r.highlights){const e=events.get(h.eventId);assert.ok(e);assert.equal(e.at,h.at);if(h.carry){const prior=issues.at(-1);assert.equal(prior.day,r.day-1);assert.deepEqual(r.priorIssue,{eventId:prior.eventId,at:prior.at});assert.equal(Math.floor(h.at/1440),r.day-1);assert.ok(h.at>prior.at&&h.eventId>prior.eventId);assert.equal(r.highlights.filter(x=>x.carry).length,1)}else assert.equal(Math.floor(h.at/1440),r.day);assert.ok(h.eventId<r.eventId);assert.ok(!JSON.stringify(h).includes("秘密"));assert.ok(!Object.hasOwn(h,"text"));assert.match(postalBulletinHeadline(w,h),/实际完成|购买|真实会话/);}
    issues.push(r);
   }
  }
@@ -5486,4 +5486,42 @@ test("leisure visuals require an actual active arrival receipt and settled feet,
   delete w.hobbyTrip;assert.notEqual(residentActivityVisual(w,n,v(n))?.kind,"hobby-"+n.id);w.events=[];
  }
  function PLACES_FOR_TEST(id){return ({pond:{x:12,y:16},garden:{x:18,y:15},market:{x:29,y:8},park:{x:6,y:25},harbor:{x:17,y:25},meadow:{x:43,y:31},cafe:{x:19,y:7}})[id]}
+});
+
+test("town bulletin bridges the midnight boundary once with actual retained prior-edition facts and original date",()=>{
+ const w=initialWorld(),post=w.npcs.find(n=>n.id==="post");
+ for(let i=0;i<100;i++)advanceLife(w,1000+i*7000);
+ const missing=structuredClone(w);delete missing.npcs.find(n=>n.id==="post").bulletins;
+ advanceLife(missing,1000+100*7000);assert.equal(postalBulletinHistory(missing)[0].eventId,286);
+ assert.ok(postalBulletinHistory(missing)[0].highlights.every(h=>!h.carry&&Math.floor(h.at/1440)===2));
+ for(let i=100;i<102;i++)advanceLife(w,1000+i*7000);
+ const [r,prior]=postalBulletinHistory(w),carry=r.highlights.find(h=>h.carry),event=w.events.find(e=>e.id===carry.eventId);
+ assert.deepEqual([prior.eventId,prior.at,r.eventId,r.at],[216,2460,286,3510]);
+ assert.deepEqual(r.priorIssue,{eventId:216,at:2460});assert.equal(r.highlights.length,3);
+ assert.deepEqual(carry,{eventId:234,at:2700,kind:"conversation",residentIds:["bai","cheng"],placeId:"library",carry:true});
+ assert.equal(event.at,2700);assert.equal(event.kind,"social");assert.equal(event.location,"library");assert.ok(!prior.highlights.some(h=>h.eventId===234));
+ assert.equal(r.highlights.filter(h=>Math.floor(h.at/1440)===r.day).length,2);
+ assert.match(postalBulletinHeadline(w,carry),/上期之后.*白曦与橙璃.*月影图书馆/);
+ assert.match(ruleReply(w,post,"星灯镇报").reply,/21:00.*上期之后/);
+ assert.deepEqual(postalBulletinHistory(JSON.parse(JSON.stringify(w))),postalBulletinHistory(w));
+ const saved=structuredClone(post.bulletins);
+ for(const alter of [
+  p=>p[0].priorIssue.eventId--,
+  p=>p[0].highlights.find(h=>h.carry).at=2460,
+  p=>p[0].highlights.find(h=>h.carry).eventId=216,
+  p=>p[0].highlights.find(h=>h.carry).at=1400,
+  p=>p[0].highlights.find(h=>h.carry).eventId=1000000001,
+  p=>p.splice(1,1)
+ ]){
+  post.bulletins=structuredClone(saved);alter(post.bulletins);assert.equal(postalBulletinHistory(w)[0].highlights.filter(h=>h.carry).length,0);
+ }
+ post.bulletins=structuredClone(saved);
+ post.bulletins[0].highlights.unshift({...carry,eventId:228,at:2610});assert.equal(postalBulletinHistory(w)[0].highlights.filter(h=>h.carry).length,1);
+ post.bulletins=structuredClone(saved);
+ // The earliest retained issue preserves the original cutoff even after
+ // its preceding issue has rotated out; it does not depend on the event feed.
+ for(let i=102;i<48*9;i++)advanceLife(w,1000+i*7000);
+ const oldest=postalBulletinHistory(w).at(-1);assert.equal(postalBulletinHistory(w).length,7);
+ assert.equal(oldest.eventId,286);assert.deepEqual(oldest.priorIssue,{eventId:216,at:2460});assert.ok(!w.events.some(e=>e.id===234));assert.equal(postalBulletinHistory(w).flatMap(x=>x.highlights).filter(h=>h.eventId===234&&h.carry).length,1);
+ assert.deepEqual(postalBulletinHistory(JSON.parse(JSON.stringify(w))).at(-1),oldest);
 });

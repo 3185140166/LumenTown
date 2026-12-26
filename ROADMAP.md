@@ -328,3 +328,5 @@
 - **v0.157.0 星灯镇报**：参考 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的经历与反思及 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的状态证据，原创小邮实际两站职业完成后发行最近七期、结构化同日三条工作/交易/对话消息，避免私人数据及虚假现场见闻。432项测试、实际浏览器首期自动发行、展开/刷新与居民回忆验收，真实API0次。
 
 - **v0.158.0 居民爱好像素动作**：参考 [AI Town 的活动与移动](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 及 [角色动画定义](https://github.com/a16z-infra/ai-town/blob/main/data/characters.ts)，原创按真实到达凭证和已稳定脚步显示十种业余像素道具，区别职业动作，观察与实况呈现具体爱好。433项测试、28日NPC指标一致；下一轮优先不同的真实居民活动或玩家互动。
+
+- **v0.159.0 镇报跨日见闻**：参考 [AI Town 权威世界历史](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 时间戳记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创上一期的发行截止凭证、跨午夜真实公开事实的单条补录及实际日期，保留其余当天两条和原7期历史。434项测试，28日NPC指标不变，实际浏览器自然发行和刷新，API0次。下一轮优先其他居民行为或互动。

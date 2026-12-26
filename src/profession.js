@@ -124,25 +124,36 @@ function postalBulletinFact(w,e){
 }
 function postalBulletinHistory(w){
  const post=w?.npcs?.find(n=>n.id==="post"),records=[],days=new Set(),pub=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000,validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=w.minute,known=id=>w.npcs.some(n=>n.id===id);
+ const raw=[];
  for(const r of Array.isArray(post?.bulletins)?post.bulletins:[]){
   if(!r||!pub(r.eventId)||!validTime(r.at)||r.day!==Math.floor(r.at/1440)||days.has(r.day)||!Array.isArray(r.stops)||r.stops.length!==2)continue;
   const [a,b]=r.stops;
   const goodStop=s=>s&&POSTAL_STATIONS.includes(s.place)&&pub(s.eventId)&&s.eventId<r.eventId&&validTime(s.at)&&Math.floor(s.at/1440)===r.day&&s.at<=r.at;
   if(!goodStop(a)||!goodStop(b)||a.place===b.place||a.at>=b.at||a.eventId>=b.eventId||b.at!==r.at)continue;
+  days.add(r.day);raw.push(r);
+ }
+ for(const r of raw){
+  const [a,b]=r.stops;
+  const prior=r.priorIssue,previous=raw.find(x=>x.day===r.day-1),oldest=raw.length>=7&&raw.every(x=>x.day>=r.day);
+  const cutoff=prior&&pub(prior.eventId)&&prior.eventId<r.eventId&&validTime(prior.at)&&Math.floor(prior.at/1440)===r.day-1&&
+    (previous?previous.eventId===prior.eventId&&previous.at===prior.at:oldest)?{eventId:prior.eventId,at:prior.at}:null;
+  let carried=false;
   const highlights=[],seen=new Set();
   for(const h of Array.isArray(r.highlights)?r.highlights:[]){
-   if(!h||!pub(h.eventId)||h.eventId>=r.eventId||seen.has(h.eventId)||!validTime(h.at)||Math.floor(h.at/1440)!==r.day||h.at>r.at||!Array.isArray(h.residentIds)||!h.residentIds.every(known))continue;
+   if(!h||!pub(h.eventId)||h.eventId>=r.eventId||seen.has(h.eventId)||!validTime(h.at)||h.at>r.at||!Array.isArray(h.residentIds)||!h.residentIds.every(known))continue;
+   const carry=Math.floor(h.at/1440)===r.day-1&&cutoff&&h.at>cutoff.at&&h.eventId>cutoff.eventId;
+   if(Math.floor(h.at/1440)!==r.day&&(!carry||carried))continue;
    const ids=h.residentIds,place=h.placeId,valid=h.kind==="work"&&ids.length===1&&ids[0]!=="post"&&place===professionSpec(w.npcs.find(n=>n.id===ids[0])).place||h.kind==="trade"&&ids.length===2&&ids[0]!==ids[1]&&["cafe","bakery"].includes(place)||h.kind==="conversation"&&ids.length===2&&ids[0]!==ids[1]&&(place===null||Object.hasOwn(MAP_CONFIG.places,place));
    if(!valid)continue;
-   seen.add(h.eventId);highlights.push({eventId:h.eventId,at:h.at,kind:h.kind,residentIds:ids.slice(),placeId:place});if(highlights.length===3)break;
+   seen.add(h.eventId);if(carry)carried=true;highlights.push({eventId:h.eventId,at:h.at,kind:h.kind,residentIds:ids.slice(),placeId:place,...(carry?{carry:true}:{})});if(highlights.length===3)break;
   }
-  days.add(r.day);records.push({day:r.day,at:r.at,eventId:r.eventId,stops:[a,b].map(s=>({place:s.place,at:s.at,eventId:s.eventId})),highlights});
+  records.push({day:r.day,at:r.at,eventId:r.eventId,stops:[a,b].map(s=>({place:s.place,at:s.at,eventId:s.eventId})),highlights,...(carried?{priorIssue:cutoff}:{})});
  }
  return records.sort((a,b)=>b.day-a.day).slice(0,7);
 }
 function postalBulletinHeadline(w,h){
  const names=h.residentIds.map(id=>w.npcs.find(n=>n.id===id)?.name||"居民"),place=h.placeId?MAP_CONFIG.places[h.placeId].name:"小镇街道";
- return h.kind==="work"?names[0]+"在"+place+"实际完成了今日职业活动。":h.kind==="trade"?names[0]+"在"+place+"向"+names[1]+"购买了蜜果面包。":names[0]+"与"+names[1]+"在"+place+"完成了一次真实会话。";
+ return (h.carry?"【上期之后】":"")+(h.kind==="work"?names[0]+"在"+place+"实际完成了"+(h.carry?"":"今日")+"职业活动。":h.kind==="trade"?names[0]+"在"+place+"向"+names[1]+"购买了蜜果面包。":names[0]+"与"+names[1]+"在"+place+"完成了一次真实会话。");
 }
 function professionSpec(n){return Object.hasOwn(PROFESSIONS,n?.id)?PROFESSIONS[n.id]:PROFESSIONS.custom}
 function professionView(w,n){
