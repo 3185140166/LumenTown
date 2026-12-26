@@ -1140,13 +1140,19 @@ function coastResidentProfile(w,n){
  const history=residentCoastHistory(n);if(n.id!=="ye"&&!history.length)return "";
  return '<section class="profession-card"><div class="row"><b>⚓ 南境潮岸见闻</b><span class="pill">'+history.length+' 条实地记录</span></div>'+(n.id==="ye"?'<small>共享贝壳画完工后，每7日的首个晴天或多云日，10:00–14:00 基础日程改为南境散步。需求与现有行程优先，可能取消。</small>':"")+(history.length?history.map(r=>'<small>✓ '+esc(sites[r.place].name)+' · '+esc(dt(r.at))+' · '+esc(climateAt(r.at).weatherName)+' · 实际停留半小时 #'+r.eventId+'</small>').join(""):'<small>尚无实际见闻；计划不代表抵达。</small>')+'<small>可以问「你去过月影芦苇滩吗？」。</small></section>';
 }
+function residentHistoryButton(w,kind,key,stage,label){
+ const site=residentHistorySite(w,kind,key,stage);if(!site)return "";
+ const locked=busy||playerTraveling()||heldKeys.size>0;
+ const path=eventSiteRoute(w,site)?.path;
+ return '<div class="row"><small>'+esc(label)+' · '+esc(site.name)+' · '+esc(dt(site.at))+' · #'+site.eventId+'<br>'+(path===null||path===undefined?"暂无合法步行路线":path.length?"距历史地标3格范围：步行 "+path.length+" 格":"已在历史地标附近")+'</small><button data-history-kind="'+kind+'" data-history-key="'+esc(key)+'" data-history-stage="'+stage+'" '+(locked?"disabled":"")+' aria-label="定位'+esc(label)+' '+esc(site.subject)+' #'+site.eventId+'">📍 定位</button></div>';
+}
 function workshopRepairHTML(w,n){
  if(!n||n.id!=="shi"&&!Object.hasOwn(WORKSHOP_REPAIRS,n.id))return "";
  const rows=workshopRepairHistory(w),ids=n.id==="shi"?Object.keys(WORKSHOP_REPAIRS):[n.id],finished=rows.filter(r=>ids.includes(r.npcId)&&r.use).length;
  return '<section class="profession-card" aria-label="邻里工具修理簿"><div class="row"><b>🔧 邻里工具修理簿</b><span class="pill">'+finished+'/'+ids.length+' 件已投入使用</span></div><small>砾石实际完成工坊维修后，在自然会话中归还邻居工具；之后邻居完成实际职业工作才记录使用。</small>'+ids.map(id=>{
   const r=rows.find(x=>x.npcId===id),spec=WORKSHOP_REPAIRS[id],person=w.npcs.find(x=>x.id===id);
-  return '<div class="place-resident"><div><b>'+spec.icon+' '+esc(person?.name||id)+' · '+esc(spec.tool)+'</b><small>'+(r?'已交接 · '+esc(dt(r.handoff.at))+' · #'+r.handoff.eventId+'（工坊 #'+r.work.eventId+'）':'尚无真实交接记录')+'</small>'+(r?'<small>'+(r.use?'✓ 实际使用 · '+esc(sites[r.use.placeId].name)+' · '+esc(dt(r.use.at))+' · #'+r.use.eventId:'等待下一次完整职业活动 · 尚未使用')+'</small>':'')+'</div></div>';
- }).join("")+'<small>可问「你还记得工坊修理记录吗？」；不消耗玩家材料、星币或API。</small></section>';
+  return '<div class="diary-fact"><b>'+spec.icon+' '+esc(person?.name||id)+' · '+esc(spec.tool)+'</b>'+(r?residentHistoryButton(w,"repair",id,"work","工坊修理")+residentHistoryButton(w,"repair",id,"handoff","实际交接")+(r.use?residentHistoryButton(w,"repair",id,"use",id==="post"?"邮路完成站":"实际使用"):'<small>等待下一次完整职业活动 · 尚未使用</small>'):'<small>尚无真实交接记录</small>')+'</div>';
+ }).join("")+'<small>点击定位查看历史地标，再主动步行前往；不会改变任务追踪。地点不是当前居民位置。可问「你还记得工坊修理记录吗？」。</small></section>';
 }
 function artistThumbnail(place){
  const a=ARTIST_LANDSCAPES[place],tree='<path d="M7 6h5v2h3v7H4V8h3zM9 15h2v7H9z" fill="'+a.land+'"/><path d="M20 9h5v2h3v8H17v-8h3zM22 19h2v5h-2z" fill="'+a.land+'"/>';
@@ -1156,7 +1162,7 @@ function artistThumbnail(place){
 function artistGalleryHTML(w,n){
  if(n?.id!=="hui")return "";
  const rows=artistGallery(w,n),done=rows.filter(r=>r.painting);
- return '<section class="profession-card" aria-label="绘溪写生画册"><div class="row"><b>🎨 绘溪写生画册</b><span class="pill">'+done.length+'/'+Object.keys(ARTIST_LANDSCAPES).length+' 幅作品</span></div><small>绘溪在晴或多云白天实地休闲半小时才会画草图。之后实际完成画室职业活动，将最早的草图上色成画；每处风景最多一幅。</small>'+ (rows.length?rows.map(r=>'<div class="place-resident" style="align-items:center;gap:10px">'+(r.painting?artistThumbnail(r.place):'<span style="flex:0 0 96px;text-align:center">✎ 草图</span>')+'<div><b>《'+esc(r.title)+'》</b><small>'+esc(sites[r.place].name)+' · '+esc(dt(r.study.at))+' · 写生 #'+r.study.eventId+'</small><small>'+(r.painting?'✓ '+esc(dt(r.painting.at))+' 画作 #'+r.painting.eventId+'（画室工作 #'+r.painting.workEventId+'）':'待完成下一次画室工作 · 尚未展出')+'</small></div></div>').join(""):'<small>尚无实际写生，等待她自然散步或建议东境出游。</small>')+'<small>彩云画室也可查看；可问绘溪「你的写生画册有哪些作品？」。画面是原创像素示意。</small></section>';
+ return '<section class="profession-card" aria-label="绘溪写生画册"><div class="row"><b>🎨 绘溪写生画册</b><span class="pill">'+done.length+'/'+Object.keys(ARTIST_LANDSCAPES).length+' 幅作品</span></div><small>绘溪在晴或多云白天实地休闲半小时才会画草图。之后实际完成画室职业活动，将最早的草图上色成画；每处风景最多一幅。</small>'+ (rows.length?rows.map(r=>'<div class="place-resident" style="align-items:center;gap:10px">'+(r.painting?artistThumbnail(r.place):'<span style="flex:0 0 96px;text-align:center">✎ 草图</span>')+'<div><b>《'+esc(r.title)+'》</b><small>'+esc(sites[r.place].name)+' · '+esc(dt(r.study.at))+' · 写生 #'+r.study.eventId+'</small><small>'+(r.painting?'✓ '+esc(dt(r.painting.at))+' 画作 #'+r.painting.eventId+'（画室工作 #'+r.painting.workEventId+'）':'待完成下一次画室工作 · 尚未展出')+'</small>'+residentHistoryButton(w,"art",r.place,"study","真实写生")+(r.painting?residentHistoryButton(w,"art",r.place,"painting","画作完成"):"")+'</div></div>').join(""):'<small>尚无实际写生，等待她自然散步或建议东境出游。</small>')+'<small>彩云画室也可查看；可问绘溪「你的写生画册有哪些作品？」。画面是原创像素示意；历史写生和画作独立于工具修理簿，不代表画架导致画作完成。</small></section>';
 }
 function forestResidentProfile(w,n){
  const options=forestInviteChoices(w,n),history=residentForestHistory(n);if(!options.length&&!history.length)return "";
@@ -1389,6 +1395,13 @@ document.querySelectorAll("[data-forest-invite]").forEach(b=>b.onclick=()=>act("
 document.querySelectorAll("[data-guide-observe]").forEach(b=>b.onclick=()=>observeResident(b.dataset.guideObserve));
 document.querySelectorAll("[data-postal-follow]").forEach(b=>b.onclick=()=>{observeResident("post");$("residentLocate").value="post";revealMapForMove()});
 document.querySelectorAll("[data-chronicle-locate]").forEach(b=>b.onclick=()=>locateChronicleEvent(Number(b.dataset.chronicleLocate)));
+document.querySelectorAll("[data-history-kind]").forEach(b=>b.onclick=()=>{
+ if(!W||busy||playerTraveling()||heldKeys.size)return;
+ const site=residentHistorySite(W,b.dataset.historyKind,b.dataset.historyKey,b.dataset.historyStage);
+ if(!site){show("没有可核实的历史地点。");return}
+ eventPin=site;eventPinKey="";eventPinRoute=null;setView("overview");updateEventLocationHUD();revealMapForMove();
+});
+
 document.querySelectorAll("[data-guide-service]").forEach(b=>b.onclick=()=>{const t=b.dataset.guideService;if(t==="chronicle"){if(guidePlace!=="library")openPlaceGuide("library");document.querySelector("#libraryChronicle")?.scrollIntoView({block:"nearest"});return}if(t==="teaRecipe"||t==="soupRecipe"||t==="mintRecipe"){setTab("bag");document.querySelector(t==="teaRecipe"?'[data-recipe-card="starberryTea"]':t==="mintRecipe"?'[data-recipe-card="pineMintTea"]':'[data-recipe-card="riverSoup"]')?.scrollIntoView({block:"nearest"})}else setTab(t)});
 if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:sites.plaza.x,y:sites.plaza.y})};
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
@@ -2005,9 +2018,9 @@ function updateEventLocationHUD(){
  const panel=$("eventMapFocus"),pin=eventPin;
  panel.hidden=!W||!pin;if(!W||!pin){$("eventMapPin").hidden=true;return}
  const route=currentEventRoute(),walking=playerTraveling(),retained=W.events.some(e=>e.id===pin.eventId);
- const title="📍 历史事件 #"+pin.eventId+" · "+pin.name+" · "+dt(pin.at);
+ const title="📍 历史事件 #"+pin.eventId+" · "+pin.name+" · "+dt(pin.at)+(pin.subject?" · "+pin.subject:"");
  if($("eventMapTitle").textContent!==title)$("eventMapTitle").textContent=title;
- const text=pin.precision+" ("+pin.x+", "+pin.y+")"+(pin.step?" · 实际第 "+pin.step+" 步":"")+" · "+(walking?"旅行者正在行走":!route?"暂无合法路线":route.path.length?"步行 "+route.path.length+" 格 · 蓝色路线预览":"已在历史地点")+(retained?"":" · 日志已轮转，本次定位仍保留")+"。不是NPC当前所在位置。";
+ const text=pin.precision+" ("+pin.x+", "+pin.y+")"+(pin.step?" · 实际第 "+pin.step+" 步":"")+" · "+(walking?"旅行者正在行走":!route?"暂无合法路线":route.path.length?"步行 "+route.path.length+" 格 · 蓝色路线预览":pin.radius===3?"已在历史地标3个可通行格内":"已在历史地点")+(retained?"":pin.historicalSource?" · 日志已轮转，依据"+pin.historicalSource+"保留":" · 日志已轮转，本次定位仍保留")+"。不是NPC当前所在位置。"+(pin.historicalSource?" 关闭历史定位后可恢复原任务路线。":"");
  if($("eventMapStatus").textContent!==text)$("eventMapStatus").textContent=text;
  $("eventMapGo").disabled=busy||walking||heldKeys.size>0||!route?.path.length;
 }

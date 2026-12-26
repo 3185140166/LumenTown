@@ -292,7 +292,9 @@ function lifeEventSite(e){
 }
 function eventSiteRoute(w,site){
  if(!site||!mapPassable(site.x,site.y))return null;
- const path=mapRoute(w?.player,site);return path===null?null:{path,destination:{x:site.x,y:site.y}};
+ const historical=site.radius===3&&["修理簿","写生画册"].includes(site.historicalSource);
+ const path=historical?mapLegalRadiusRoute(w?.player,site,3):mapRoute(w?.player,site);
+ return path===null?null:{path,destination:historical?(path.at(-1)||{x:w.player.x,y:w.player.y}):{x:site.x,y:site.y}};
 }
 
 // Labels describe accepted intent, not model reasoning or actual movement mechanics.

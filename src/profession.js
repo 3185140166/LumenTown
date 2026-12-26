@@ -351,6 +351,30 @@ function artistGallery(w,n){
  }
  return rows;
 }
+// Durable, validated NPC records can locate historical landmarks even
+// after the public event feed rotates. They are not current actor positions.
+function residentHistorySite(w,kind,key,stage){
+ let receipt,placeId,precision,source,label;
+ if(kind==="repair"){
+  const r=workshopRepairHistory(w).find(r=>r.npcId===key);if(!r)return null;
+  source="修理簿";label=WORKSHOP_REPAIRS[key].tool;
+  if(stage==="work"){receipt=r.work;placeId="workshop";precision="实际工坊修理 · 历史地标中心";}
+  else if(stage==="handoff"){receipt=r.handoff;placeId=r.handoff.placeId;precision="实际交接 · 会话记录地标中心";}
+  else if(stage==="use"&&r.use){receipt=r.use;placeId=r.use.placeId;precision=key==="post"?"邮路完成站 · 并非唯一使用地点":"首次实际职业使用 · 历史地标中心";}
+  else return null;
+ }else if(kind==="art"){
+  const r=w&&artistGallery(w,w.npcs?.find(n=>n.id==="hui")).find(r=>r.place===key);if(!r)return null;
+  source="写生画册";label=r.title;
+  if(stage==="study"){receipt=r.study;placeId=r.place;precision="实际写生 · 历史地标中心";}
+  else if(stage==="painting"&&r.painting){receipt=r.painting;placeId="atelier";precision="独立画作完成 · 历史地标中心";}
+  else return null;
+  const e=w.events?.find(e=>e.id===receipt.eventId);
+  if(e&&(e.npcId!=="hui"||e.at!==receipt.at||(stage==="study"?e.eventType!=="artistStudy"||e.placeId!==key||e.minutes!==30:e.eventType!=="artistPainting"||e.placeId!=="atelier"||e.landscapePlace!==key||e.evidenceIds?.[0]!==r.study.eventId||e.evidenceIds?.[1]!==r.painting.workEventId)))return null;
+ }else return null;
+ const p=Object.hasOwn(MAP_CONFIG.places,placeId)?MAP_CONFIG.places[placeId]:null;
+ if(!p||!mapPassable(p.x,p.y)||!Number.isSafeInteger(receipt?.eventId)||receipt.eventId<=0||receipt.eventId>=1000000000||!Number.isSafeInteger(receipt.at)||receipt.at<0||receipt.at>w.minute)return null;
+ return {eventId:receipt.eventId,at:receipt.at,x:p.x,y:p.y,placeId,name:p.name,precision,historicalSource:source,subject:label,radius:3};
+}
 function hobbySpec(n){return Object.hasOwn(HOBBIES,n?.id)?HOBBIES[n.id]:null}
 function hobbyView(w,n){
  const spec=hobbySpec(n);if(!spec)return null;

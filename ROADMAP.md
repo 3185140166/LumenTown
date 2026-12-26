@@ -368,3 +368,5 @@
 - **v0.177.0 砾石的邻里工具修理**：参考 [Generative Agents 的事件关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [OpenTTD 服务维护条件](https://github.com/OpenTTD/OpenTTD/blob/master/src/train_cmd.cpp)，原创角色职业工具修理→实际自然对话交接→后续完整工作使用，三条有限记录，不影响原行为、经济或玩家存档。471项测试，28日原事件/会话指标一致，三个交接与三个用途记录；真实隔离浏览器完成第一条流程并查阅记录、规则回忆、刷新。API0次。下一轮优先可玩生活或联机协作。
 
 - **v0.178.0 星光邮局旅人包裹**：参考 [Luanti Mail](https://github.com/mt-mods/mail) 的独立游戏收件箱与 [Colyseus](https://github.com/colyseus/colyseus) 的服务端权威状态，原创可寄实物池、邮局代保管、明确在线收件人、实地签收/拒收/取回、两方私人投影及D1原子CAS；不新增数据库表、不影响旧存档或API。473项测试，双模拟浏览器真实购买→步行寄送→另一旅人实地领取→刷新、数量守恒及私人隔离。API0次。下一轮优先新探索或多人合作。
+
+- **v0.179.0 居民历史足迹探索**：参考 [AI Town 的权威移动输入和模拟证据](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Luanti 的每玩家坐标HUD](https://github.com/ergolyam/luanti-coord_hud)，原创持久修理/画册记录映射实际历史地标、3个合法格最短路线、独立地图标记与明确步行操作，不覆写任务追踪、不伪造NPC当前坐标或奖励。475项测试、28日原指标一致，旧日志轮转后的浏览器两段实际步行、独立艺术记录、邮路终站及刷新验收，API0次。下一轮优先不同玩家活动或世界体验。
