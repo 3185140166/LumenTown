@@ -1082,6 +1082,7 @@ function chronicleSite(w,eventId){
 }
 function isChronicleQuery(q){return /月影镇志|小镇镇志|图书馆.{0,8}镇志|镇志/.test(q)}
 function chronicleContext(w,n,q){
+ if(n.id==="xi"&&/码头试钓|试钓放流|放流鲈鱼/.test(q)){const v=harborSamplingView(w);return {kind:"harborSampling",opened:v.opened,active:v.active,completed:v.history,note:"真实完成的试钓与放流以完成事件为准，进行中不是收获，也不产生玩家鱼获。"};}
  if(n.id==="qing"&&/农事实习|农事手册|农事证书/.test(q)){
   const v=farmStudyView(w);return {kind:"privateFarmStudy",count:v.count,certificate:v.certificate,records:v.records,note:"私人手册仅以服务端真实播种、浇水、收获证据为准。证书只有当面核验后才签发；未签发不声称已领取。不是青禾亲眼观察种植过程。"};
  }

@@ -432,3 +432,6 @@
 
 
 - **v0.209.0 移动居民提前会合**：参考 [AI Town 的引擎移动到实际目的地](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [HelloStardew 读取居民当前行程](https://github.com/HeptaneL/helloStardew)，原创当前坐标与已承诺行程终点分离、锁定选择、等待与真实抵达区分、改道后旧路线失效且不自动追逐。537项测试，实际浏览器从集市等候到目标改道、再走画室与世界切换，API0。下一轮优先新增不同居民生活或合作玩法。
+
+
+- **v0.210.0 汐舟自主码头试钓**：参考 [Starfield Pastoral 的天气钓鱼及独立居民日程](https://github.com/ChangQingElysium/Starfield-Pastoral) 和 [AI Town 的稳定引擎节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创匿名观察牌、真实职业完成后连续停驻60分钟的抛竿放流、事件证据和像素鱼竿。540项测试、28日原活动完全一致（开放后7抛竿/3放流/4中断）、实际浏览器工作至放流、聊天与刷新验证，API0。下一轮可做不同居民活动或让旅人在真实试钓时留下独立观察笔记。

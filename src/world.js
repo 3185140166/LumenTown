@@ -2521,6 +2521,33 @@ function coastRestingPlace(w,n){
  const place=n?.location,p=PLACES[place];
  return coastLeisurePlace(place)&&p&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&n.x===p.x&&n.y===p.y&&!w.conversation?.participants.some(x=>x.id===n.id)?place:null;
 }
+function harborSamplingOpenAction(w,data,shared=w){
+ if(data.operation!=="open")throw Error("未知码头观察操作。");
+ if(harborSamplingOpen(shared))throw Error("码头试钓观察牌已开放。");
+ if(!w.player||(mapRoute(w.player,FISHING.harbor)?.length??Infinity)>3)throw Error("请沿合法路线走到月湾码头3格内。");
+ shared.harborSamplingOpenedAt=shared.minute;
+ return "已开放码头试钓观察牌。汐舟将在适合的上午自行试钓，不会改变他的日程。";
+}
+function harborSamplingTick(w,before,previousMinute){
+ if(!harborSamplingOpen(w)||w.minute-previousMinute!==30)return;
+ const n=w.npcs.find(a=>a.id==="xi"),eligible=harborSamplingEligible(w,n),r=w.harborSampling,day=Math.floor(w.minute/1440);
+ if(r){
+  if(!before||!eligible||r.lastAt!==previousMinute||r.workEventId!==professionView(w,n).eventId){
+   delete w.harborSampling;const e=event(w,"hobby","汐舟中断了码头试钓，未收获或放流鱼类。");Object.assign(e,{eventType:"residentHarborSamplingCancelled",npcId:"xi",placeId:"harbor",evidenceIds:[r.castEventId]});return;
+  }
+  if(w.minute-r.startedAt===60){
+   const e=event(w,"hobby","汐舟在月湾码头实际持续试钓60分钟，观察一条月湾鲈鱼后将其放回水中。");
+   Object.assign(e,{eventType:"residentHarborSampled",npcId:"xi",placeId:"harbor",itemId:"moonbass",minutes:60,evidenceIds:[r.castEventId,r.workEventId]});
+   w.harborSamples=[{castEventId:r.castEventId,eventId:e.id,workEventId:r.workEventId,startedAt:r.startedAt,at:e.at},...harborSamplingHistory(w)].slice(0,4);delete w.harborSampling;remember(n,e);return;
+  }
+  r.lastAt=w.minute;return;
+ }
+ const latest=harborSamplingHistory(w)[0];
+ if(!eligible||w.minute%1440>660||w.harborSamplingLastDay===day||latest&&day-Math.floor(latest.at/1440)<7)return;
+ const workEventId=professionView(w,n).eventId,e=event(w,"hobby","汐舟完成今日码头工作后，开始自主试钓月湾鲈鱼，准备观察后放流。");
+ Object.assign(e,{eventType:"residentHarborSamplingCast",npcId:"xi",placeId:"harbor",itemId:"moonbass",evidenceIds:[workEventId]});
+ w.harborSampling={castEventId:e.id,workEventId,startedAt:w.minute,lastAt:w.minute};w.harborSamplingLastDay=day;
+}
 function residentCoastTick(w,before,previousMinute){
  if(w.minute-previousMinute!==30||!coastLeisureWeather(previousMinute)||!coastLeisureWeather(w.minute)||Math.floor(previousMinute/1440)!==Math.floor(w.minute/1440))return;
  const day=Math.floor(w.minute/1440);
@@ -2678,11 +2705,11 @@ function trackResidentNightRest(w,before,previousMinute){
   n.nightRestRecords=[...rows.filter(r=>r.day!==day),next].sort((a,b)=>a.day-b.day).slice(-(NIGHT_REST_KEEP+1));
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),newsBefore=libraryNewsBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),newsBefore=libraryNewsBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -2870,6 +2897,12 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/码头试钓|试钓放流|放流鲈鱼/.test(q)){
+  if(n.id!=="xi")return {reply:"码头试钓由汐舟自行进行，请问他本人。",evidenceIds:[]};
+  const v=harborSamplingView(w),last=v.history[0];
+  return last?{reply:clockDisplay(last.at)+"，我在月湾码头实际试钓60分钟，观察到一条月湾鲈鱼并将它放回水中。",evidenceIds:[last.eventId]}:v.active?{reply:"我正在月湾码头试钓，鱼线还没有收起，不能算作完成。",evidenceIds:[]}:{reply:"我还没有完成过码头试钓放流记录。观察牌开放后，我会在适合的上午完成工作再试钓。",evidenceIds:[]};
+ }
+
  if(/农事实习|农事手册|农事证书/.test(q)){
   if(n.id!=="qing")return {reply:"农事实习手册由果园的青禾核验，请找她查看你的私人记录。",evidenceIds:[]};
   const v=farmStudyView(w);return v.done?{reply:"我已核对你亲手浇水收获的日光萝卜和星莓，签发了星灯农事实习证书。恭喜你！",evidenceIds:[v.certificate.eventId,...v.certificate.evidenceIds]}:{reply:"你的农事实习已记录 "+v.count+"/2 种必修作物。亲手播种、浇水、成熟后收获日光萝卜和星莓，再来找我核验。",evidenceIds:v.records.filter(r=>FARM_STUDY_REQUIRED.includes(r.itemId)).map(r=>r.harvestEventId)};

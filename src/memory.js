@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentLibraryNews:1,valleySketch:1,farmStudy:1};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentLibraryNews:1,valleySketch:1,farmStudy:1,harborSampling:4};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -24,6 +24,7 @@ function memoryTier(m){
  if(m?.type==="residentStarObserved"&&m.placeId==="observatory"&&STAR_CHARTS.some(s=>s.id===m.chartId)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "residentStarObserved";
  if(m?.type==="residentArtViewed"&&m.placeId==="market"&&Object.hasOwn(ARTIST_LANDSCAPES,m.landscapePlace)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "residentArtViewed";
  if(m?.type==="artistExhibited"&&m.placeId==="market"&&Object.hasOwn(ARTIST_LANDSCAPES,m.landscapePlace)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "artistExhibited";
+ if(m?.type==="harborSampling"&&m.sourceSnapshot?.eventId===m.eventId&&m.placeId==="harbor")return "harborSampling";
  if(m?.type==="farmStudy"&&m.sourceSnapshot?.eventId===m.eventId)return "farmStudy";
  if(m?.type==="fishTour"&&m.sourceSnapshot?.eventId===m.eventId)return "fishTour";
  if(m?.type==="tideLesson"&&m.sourceSnapshot?.eventId===m.eventId)return "tideLesson";
@@ -77,6 +78,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
  }else if(e.eventType==="courierDelivered"&&COURIER_LETTERS.some(l=>l.id===e.courierId&&l.npc===n.id)){
   Object.assign(m,{type:"courier",courierId:e.courierId,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,1)});
+ }else if(e.eventType==="residentHarborSampled"&&n.id==="xi"){
+  Object.assign(m,{type:"harborSampling",placeId:"harbor",itemId:"moonbass",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,2)});
  }else if(e.eventType==="farmStudyCertified"&&n.id==="qing"){
   Object.assign(m,{type:"farmStudy",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,2)});
  }else if(e.eventType==="fishTourCompleted"&&n.id==="xi"){
@@ -215,6 +218,7 @@ function memorySearchText(m){
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
  const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),trail=isTrailSightQuery(q),memories=retainMemory(n.memory||[]);
+ if(/码头试钓|试钓放流|放流鲈鱼/.test(q))return n.id==="xi"?memories.filter(m=>m.type==="harborSampling"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8)):[];
  if(/农事实习|农事手册|农事证书/.test(q))return n.id==="qing"?memories.filter(m=>m.type==="farmStudy"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1).slice(0,bound(limit,0,8)):[];
  if(/看过.*画|观画经历|居民观画|画廊访客/.test(q))return memories.filter(m=>m.type==="residentArtViewed"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(/集市画展|集市画廊|现场观画|展画纪念/.test(q))return n.id==="hui"?memories.filter(m=>m.type==="artistExhibited"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8)):[];

@@ -294,12 +294,31 @@ function professionWitnessView(w){
  });
  return {records,count:records.length,total:WITNESS_IDS.length,entries,review:professionReportView(w,records)};
 }
+// Anonymous harbor observation board. Sampling is a resident's own
+// post-work activity, not a player's fishing line or a new resource supply.
+function harborSamplingOpen(w){return Number.isSafeInteger(w?.harborSamplingOpenedAt)&&w.harborSamplingOpenedAt>=0&&w.harborSamplingOpenedAt<=w.minute}
+function harborSamplingEligible(w,n=w.npcs?.find(a=>a.id==="xi")){
+ const minute=w.minute%1440;
+ return harborSamplingOpen(w)&&n?.id==="xi"&&minute>=540&&minute<=720&&["clear","cloud"].includes(climateAt(w.minute).weather)&&professionAt(n,professionSpec(n))&&professionView(w,n).complete&&!n.recovery&&!w.conversation?.participants?.some(a=>a.id===n.id)&&n.energy>=40&&residentSatiety(n)>=35;
+}
+function harborSamplingHistory(w){
+ return (Array.isArray(w?.harborSamples)?w.harborSamples:[]).filter(r=>Number.isSafeInteger(r?.castEventId)&&Number.isSafeInteger(r?.eventId)&&r.castEventId>0&&r.eventId>r.castEventId&&Number.isSafeInteger(r.startedAt)&&Number.isSafeInteger(r.at)&&r.at===r.startedAt+60&&r.at<=w.minute&&Number.isSafeInteger(r.workEventId)&&r.workEventId>0&&r.workEventId<r.castEventId).slice(0,4);
+}
+function harborSamplingActive(w,n=w.npcs?.find(a=>a.id==="xi")){
+ const r=w?.harborSampling;
+ return r&&harborSamplingEligible(w,n)&&Number.isSafeInteger(r.startedAt)&&Number.isSafeInteger(r.castEventId)&&r.castEventId>0&&r.workEventId===professionView(w,n).eventId&&r.lastAt===w.minute&&[0,30].includes(w.minute-r.startedAt)?r:null;
+}
+function harborSamplingView(w){
+ const active=harborSamplingActive(w),history=harborSamplingHistory(w);
+ return {opened:harborSamplingOpen(w),active,history,near:!!w.player&&(mapRoute(w.player,FISHING.harbor)?.length??Infinity)<=3};
+}
 // Cosmetic state comes from the actual station and the rendered feet,
 // not a model's goal string or a planned destination. No rewards/clock changes.
 function residentActivityVisual(w,n,visual,tile=32){
  if(!n||!w?.npcs?.some(r=>r.id===n.id)||!visual||visual.pose?.moving||n.destination||n.recovery||
    w.conversation?.participants?.some(p=>p.id===n.id)||!Number.isFinite(visual.x)||!Number.isFinite(visual.y)||
    Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1)return null;
+ if(n.id==="xi"&&harborSamplingActive(w,n))return {kind:"harbor-sampling",label:"码头试钓 · 观察后放流",icon:"🎣",professional:true};
  const spec=professionSpec(n),atJob=n.id==="post"?!!postalStationAt(n):professionAt(n,spec);
  if(atJob)return {kind:Object.hasOwn(PROFESSIONS,n.id)?n.id:"custom",label:spec.label,icon:spec.icon,professional:true};
  const p=MAP_CONFIG.places[n.location],h=w.hobbyTrip,leisure=hobbySpec(n);
