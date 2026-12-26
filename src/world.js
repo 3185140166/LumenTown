@@ -555,7 +555,23 @@ function libraryTrailAction(w,data){
  return "完成《"+b.title+"》阅读护照 · "+(v.count+1)+"/"+v.total+(v.count+1===v.total?" · 月影读旅人！":"。");
 }
 function professionWitnessAction(w,data){
- const v=professionWitnessView(w),entry=v.entries.find(r=>r.id===data.npc);
+ const v=professionWitnessView(w);
+ if(data.operation==="review"){
+  const r=v.review;
+  if(r.record)throw Error("职业访学纪念已完成。");
+  if(!r.ready)throw Error("请先收录三位不同居民的实际职业见闻。");
+  if(!Array.isArray(data.witnessIds)||data.witnessIds.length!==3||data.witnessIds.some((id,i)=>id!==r.ids[i]))throw Error("职业见闻凭证已变化，请重新同步。");
+  if(!r.canReview)throw Error("等橙璃实际抵达空闲活动地点，并走到她3个可通行格内。");
+  const n=w.npcs.find(n=>n.id==="cheng"),before=n.relationships.player||0;changeRelationship(n,"player",4);const gain=n.relationships.player-before;
+  const e=event(w,"explore","橙璃与旅行者整理了三份真实职业见闻，完成星灯职业访学纪念。");
+  Object.assign(e,{eventType:"professionReport",npcId:n.id,placeId:n.location,evidenceIds:r.ids.slice(),affinityGained:gain});
+  w.player.professionReport={eventId:e.id,at:w.minute,placeId:n.location,witnessIds:r.ids.slice(),gain};
+  const question="我记录了三位居民的职业见闻，能一起整理访学报告吗？",reply=professionReportReply(r);
+  remember(n,e,"我与旅行者完成星灯职业访学纪念。"+reply);n.chat.push({at:w.minute,from:"player",text:question},{at:w.minute,from:n.id,text:reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+  return "橙璃：访学报告已完成！职业访学者纪念 · 好感 +"+gain+"。";
+ }
+ if(data.operation!==undefined&&data.operation!=="observe")throw Error("未知职业见闻操作。");
+ const entry=v.entries.find(r=>r.id===data.npc);
  if(!entry)throw Error("未知职业观察对象。");
  if(entry.record)throw Error("这位居民的职业见闻已收录。");
  if(!entry.active)throw Error("居民尚未在真实职业工位活动，请等合适时机。");
@@ -2456,6 +2472,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/职业访学|访学报告/.test(q)){
+  if(n.id!=="cheng")return {reply:"橙璃会和旅人整理真实职业见闻，可以去找她。",evidenceIds:[]};
+  const v=professionReportView(w);
+  return {reply:v.record?"记得！"+clockDisplay(v.record.at)+"，我们在"+PLACES[v.record.placeId].name+"完成了职业访学。"+professionReportReply(v):"先亲自收录三位不同居民的真实职业见闻，再等我空闲时来一起整理吧。",evidenceIds:v.record?[v.record.eventId]:[]};
+ }
  if(/阅读交流|一起聊过.*书/.test(q)){
   if(n.id!=="bai")return {reply:"白曦在月影图书馆负责阅读交流，可以去找她。",evidenceIds:[]};
   const books=libraryTrailView(w).books.filter(b=>b.discussion);

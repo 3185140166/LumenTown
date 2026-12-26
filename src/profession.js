@@ -181,6 +181,22 @@ function professionWitnessHistory(w){
  }
  return records;
 }
+// Cheng's personal field-study discussion needs three different witnessed
+// careers, not predicted work or job completion. No shared schedule changes.
+function professionReportView(w,records=professionWitnessHistory(w)){
+ const seen=new Set(),proofs=records.slice().sort((a,b)=>a.eventId-b.eventId).filter(r=>{if(seen.has(r.eventId))return false;seen.add(r.eventId);return true}).slice(0,3);
+ const raw=w?.player?.professionReport,n=w?.npcs?.find(n=>n.id==="cheng"),place=n&&MAP_CONFIG.places[n.location];
+ const ready=proofs.length===3,ids=proofs.map(r=>r.eventId);
+ const record=ready&&raw&&Number.isSafeInteger(raw.eventId)&&raw.eventId>Math.max(...ids)&&Number.isSafeInteger(raw.at)&&raw.at>=Math.max(...proofs.map(r=>r.at))&&raw.at<=w.minute&&
+  Array.isArray(raw.witnessIds)&&raw.witnessIds.length===3&&raw.witnessIds.every((id,i)=>id===ids[i])&&Object.hasOwn(MAP_CONFIG.places,raw.placeId)&&Number.isSafeInteger(raw.gain)&&raw.gain>=0&&raw.gain<=4?{eventId:raw.eventId,at:raw.at,placeId:raw.placeId,witnessIds:ids,gain:raw.gain}:null;
+ const available=!!n&&!!place&&n.x===place.x&&n.y===place.y&&!n.destination&&!n.recovery&&["socialize","wander","read"].includes(n.action)&&!professionAt(n,professionSpec(n))&&!w.conversation?.participants?.some(p=>p.id===n.id);
+ const near=available&&(mapRoute(w.player,n)?.length??Infinity)<=3;
+ const notes=proofs.map(r=>({npcId:r.npcId,name:CHRONICLE_RESIDENTS[r.npcId],label:PROFESSIONS[r.npcId].label,place:MAP_CONFIG.places[r.placeId].name,at:r.at,eventId:r.eventId}));
+ return {ready,record,available,near,canReview:ready&&!record&&near,notes,ids,count:proofs.length,total:3};
+}
+function professionReportReply(v){
+ return "这三份实地见闻很有价值："+v.notes.map(r=>r.name+"在"+r.place+"的「"+r.label+"」").join("、")+"。看到居民实际工作，和推测他们完成了工作，是两回事。把这些观察连在一起，就能理解小镇如何运转。";
+}
 function professionWitnessView(w){
  const records=professionWitnessHistory(w),byId=new Map(records.map(r=>[r.npcId,r]));
  const entries=WITNESS_IDS.map(id=>{
@@ -189,7 +205,7 @@ function professionWitnessView(w){
   const active=!!placeId,point=active?MAP_CONFIG.places[placeId]:null,near=!!point&&landmarkNear(w?.player,placeId);
   return {id,name:n?.name||CHRONICLE_RESIDENTS[id],label:id==="post"?"邮路与信件":spec.label,icon:spec.icon,record,active,near,placeId:point?placeId:null,minutes:n?professionView(w,n).minutes:0};
  });
- return {records,count:records.length,total:WITNESS_IDS.length,entries};
+ return {records,count:records.length,total:WITNESS_IDS.length,entries,review:professionReportView(w,records)};
 }
 // Cosmetic state comes from the actual station and the rendered feet,
 // not a model's goal string or a planned destination. No rewards/clock changes.
