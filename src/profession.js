@@ -106,6 +106,44 @@ function postalRouteView(w,n){
  if(stops.length===2&&!completed)stops.pop();
  return {day,stops,count:stops.length,target:2};
 }
+// A town newspaper reports engine facts available to the whole town, not
+// private chat, a resident's unexecuted plan, or a first-person eyewitness claim.
+function postalBulletinFact(w,e){
+ const byId=id=>w.npcs?.find(n=>n.id===id),validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ if(!e||!validId(e.id)||!Number.isSafeInteger(e.at)||e.at<0||e.at>w.minute)return null;
+ const base={eventId:e.id,at:e.at};
+ if(e.eventType==="professionComplete"&&e.npcId!=="post"&&byId(e.npcId)&&e.minutes===60&&e.professionDay===Math.floor(e.at/1440)&&e.placeId===professionSpec(byId(e.npcId)).place)
+  return {...base,kind:"work",residentIds:[e.npcId],placeId:e.placeId};
+ if(e.eventType==="npcTrade"&&byId(e.buyerId)&&byId(e.sellerId)&&e.buyerId!==e.sellerId&&e.itemId==="honeyBread"&&e.price===NPC_BREAD_PRICE&&["cafe","bakery"].includes(e.placeId))
+  return {...base,kind:"trade",residentIds:[e.buyerId,e.sellerId],placeId:e.placeId};
+ if(e.kind==="social"&&typeof e.sessionId==="string"&&Array.isArray(e.dialogue)&&e.dialogue.length>=2){
+  const ids=[...new Set(e.dialogue.map(l=>l.id))];
+  if(ids.length===2&&ids.every(id=>byId(id))&&e.sessionId.endsWith("-"+ids.slice().sort().join("|"))&&(e.location===null||Object.hasOwn(MAP_CONFIG.places,e.location)))return {...base,kind:"conversation",residentIds:ids,placeId:e.location};
+ }
+ return null;
+}
+function postalBulletinHistory(w){
+ const post=w?.npcs?.find(n=>n.id==="post"),records=[],days=new Set(),pub=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000,validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=w.minute,known=id=>w.npcs.some(n=>n.id===id);
+ for(const r of Array.isArray(post?.bulletins)?post.bulletins:[]){
+  if(!r||!pub(r.eventId)||!validTime(r.at)||r.day!==Math.floor(r.at/1440)||days.has(r.day)||!Array.isArray(r.stops)||r.stops.length!==2)continue;
+  const [a,b]=r.stops;
+  const goodStop=s=>s&&POSTAL_STATIONS.includes(s.place)&&pub(s.eventId)&&s.eventId<r.eventId&&validTime(s.at)&&Math.floor(s.at/1440)===r.day&&s.at<=r.at;
+  if(!goodStop(a)||!goodStop(b)||a.place===b.place||a.at>=b.at||a.eventId>=b.eventId||b.at!==r.at)continue;
+  const highlights=[],seen=new Set();
+  for(const h of Array.isArray(r.highlights)?r.highlights:[]){
+   if(!h||!pub(h.eventId)||h.eventId>=r.eventId||seen.has(h.eventId)||!validTime(h.at)||Math.floor(h.at/1440)!==r.day||h.at>r.at||!Array.isArray(h.residentIds)||!h.residentIds.every(known))continue;
+   const ids=h.residentIds,place=h.placeId,valid=h.kind==="work"&&ids.length===1&&ids[0]!=="post"&&place===professionSpec(w.npcs.find(n=>n.id===ids[0])).place||h.kind==="trade"&&ids.length===2&&ids[0]!==ids[1]&&["cafe","bakery"].includes(place)||h.kind==="conversation"&&ids.length===2&&ids[0]!==ids[1]&&(place===null||Object.hasOwn(MAP_CONFIG.places,place));
+   if(!valid)continue;
+   seen.add(h.eventId);highlights.push({eventId:h.eventId,at:h.at,kind:h.kind,residentIds:ids.slice(),placeId:place});if(highlights.length===3)break;
+  }
+  days.add(r.day);records.push({day:r.day,at:r.at,eventId:r.eventId,stops:[a,b].map(s=>({place:s.place,at:s.at,eventId:s.eventId})),highlights});
+ }
+ return records.sort((a,b)=>b.day-a.day).slice(0,7);
+}
+function postalBulletinHeadline(w,h){
+ const names=h.residentIds.map(id=>w.npcs.find(n=>n.id===id)?.name||"居民"),place=h.placeId?MAP_CONFIG.places[h.placeId].name:"小镇街道";
+ return h.kind==="work"?names[0]+"在"+place+"实际完成了今日职业活动。":h.kind==="trade"?names[0]+"在"+place+"向"+names[1]+"购买了蜜果面包。":names[0]+"与"+names[1]+"在"+place+"完成了一次真实会话。";
+}
 function professionSpec(n){return Object.hasOwn(PROFESSIONS,n?.id)?PROFESSIONS[n.id]:PROFESSIONS.custom}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;

@@ -324,3 +324,5 @@
 - **v0.155.0 星灯雪夜**：参考 [Climate API](https://github.com/t-affeldt/climate_api) 的地方性气候与视觉效果设计，原创冬季雪天初夜广场常驻街灯雪帽/暖金雪点/地面灯影，第10项个人自然观察、新增可用观察直达步行按钮、原9项里程碑保留、明信片导航识别。428项测试，真实浏览器19:00到场收录、22:00自然结束与刷新通过，真实API0次。
 
 - **v0.156.0 多人鱼获互助**：参考 [Colyseus](https://github.com/colyseus/colyseus) 权威同步和共享状态，原创在原有原子物资互助中增加5种鱼获，总16份容量，保持每日跨物资限制、匿名收据和存档隔离，连接料理/水族展柜而不伪造钓鱼证据。430项测试，双模拟身份实际浏览器亲钓→存入→另一旅人领取→捐赠→刷新验证，API0次。
+
+- **v0.157.0 星灯镇报**：参考 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的经历与反思及 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的状态证据，原创小邮实际两站职业完成后发行最近七期、结构化同日三条工作/交易/对话消息，避免私人数据及虚假现场见闻。432项测试、实际浏览器首期自动发行、展开/刷新与居民回忆验收，真实API0次。

@@ -1935,6 +1935,18 @@ function residentHomeMeal(w,n,homeLunch=false){
 // Postal work is credited only at an actual scheduled delivery station after
 // a complete stationary half-hour. Two distinct receipt-backed visits finish
 // the daily profession and use the same one-time wage as desk work.
+function publishPostalBulletin(w,n,done,stops){
+ // The existing profession completion is the issue's publication receipt;
+ // no extra event or economic transaction perturbs the life simulator.
+ if(n.id!=="post"||stops.length!==2||postalBulletinHistory(w).some(r=>r.day===done.professionDay))return;
+ const valid=stops.every(s=>w.events.some(e=>e.id===s.eventId&&e.eventType==="postalStop"&&e.npcId===n.id&&e.placeId===s.place&&e.at===s.at&&e.minutes===30&&e.professionDay===done.professionDay));
+ if(!valid)return;
+ const candidates=w.events.slice().reverse().filter(e=>e.id<done.id&&Math.floor(e.at/1440)===done.professionDay).map(e=>postalBulletinFact(w,e)).filter(Boolean);
+ const highlights=[],ids=new Set();
+ for(const kind of ["work","trade","conversation"]){const h=candidates.find(h=>h.kind===kind);if(h){highlights.push(h);ids.add(h.eventId)}}
+ for(const h of candidates){if(highlights.length>=3)break;if(!ids.has(h.eventId)){highlights.push(h);ids.add(h.eventId)}}
+ n.bulletins=[{day:done.professionDay,at:done.at,eventId:done.id,stops:stops.map(s=>({...s})),highlights},...postalBulletinHistory(w)].slice(0,7);
+}
 function postalProfessionTick(w,n,wasPlace,previousMinute){
  const v=professionView(w,n);if(v.complete)return;
  const route=postalRouteView(w,n),place=postalStationAt(n);
@@ -1949,7 +1961,7 @@ function postalProfessionTick(w,n,wasPlace,previousMinute){
  if(stops.length!==2)return;
  const done=event(w,"profession",n.name+" 完成今日邮路：在"+stops.map(r=>PLACES[r.place].name).join("及")+"各实际工作半小时。");
  Object.assign(done,{eventType:"professionComplete",npcId:n.id,placeId:place,professionDay:route.day,minutes:60,evidenceIds:stops.map(r=>r.eventId),postalStops:stops.map(r=>r.place)});
- Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);remember(n,done);
+ Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);remember(n,done);publishPostalBulletin(w,n,done,stops);
 }
 function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null,protectedWork=false){
  if(n.id==="post"){postalProfessionTick(w,n,wasPostalPlace,previousMinute);return;}
@@ -2408,6 +2420,13 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/星灯镇报|小镇新闻|今日镇报/.test(q)){
+  const r=postalBulletinHistory(w)[0];
+  if(n.id!=="post")return {reply:"小邮整理并发行星灯镇报，可以去星光邮局阅读。",evidenceIds:[]};
+  if(!r)return {reply:"还没有本镇第一期镇报。等我真正完成两站邮路后，才会整理当天的实际消息。",evidenceIds:[]};
+  return {reply:"最新一期是"+clockDisplay(r.at)+"，我实际完成了"+r.stops.map(s=>PLACES[s.place].name).join("和")+"的邮路后，整理了记录。"+(r.highlights.length?r.highlights.map(h=>postalBulletinHeadline(w,h)).join(" "):"本期只有邮路记录。"),evidenceIds:[r.eventId]};
+ }
+
  if(/爱心餐架/.test(q)&&/记得|吃过|用餐|取用|收到|餐食/.test(q)){
   const rows=residentPantryMeals(w,n).slice(0,3);
   return rows.length?{reply:rows.map(r=>clockDisplay(r.at)+"，我在咖啡馆实际吃了旅人匿名捐赠的"+ITEMS[r.item].name+"，恢复"+r.gain+"饱腹。").join(" "),evidenceIds:rows.map(r=>r.eventId)}:{reply:"我没有亲自在爱心餐架取食的可核实记录。听其他居民讲起餐架，不代表我自己吃过。",evidenceIds:[]};
