@@ -590,8 +590,8 @@ function natureAction(w,data){
  if(!s.near)throw Error("请先沿可通行路线走到"+s.name+" 3 格内。");
  if(!s.available)throw Error("现在不符合观察条件："+s.hint+"。");
  const c=climateAt(w.minute),e=event(w,"nature","旅行者在"+s.name+"记录了「"+s.title+"」 · "+c.seasonName+" · "+c.weatherName+"。");
- Object.assign(e,{eventType:"natureObserved",observationId:s.id,placeId:s.place,weather:c.weather,season:c.season});
- w.player.natureNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,weather:c.weather,season:c.season}];
+ Object.assign(e,{eventType:"natureObserved",observationId:s.id,placeId:s.place,weather:c.weather,season:c.season,...(s.tide?{tide:"low"}:{})});
+ w.player.natureNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,weather:c.weather,season:c.season,...(s.tide?{tide:"low"}:{})}];
  return "已收录「"+s.title+"」！"+w.player.natureNotes.length+"/"+v.total+(natureView(w).complete?" · 全部自然景象集齐":natureView(w).classicComplete?" · 自然观察家徽章已达成":"");
 }
 // Private seasonal collection: do not mutate shared NPCs, economy or events.

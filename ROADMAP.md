@@ -352,3 +352,5 @@
 - **v0.169.0 橙璃的职业访学**：参考 [Generative Agents 事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [NpcAdventures 的角色互动](https://github.com/rikai/NpcAdventures)，原创三位实际工作见闻、空闲橙璃近距交流、私人纪念一次好感及结构化证据回忆。453项测试、28日NPC指标不变，浏览器实地走访三位居民、交流及刷新，API0次。下一轮优先不同探索、多人共玩或自然居民生活反馈。
 
 - **v0.170.0 小邮实时邮路巡行**：参考 [AI Town 权威世界与异步行动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创四处候选站点状态卡、实际路线观察和镇报发行凭证，明确抵达不等于工作完成，保留原日程和存档。455项测试、28日NPC指标不变，浏览器自然邮路抵达→工作→发行→刷新验收，API0次。下一轮优先原创探索或多旅人互动。
+
+- **v0.171.0 月影潮镜**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的地方性自然景观及 [Tide](https://github.com/Lightning-64/Tide-2/blob/main/README.md) 的探索图鉴理念，原创退潮晴云天气的三处动态潮镜、真实时钟与站位校验、旧十项里程碑及明信片连接；不改变潮汐通行或鱼获。457项测试、28日NPC统计一致，真实浏览器步行→观察→涨潮→刷新，API0次。下一轮优先其他角色生活互动或多人共玩。

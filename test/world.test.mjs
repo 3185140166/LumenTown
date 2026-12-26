@@ -5050,7 +5050,7 @@ test("scenic album retains the expanded history panel during ordinary world rere
 test("garden fireflies share exact seasonal weather and night window with the ninth observation, with reduced-motion still art",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nthis.field=gardenFireflies",ctx);
  const w=initialWorld(),field=ctx.field,entry=()=>natureView(w).entries.find(s=>s.id==="garden-fireflies");
- assert.equal(natureView(w).total,10);
+ assert.equal(natureView(w).total,11);
  for(let day=0;day<28;day++)for(let min of [0,1139,1140,1200,1319,1320,1439]){
   w.minute=day*1440+min;
   const c=climateAt(w.minute),expected=["spring","summer"].includes(c.season)&&["clear","cloud"].includes(c.weather)&&min>=1140&&min<1320;
@@ -5386,7 +5386,7 @@ test("unmatched pantry proof, wrong recipe, and mere stocking cannot advance sou
 test("winter snowy plaza lights and observation share exact window, are visual-only and preserve nine earlier notes",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nthis.field=plazaSnowLights",ctx);
  const w=initialWorld(),field=ctx.field,entry=()=>natureView(w).entries.find(s=>s.id==="plaza-snowlight");
- assert.equal(natureView(w).total,10);
+ assert.equal(natureView(w).total,11);
  for(let day=0;day<28;day++)for(const min of [0,1139,1140,1200,1319,1320,1439]){
   w.minute=day*1440+min;const c=climateAt(w.minute),expected=c.season==="winter"&&c.weather==="snow"&&min>=1140&&min<1320;
   assert.equal(entry().available,expected);assert.equal(field(w.minute,0).length,expected?4:0);
@@ -5397,7 +5397,7 @@ test("winter snowy plaza lights and observation share exact window, are visual-o
  w.minute=22*1440+1140;assert.throws(()=>natureAction(w,{id:"plaza-snowlight"}),/条件/);
  w.minute=at;const existing=[["pond-light",480],["park-rain",1440+480],["park-snow",21*1440+480],["meadow-morning",480],["observatory-stars",1140],["spring-mist",480],["forest-chimes",480],["coast-dusk",1050],["garden-fireflies",1140]];
  w.player.natureNotes=existing.map(([id,at],i)=>({id,at,eventId:i+2}));w.seq=20;assert.ok(natureView(w).fireflyComplete);assert.equal(natureView(w).complete,false);
- natureAction(w,{id:"plaza-snowlight"});assert.equal(natureView(w).count,10);assert.equal(natureView(w).complete,true);assert.equal(w.events.at(-1).placeId,"plaza");assert.equal(w.player.coins,30);assert.equal(w.lanternContributors,undefined);
+ natureAction(w,{id:"plaza-snowlight"});assert.equal(natureView(w).count,10);assert.equal(natureView(w).snowlightComplete,true);assert.equal(natureView(w).complete,false);assert.equal(w.events.at(-1).placeId,"plaza");assert.equal(w.player.coins,30);assert.equal(w.lanternContributors,undefined);
  w.minute=at+180;natureAction(w,{id:"plaza-snowlight"});assert.equal(natureView(w).count,10);assert.equal(field(w.minute,0).length,0);assert.ok(postcardView(w).records.some(r=>r.id==="plaza-snowlight"));assert.ok(natureView(JSON.parse(JSON.stringify(w))).fireflyComplete);
 });
 test("winter snowlight public observations use server clock and independent private collection without altering shared lantern progress",async()=>{
@@ -5869,4 +5869,31 @@ test("postal live view never mistakes recreation, recovery, wrong stations, stal
  post.x=0;assert.equal(postalLiveView(w),null);
  const rotated=initialWorld();for(let i=0;i<67;i++)advanceLife(rotated,1000+i*7000);
  assert.equal(postalLiveView(rotated).issued.eventId,216);rotated.minute=2880;assert.equal(postalLiveView(rotated).count,0);assert.equal(postalLiveView(rotated).issued,null);
+});
+
+test("coastal mirror observation and pools share exact low-tide clear/cloud window without changing the legal grid, and retain old milestones",()=>{
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nthis.field=coastMirrorPools;this.passable=mapPassable",ctx);
+ const w=initialWorld(),field=ctx.field,entry=()=>natureView(w).entries.find(s=>s.id==="coast-mirror");
+ assert.equal(natureView(w).total,11);
+ for(let day=0;day<28;day++)for(const min of [359,360,599,600,899,900,1139,1140]){
+  w.minute=day*1440+min;const expected=["clear","cloud"].includes(climateAt(w.minute).weather)&&coastTide(w.minute).low;
+  assert.equal(entry().available,expected);assert.equal(field(w.minute,0).length,expected?3:0);
+  assert.ok(field(w.minute,0).every(p=>!ctx.passable(Math.floor(p.x),Math.floor(p.y))));
+ }
+ const a=field(480,0);assert.equal(a.length,3);assert.notDeepEqual(a,field(480,70));assert.deepEqual(field(480,0,true),field(480,70,true));
+ w.minute=480;assert.throws(()=>natureAction(w,{id:"coast-mirror"}),/3 格内/);movePlayer(w,{x:44,y:38});
+ w.minute=600;assert.throws(()=>natureAction(w,{id:"coast-mirror"}),/条件/);w.minute=1440+900;assert.throws(()=>natureAction(w,{id:"coast-mirror"}),/条件/);
+ w.minute=480;natureAction(w,{id:"coast-mirror"});assert.equal(natureView(w).count,1);assert.equal(w.events.at(-1).tide,"low");assert.equal(w.events.at(-1).placeId,"reedbank");assert.equal(entry().record.tide,"low");assert.equal(w.player.coins,30);
+ assert.ok(postcardView(w).records.some(r=>r.id==="coast-mirror"));w.minute=600;natureAction(w,{id:"coast-mirror"});assert.equal(natureView(w).count,1);assert.equal(field(w.minute,0).length,0);
+ assert.equal(natureView(JSON.parse(JSON.stringify(w))).entries.find(s=>s.id==="coast-mirror").record.at,480);
+});
+test("shared tide mirrors use server time, location and private evidence while high tide rejects attempts",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=await state("owner");await state("guest");assert.equal((await call("/api/action","owner",req(a,"nature",{id:"coast-mirror"}))).status,400);
+ let r=await call("/api/action","owner",req(a,"move",{x:44,y:38}));assert.equal(r.status,200);a=await state("owner");
+ r=await call("/api/action","owner",req(a,"nature",{id:"coast-mirror"}));assert.equal(r.status,200);a=await state("owner");let b=await state("guest");
+ assert.equal(natureView(a.world).count,1);assert.equal(natureView(b.world).count,0);assert.ok(!b.world.events.some(e=>e.observationId==="coast-mirror"));assert.equal(a.model.globalUsed,0);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',600) WHERE id=1").bind().run();
+ b=await state("guest");r=await call("/api/action","guest",req(b,"move",{x:44,y:38}));assert.equal(r.status,200);b=await state("guest");assert.equal((await call("/api/action","guest",req(b,"nature",{id:"coast-mirror"}))).status,400);
+ assert.equal(natureView((await state("owner")).world).count,1);assert.equal(natureView((await call("/api/state","owner")).j.world).count,0);
 });
