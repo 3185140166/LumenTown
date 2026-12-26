@@ -157,6 +157,19 @@ function mealNeedsBoard(w){
  return {held,food,residents,unserved:residents.filter(n=>!n.served).length,eligible:residents.filter(n=>n.eligible&&n.steps===0).length};
 }
 
+// A map overlay is a read-only projection of current resident needs, not a
+// claim that aid is currently allowed. Daily traveler limits stay distinct.
+function residentNeedMap(w){
+ const day=Math.floor((w?.minute||0)/1440);
+ return (w?.npcs||[]).flatMap(n=>{
+  const satiety=residentSatiety(n),social=residentSocialLevel(n),food=satiety<=SATIETY_HUNGRY,company=social<=SOCIAL_NEED_LOW;
+  if(!food&&!company)return [];
+  const foodServed=food&&n.lastTravelerMealDay===day,companyServed=company&&n.lastTravelerCompanyDay===day;
+  const label=[food?"🍞"+satiety+(foodServed?"✓":""):null,company?"💬"+social+(companyServed?"✓":""):null].filter(Boolean).join(" ");
+  return [{id:n.id,food,company,satiety,social,foodServed,companyServed,urgent:food&&satiety<=15||company&&social<=15,label,primary:food&&!foodServed?"food":company&&!companyServed?"company":food?"food":"company"}];
+ });
+}
+
 const NPC_CAFE_RESERVE=3;
 function cafeStockView(w){
  const p=w?.cafeParcel;
