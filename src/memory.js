@@ -346,6 +346,9 @@ function chatMemorySelection(w,n,q){
   return {candidates,relevantMemories:candidates,todayActivity:null};
  }
 
+ if(/星谱对读|共同星谱|对读星图/.test(q)){
+  const candidates=n.id==="ye"?starReadingHistory(w).map(r=>({eventId:r.eventId,at:r.at,type:"starReading",text:"夜铃和旅人在晴夜实地对读各自真实星谱「"+STAR_CHARTS.find(s=>s.id===r.id).title+"」（旅人 #"+r.playerChartId+"，夜铃 #"+r.residentChartId+"）"})):[];return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
  if(/夜铃星谱|观星笔记|星图夜记|星谱记录/.test(q)){
   const candidates=n.id==="ye"?residentStarNotebook(w).map(r=>({eventId:r.eventId,at:r.at,type:"residentStarObserved",text:"夜铃在观星台实际晴夜研读半小时，记录了《"+STAR_CHARTS.find(s=>s.id===r.id).title+"》星图。"})):[];
   return {candidates,relevantMemories:candidates,todayActivity:null};

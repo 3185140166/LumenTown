@@ -676,6 +676,21 @@ function starChartAction(w,data){
  w.player.starCharts=[...v.history,{id:v.spec.id,at:w.minute,eventId:e.id,orientation:v.orientation}];
  return "成功收录「"+v.spec.title+"」星图！ "+w.player.starCharts.length+"/"+STAR_CHARTS.length+(w.player.starCharts.length===STAR_CHARTS.length?" · 四季观星纪念完成":"，下一季继续观察。");
 }
+function starReadingAction(w,data){
+ const v=starReadingView(w),n=w.npcs.find(n=>n.id==="ye");
+ if(data.minute!==w.minute||data.id!==v.spec?.id)throw Error("星谱时段刚刚变化，请同步。");
+ if(v.record)throw Error("本季星谱对读已记录。");
+ if(!v.near||!v.available||!v.present)throw Error("请在晴夜亲自到观星台3格内，等待夜铃实际空闲研读。");
+ if(!v.personal||!v.resident||data.playerChartId!==v.personal.eventId||data.residentChartId!==v.resident.eventId)throw Error("双方都需要本季实际观星记录。");
+ const before=n.relationships.player||0;changeRelationship(n,"player",2);const gain=n.relationships.player-before;
+ const label=v.spec.title,question="夜铃，我亲自辨认了"+label+"，可以与你对读星谱吗？",reply="你也亲自收录了"+label+"！我的实际星谱记录与这幅图的形状一致："+v.spec.hint+"。我们把各自的观星经历一起记下来。";
+ const e=event(w,"explore","你与夜铃在晴夜观星台对读「"+label+"」的两份实际独立星谱。");
+ Object.assign(e,{eventType:"starReadingDiscussed",npcId:"ye",placeId:"observatory",chartId:v.spec.id,affinityGained:gain,evidenceIds:[v.personal.eventId,v.resident.eventId]});
+ w.player.starReadings=[...v.history,{id:v.spec.id,eventId:e.id,at:w.minute,playerChartId:v.personal.eventId,residentChartId:v.resident.eventId,gain}];
+ remember(n,e,"我与旅人在观星台对读各自真实星谱。"+reply);
+ n.chat.push({at:w.minute,from:"player",text:question},{at:w.minute,from:n.id,text:reply,source:"rule",evidenceIds:[e.id,v.personal.eventId,v.resident.eventId]});n.chat=n.chat.slice(-40);
+ return "已完成"+label+"星谱对读，私人纪念 "+w.player.starReadings.length+"/4，好感 +"+gain+"。";
+}
 function butterflyAction(w,data){
  const v=butterflyView(w),s=v.entries.find(s=>s.id===data.id);
  if(!s)throw Error("未知蝴蝶种类。");
@@ -3148,6 +3163,10 @@ function ruleReply(w,n,q){
   return {reply:rows.map(r=>clockDisplay(r.handoff.at)+"，"+(n.id==="shi"?"我把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了"+w.npcs.find(x=>x.id===r.npcId)?.name:"砾石把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了我")+"。"+(r.use?clockDisplay(r.use.at)+"，"+(n.id==="shi"?"对方":"我")+"已在实际职业工作中使用。":"尚未记录交接后的职业工作。")).join(" "),evidenceIds:rows.flatMap(r=>[r.handoff.eventId,...(r.use?[r.use.eventId]:[])])};
  }
 
+ if(/星谱对读|共同星谱|对读星图/.test(q)){
+  const rows=n.id==="ye"?starReadingHistory(w):[];
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，我与你在观星台对读了「"+STAR_CHARTS.find(s=>s.id===r.id).title+"」的两份实际星谱。").join(" "):"尚无你与夜铃实际星谱对读的记录。",evidenceIds:rows.map(r=>r.eventId)};
+ }
  if(/夜铃星谱|观星笔记|星图夜记|星谱记录/.test(q)){
   const rows=n.id==="ye"?residentStarNotebook(w):[];
   return {reply:n.id!=="ye"?"夜铃会在晴朗夜晚实际于观星台研读星图，那里可以查看她自己的星谱。":rows.length?rows.map(r=>clockDisplay(r.at)+"，我在观星台连续研读半小时，记录了《"+STAR_CHARTS.find(s=>s.id===r.id).title+"》星图。").join(" "):"我还没有实际完成晴夜观星记录，等到晴朗夜晚在观星台研读吧。",evidenceIds:rows.map(r=>r.eventId)};

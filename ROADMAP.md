@@ -507,3 +507,6 @@
 
 
 - **v0.234.0 双旅人包裹感谢卡**：参考 [Colyseus 权威房间与私有状态](https://github.com/colyseus/colyseus) 和 [Luanti personal_log 共享书信笔记](https://github.com/minetest-mods/personal_log)，原创依附真实签收记录的固定三选一回执，原收件人一次、邮局位置、双存档CAS、双方投影与私人事件隔离。无需额外物品或API调用。下一轮优先新的居民生活或地图活动。
+
+
+- **v0.235.0 夜铃四季星谱对读**：参考 [AI Town 权威居民实际活动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Lookup Anything 居民事实状态](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创双份独立本季真实观测凭证、晴夜现场交流、私人纪念与规则/模型上下文证据分离；不增加自动推断或改变NPC日程。下一轮优先地图探索或多人实质活动。

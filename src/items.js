@@ -673,6 +673,25 @@ function residentStarNotebook(w){
  }
  return rows.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
 }
+// A discussion compares two independently earned star charts, not a
+// fabricated joint observation. The resident must actually be present.
+function starReadingHistory(w){
+ const personal=starChartHistory(w),resident=residentStarNotebook(w),seen=new Set(),out=[];
+ for(const r of Array.isArray(w?.player?.starReadings)?w.player.starReadings:[]){
+  const p=personal.find(x=>x.id===r.id&&x.eventId===r.playerChartId),n=resident.find(x=>x.id===r.id&&x.eventId===r.residentChartId);
+  if(!p||!n||seen.has(r.id)||!Number.isSafeInteger(r.eventId)||r.eventId<=Math.max(p.eventId,n.eventId)||!Number.isSafeInteger(r.at)||r.at<Math.max(p.at,n.at)||r.at>w.minute||!starChartCondition(r.at)||climateAt(r.at).season!==STAR_CHARTS.find(s=>s.id===r.id).season||!Number.isSafeInteger(r.gain)||r.gain<0||r.gain>2)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="starReadingDiscussed"||e.npcId!=="ye"||e.placeId!=="observatory"||e.chartId!==r.id||e.at!==r.at||e.affinityGained!==r.gain||e.evidenceIds?.[0]!==r.playerChartId||e.evidenceIds?.[1]!==r.residentChartId))continue;
+  seen.add(r.id);out.push({id:r.id,eventId:r.eventId,at:r.at,playerChartId:p.eventId,residentChartId:n.eventId,gain:r.gain});
+ }
+ return out.sort((a,b)=>a.at-b.at).slice(0,4);
+}
+function starReadingView(w){
+ const history=starReadingHistory(w),v=starChartView(w),n=w.npcs?.find(n=>n.id==="ye"),p=MAP_CONFIG.places.observatory;
+ const resident=residentStarNotebook(w).find(r=>r.id===v.spec?.id),record=history.find(r=>r.id===v.spec?.id);
+ const present=!!(n&&n.location==="observatory"&&n.x===p.x&&n.y===p.y&&n.action==="read"&&!n.destination&&!n.recovery&&!w.conversation?.participants.some(x=>x.id==="ye"));
+ return {history,count:history.length,spec:v.spec,personal:v.record,resident,record,present,available:v.available,near:v.near,ready:!!(v.available&&v.near&&present&&v.record&&resident&&!record)};
+}
 function nextStarChartTime(minute,missing){
  if(!missing.length||!Number.isSafeInteger(minute)||minute<0)return null;
  const start=Math.floor(minute/1440);
