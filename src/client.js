@@ -108,7 +108,7 @@ function updateCoopSignalHUD(){
 async function openCoopSignal(kind){
  if(!W||worldMode!=="public"||busy||playerTraveling()||heldKeys.size||!currentCoopSignals(presenceData,Date.now()).some(r=>r.kind===kind))return;
  const epoch=worldEpoch;if(!await getState()||worldMode!=="public"||worldEpoch!==epoch)return;
- const active=kind==="scenic"?W.scenicPair?.count===1&&!W.scenicPair.waitingMine&&!W.scenicPair.complete:kind==="board"?W.travelerBoard?.phase==="waiting"&&!W.travelerBoard.role:W.butterflyPair?.pending&&!W.butterflyPair.pending.mine;
+ const active=kind==="scenic"?W.scenicPair?.count===1&&!W.scenicPair.waitingMine&&!W.scenicPair.complete:kind==="board"?W.travelerBoard?.phase==="waiting"&&!W.travelerBoard.role:kind==="light-puzzle"?W.lightPuzzle?.phase==="waiting"&&!W.lightPuzzle.role:W.butterflyPair?.pending&&!W.butterflyPair.pending.mine;
  setTab("coop");$("coop-"+kind)?.scrollIntoView({block:"start"});
  if(!active)show("协作登记已变化，请查看当前活动状态。");
 }
@@ -2578,7 +2578,7 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
- const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,basketLabel,gardenLabel,mosaicLabel,artLabel,boardMapPin,fishMapPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,basketLabel,gardenLabel,mosaicLabel,artLabel,boardMapPin,lightPuzzleMapPin,fishMapPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
@@ -2592,6 +2592,7 @@ const basketLabel=document.createElement("span");basketLabel.className="farm-map
 const gardenLabel=document.createElement("span");gardenLabel.className="farm-map-label";gardenLabel.hidden=true;$("mapLabels").append(gardenLabel);
 const artLabel=document.createElement("span");artLabel.className="farm-map-label";artLabel.hidden=true;$( "mapLabels").append(artLabel);
 const boardMapPin=document.createElement("button");boardMapPin.type="button";boardMapPin.className="farm-map-label board-map-pin";boardMapPin.hidden=true;boardMapPin.title="打开棋桌，不会自动移动或入座";boardMapPin.onclick=e=>{e.stopPropagation();if(W&&worldMode==="public")setTab("coop")};$("mapLabels").append(boardMapPin);
+const lightPuzzleMapPin=document.createElement("button");lightPuzzleMapPin.type="button";lightPuzzleMapPin.className="farm-map-label board-map-pin";lightPuzzleMapPin.hidden=true;lightPuzzleMapPin.title="打开星灯合阵，不会自动移动或加入";lightPuzzleMapPin.onclick=async e=>{e.stopPropagation();if(!W||worldMode!=="public"||busy||playerTraveling()||heldKeys.size)return;const epoch=worldEpoch;if(await getState()&&worldMode==="public"&&epoch===worldEpoch){setTab("coop");$("coop-light-puzzle")?.scrollIntoView({block:"start"})}};$("mapLabels").append(lightPuzzleMapPin);
 const fishMapPin=document.createElement("button");fishMapPin.type="button";fishMapPin.className="farm-map-label board-map-pin fish-map-pin";fishMapPin.hidden=true;fishMapPin.title="查看自己的鱼线，不会自动移动或收竿";fishMapPin.onclick=e=>{e.stopPropagation();openFishingLine()};$("mapLabels").append(fishMapPin);
 const butterflyPins=Object.fromEntries(BUTTERFLY_SPECIES.map(s=>{const el=document.createElement("button");el.type="button";el.className="farm-map-label board-map-pin";el.hidden=true;el.textContent="🦋 "+s.title;el.title="查看蝴蝶当前位置，不会自动移动或记录";el.onclick=e=>{e.stopPropagation();if(W){setTab("nature");$("butterfly-"+s.id)?.scrollIntoView({block:"nearest"})}};$("mapLabels").append(el);return [s.id,el]}));
 let butterflyMapWorld=null,butterflyMapSeen=new Set();
@@ -2685,6 +2686,16 @@ function drawTravelerBoard(){
   if(boardMapPin.textContent!==v.label){boardMapPin.textContent=v.label;boardMapPin.setAttribute("aria-label","打开双旅人星灯棋："+v.label)}
   boardMapPin.style.left="clamp(58px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 58px))";boardMapPin.style.top=(sy/canvas.height*100).toFixed(2)+"%";
  }
+}
+function drawLightPuzzleMap(){
+ if(worldMode!=="public"){lightPuzzleMapPin.hidden=true;return}
+ const v=currentLightPuzzleMap(presenceData,Date.now()),x=12*T,y=7*T;
+ // Low lantern plinth, not a collision obstacle. Dark squares while syncing.
+ rect(ctx,x+2,y+3,28,25,"#544459");rect(ctx,x+4,y+5,24,21,"#a994aa");
+ for(let i=0;i<9;i++){const xx=x+6+i%3*7,yy=y+6+Math.floor(i/3)*6,lit=v?.cells[i];rect(ctx,xx,yy,6,5,lit?"#ffdc79":"#354e5a");if(lit)rect(ctx,xx+2,yy+1,2,3,"#fff5cf")}
+ const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale,inside=sx>=8&&sx<=canvas.width-8&&sy>=8&&sy<=canvas.height-12;
+ lightPuzzleMapPin.hidden=!inside;
+ if(inside){const label=v?.label||"合阵 · 同步中";if(lightPuzzleMapPin.textContent!==label){lightPuzzleMapPin.textContent=label;lightPuzzleMapPin.setAttribute("aria-label","打开双旅人星灯合阵："+label)}lightPuzzleMapPin.style.left="clamp(76px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 76px))";lightPuzzleMapPin.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
 }
 function drawCommunityGarden(){
  const v=W?.communityGarden;if(!v||worldMode!=="public"){gardenLabel.hidden=true;return}
@@ -2923,7 +2934,7 @@ function drawTravelPet(g,x,y,size,pose,now){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();drawCafeDeliveredParcel(cargoView);
+if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();if(tab==="fish")updateFishingPeerLabels()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:(restBenchCurrent(W)&&!keyPosition?"🪑 ":"")+"你 · "+W.player.name+(travelPetVisual(W)?" · 星羽雀":"")}];

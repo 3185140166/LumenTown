@@ -519,3 +519,6 @@
 
 
 - **v0.238.0 双旅人星灯合阵**：参考 [boardgame.io 阶段与回合](https://github.com/boardgameio/boardgame.io) 和 [Colyseus 权威状态同步](https://github.com/colyseus/colyseus)，原创小镇合作翻灯谜面、双角色同意及近距校验、12步重试、并发与公开投影隔离。后续优先物理地图活动或居民自主生活。
+
+
+- **v0.239.0 广场实体合阵与实时寻伴**：参考 [Colyseus 状态同步](https://github.com/colyseus/colyseus) 和 [NPC Map Locations 地图标记](https://github.com/bouhm/stardew-valley-mods/tree/main/NPCMapLocations)，原创复用在线心跳的匿名灯阵投影、过期降级、九灯台地图交互与位置验证等待提示。下一轮优先独立居民生活或区域探索。

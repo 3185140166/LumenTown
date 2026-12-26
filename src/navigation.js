@@ -502,11 +502,24 @@ function currentCoopSignals(snapshot,now){
  if(!snapshot||!Number.isFinite(now)||!Number.isFinite(snapshot.receivedAt)||now<snapshot.receivedAt||now-snapshot.receivedAt>5000||!Array.isArray(snapshot.coopSignals))return [];
  const anchor=Number.isFinite(snapshot.sentAt)?Math.min(snapshot.sentAt,snapshot.receivedAt):snapshot.receivedAt,seen=new Set(),out=[];
  for(const r of snapshot.coopSignals){
-  if(!r||!["scenic","board","butterfly"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>60000)continue;
+  if(!r||!["scenic","board","butterfly","light-puzzle"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>60000)continue;
   const spec=r.kind==="butterfly"?BUTTERFLY_SPECIES.find(s=>s.id===r.speciesId&&s.place===r.placeId):null;
-  if(r.kind==="board"&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec)continue;
+  if(["board","light-puzzle"].includes(r.kind)&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec)continue;
   const remainingMs=r.remainingMs-(now-anchor);if(remainingMs<=0)continue;seen.add(r.kind);
-  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
+  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="light-puzzle"?"星灯合阵":r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
  }
  return out.sort((a,b)=>a.remaining-b.remaining||a.kind.localeCompare(b.kind));
+}
+
+
+// A public read-only map projection expires independently of the action panel.
+function currentLightPuzzleMap(snapshot,now){
+ const v=snapshot?.lightPuzzleMap;
+ if(!v||!Number.isFinite(now)||!Number.isFinite(snapshot.receivedAt)||now<snapshot.receivedAt||now-snapshot.receivedAt>5000||!["empty","waiting","playing","finished"].includes(v.phase)||!Array.isArray(v.cells)||v.cells.length!==9||v.cells.some(c=>typeof c!=="boolean"))return null;
+ const anchor=Number.isFinite(snapshot.sentAt)?Math.min(snapshot.sentAt,snapshot.receivedAt):snapshot.receivedAt;
+ if(["waiting","playing"].includes(v.phase)&&(!Number.isSafeInteger(v.remainingMs)||v.remainingMs>180000||v.remainingMs<=now-anchor))return null;
+ const lit=v.cells.filter(Boolean).length;
+ if(v.phase==="finished"&&(v.result!=="solved"&&v.result!=="retry"||v.result==="solved"&&lit!==9||v.result==="retry"&&lit===9))return null;
+ const phase=v.phase==="empty"?"空闲":v.phase==="waiting"?"等候合作":v.phase==="playing"?"合作中":v.result==="solved"?"合阵成功":"可重试";
+ return {cells:v.cells.slice(),label:"合阵 · "+phase+" "+lit+"/9"};
 }
