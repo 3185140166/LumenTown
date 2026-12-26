@@ -246,6 +246,27 @@ function residentLibraryNews(w,n){
 function libraryNewsAt(w,n){
  const p=MAP_CONFIG.places.library;return !!(["bai","cheng"].includes(n?.id)&&n.location==="library"&&n.x===p.x&&n.y===p.y&&n.action==="read"&&!n.destination&&!n.recovery&&!w.conversation?.participants.some(r=>r.id===n.id)&&professionView(w,n).complete);
 }
+// Optional shared shelf: one actual post-work reading interval per reader
+// per game day. The second reader can follow a prior public shelf entry.
+function libraryBookClubOpen(w){return Number.isSafeInteger(w?.libraryBookClubOpenedAt)&&w.libraryBookClubOpenedAt>=0&&w.libraryBookClubOpenedAt<=w.minute}
+function libraryBookClubHistory(w){
+ if(!libraryBookClubOpen(w))return [];
+ const out=[],seen=new Set(),days=new Set(),ids=new Set(),validId=v=>Number.isSafeInteger(v)&&v>0&&v<1000000000;
+ for(const r of Array.isArray(w.libraryBookClubReads)?w.libraryBookClubReads:[]){
+  const key=r?.readerId+"|"+r?.bookId,day=r?.readerId+"|"+Math.floor(r?.at/1440);
+  if(!r||!["bai","cheng"].includes(r.readerId)||!LIBRARY_TRAILS.some(b=>b.id===r.bookId)||seen.has(key)||days.has(day)||ids.has(r.eventId)||!validId(r.eventId)||!validId(r.workId)||r.workId>=r.eventId||!Number.isSafeInteger(r.at)||r.at> w.minute||r.at-30<w.libraryBookClubOpenedAt||!Number.isSafeInteger(r.workAt)||r.workAt>r.at-30||Math.floor(r.workAt/1440)!==Math.floor(r.at/1440)||r.minutes!==30)continue;
+  const prior=r.priorId===null?null:out.find(p=>p.eventId===r.priorId&&p.readerId!==r.readerId&&p.bookId===r.bookId&&p.at<=r.at-30);
+  if(r.priorId!==null&&!prior)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="residentClubBookRead"||e.npcId!==r.readerId||e.bookId!==r.bookId||e.at!==r.at||e.placeId!=="library"||e.minutes!==30||e.workId!==r.workId||e.priorId!==r.priorId))continue;
+  out.push({readerId:r.readerId,bookId:r.bookId,eventId:r.eventId,at:r.at,minutes:30,workId:r.workId,workAt:r.workAt,priorId:r.priorId});seen.add(key);days.add(day);ids.add(r.eventId);
+ }
+ return out.slice(0,6);
+}
+function libraryBookClubView(w){
+ const opened=libraryBookClubOpen(w),rows=libraryBookClubHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.library,3):null;
+ return {opened,rows,path,near:path?.length===0,count:rows.length,pairs:LIBRARY_TRAILS.filter(b=>rows.filter(r=>r.bookId===b.id).length===2).length,entries:LIBRARY_TRAILS.map(b=>({...b,readers:rows.filter(r=>r.bookId===b.id)}))};
+}
 // Only the two actual readers may discuss their own recorded report.
 function libraryNewsDiscussionView(w,n,source=w){
  if(!["bai","cheng"].includes(n?.id)||!w?.player)return null;

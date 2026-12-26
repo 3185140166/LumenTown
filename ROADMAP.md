@@ -528,3 +528,6 @@
 
 
 - **v0.241.0 居民旅途合影册**：参考 [AI Town 实际靠近交互与独立角色行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创十位居民空闲现场的私人单次纪念、可导航的实况机会、服务器校验位置和当前时钟、固定小镇像素双人卡。自然仿真首日十位均有机会。下一轮优先新的居民自主生活逻辑或地图互动。
+
+
+- **v0.242.0 月影共读书架**：参考 [Generative Agents 经历的记忆与检索](https://github.com/joonspk-research/generative_agents) 和 [AI Town 真实状态与发动行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创可选开放世界级书架，完成职业后实际空闲阅读、一次/人/日、优先接力另一位的已读册、顺序证据与无虚假同场，原事件计数保持。后续优先真实生活新链路或物理地图互动。
