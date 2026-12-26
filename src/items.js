@@ -886,7 +886,8 @@ const FURNITURE=Object.freeze({
  stove:Object.freeze({name:"暖炉料理台",price:12,max:1,style:"stove",description:"摆放后可在家烘焙、冲泡茶饮与熬制暖汤，原料配方不变。"}),
  riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"}),
  windChime:Object.freeze({name:"林语风铃",max:3,style:"windChime",inputs:Object.freeze({fallenwood:1,windfiber:1}),description:"东境藤丝与银杏落枝编成木架上的风铃，摆放在私人小屋中轻轻摇曳，不出售。"}),
- moonVase:Object.freeze({name:"月潮花瓶",max:3,style:"moonVase",inputs:Object.freeze({moonflower:1,tideShell:1}),description:"种植月光花，退潮时采集潮音贝，在齿轮工坊制作。淡蓝贝壳托着金色花朵，摆放于私人小屋，不出售。"})
+ moonVase:Object.freeze({name:"月潮花瓶",max:3,style:"moonVase",inputs:Object.freeze({moonflower:1,tideShell:1}),description:"种植月光花，退潮时采集潮音贝，在齿轮工坊制作。淡蓝贝壳托着金色花朵，摆放于私人小屋，不出售。"}),
+ medalShelf:Object.freeze({name:"星旅纪念架",max:1,style:"medalShelf",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"银杏落枝与月湾圆石制成的三格私人纪念架，可陈列已真实获得的旅行纪念，不出售。"})
 });
 // Finite permanent construction slots, separate for each world. No public
 // contributor identity; personal receipts reference the actual world event.
@@ -987,6 +988,33 @@ function houseView(w){
  return {owned,placements,available,count:Object.keys(placements).length,storage,stored,capacity:CHEST_CAPACITY,chestPlaced:Object.values(placements).includes("chest"),stovePlaced:Object.values(placements).includes("stove")};
 }
 
+// The shelf projects real achievements already recorded in this personal
+// world. Nothing is consumed, granted again, or copied between saves.
+const MEDAL_SHELF_SLOTS=3;
+function medalShelfView(w,h=houseView(w)){
+ const p=w.player,t=tourView(w),fish=p?.fishTour?fishTourView(w):null,stars=starChartHistory(w),books=p?.libraryTrail?libraryTrailView(w):null,riddle=starRiddleView(w);
+ const match=(id,test)=>{const e=w.events?.find(e=>e.id===id);return !e||test(e)};
+ const tourProof=t.complete&&t.history.every((r,i)=>match(r.eventId,e=>e.eventType===(i===t.total-1?"tourCompleted":"tourStopRecorded")&&e.placeId===r.id&&e.at===r.at&&e.tourStage===i+1))?t.history.map(r=>r.eventId):[];
+ const readingProof=books?.records.every(r=>match(r.returnEventId,e=>e.eventType==="libraryBookReturned"&&e.bookId===r.id&&e.at===r.returnAt&&e.evidenceIds?.[0]===r.borrowEventId&&e.evidenceIds?.[1]===r.readEventId))?books.records.map(r=>r.returnEventId):[];
+ const riddleProof=riddle.complete&&match(riddle.completionEventId,e=>e.eventType==="starRiddleCompleted"&&e.placeId==="plaza"&&e.at===riddle.completedAt)?[riddle.completionEventId]:[];
+ const award=(id,title,icon,count,total,evidence,at,tab)=>({id,title,icon,count,total,earned:count===total&&evidence.length>0&&evidence.every(id=>Number.isSafeInteger(id)&&id>0)&&new Set(evidence).size===evidence.length&&Number.isSafeInteger(at)&&at<=w.minute,at,evidenceIds:evidence,tab});
+ const entries=[
+  award("waterTour","水岸漫游","🌊",t.count,t.total,tourProof,t.history.at(-1)?.at,"quests"),
+  award("fishTour","三水钓手","🎣",fish?.count||0,3,fish?.complete?[fish.complete.eventId]:[],fish?.complete?.at,"fish"),
+  award("starCharts","四季观星纪念","✦",stars.length,STAR_CHARTS.length,stars.map(r=>r.eventId),stars.length?Math.max(...stars.map(r=>r.at)):null,"nature"),
+  award("reading","月影阅读旅人","📚",books?.count||0,LIBRARY_TRAILS.length,readingProof,books?.records.at(-1)?.returnAt,"place"),
+  award("riddle","星轨寻谜证书","🏅",riddle.count,3,riddleProof,riddle.completedAt,"quests")
+ ];
+ const slots=Array(MEDAL_SHELF_SLOTS).fill(null),used=new Set(),eventIds=new Set();
+ if(h.owned.medalShelf>0)for(const r of Array.isArray(p?.medalShelf)?p.medalShelf:[]){
+  const e=entries.find(e=>e.id===r?.id&&e.earned);
+  if(!e||!Number.isInteger(r.slot)||r.slot<0||r.slot>=MEDAL_SHELF_SLOTS||slots[r.slot]||used.has(r.id)||eventIds.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<=Math.max(...e.evidenceIds)||!Number.isSafeInteger(r.at)||r.at<e.at||r.at>w.minute||r.evidenceIds?.length!==e.evidenceIds.length||!e.evidenceIds.every((id,i)=>id===r.evidenceIds[i]))continue;
+  const event=w.events?.find(a=>a.id===r.eventId);
+  if(event&&(event.eventType!=="medalShelfDisplayed"||event.at!==r.at||event.medalId!==r.id||event.slot!==r.slot||event.evidenceIds?.length!==e.evidenceIds.length||!e.evidenceIds.every((id,i)=>id===event.evidenceIds[i])))continue;
+  slots[r.slot]={slot:r.slot,id:r.id,at:r.at,eventId:r.eventId,title:e.title,icon:e.icon,evidenceIds:e.evidenceIds.slice()};used.add(r.id);eventIds.add(r.eventId);
+ }
+ return {owned:h.owned.medalShelf>0,placed:Object.values(h.placements).includes("medalShelf"),near:landmarkNear(p,HOUSE.location),slots,entries,earned:entries.filter(e=>e.earned).length};
+}
 // One concrete profession-based request per in-game day, per personal save.
 const DAILY_REQUESTS=Object.freeze([
  Object.freeze({id:"bakery-berries",npc:"mi",item:"starberry",name:"面包房的新鲜星莓",reason:"蜜芽需要新鲜星莓准备今天的点心。",reward:7,relation:5,tab:"farm"}),

@@ -784,9 +784,27 @@ function gatherAction(w,data){
  p.gathered={...Object.fromEntries(gatherView(w).filter(r=>r.record).map(r=>[r.id,r.record])),[v.id]:{day:Math.floor(w.minute/1440),at:w.minute,eventId:e.id}};
  return e.text;
 }
+function medalShelfAction(w,data){
+ const v=medalShelfView(w),slot=data.slot,op=data.operation;
+ if(!Number.isInteger(slot)||slot<0||slot>=MEDAL_SHELF_SLOTS||!["medalDisplay","medalClear"].includes(op)||data.quantity!==undefined&&data.quantity!==1)throw Error("纪念架操作或位置无效。");
+ if(!v.placed||!v.near)throw Error("请先在居民小屋摆放星旅纪念架，并沿合法路线走到小屋3格内。");
+ const records=v.slots.filter(Boolean).map(r=>({slot:r.slot,id:r.id,at:r.at,eventId:r.eventId,evidenceIds:r.evidenceIds.slice()})),prior=v.slots[slot];
+ if(op==="medalClear"){
+  if(!prior)throw Error("该格尚无纪念可取下。");
+  const e=event(w,"house","你从星旅纪念架取下「"+prior.title+"」，纪念本身仍保留。");Object.assign(e,{eventType:"medalShelfCleared",placeId:"cottage",medalId:prior.id,slot,evidenceIds:[prior.eventId]});
+  w.player.medalShelf=records.filter(r=>r.slot!==slot);return e.text;
+ }
+ const award=v.entries.find(e=>e.id===data.medal&&e.earned);
+ if(!award)throw Error("只能展示已经真实获得的旅行纪念。");
+ if(v.slots.some(r=>r?.id===award.id))throw Error("这份纪念已经展示，请先取下原格。");
+ const e=event(w,"house","你在星旅纪念架第"+(slot+1)+"格"+(prior?"更换为":"展示")+"「"+award.title+"」。");
+ Object.assign(e,{eventType:"medalShelfDisplayed",placeId:"cottage",medalId:award.id,slot,evidenceIds:award.evidenceIds.slice()});
+ w.player.medalShelf=[...records.filter(r=>r.slot!==slot),{slot,id:award.id,at:e.at,eventId:e.id,evidenceIds:e.evidenceIds.slice()}];return e.text;
+}
 // Housing changes write only to the current player's save.
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
+ if(op==="medalDisplay"||op==="medalClear")return medalShelfAction(w,data);
  // Real inventory transfers are atomic with the current authenticated save.
  // Furniture inventory and quest-only goods never enter this chest.
  if(op==="deposit"||op==="withdraw"){
