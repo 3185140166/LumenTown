@@ -1679,6 +1679,19 @@ function recordOrchardWeatherShare(w,session,e){
  e.orchardWeatherShare={noteId:r.noteId,weather:r.weather,listenerId:r.listenerId};
  w.orchardWeatherShares=[...rows,{...e.orchardWeatherShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
 }
+function libraryBookDiscussionCandidate(w,session,a,b){
+ if(!libraryBookClubOpen(w)||session.location!=="library"||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||![a.id,b.id].includes("bai")||![a.id,b.id].includes("cheng"))return null;
+ const rows=libraryBookClubHistory(w),done=libraryBookDiscussionHistory(w),pairs=LIBRARY_TRAILS.map(book=>({bookId:book.id,bai:rows.find(r=>r.bookId===book.id&&r.readerId==="bai"),cheng:rows.find(r=>r.bookId===book.id&&r.readerId==="cheng")})).filter(r=>r.bai&&r.cheng&&Math.max(r.bai.at,r.cheng.at)<=session.openedAt&&!done.some(d=>d.bookId===r.bookId)).sort((a,b)=>Math.max(a.bai.at,a.cheng.at)-Math.max(b.bai.at,b.cheng.at));
+ const r=pairs[0];return r?{bookId:r.bookId,baiId:r.bai.eventId,chengId:r.cheng.eventId,lines:libraryBookDialogue(r.bookId)}:null;
+}
+function recordLibraryBookDiscussion(w,session,e){
+ const r=session.libraryBookDiscussion;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=libraryBookDiscussionCandidate(w,session,a,b);
+ if(!actual||actual.bookId!==r.bookId||actual.baiId!==r.baiId||actual.chengId!==r.chengId||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const rows=libraryBookDiscussionHistory(w);e.libraryBookDiscussion={bookId:r.bookId,baiId:r.baiId,chengId:r.chengId};
+ w.libraryBookDiscussions=[...rows,{...e.libraryBookDiscussion,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
+}
 function cafeFeedbackOpenAction(w,data,shared=w){
  if(data.operation!=="open"||cafeFeedbackOpen(shared))throw Error("代售反馈簿已开放或操作无效。");
  if(!w.player||(mapRoute(w.player,PLACES.cafe)?.length??Infinity)>3)throw Error("请实际走到云朵咖啡馆3个合法通行格内。");
@@ -1854,7 +1867,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -1916,6 +1929,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare){
   const f=cafeFeedbackCandidate(w,session,a,b);
   if(f){session.cafeFeedback=f;session.topic={...session.topic,label:session.topic.label+" · 面包代售反馈",evidenceIds:[...new Set([f.deliveryId,f.saleId,...session.topic.evidenceIds])].slice(0,3)};lines=f.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare&&!session.cafeFeedback){
+  const d=libraryBookDiscussionCandidate(w,session,a,b);
+  if(d){session.libraryBookDiscussion=d;session.topic={...session.topic,label:session.topic.label+" · 共读交流",evidenceIds:[...new Set([d.baiId,d.chengId,...session.topic.evidenceIds])].slice(0,3)};lines=d.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3232,6 +3249,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/共读交流|共读讨论|读后交流/.test(q)){
+  const rows=["bai","cheng"].includes(n.id)?libraryBookDiscussionHistory(w):[];
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，我和"+(n.id==="bai"?"橙璃":"白曦")+"在图书馆实际见面，交流了各自读完的《"+LIBRARY_TRAILS.find(b=>b.id===r.bookId).title+"》。").join(" "):"我目前没有实际共读交流记录。",evidenceIds:rows.map(r=>r.eventId)};
+ }
+
  if(/共读书架|共读接力|自主读书/.test(q)){
   const rows=libraryBookClubHistory(w).filter(r=>r.readerId===n.id);
   return {reply:rows.length?rows.map(r=>{const b=LIBRARY_TRAILS.find(b=>b.id===r.bookId);return clockDisplay(r.at)+"，我在图书馆空闲阅读了《"+b.title+"》。"+(r.priorId?"我是参考书架上先前的阅读记录选书，而不是和对方同时读书。":"")}).join(" "):"我目前没有实际共读书架阅读记录。",evidenceIds:rows.map(r=>r.eventId)};

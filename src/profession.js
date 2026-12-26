@@ -263,9 +263,28 @@ function libraryBookClubHistory(w){
  }
  return out.slice(0,6);
 }
+// A discussion is separate from two independent reading receipts. Only an
+// actual closed rule conversation between both readers may add this record.
+function libraryBookDialogue(bookId){
+ const b=LIBRARY_TRAILS.find(b=>b.id===bookId);if(!b)return [];
+ const thoughts={"forest-pages":["林间的小径不急着抵达终点。","我也喜欢书里为偶然留一点时间的想法。"],"water-pages":["池边听水声，能让一天的计划慢下来。","是啊，书中的留白让我想起安静的岸边。"],"post-pages":["信封很轻，却能把心意送到远处。","我也喜欢书里说的，每一次等待都有方向。"]}[bookId];
+ return [{id:"bai",text:"橙璃，我读了《"+b.title+"》。"+thoughts[0]},{id:"cheng",text:"我也读完了。"+thoughts[1]}];
+}
+function libraryBookDiscussionHistory(w){
+ const reads=libraryBookClubHistory(w),out=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(w?.libraryBookDiscussions)?w.libraryBookDiscussions:[]){
+  if(!r||seen.has(r.bookId)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||!Number.isSafeInteger(r.openedAt)||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at>w.minute||r.placeId!=="library")continue;
+  const bai=reads.find(x=>x.readerId==="bai"&&x.bookId===r.bookId&&x.eventId===r.baiId),cheng=reads.find(x=>x.readerId==="cheng"&&x.bookId===r.bookId&&x.eventId===r.chengId);
+  if(!bai||!cheng||bai.at>r.openedAt||cheng.at>r.openedAt||r.eventId<=Math.max(bai.eventId,cheng.eventId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId),lines=libraryBookDialogue(r.bookId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.openedAt!==r.openedAt||e.at!==r.at||e.location!==r.placeId||e.libraryBookDiscussion?.bookId!==r.bookId||e.libraryBookDiscussion?.baiId!==r.baiId||e.libraryBookDiscussion?.chengId!==r.chengId||!lines.every((l,i)=>e.dialogue?.[i]?.id===l.id&&e.dialogue[i].text===l.text&&e.dialogue[i].at===r.openedAt&&e.dialogue[i].source==="rule")))continue;
+  out.push({bookId:r.bookId,baiId:r.baiId,chengId:r.chengId,eventId:r.eventId,openedAt:r.openedAt,at:r.at,placeId:r.placeId});seen.add(r.bookId);ids.add(r.eventId);
+ }
+ return out.slice(0,3);
+}
 function libraryBookClubView(w){
- const opened=libraryBookClubOpen(w),rows=libraryBookClubHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.library,3):null;
- return {opened,rows,path,near:path?.length===0,count:rows.length,pairs:LIBRARY_TRAILS.filter(b=>rows.filter(r=>r.bookId===b.id).length===2).length,entries:LIBRARY_TRAILS.map(b=>({...b,readers:rows.filter(r=>r.bookId===b.id)}))};
+ const opened=libraryBookClubOpen(w),rows=libraryBookClubHistory(w),discussions=libraryBookDiscussionHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.library,3):null;
+ return {opened,rows,discussions,discussed:discussions.length,path,near:path?.length===0,count:rows.length,pairs:LIBRARY_TRAILS.filter(b=>rows.filter(r=>r.bookId===b.id).length===2).length,entries:LIBRARY_TRAILS.map(b=>({...b,readers:rows.filter(r=>r.bookId===b.id),discussion:discussions.find(r=>r.bookId===b.id)||null}))};
 }
 // Only the two actual readers may discuss their own recorded report.
 function libraryNewsDiscussionView(w,n,source=w){

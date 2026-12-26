@@ -537,3 +537,6 @@
 
 
 - **v0.244.0 果园留种与循环种植**：参考 [Luanti Minetest Game farming 种子与收成循环](https://github.com/luanti-org/minetest_game/wiki/Farming)，原创私人单槽晾晒台、真实作物1→种子包1、30分钟成熟、上限3、无需星币的自留种种植及原农田规则。下一轮优先新增地图互动或居民自主生活链。
+
+
+- **v0.245.0 月影共读后自然交流**：参考 [AI Town 权威会话与实际位置](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创同书双人独立实际阅读→图书馆自然会合→双向读后交流→关闭后留下可持久验证的证据，三册最多各一次，不改原生活路线及事件数量。下一轮优先不同地图互动或多人合作。
