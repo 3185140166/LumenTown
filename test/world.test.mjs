@@ -4131,7 +4131,7 @@ test("public basket conserves items, isolates receipts and atomically rejects co
  assert.equal(travelerBasketView(c.world).take,null);assert.equal(travelerBasketView(a.world).take,null);
  assert.equal((await call("/api/action",winner,req(b,"take"))).status,400);assert.ok(!a.world.events.some(e=>e.eventType==="travelerBasketReceipt"&&e.operation==="take"));
  assert.equal(a.world.events.filter(e=>e.eventType==="travelerBasketTransfer").length,2);assert.equal(b.model.globalUsed,0);
- const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(raw.player,undefined);assert.deepEqual(raw.travelerBasket,{starberry:0,sunroot:0,honeyBread:0,silverfish:0,moonbass:0,raincarp:0,stareel:0,summerGlow:0});
+ const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(raw.player,undefined);assert.deepEqual(raw.travelerBasket,{starberry:0,sunroot:0,honeyBread:0,pineMint:0,rainMushroom:0,silverfish:0,moonbass:0,raincarp:0,stareel:0,summerGlow:0});
  assert.ok(!raw.events.some(e=>e.eventType==="travelerBasketReceipt"));assert.ok(!JSON.stringify(raw.events.filter(e=>e.eventType==="travelerBasketTransfer")).includes(winner));
  const privateState=(await call("/api/state",winner)).j;assert.equal(travelerBasketView(privateState.world).total,0);assert.equal(privateState.world.player.inventory.honeyBread,undefined);
  assert.equal((await call("/api/action",winner,{revision:privateState.revision,type:"travelerBasket",day:0,operation:"take",item:"honeyBread"})).status,400);
@@ -5415,7 +5415,7 @@ test("winter snowlight public observations use server clock and independent priv
 test("two public travelers share an actual fish catch, preserve ordinary daily caps, and the recipient can donate to aquarium without fake catch",async()=>{
  const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
  const act=async(uid,s,type,extra={})=>{const r=await call("/api/action",uid,req(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
- let a=await state("giver"),b=await state("receiver"),c=await state("third");assert.equal(travelerBasketView(a.world).capacity,16);assert.equal(travelerBasketView(a.world).fishCapacity,10);
+ let a=await state("giver"),b=await state("receiver"),c=await state("third");assert.equal(travelerBasketView(a.world).capacity,20);assert.equal(travelerBasketView(a.world).fishCapacity,10);
  // Legacy three-slot basket retains its existing contents when first expanded.
  const old=initialWorld();old.travelerBasket={starberry:1,sunroot:2,honeyBread:1};assert.equal(travelerBasketView(old).total,4);assert.equal(travelerBasketView(old).fishTotal,0);
  a=await act("giver",a,"move",{x:12,y:17});a=await act("giver",a,"fish",{operation:"cast",spot:"pond",item:"silverfish"});
@@ -5750,4 +5750,37 @@ test("diverted parcel carries the actual loaf even off route, removes visual onl
  const {w,carrier,plans}=cafeSupplyFixture();advance(w,plans,"rule");const a=cafeDeliveryVisual(w);assert.equal(a.phase,"transit");
  w.minute+=30;Object.assign(carrier,{x:23,y:15,destination:"library",action:"walk"});cafeSupplyTick(w);assert.deepEqual(cafeDeliveryVisual(w),a);
  w.minute+=30;Object.assign(carrier,{x:28,y:15,location:"bakery",action:"work"});delete carrier.destination;cafeSupplyTick(w);assert.equal(cafeDeliveryVisual(w),null);
+});
+
+test("public seasonal ingredient exchange uses actual harvests, shared recipes and one common daily limit",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra={})=>{const r=await call("/api/action",uid,req(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("giver"),b=await state("receiver");
+ assert.equal(travelerBasketView(a.world).ingredientCapacity,4);assert.equal(travelerBasketView(a.world).capacity,20);
+ a=await act("giver",a,"move",{x:56,y:12});a=await act("giver",a,"gather",{node:"mint"});
+ assert.equal(a.world.player.inventory.pineMint,1);a=await act("giver",a,"move",{x:14,y:10});
+ const d=req(a,"travelerBasket",{operation:"deposit",item:"pineMint",day:0}),dr=await Promise.all([call("/api/action","giver",d),call("/api/action","giver",d)]);assert.deepEqual(dr.map(x=>x.status).sort(),[200,409]);a=await state("giver");assert.equal(a.world.player.inventory.pineMint,undefined);
+ assert.equal((await call("/api/action","giver",req(a,"travelerBasket",{operation:"deposit",item:"sunroot",day:0}))).status,400);
+ b=await state("receiver");const info=recipeIngredientGuide(b.world,"pineMintTea",true).find(m=>m.id==="pineMint");assert.equal(info.sources[0].kind,"basket");assert.equal(info.sources[0].travel,true);assert.equal(recipeIngredientGuide(b.world,"pineMintTea").find(m=>m.id==="pineMint").sources[0].kind,"gather");
+ b=await act("receiver",b,"move",{x:14,y:10});b=await act("receiver",b,"travelerBasket",{operation:"take",item:"pineMint",day:0});assert.equal(b.world.player.inventory.pineMint,1);assert.equal(travelerBasketView(b.world).ingredientTotal,0);
+ assert.ok(!b.world.events.some(e=>e.eventType==="gathered"&&e.itemId==="pineMint"&&e.id>=1000000000));assert.equal(b.world.player.gathered?.mint,undefined);
+ assert.equal((await call("/api/action","receiver",req(b,"travelerBasket",{operation:"take",item:"honeyBread",day:0}))).status,400);
+ b=await act("receiver",b,"move",{x:34,y:18});b=await act("receiver",b,"farm",{operation:"plant",item:"starberry"});b=await act("receiver",b,"farm",{operation:"water",item:"starberry"});
+ for(let i=0;i<2;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("receiver",b,"ruleStep");}
+ b=await act("receiver",b,"farm",{operation:"harvest",item:"starberry"});
+ // Use the actual tea pavilion location from the shared map.
+ const tea=navTeaPoint();b=await act("receiver",b,"move",tea);b=await act("receiver",b,"economy",{operation:"craft",recipe:"pineMintTea"});assert.equal(b.world.player.inventory.pineMintTea,1);assert.equal(b.world.player.inventory.pineMint,undefined);
+ assert.equal((await call("/api/state","receiver")).j.world.player.inventory.pineMintTea,undefined);assert.equal((await state("giver")).world.player.inventory.pineMintTea,undefined);assert.equal(b.model.globalUsed,0);
+});
+function navTeaPoint(){const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.tea=MAP_CONFIG.places.tea",ctx);return {x:ctx.tea.x,y:ctx.tea.y}}
+test("stored seasonal ingredients can be shared out of season across days, with no fabricated gather or extra allowance",()=>{
+ const shared=initialWorld(),a=initialWorld(),b=initialWorld();delete shared.player;
+ for(const p of [a,b]){p.seq=1000000000;p.player.publicId=p===a?"donor":"receiver";movePlayer(p,{x:14,y:10});}
+ // Real gather receipt on a spring rain day, then transfer after the season.
+ a.minute=1440+480;movePlayer(a,{x:8,y:28});gatherAction(a,{node:"mushroom"});movePlayer(a,{x:14,y:10});a.minute=shared.minute=7*1440+480;
+ travelerBasketAction(a,{operation:"deposit",item:"rainMushroom",day:7},shared);assert.equal(travelerBasketView(shared).ingredientTotal,1);
+ const view={...shared,player:b.player};assert.equal(recipeIngredientGuide(view,"rainFishSoup",true).find(r=>r.id==="rainMushroom").sources[0].kind,"basket");
+ b.minute=shared.minute;travelerBasketAction(b,{operation:"take",item:"rainMushroom",day:7},shared);assert.equal(b.player.inventory.rainMushroom,1);assert.equal(b.player.gathered,undefined);assert.equal(travelerBasketView(shared).ingredientTotal,0);
+ assert.throws(()=>travelerBasketAction(b,{operation:"take",item:"pineMint",day:7},shared),/今日/);
+ assert.equal(b.player.coins,30);
 });

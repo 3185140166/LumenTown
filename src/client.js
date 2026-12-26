@@ -393,13 +393,13 @@ function fruitQuestHTML(){
 }
 let recipeSourceReturn=null;
 function recipeIngredientGuideHTML(recipe){
- const missing=recipeIngredientGuide(W,recipe.output),locked=busy||playerTraveling()||heldKeys.size>0;
+ const missing=recipeIngredientGuide(W,recipe.output,worldMode==="public"),locked=busy||playerTraveling()||heldKeys.size>0;
  if(!missing.length)return "";
  return '<div class="ingredient-guide" aria-label="'+esc(recipe.name)+'原料指南"><b>🧭 补齐原料</b>'+missing.map(m=>'<div class="ingredient-source"><strong>'+esc(ITEMS[m.id].name)+' · 缺 '+m.missing+' 份</strong>'+m.sources.map(src=>'<div><small>'+esc(src.label)+' · '+esc(src.status)+'</small><button data-recipe-source="'+src.kind+'" data-source-recipe="'+recipe.output+'" data-source-item="'+m.id+'" data-source-target="'+src.target+'" '+(locked?"disabled":"")+'>'+esc(src.travel?"前往"+src.label:"查看"+src.label)+'</button></div>').join("")+'</div>').join("")+'<p class="tiny">根据当前存档和世界时间提示；只导航，不自动购买、收获或消耗物品。</p></div>';
 }
 function recipeSourceReturnHTML(){
  const r=recipeSourceReturn;if(!r||r.world!==worldMode||r.tab!==tab||!Object.hasOwn(RECIPES,r.recipe))return "";
- const recipe=RECIPES[r.recipe],missing=recipeIngredientGuide(W,r.recipe).find(m=>m.id===r.item);
+ const recipe=RECIPES[r.recipe],missing=recipeIngredientGuide(W,r.recipe,worldMode==="public").find(m=>m.id===r.item);
  return '<section class="collection-overview recipe-return"><div class="row"><b>🧭 正在寻料：'+esc(recipe.name)+'</b><button data-return-recipe="'+r.recipe+'">返回'+esc(recipe.name)+'配方</button></div><small>'+esc(ITEMS[r.item].name)+' · '+(missing?"还缺 "+missing.missing+" 份":"✓ 原料已齐")+'</small></section>';
 }
 function returnToRecipe(key){
@@ -408,9 +408,9 @@ function returnToRecipe(key){
 }
 async function goRecipeSource(b){
  if(!W||busy||playerTraveling()||heldKeys.size)return;
- const key=b.dataset.sourceRecipe,id=b.dataset.sourceItem,src=recipeIngredientGuide(W,key).find(m=>m.id===id)?.sources.find(a=>a.kind===b.dataset.recipeSource&&a.target===b.dataset.sourceTarget);
+ const key=b.dataset.sourceRecipe,id=b.dataset.sourceItem,src=recipeIngredientGuide(W,key,worldMode==="public").find(m=>m.id===id)?.sources.find(a=>a.kind===b.dataset.recipeSource&&a.target===b.dataset.sourceTarget);
  if(!src)return;
- const targetTab={farm:"farm",fish:"fish",gather:"house",chest:"house",shop:"bag"}[src.kind];
+ const targetTab={farm:"farm",fish:"fish",gather:"house",chest:"house",shop:"bag",basket:"coop"}[src.kind];
  recipeSourceReturn={world:worldMode,tab:targetTab,recipe:key,item:id};
  if(src.kind==="farm")farmPlot=src.target;
  setTab(targetTab);
@@ -419,6 +419,7 @@ async function goRecipeSource(b){
  else if(src.kind==="gather"){if(src.travel)await goGather(src.target);document.querySelector('[data-gather-go="'+src.target+'"]')?.scrollIntoView({block:"nearest"});}
  else if(src.kind==="chest"){if(src.travel)await goHouse("cottage");document.querySelector(".chest-card")?.scrollIntoView({block:"nearest"});}
  else if(src.kind==="shop"){if(src.travel)await goExplore("bakery");$("recipeShop")?.scrollIntoView({block:"nearest"});}
+ else if(src.kind==="basket"&&worldMode==="public"){if(src.travel){const path=mapLegalRadiusRoute(W.player,TRAVELER_BASKET,3);if(path?.length){setView("follow");await act("move",path.at(-1))}}document.querySelector('[data-basket-op="take"][data-basket-item="'+id+'"]')?.scrollIntoView({block:"nearest"});}
 }
 function recipeHTML(bag,recipe){
  const item=ITEMS[recipe.output],state=recipeStatus(bag,recipe),at=["tea","cafe"].includes(recipe.place)?(!playerTraveling()&&landmarkNear(W.player,recipe.place)):economyNear(recipe.place);
@@ -936,8 +937,8 @@ function travelerBasketHTML(){
  const btn=(op,e,label,allowed)=>'<button data-basket-op="'+op+'" data-basket-item="'+e.id+'" '+(locked||!allowed?"disabled":"")+'>'+esc(label)+'</button>';
  const receipt=(r,verb)=>r?'<small>今日已'+verb+esc(ITEMS[r.item].name)+' ×1 · 私人凭证 #'+esc(r.eventId)+'</small>':"";
  const row=e=>'<article class="inventory-item"><span class="item-icon">'+ITEMS[e.id].icon+'</span><div><b>'+esc(ITEMS[e.id].name)+'</b><p>共享 '+e.count+'/'+e.cap+' · 你的背包 '+e.held+'/'+ITEMS[e.id].max+'</p><div class="actions">'+btn("deposit",e,"存入"+ITEMS[e.id].name+" ×1",e.canDeposit)+btn("take",e,"领取"+ITEMS[e.id].name+" ×1",e.canTake)+'</div></div></article>';
- const food=v.entries.filter(e=>!Object.hasOwn(FISH_SPECIES,e.id)),fish=v.entries.filter(e=>Object.hasOwn(FISH_SPECIES,e.id));
- return '<section class="quest story-card" id="travelerBasket" aria-label="旅人互助篮"><div class="row"><h3>🧺 旅人互助篮</h3><span class="pill">'+v.total+'/'+v.capacity+' 份共享库存</span></div><p>星灯广场旁的公共物资篮。存入实际持有的作物、面包或鱼获，其他旅人可从相同库存中领取，无需同时在线。</p><p class="tiny">每日每人最多存入1份、领取1份，所有物品合用次数限制；库存跨日保存。没有金币或好感奖励，不会复制物品，存入即开放给所有旅人，请按需使用。</p><div class="actions"><button data-basket-go '+(locked||v.near?"disabled":"")+'>前往广场互助篮</button></div><p>'+ (v.near?"已在互助篮3个可通行格内。":"需要实际走到互助篮附近。")+'</p><h4>🌱 作物与面包 · '+food.reduce((sum,e)=>sum+e.count,0)+'/6</h4>'+food.map(row).join("")+'<h4 id="fishBasketHeading">🐟 鱼获互助 · '+v.fishTotal+'/'+v.fishCapacity+'</h4><small>领取已有鱼获不需要再次满足抛竿时段，但不会生成自己的钓鱼记录。鱼类仍可制作料理、出售或捐赠展柜。</small>'+fish.map(row).join("")+'<p>今日存入 '+(v.deposit?"1/1":"0/1")+' · 今日领取 '+(v.take?"1/1":"0/1")+'</p>'+receipt(v.deposit,"存入")+receipt(v.take,"领取")+'<p class="tiny">共享日志仅显示匿名物品存取；每个旅人的背包与私人凭证独立保存。</p></section>';
+ const food=v.entries.filter(e=>!Object.hasOwn(FISH_SPECIES,e.id)&&!BASKET_SEASONAL_INGREDIENTS.includes(e.id)),fish=v.entries.filter(e=>Object.hasOwn(FISH_SPECIES,e.id)),herbs=v.entries.filter(e=>BASKET_SEASONAL_INGREDIENTS.includes(e.id));
+ return '<section class="quest story-card" id="travelerBasket" aria-label="旅人互助篮"><div class="row"><h3>🧺 旅人互助篮</h3><span class="pill">'+v.total+'/'+v.capacity+' 份共享库存</span></div><p>星灯广场旁的公共物资篮。存入实际持有的作物、面包、季节食材或鱼获，其他旅人可从相同库存中领取，无需同时在线。</p><p class="tiny">每日每人最多存入1份、领取1份，所有物品合用次数限制；库存跨日保存。没有金币或好感奖励，不会复制物品，存入即开放给所有旅人，请按需使用。</p><div class="actions"><button data-basket-go '+(locked||v.near?"disabled":"")+'>前往广场互助篮</button></div><p>'+ (v.near?"已在互助篮3个可通行格内。":"需要实际走到互助篮附近。")+'</p><h4>🌱 作物与面包 · '+food.reduce((sum,e)=>sum+e.count,0)+'/6</h4>'+food.map(row).join("")+'<h4 id="ingredientBasketHeading">🌿 季节食材互助 · '+v.ingredientTotal+'/'+v.ingredientCapacity+'</h4><small>松泉薄荷与雨露菇仅在特定季节天气采集；已存入的真实食材可以跨日领取和制作料理，不生成自己的采集记录。</small>'+herbs.map(row).join("")+'<h4 id="fishBasketHeading">🐟 鱼获互助 · '+v.fishTotal+'/'+v.fishCapacity+'</h4><small>领取已有鱼获不需要再次满足抛竿时段，但不会生成自己的钓鱼记录。鱼类仍可制作料理、出售或捐赠展柜。</small>'+fish.map(row).join("")+'<p>今日存入 '+(v.deposit?"1/1":"0/1")+' · 今日领取 '+(v.take?"1/1":"0/1")+'</p>'+receipt(v.deposit,"存入")+receipt(v.take,"领取")+'<p class="tiny">共享日志仅显示匿名物品存取；每个旅人的背包与私人凭证独立保存。</p></section>';
 }
 function storyQuestHTML(){
  const s=storyView(W);if(!s)return "";
@@ -1221,7 +1222,7 @@ for(const [id,item] of Object.entries(ITEMS).filter(([id,item])=>item.gift&&(W.p
 }
 html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+friendshipMomentHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
-html=scenicPairHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
+html=recipeSourceReturnHTML()+scenicPairHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
 }else if(tab==="quests"){
 let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+starRiddleHTML()+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+forestStoryQuestHTML()+soupStoryQuestHTML()+fruitQuestHTML()+dailyQuestHTML();
 }else if(tab==="schedule"){
@@ -2006,7 +2007,7 @@ function drawSharedBasket(){
  if(!W||worldMode!=="public"){basketLabel.hidden=true;return}
  const p=TRAVELER_BASKET,x=p.x*T,y=p.y*T,stock=travelerBasketStock(W),total=Object.values(stock).reduce((a,b)=>a+b,0);
  rect(ctx,x+4,y+12,24,15,"#654e38");rect(ctx,x+5,y+9,22,14,"#bd9256");rect(ctx,x+7,y+12,18,3,"#8e6b42");rect(ctx,x+7,y+18,18,2,"#e1b977");rect(ctx,x+7,y+5,18,4,"#ddbb83");rect(ctx,x+6,y+7,3,5,"#aa7f49");rect(ctx,x+24,y+7,3,5,"#aa7f49");
- if(total){let i=0;const colors={starberry:"#7885d2",sunroot:"#f3a74f",honeyBread:"#efcd83",silverfish:"#d2e9ee",moonbass:"#6daacf",raincarp:"#91c4a8",stareel:"#9f92cc",summerGlow:"#c9df82"};for(const [id,count] of Object.entries(stock)){if(count){const dx=x+7+(i%4)*5,dy=y+6+Math.floor(i/4)*5;rect(ctx,dx,dy,4,4,colors[id]||"#efcd83");i++}}}
+ if(total){let i=0;const colors={starberry:"#7885d2",sunroot:"#f3a74f",honeyBread:"#efcd83",pineMint:"#69c69b",rainMushroom:"#db8c63",silverfish:"#d2e9ee",moonbass:"#6daacf",raincarp:"#91c4a8",stareel:"#9f92cc",summerGlow:"#c9df82"};for(const [id,count] of Object.entries(stock)){if(count){const dx=x+7+(i%4)*5,dy=y+6+Math.floor(i/4)*5;rect(ctx,dx,dy,4,4,colors[id]||"#efcd83");i++}}}
  const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+29-camera.y)*camera.scale;
  basketLabel.hidden=tab!=="coop"||sx<8||sx>canvas.width-8||sy<8||sy>canvas.height-12;
  if(!basketLabel.hidden){const title="互助篮 · "+total+"/"+(p.cap*p.items.length);if(basketLabel.textContent!==title)basketLabel.textContent=title;basketLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";basketLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}

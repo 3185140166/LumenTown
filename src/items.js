@@ -85,12 +85,14 @@ function recipeStatus(bag,recipe){
 }
 // A read-only ingredient guide is derived from actual personal inventory,
 // crop/line receipts and current game conditions. No automatic transactions.
-function recipeIngredientGuide(w,key){
+function recipeIngredientGuide(w,key,publicWorld=false){
  const recipe=Object.hasOwn(RECIPES,key)?RECIPES[key]:null;if(!recipe||!w?.player)return [];
- const p=w.player,bag=p.inventory||{},house=houseView(w),line=fishingView(w);
+ const p=w.player,bag=p.inventory||{},house=houseView(w),line=fishingView(w),basket=publicWorld&&p.publicId?travelerBasketView(w):null;
  return recipeStatus(bag,recipe).missing.map(([id,count])=>{
   const held=collectionCount(bag[id]),missing=count-held,sources=[];
   if(house.chestPlaced&&house.storage[id]>0)sources.push({kind:"chest",target:"cottage",label:"小屋储藏箱",status:"箱内 "+house.storage[id]+" 份 · 取出后才能制作",travel:true});
+  const shared=basket?.entries.find(e=>e.id===id);
+  if(shared?.count>0)sources.push({kind:"basket",target:"plaza",label:"广场互助篮",status:"共享库存 "+shared.count+"/"+shared.cap+" · "+(basket.take?"今日已领取1份":held>=ITEMS[id].max?"背包已满":"今日可领取1份，无需重新采集"),travel:!basket.take&&held<ITEMS[id].max});
   if(id==="honeyBread"){
    const price=ITEMS[id].price; sources.push({kind:"shop",target:"bakery",label:"蜜芽面包房",status:price+" 星币/份 · "+(p.coins>=price?"可购买":"星币不足"),travel:p.coins>=price});
   }else if(Object.hasOwn(CROPS,id)){
@@ -194,7 +196,8 @@ function residentAquariumHistory(w,n){
 
 // Small public exchange basket: only actual held goods, no generated stock or
 // participant IDs. Daily action history lives in the individual player save.
-const TRAVELER_BASKET=Object.freeze({x:14,y:10,cap:2,items:Object.freeze(["starberry","sunroot","honeyBread",...Object.keys(FISH_SPECIES)])});
+const BASKET_SEASONAL_INGREDIENTS=Object.freeze(["pineMint","rainMushroom"]);
+const TRAVELER_BASKET=Object.freeze({x:14,y:10,cap:2,items:Object.freeze(["starberry","sunroot","honeyBread",...BASKET_SEASONAL_INGREDIENTS,...Object.keys(FISH_SPECIES)])});
 function travelerBasketStock(w){
  return Object.fromEntries(TRAVELER_BASKET.items.map(id=>[id,Math.min(TRAVELER_BASKET.cap,collectionCount(w?.travelerBasket?.[id]))]));
 }
@@ -204,7 +207,7 @@ function travelerBasketView(w){
  const deposit=raw?.day===day&&valid(raw.deposit)?raw.deposit:null,take=raw?.day===day&&valid(raw.take)?raw.take:null;
  const near=!!p&&Math.abs(p.x-TRAVELER_BASKET.x)+Math.abs(p.y-TRAVELER_BASKET.y)<=3&&(mapRoute(p,TRAVELER_BASKET)?.length??Infinity)<=3;
  const entries=TRAVELER_BASKET.items.map(id=>{const held=collectionCount(p?.inventory?.[id]),count=stock[id];return {id,held,count,cap:TRAVELER_BASKET.cap,canDeposit:near&&!deposit&&held>0&&count<TRAVELER_BASKET.cap,canTake:near&&!take&&count>0&&held<ITEMS[id].max}});
- return {day,near,stock,entries,deposit,take,total:Object.values(stock).reduce((a,b)=>a+b,0),fishTotal:Object.keys(FISH_SPECIES).reduce((sum,id)=>sum+stock[id],0),fishCapacity:Object.keys(FISH_SPECIES).length*TRAVELER_BASKET.cap,capacity:TRAVELER_BASKET.items.length*TRAVELER_BASKET.cap};
+ return {day,near,stock,entries,deposit,take,total:Object.values(stock).reduce((a,b)=>a+b,0),fishTotal:Object.keys(FISH_SPECIES).reduce((sum,id)=>sum+stock[id],0),fishCapacity:Object.keys(FISH_SPECIES).length*TRAVELER_BASKET.cap,ingredientTotal:BASKET_SEASONAL_INGREDIENTS.reduce((sum,id)=>sum+stock[id],0),ingredientCapacity:BASKET_SEASONAL_INGREDIENTS.length*TRAVELER_BASKET.cap,capacity:TRAVELER_BASKET.items.length*TRAVELER_BASKET.cap};
 }
 // Public growing space, distinct from every private farm. Its crop is
 // grown from a paid seed by two travelers and harvested into the public basket.

@@ -344,3 +344,5 @@
 - **v0.165.0 料理原料指南**：参考 [Lookup Anything](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 的实时物品用途与作物状态展示及 [Luanti/Minetest Game](https://github.com/luanti-org/minetest_game) 的采集/制作流程，原创缺量和实际库存、储藏箱、田地、鱼线、季节性采集/商店来源与导航，保留返回配方及进度。445项测试、28日NPC指标不变，实地播种→收获→购买→制作及天气不满足只查看的浏览器验收通过，API0次。下一轮优先实际居民生活互动或多人协作。
 
 - **v0.166.0 可见面包运送**：参考 [AI Town 移动与渲染分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [OpenTTD 真实载货状态与车辆精灵](https://github.com/OpenTTD/OpenTTD/blob/master/src/train_cmd.cpp)，原创按实际装载与卸货凭证控制像素面包篮、观察标签及咖啡馆待售柜台，保持原有步态、风雨和NPC经济不变；447项测试、28日NPC统计一致；自然浏览器真实装载→雨天运输→卸货→购买消失验收通过，API0次。下一轮优先不同类型互动或多人协作。
+
+- **v0.167.0 季节食材互助**：参考 [AI Town 权威输入与共享状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [StardewValleyMP 的共享协作物资](https://github.com/spacechase0/StardewValleyMP)，原创既有共享篮新增两种真实采集原料库存及配方实时共享来源，不改变跨类别每日限制、私有库存、NPC日程及API。449项测试、28日事件指标不变，双模拟身份浏览器实际采集→存入→领取→烹饪与刷新、私人隔离通过。下一轮优先不同机制或居民行为。
