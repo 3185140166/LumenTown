@@ -418,13 +418,15 @@ function communityGardenAction(w,data,shared){
  const q=COMMUNITY_GARDEN.quantity,price=COMMUNITY_GARDEN.cost;
  const messages={plant:"一位旅人在星灯广场公共花圃花费 "+price+" 星币播下星莓，等待另一位旅人浇水。",water:"另一位旅人为公共花圃浇水，星莓开始生长。",harvest:"一位旅人收获公共花圃星莓 ×"+q+"，全部放入广场互助篮。",cancel:"播种旅人在浇水前退回公共花圃的种子，未产生作物。"};
  const e=event(shared,"garden",messages[op]);Object.assign(e,{eventType:{plant:"communityGardenPlanted",water:"communityGardenWatered",harvest:"communityGardenHarvested",cancel:"communityGardenCancelled"}[op],placeId:"plaza",operation:op,...(op!=="plant"?{evidenceIds:[v.plantEventId,...(op==="harvest"?[v.waterEventId]:[])]}:{}),...(op==="harvest"?{itemId:"starberry",quantity:q}:{})});
- if(op==="plant"){p.coins-=price;shared.communityGardenRecord={planterId:p.publicId,plantedAt:shared.minute,plantEventId:e.id}}
+ if(op==="plant"){shared.communityGardenHarvests=communityGardenHarvestHistory(shared);p.coins-=price;shared.communityGardenRecord={planterId:p.publicId,plantedAt:shared.minute,plantEventId:e.id}}
  else if(op==="water"){Object.assign(shared.communityGardenRecord,{wateredAt:shared.minute,waterEventId:e.id})}
  else if(op==="cancel"){p.coins+=price;Object.assign(shared.communityGardenRecord,{cancelledAt:shared.minute,cancelEventId:e.id})}
- else{shared.travelerBasket={...travelerBasketStock(shared),starberry:v.stock+q};Object.assign(shared.communityGardenRecord,{harvestedAt:shared.minute,harvestEventId:e.id});residentGardenHarvestWitness(shared)}
+ else{shared.travelerBasket={...travelerBasketStock(shared),starberry:v.stock+q};Object.assign(shared.communityGardenRecord,{harvestedAt:shared.minute,harvestEventId:e.id});shared.communityGardenHarvests=communityGardenHarvestHistory(shared);residentGardenHarvestWitness(shared)}
  const own=event(w,"economy",{plant:"你播下公共星莓，支付 "+price+" 星币。",water:"你为公共星莓浇水，90游戏分钟后成熟。",harvest:"你采收了 "+q+" 份公共星莓，已全部放进互助篮。",cancel:"你退回种子费 "+price+" 星币，今日不再播种。"}[op]);
  Object.assign(own,{eventType:"communityGardenReceipt",placeId:"plaza",operation:op,evidenceIds:[e.id]});
+ p.gardenReceipts=gardenPrivateReceipts(p,shared.minute);
  p.gardenReceipt={operation:op,eventId:own.id,at:shared.minute,worldEventId:e.id};
+ p.gardenReceipts=gardenPrivateReceipts(p,shared.minute);
  return own.text;
 }
 // Exactly one unplaced, actually owned lantern becomes one permanent

@@ -123,7 +123,7 @@ function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
- w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;
+ w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;delete w.communityGardenHarvests;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();

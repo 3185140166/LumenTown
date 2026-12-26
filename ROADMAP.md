@@ -334,3 +334,5 @@
 - **v0.160.0 居民爱好交流**：参考 [AI Town 的共享权威交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [StardewValleyAIDialogueMod](https://github.com/phenyisole/StardewValleyAIDialogueMod) 的角色当前活动、友谊和接近交流理念，原创按真实爱好到访、近距个性化话题、一人一居民一次、私人证据记忆与共享状态版本检查，普通休闲/职业不被强制打断。436项测试、28日NPC统计一致及实际浏览器对话与刷新通过，API0次。下一轮优先不同类型的探索或合作。
 
 - **v0.161.0 南境潮汐钓点**：参考 [TehPers.FishingOverhaul](https://github.com/TehPers/StardewValleyMods/blob/master/src/TehPers.FishingOverhaul/README.md) 的钓点/条件动态鱼种及 [Tide](https://github.com/Lightning-64/Tide-2) 的钓鱼发现体验，原创月影芦苇滩涨潮与夜间规则、锁定抛竿凭证、两种已有鱼、地图标记及共享时钟CAS，不改变价格/背包/图鉴容量。438项测试、28日NPC指标不变；实际浏览器步行、跨潮收竿与刷新通过，API0次。下一轮优先其他类型生活反馈或多人互动。
+
+- **v0.162.0 公共花圃共种纪念**：参考 [AllOne Garden](https://github.com/nickvd7/allone_garden) 的多人共种与 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的权威事务记录，原创7轮真实已采收纪念、匿名事件凭证和个人参与角色、旧存档保守迁移，不改变原作物与互助篮经济。440项测试、28日NPC指标一致、双模拟账号浏览器实际第二轮播种/浇水/成熟/采收与刷新验收通过，API0次。下一轮优先近距互动发现。

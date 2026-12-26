@@ -182,6 +182,35 @@ function travelerBasketView(w){
 // Public growing space, distinct from every private farm. Its crop is
 // grown from a paid seed by two travelers and harvested into the public basket.
 const COMMUNITY_GARDEN=Object.freeze({x:16,y:11,cost:CROPS.starberry.seedCost,minutes:CROPS.starberry.growMinutes,quantity:CROPS.starberry.yield});
+// Bounded, anonymous completed garden cycles. The current completed record
+// also recovers one legacy harvest; no historic cycles are invented.
+function communityGardenHarvestHistory(shared){
+ const out=[],seen=new Set(),usedEvents=new Set(),validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000,validTime=t=>Number.isSafeInteger(t)&&t>=0&&t<=shared.minute;
+ const rows=[shared.communityGardenRecord,...(Array.isArray(shared.communityGardenHarvests)?shared.communityGardenHarvests:[])];
+ for(const r of rows){
+  if(!r||!validId(r.plantEventId)||!validId(r.waterEventId)||!validId(r.harvestEventId)||!(r.plantEventId<r.waterEventId&&r.waterEventId<r.harvestEventId)||
+    !validTime(r.plantedAt)||!validTime(r.wateredAt)||!validTime(r.harvestedAt)||r.wateredAt<r.plantedAt||r.harvestedAt<r.wateredAt+COMMUNITY_GARDEN.minutes||
+    r.cancelEventId||seen.has(r.plantEventId)||[r.plantEventId,r.waterEventId,r.harvestEventId].some(id=>usedEvents.has(id)))continue;
+  seen.add(r.plantEventId);[r.plantEventId,r.waterEventId,r.harvestEventId].forEach(id=>usedEvents.add(id));out.push({plantEventId:r.plantEventId,plantedAt:r.plantedAt,waterEventId:r.waterEventId,wateredAt:r.wateredAt,harvestEventId:r.harvestEventId,harvestedAt:r.harvestedAt});
+ }
+ return out.sort((a,b)=>b.harvestedAt-a.harvestedAt||b.harvestEventId-a.harvestEventId).slice(0,7);
+}
+function gardenPrivateReceipts(p,minute){
+ const out=[],seen=new Set();
+ for(const r of [p?.gardenReceipt,...(Array.isArray(p?.gardenReceipts)?p.gardenReceipts:[])]){
+  if(!r||!["plant","water","harvest","cancel"].includes(r.operation)||!Number.isSafeInteger(r.eventId)||r.eventId<1000000000||
+    !Number.isSafeInteger(r.worldEventId)||r.worldEventId<1||r.worldEventId>=1000000000||!Number.isSafeInteger(r.at)||r.at<0||r.at>minute||seen.has(r.eventId))continue;
+  seen.add(r.eventId);out.push({operation:r.operation,eventId:r.eventId,at:r.at,worldEventId:r.worldEventId});
+ }
+ return out.sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,28);
+}
+function communityGardenHarvestAlbum(shared,p){
+ const receipts=gardenPrivateReceipts(p,shared.minute);
+ return communityGardenHarvestHistory(shared).map(r=>({...r,quantity:COMMUNITY_GARDEN.quantity,
+  myRoles:[["plant",r.plantEventId,r.plantedAt],["water",r.waterEventId,r.wateredAt],["harvest",r.harvestEventId,r.harvestedAt]]
+    .flatMap(([operation,id,at])=>{const receipt=receipts.find(a=>a.operation===operation&&a.worldEventId===id&&a.at===at);return receipt?[{operation,eventId:receipt.eventId}]:[]})}));
+}
+
 function communityGardenView(shared,p){
  const day=Math.floor(shared.minute/1440),r=shared.communityGardenRecord,stock=travelerBasketStock(shared).starberry;
  const validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
@@ -194,7 +223,7 @@ function communityGardenView(shared,p){
  const plantedToday=plant&&Math.floor(r.plantedAt/1440)===day,mine=plant&&r.planterId===p?.publicId;
  const near=!!p&&Math.abs(p.x-COMMUNITY_GARDEN.x)+Math.abs(p.y-COMMUNITY_GARDEN.y)<=3&&(mapRoute(p,COMMUNITY_GARDEN)?.length??Infinity)<=3;
  const eligible=near&&!!p.publicId;
- return {day,stage,mine,near,plantedToday,stock,readyAt,remaining:stage==="growing"?readyAt-shared.minute:0,
+ return {day,stage,mine,near,plantedToday,stock,readyAt,remaining:stage==="growing"?readyAt-shared.minute:0,harvestAlbum:communityGardenHarvestAlbum(shared,p),
   ...(plant?{plantEventId:r.plantEventId}:{}),...(water?{waterEventId:r.waterEventId}:{}),...(cancel?{cancelEventId:r.cancelEventId}:{}),...(harvested?{harvestEventId:r.harvestEventId}:{}),
   canPlant:eligible&&stage==="empty"&&!plantedToday&&Number.isSafeInteger(p.coins)&&p.coins>=COMMUNITY_GARDEN.cost,
   canWater:eligible&&stage==="waiting"&&!mine,canCancel:eligible&&stage==="waiting"&&mine&&Number.isSafeInteger(p.coins)&&p.coins<=Number.MAX_SAFE_INTEGER-COMMUNITY_GARDEN.cost,
