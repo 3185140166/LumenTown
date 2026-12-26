@@ -1047,12 +1047,14 @@ async function goProfessionWitness(id){
  setView("follow");await act("move",path.at(-1));
 }
 function restBenchHTML(){
- const v=restBenchView(W),locked=busy||playerTraveling()||heldKeys.size>0;
+ const v=restBenchView(W),locked=busy||playerTraveling()||heldKeys.size>0,companion=!!travelPetVisual(W);
  const cards=v.benches.map(b=>{
-  const active=v.active?.id===b.id,record=b.record,status=record?"✓ 已记录":active?(v.active.ready?"可以记录":"静坐中 · 余 "+v.active.remaining+" 分钟"):b.near?"已达长椅":"尚未抵达";
-  return '<article id="restBench-'+b.id+'" class="bench-card"><div class="row"><b>🪑 '+esc(b.name)+'</b><span class="pill">'+esc(status)+'</span></div>'+(worldMode==="public"?'<small data-bench-peers="'+b.id+'">'+esc(benchPeerText(b.id))+'</small>':"")+(record?'<p>'+esc(b.note)+'</p><small>'+esc(dt(record.at))+' · '+esc(climateAt(record.at).weatherName)+' · #'+record.eventId+'</small>':'<p class="tiny">'+(active?"请留在当前位置，正常推进世界时间即可。":"实际走到椅子所在格，再明确选择坐下。")+'</p><div class="actions">'+(active?'<button class="primary" data-bench-op="finish" data-bench="'+b.id+'" '+(locked||!v.active.ready?"disabled":"")+'>记录'+esc(b.short)+'风景</button><button data-bench-op="cancel" data-bench="'+b.id+'" '+(locked?"disabled":"")+'>结束静坐</button>':'<button data-bench-go="'+b.id+'" '+(locked||b.near?"disabled":"")+'>前往'+esc(b.name)+'</button><button class="primary" data-bench-op="start" data-bench="'+b.id+'" '+(locked||!b.near||v.active?"disabled":"")+'>在'+esc(b.name)+'坐下</button>')+'</div>')+'</article>';
+  const active=v.active?.id===b.id,record=b.record,relax=active&&v.active.relax===true,status=active?(relax?"自由小憩中":v.active.ready?"可以记录":"静坐中 · 余 "+v.active.remaining+" 分钟"):record?"✓ 已记录":b.near?"已达长椅":"尚未抵达";
+  const note=record?'<p>'+esc(b.note)+'</p><small>'+esc(dt(record.at))+' · '+esc(climateAt(record.at).weatherName)+' · #'+record.eventId+'</small>':'<p class="tiny">'+(active?"请留在当前位置，正常推进世界时间即可。":"实际走到椅子所在格，再明确选择坐下。")+'</p>';
+  const actions=active?(relax?"":'<button class="primary" data-bench-op="finish" data-bench="'+b.id+'" '+(locked||!v.active.ready?"disabled":"")+'>记录'+esc(b.short)+'风景</button>')+'<button data-bench-op="cancel" data-bench="'+b.id+'" '+(locked?"disabled":"")+'>'+ (relax?"起身离开":"结束静坐")+'</button>':'<button data-bench-go="'+b.id+'" '+(locked||b.near?"disabled":"")+'>前往'+esc(b.name)+'</button><button class="primary" data-bench-op="'+(record?"relax":"start")+'" data-bench="'+b.id+'" '+(locked||!b.near||v.active?"disabled":"")+'>'+ (record?"在"+esc(b.name)+"自由小憩":"在"+esc(b.name)+"坐下")+'</button>';
+  return '<article id="restBench-'+b.id+'" class="bench-card"><div class="row"><b>🪑 '+esc(b.name)+'</b><span class="pill">'+esc(status)+'</span></div>'+(worldMode==="public"?'<small data-bench-peers="'+b.id+'">'+esc(benchPeerText(b.id))+'</small>':"")+note+(active&&companion?'<p class="tiny" aria-label="星羽雀正在一起小憩">🐦 星羽雀落在身旁，和你一起休息。</p>':"")+'<div class="actions">'+actions+'</div>'+(record&&!active?'<small>已收录风景仍可自由小憩，不会重复获得纪念。</small>':"")+'</article>';
  }).join("");
- return '<section id="restBenchPanel" class="quest story-card" aria-label="三处静坐手册"><div class="row"><h3>🪑 三处静坐手册</h3><span class="pill">'+(v.complete?"🏅 风景已收齐":v.count+"/3 处")+'</span></div><p>沿地图找到三张实体木椅，在各自坐标连续停驻30游戏分钟，再明确记录一次风景。继续生活模拟即可，任何实际移动都会中断静坐。无额外星币、奖励或API。'+(worldMode==="public"?"共享小镇的其他旅人能看到你的当前坐姿；风景笔记、计时和历史仍仅自己可见。":"")+'</p>'+cards+'</section>';
+ return '<section id="restBenchPanel" class="quest story-card" aria-label="三处静坐手册"><div class="row"><h3>🪑 三处静坐手册</h3><span class="pill">'+(v.complete?"🏅 风景已收齐":v.count+"/3 处")+'</span></div><p>沿地图找到三张实体木椅，在各自坐标连续停驻30游戏分钟，再明确记录一次风景。已记录的长椅可随时再次自由小憩，任何实际移动都会中断。无额外星币、奖励或API。'+(worldMode==="public"?"共享小镇的其他旅人能看到你的当前坐姿；风景笔记、计时和历史仍仅自己可见。":"")+'</p>'+cards+'</section>';
 }
 const passportPlanMemory={private:[],public:[]},passportPlanCandidate={private:"",public:""};
 let passportPlanCacheKey="",passportPlanCache=null;
@@ -2786,9 +2788,9 @@ function drawRestBenches(){
  const v=restBenchView(W);
  for(const b of v.benches){
   const x=b.x*T,y=b.y*T,active=v.active?.id===b.id,record=!!b.record;
-  rect(ctx,x+5,y+22,4,8,"#574a36");rect(ctx,x+23,y+22,4,8,"#574a36");rect(ctx,x+3,y+11,26,11,"#745b40");rect(ctx,x+5,y+12,22,4,"#bd9867");rect(ctx,x+3,y+18,26,6,"#e0bb88");rect(ctx,x+3,y+8,2,13,"#7d6247");rect(ctx,x+27,y+8,2,13,"#7d6247");if(active||record)rect(ctx,x+13,y+8,6,4,record?"#f4e5a1":"#8ce6d7");
+  rect(ctx,x+5,y+22,4,8,"#574a36");rect(ctx,x+23,y+22,4,8,"#574a36");rect(ctx,x+3,y+11,26,11,"#745b40");rect(ctx,x+5,y+12,22,4,"#bd9867");rect(ctx,x+3,y+18,26,6,"#e0bb88");rect(ctx,x+3,y+8,2,13,"#7d6247");rect(ctx,x+27,y+8,2,13,"#7d6247");if(active||record)rect(ctx,x+13,y+8,6,4,active?"#8ce6d7":"#f4e5a1");
   const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale,el=benchPins[b.id],inside=sx>=8&&sx<=canvas.width-8&&sy>=8&&sy<=canvas.height-12;
-  el.hidden=!inside;if(inside){const peers=benchPeerCount(b.id),label=(record?"✓ ":active?"坐下 · ":"🪑 ")+b.short+(active&&v.active.ready?" 可记录":"")+(peers?" · "+(peers+(active?1:0))+"位静坐":"");if(el.textContent!==label){el.textContent=label;el.setAttribute("aria-label","查看"+b.name+"："+(record?"已记录":active?(v.active.ready?"可记录":"静坐中"):"未记录")+(peers?"，其他旅人"+peers+"位正在静坐":""))}el.classList.toggle("ready",record||active&&v.active.ready);el.style.left="clamp(45px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 45px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+  el.hidden=!inside;if(inside){const peers=benchPeerCount(b.id),label=(active?"坐下 · ":record?"✓ ":"🪑 ")+b.short+(active&&v.active.relax?" 小憩":active&&v.active.ready?" 可记录":"")+(peers?" · "+(peers+(active?1:0))+"位静坐":"");if(el.textContent!==label){el.textContent=label;el.setAttribute("aria-label","查看"+b.name+"："+(active?(v.active.relax?"自由小憩中":v.active.ready?"可记录":"静坐中"):record?"已记录":"未记录")+(peers?"，其他旅人"+peers+"位正在静坐":""))}el.classList.toggle("ready",record||active&&v.active.ready);el.style.left="clamp(45px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 45px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
  }
 }
 const mosaicLabel=document.createElement("span");mosaicLabel.className="farm-map-label";mosaicLabel.hidden=true;$("mapLabels").append(mosaicLabel);
@@ -3099,10 +3101,10 @@ function drawMealReceipt(g,x,y,size,meal){
 }
 function drawTravelPet(g,x,y,size,pose,now){
  if(!travelPetVisual(W))return;
- const flap=reducedMotion.matches?0:Math.floor(now/160)%2,lift=reducedMotion.matches?0:Math.round(Math.sin(now/200)*2);
- g.save();g.translate(x+(pose?.facing==="east"?-18:18)*size,y-(8+lift)*size);g.scale(size,size);
+ const perched=pose?.seated===true,flap=perched||reducedMotion.matches?0:Math.floor(now/160)%2,lift=perched||reducedMotion.matches?0:Math.round(Math.sin(now/200)*2);
+ g.save();g.translate(x+(perched?12:pose?.facing==="east"?-18:18)*size,y+(perched?2:-(8+lift))*size);g.scale(size,size);
  rect(g,-7,-3,3,5,"#415a88");rect(g,-4,-5,8,9,"#304f74");rect(g,-3,-4,6,7,"#7cc5d8");rect(g,1,-5,5,5,"#a9e5f0");rect(g,4,-4,1,1,"#273851");
- rect(g,6,-3,2,2,"#f5cf64");rect(g,-3,flap?-6:-1,4,3,"#4b8eb6");rect(g,-5,4,2,2,"#c2e9ea");rect(g,-2,-6,2,2,"#e6f1bb");g.restore();
+ rect(g,6,-3,2,2,"#f5cf64");rect(g,-3,flap?-6:-1,4,3,"#4b8eb6");rect(g,-5,4,2,2,"#c2e9ea");rect(g,-2,-6,2,2,"#e6f1bb");if(perched){rect(g,-1,3,1,3,"#f5cf64");rect(g,2,3,1,3,"#f5cf64")}g.restore();
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawFootfall();

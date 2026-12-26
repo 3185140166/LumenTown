@@ -626,7 +626,14 @@ function restBenchAction(w,data){
  if(op==="cancel"){if(!v.active||v.active.startId!==data.startId)throw Error("当前静坐已变化。");delete p.restBench;return "已结束静坐，没有新增纪念。"}
  if(!b||typeof data.bench!=="string")throw Error("长椅无效。");
  if(p.x!==b.x||p.y!==b.y)throw Error("请实际走到长椅所在格。");
- if(v.history.some(r=>r.id===b.id))throw Error("这处风景已记录。");
+ const prior=v.history.find(r=>r.id===b.id);
+ if(op==="relax"){
+  if(!prior)throw Error("请先完成这张长椅的风景记录。");
+  if(v.active)throw Error("已有正在进行的静坐。");
+  const e=event(w,"explore","旅行者再次在"+b.name+"坐下小憩。");Object.assign(e,{eventType:"restBenchRelaxed",benchId:b.id,x:b.x,y:b.y,evidenceIds:[prior.eventId]});
+  p.restBench={id:b.id,startId:e.id,startedAt:w.minute,relax:true};return "已坐下自由小憩。可以随时起身，不会重复收录。";
+ }
+ if(prior)throw Error("这处风景已记录。可选择自由小憩。");
  if(op==="start"){
   if(v.active)throw Error("已有正在进行的静坐。");
   const e=event(w,"explore","旅行者坐在"+b.name+"，开始静坐观景。");Object.assign(e,{eventType:"restBenchStarted",benchId:b.id,x:b.x,y:b.y});

@@ -563,11 +563,14 @@ function restBenchHistory(w){
 }
 function restBenchCurrent(w,history=restBenchHistory(w)){
  const p=w?.player,r=p?.restBench,b=Object.hasOwn(REST_BENCHES,r?.id)?REST_BENCHES[r.id]:null;
- if(!b||p.x!==b.x||p.y!==b.y||history.some(x=>x.id===r.id)||!Number.isSafeInteger(r.startId)||r.startId<1||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute)return null;
+ if(!b||p.x!==b.x||p.y!==b.y||!Number.isSafeInteger(r.startId)||r.startId<1||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute)return null;
+ const prior=history.find(x=>x.id===r.id),relax=r.relax===true;
+ // A repeat seat is distinct from the first-time collectible.
+ if(relax?(!prior||r.startId<=prior.eventId||r.startedAt<prior.at):!!prior)return null;
  const e=w.events?.find(e=>e.id===r.startId);
- if(e&&(e.eventType!=="restBenchStarted"||e.benchId!==r.id||e.at!==r.startedAt))return null;
- const remaining=Math.max(0,r.startedAt+REST_BENCH_MINUTES-w.minute);
- return {...r,remaining,ready:remaining===0};
+ if(e&&(e.eventType!==(relax?"restBenchRelaxed":"restBenchStarted")||e.benchId!==r.id||e.at!==r.startedAt||relax&&e.evidenceIds?.[0]!==prior.eventId))return null;
+ const remaining=relax?0:Math.max(0,r.startedAt+REST_BENCH_MINUTES-w.minute);
+ return {...r,remaining,ready:!relax&&remaining===0};
 }
 // Public presence exposes only the current pose, never the private note.
 function visitorSeatedBench(v){

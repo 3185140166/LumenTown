@@ -8055,3 +8055,37 @@ test("shared heartbeat projects only current resident lamp scene, fresh TTL, can
  const snap={...p,receivedAt:1000};assert.deepEqual(residentLampPresenceView(snap,6000),p.residentLampLive);assert.equal(residentLampPresenceView(snap,6001),null);assert.equal(residentLampPresenceView(snap,1000,true),null);assert.equal(residentLampPresenceView({...snap,worldMinute:4110},1000),null);assert.equal(residentLampPresenceView({...snap,residentLampLive:{...p.residentLampLive,lit:9}},1000),null);
  const a=await state("owner"),step=await call("/api/action","owner",{world:"public",type:"ruleStep",revision:a.revision,playerRevision:a.playerRevision});assert.equal(step.status,200);const after=(await call("/api/presence","guest")).j;assert.equal(after.worldMinute,4110);assert.equal(after.residentLampLive,null);assert.equal(after.lightPuzzleMap.phase,"empty");assert.equal((await state("guest")).model.globalUsed,0);
 });
+
+test("recorded bench supports repeat free relaxation without a second collectible, movement or cancellation ends it",()=>{
+ const w=initialWorld(),op=(operation,bench="pond",startId)=>restBenchAction(w,{operation,bench,startId});
+ movePlayer(w,{x:43,y:31});travelPetAction(w,{operation:"adopt"});
+ movePlayer(w,{x:15,y:17});assert.throws(()=>op("relax"),/先完成/);
+ op("start");advanceLife(w,1000);op("finish","pond",restBenchCurrent(w).startId);
+ const notes=structuredClone(restBenchHistory(w)),inventory=structuredClone(w.player.inventory),coins=w.player.coins;
+ assert.throws(()=>op("start"),/已记录/);op("relax");const a=restBenchCurrent(w);
+ assert.equal(a.relax,true);assert.equal(a.ready,false);assert.equal(a.remaining,0);assert.ok(travelPetVisual(w));
+ assert.equal(w.events.find(e=>e.id===a.startId).evidenceIds[0],notes[0].eventId);
+ assert.throws(()=>op("relax"),/已有/);assert.throws(()=>op("finish","pond",a.startId),/已记录/);
+ advanceLife(w,8000);assert.equal(restBenchCurrent(w).ready,false);
+ const saved=JSON.parse(JSON.stringify(w));assert.equal(restBenchCurrent(saved).relax,true);
+ const tampered=structuredClone(saved);tampered.player.restBench.startId=notes[0].eventId;assert.equal(restBenchCurrent(tampered),null);
+ assert.throws(()=>op("cancel","pond",notes[0].startId),/已变化/);op("cancel","pond",a.startId);assert.equal(restBenchCurrent(w),null);
+ op("relax");movePlayerPath(w,{steps:[{x:16,y:17},{x:15,y:17}]});assert.equal(restBenchCurrent(w),null);assert.deepEqual(restBenchHistory(w),notes);
+ movePlayer(w,{x:12,y:12});assert.throws(()=>op("relax"),/长椅所在格/);assert.equal(w.player.coins,coins);assert.deepEqual(w.player.inventory,inventory);
+ assert.equal(w.events.filter(e=>e.eventType==="restBenchRecorded").length,1);
+});
+test("repeat relax public pose remains visible without exposing notes, pet, or relaxing mode; private saves and stale revisions stay isolated",async()=>{
+ const {call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const cmd=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,cmd(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:43,y:31});a=await act("owner",a,"pet",{operation:"adopt"});
+ a=await act("owner",a,"move",{x:15,y:17});a=await act("owner",a,"restBench",{operation:"start",bench:"pond"});
+ b=await act("guest",b,"ruleStep",{});a=(await call("/api/state?world=public","owner")).j;
+ a=await act("owner",a,"restBench",{operation:"finish",bench:"pond",startId:restBenchCurrent(a.world).startId});
+ const race=await Promise.all([call("/api/action","owner",cmd(a,"restBench",{operation:"relax",bench:"pond"})),call("/api/action","owner",cmd(a,"restBench",{operation:"relax",bench:"pond"}))]);assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;assert.equal(restBenchCurrent(a.world).relax,true);
+ const guest=(await call("/api/presence","guest")).j.visitors[0];assert.equal(guest.seated,true);assert.deepEqual(Object.keys(guest).sort(),["id","name","role","seated","style","x","y"]);
+ b=(await call("/api/state?world=public","guest")).j;assert.equal(restBenchView(b.world).count,0);assert.equal(travelPetVisual(b.world),null);assert.equal(restBenchView((await call("/api/state","owner")).j.world).count,0);
+ a=await act("owner",a,"restBench",{operation:"cancel",bench:"pond",startId:restBenchCurrent(a.world).startId});
+ assert.equal((await call("/api/presence","guest")).j.visitors[0].seated,undefined);assert.equal(restBenchView(a.world).count,1);assert.equal(a.model.globalUsed,0);
+});
