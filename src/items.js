@@ -558,6 +558,8 @@ function libraryTrailView(w){
 const GARDEN_FIREFLY_NOTE=Object.freeze({id:"garden-fireflies",place:"garden",icon:"✨",title:"萤火夜舞",weather:Object.freeze(["clear","cloud"]),seasons:Object.freeze(["spring","summer"]),from:1140,to:1320,hint:"春夏晴天或多云 19:00–22:00",note:"金绿微光在花丛间轻轻浮动，夜风穿过石径。静静欣赏小镇的萤火时光，不捕捉任何昆虫。"});
 const PLAZA_SNOW_NOTE=Object.freeze({id:"plaza-snowlight",place:"plaza",icon:"❄",title:"星灯雪夜",weather:"snow",seasons:Object.freeze(["winter"]),from:1140,to:1320,hint:"冬季雪天 19:00–22:00",note:"广场的暖色街灯照亮飘落的雪花，薄雪在石板与灯影之间闪着柔和的金白光。这里的灯是常驻街灯，与多人协作点亮星灯的进度无关。"});
 const COAST_MIRROR_NOTE=Object.freeze({id:"coast-mirror",place:"reedbank",icon:"🌊",title:"月影潮镜",weather:Object.freeze(["clear","cloud"]),from:360,to:1140,tide:"low",hint:"晴天或多云 · 当日退潮时段",note:"退潮在月影芦苇滩留下三处浅浅的潮镜，天光在小水洼间闪动。站在安全木栈道上欣赏，不必涉水。"});
+const VALLEY_DEW_NOTE=Object.freeze({id:"valley-dew",place:"flowerSlope",icon:"💧",title:"晴岚花露",weather:Object.freeze(["clear","cloud"]),seasons:Object.freeze(["spring","summer"]),from:360,to:600,hint:"春夏 · 晴天或多云 06:00–10:00",note:"清晨野花坡的花瓣边缘挂着晶亮露珠，石径旁的花带像缀了一串小珍珠。"});
+const VALLEY_DUSK_NOTE=Object.freeze({id:"valley-dusk",place:"waveDeck",icon:"🌇",title:"望涛金辉",weather:Object.freeze(["clear","cloud"]),from:1050,to:1140,hint:"晴天或多云 17:30–19:00",note:"夕阳的金色余光斜落在望涛木台的木板与栏杆上，层层暖光随暮色消散。"});
 const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"pond-light",place:"pond",icon:"☀",title:"晴日水波",weather:"clear",from:360,to:1140,hint:"晴天 06:00–19:00",note:"日光映在池塘水面，水波与绿岸形成明亮的画面。"}),
  Object.freeze({id:"park-rain",place:"park",icon:"🌧",title:"雨中银杏",weather:"rain",from:360,to:1140,hint:"雨天 06:00–19:00",note:"雨幕落在银杏小径，树叶与石径显得格外湿润。"}),
@@ -567,7 +569,7 @@ const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"spring-mist",place:"spring",icon:"💧",title:"松泉晨光",weather:["clear","cloud"],from:360,to:660,hint:"晴天或多云 06:00–11:00",note:"清泉从松林石壁间涌出，清晨的光映在泉水上。"}),
  Object.freeze({id:"forest-chimes",place:"forest",icon:"🎐",title:"林间风铃",weather:["clear","cloud"],from:360,to:1140,hint:"晴天或多云 06:00–19:00",note:"林间木架上的风铃与花草相映，树影随风摇曳。"}),
  Object.freeze({id:"coast-dusk",place:"lighthouse",icon:"🌅",title:"潮岸暮色",weather:["clear","cloud"],from:1050,to:1140,hint:"晴天或多云 17:30–19:00",note:"赤白灯塔渐渐点亮，暮色映在潮岸水面。沿木栈道看着海风吹过芦苇。"}),
- GARDEN_FIREFLY_NOTE,PLAZA_SNOW_NOTE,COAST_MIRROR_NOTE
+ GARDEN_FIREFLY_NOTE,PLAZA_SNOW_NOTE,COAST_MIRROR_NOTE,VALLEY_DEW_NOTE,VALLEY_DUSK_NOTE
 ]);
 // Original fictional constellations: no real-sky catalog or external assets.
 // The seasonal sky is derived from the same server game clock and weather.
@@ -651,6 +653,13 @@ function coastMirrorPools(minute,frame=0,reduced=false){
  const t=reduced||!Number.isFinite(frame)?0:frame/18;
  return [41.5,44.5,47.5].map((x,i)=>({x,y:40.35,width:[26,30,24][i],glint:Math.round(4*Math.sin(t+i*1.9)),light:.65+.25*Math.cos(t+i*2.3)}));
 }
+// Original light details share the authoritative observation window.
+function valleyNatureVisual(minute,frame=0,reduced=false){
+ const t=reduced||!Number.isFinite(frame)?0:frame/24;
+ const dew=natureCondition(VALLEY_DEW_NOTE,minute)?[[61,8],[62,8],[64,8],[65,8],[61,12],[61,13],[65,12],[65,13]].flatMap(([x,y],i)=>[0,1,2,3].map(k=>({x:x+(6+k*6)/32,y:y+(8+(k%2)*8)/32,alpha:.6+.35*Math.sin(t+i*1.1+k*.8)}))):[];
+ const dusk=natureCondition(VALLEY_DUSK_NOTE,minute)?Array.from({length:8},(_,i)=>({x:64.5+(-39+i*7)/32,y:29.5+(-30+i*7)/32,width:Math.round(26+5*Math.cos(t+i*.9)),alpha:.55+.25*Math.sin(t*.5+i)})):[];
+ return {dew,dusk};
+}
 function natureHistory(player){
  const rows=Array.isArray(player?.natureNotes)?player.natureNotes:[],seen=new Set(),history=[];
  for(const r of rows){
@@ -670,7 +679,7 @@ function summerFishingOuting(w){
 }
 function natureView(w){
  const history=natureHistory(w?.player),seen=new Map(history.map(r=>[r.id,r]));
- return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),coastComplete:NATURE_NOTES.slice(0,8).every(s=>seen.has(s.id)),fireflyComplete:NATURE_NOTES.slice(0,9).every(s=>seen.has(s.id)),snowlightComplete:NATURE_NOTES.slice(0,10).every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
+ return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),coastComplete:NATURE_NOTES.slice(0,8).every(s=>seen.has(s.id)),fireflyComplete:NATURE_NOTES.slice(0,9).every(s=>seen.has(s.id)),snowlightComplete:NATURE_NOTES.slice(0,10).every(s=>seen.has(s.id)),mirrorComplete:NATURE_NOTES.slice(0,11).every(s=>seen.has(s.id)),valleyComplete:[VALLEY_DEW_NOTE,VALLEY_DUSK_NOTE].every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
   entries:NATURE_NOTES.map(s=>({...s,name:MAP_CONFIG.places[s.place].name,record:seen.get(s.id)||null,available:natureCondition(s,w?.minute),near:landmarkNear(w?.player,s.place)}))};
 }
 

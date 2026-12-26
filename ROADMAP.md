@@ -412,3 +412,5 @@
 - **v0.199.0 三处实体风景长椅**：参考 [Solarus 地图实体与持久交互](https://docs.solarus-games.org/lua-api/map-entities/chest/) 和 [SuperTuxKart 探索挑战](https://supertuxkart.github.io/stk-website/Discover)，原创池畔/松泉/风铃三个非地标实体格、玩家连续静坐与走动中断、私人风景记录、明确完成，保持原地图可通行性及世界活动。517项测试、实际三处走动静坐和刷新，API0。下一轮可优先不同生活交互、地图探索或NPC自治。
 
 - **v0.200.0 远东溪谷地图扩建**：参考 [Tiled 地图尺寸及碰撞/对象层](https://docs.mapeditor.org/en/latest/manual/maps/) 与 [AI Town 的共享地图与引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创68×42扩展、第五桥和两处真实新地标、局部视角、小地图适配、既有区域保存不回退。519项测试、原内部地图逐格保留、28日原NPC指标一致、浏览器实际53+20格跨桥和两章、刷新，API0。下一轮可继续补远东溪谷专属探索/居民自主行动，保持旧日程指标并验证真实抵达。
+
+- **v0.201.0 溪谷晨昏自然观察**：参考 [Biome Lib](https://github.com/minetest-mods-camp/biome_lib) 的局部环境条件与 [Minetest Game](https://github.com/luanti-org/minetest_game) 的休闲探索，原创花露、暖金木台光纹、双时段实地记录、独立溪谷纪念与旧11项里程碑保留。521项测试、28日NPC行为指标一致、实际浏览器完整两时段路线和刷新保存，API0。下一轮优先独立且确实抵达溪谷的居民自主行程，避免篡改现有约会计划。
