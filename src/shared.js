@@ -433,6 +433,11 @@ async function publicAction(env,uid,body){
   }
   if(type==="ruleStep"){
    if(now-row.last_step_ms<PUBLIC_STEP_MS)return publicResponse(env,uid,{skipped:"共享小镇每 7 秒最多推进一次。"});
+   // The region is discovered by any real online visitor. Store only an
+   // anonymous world timestamp, never player identity or private stamps.
+   if(!valleyExplorationOpen(w)){
+    if(!openValleyExploration(w,[p.personal.player]))openValleyExploration(w,await otherVisitors(db,uid,now));
+   }
    advanceLife(w,now);
    const wr=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=?,last_step_ms=? WHERE id=1 AND revision=? AND last_step_ms<=?").bind(JSON.stringify(w),now,row.revision,now-PUBLIC_STEP_MS).run();
    return publicResponse(env,uid,wr.meta.changes===1?{}:{skipped:"共享小镇已被其他玩家推进。"});

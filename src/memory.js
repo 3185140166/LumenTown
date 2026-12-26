@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6,residentArtViewed:6,residentStarObserved:4,residentLibraryNews:1};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6,residentArtViewed:6,residentStarObserved:4,residentLibraryNews:1,valleySketch:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -35,6 +35,7 @@ function memoryTier(m){
  if(m?.type==="aspiration"&&m.sourceSnapshot)return "aspiration";
  if(m?.type==="residentFair"&&m.sourceSnapshot)return "fair";
  if(m?.type==="coastVisit"&&m.sourceSnapshot?.eventId===m.eventId&&coastLeisurePlace(m.placeId))return "coast";
+ if(m?.type==="valleySketch"&&m.placeId==="flowerSlope"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<1000000000)return "valleySketch";
  if(m?.type==="forestVisit"&&m.sourceSnapshot&&forestHobbyPlace(m.placeId))return "forest";
  if(m?.type==="bakeryRetail"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<1000000000)return "bakeryRetail";
  if(m?.type==="orchardRetail"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<1000000000)return "retail";
@@ -132,7 +133,7 @@ function remember(n,e,summary){
  }else if(e.eventType==="residentForestVisited"){
   Object.assign(m,{type:"forestVisit",placeId:e.placeId,weather:e.weather,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:e.evidenceSnapshots||[]});
  }else if(e.eventType==="hobbyCompleted"){
-  Object.assign(m,{type:"hobby",sourceSnapshot:eventSnapshot(e),placeId:e.placeId,evidenceIds:(e.evidenceIds||[]).slice(0,2)});
+  Object.assign(m,{type:e.valleySketch&&n.id==="hui"&&e.placeId==="flowerSlope"?"valleySketch":"hobby",sourceSnapshot:eventSnapshot(e),placeId:e.placeId,evidenceIds:(e.evidenceIds||[]).slice(0,2)});
  }else if(e.eventType==="aspirationCompleted"){
   Object.assign(m,{type:"aspiration",sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,2)});
  }else if(e.eventType==="postalStop"){
@@ -302,7 +303,13 @@ function todayRecallContext(w,n,q){
  for(const r of rows){if(selected.length>=3)break;if(!selected.some(x=>x.eventId===r.eventId))selected.push(r)}
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
+function isValleySketchQuery(q){return /晴岚花坡|远东溪谷|溪谷写生/.test(q)&&/去过|到过|见过|写生|见闻|记得|游览|观察/.test(q)}
 function chatMemorySelection(w,n,q){
+ if(isValleySketchQuery(q)){
+  const v=residentValleyVisit(w,n),candidates=v?[{eventId:v.eventId,at:v.at,type:"valleySketch",text:"绘溪沿合法路线亲自抵达晴岚花坡，连续停留半小时采集写生灵感（计划 #"+v.evidenceIds[0]+"，实际抵达 #"+v.evidenceIds[1]+"）。"}]:[];
+  return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
+
  if(/图书馆读报|阅读镇报|读过.*镇报|读报笔记/.test(q)){
   const r=residentLibraryNews(w,n),candidates=r?[{eventId:r.eventId,at:r.at,type:"residentLibraryNews",text:n.name+"在图书馆实际休闲阅读半小时，从镇报 #"+r.issueId+"读到："+postalBulletinHeadline(w,r.fact)+"（报道，不是亲眼所见）"}]:[];
   return {candidates,relevantMemories:candidates,todayActivity:null};

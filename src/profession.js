@@ -58,6 +58,9 @@ function residentRoutineAt(n,minute,world){
  // Public artwork inspires a low-frequency morning visit, subject to existing life priorities.
  if(n?.id==="ye"&&start===10&&coastMosaicOutingDay(world,c.day)){place=basePlace="reedbank";task="沿南境潮岸散步，观察贝壳画与芦苇"}
  if(n?.id==="lan"&&start===18&&c.season==="summer"&&c.seasonDay===1&&["clear","cloud"].includes(c.weather)&&fireflyOutingUnlocked(world)){place=basePlace="garden";action=baseAction="wander";task="夏夜花园散步，等候萤火"}
+ // Returning from actual valley sketching is part of the same optional
+ // outing; the 14–16 leisure block becomes return-to-studio, never forced work.
+ if(n?.id==="hui"&&start===14&&world&&residentValleyVisit(world,n)?.at>=day*1440){place=basePlace="atelier";task="溪谷写生后回画室整理灵感";}
  let goal=MAP_CONFIG.places[place].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]));
  if(["rain","snow"].includes(c.weather)&&OUTDOOR_LEISURE.has(place)&&["wander","socialize"].includes(action)){
   const [shelter,activity,label]=Object.hasOwn(SHELTER_PLANS,n?.id)?SHELTER_PLANS[n.id]:SHELTER_PLANS.custom;
@@ -356,7 +359,7 @@ const HOBBIES=Object.freeze({
  qing:{label:"观察野生花草",icon:"🌱",places:["garden","meadow","park","spring","forest"],action:"wander"},
  xi:{label:"岸边散步",icon:"🌊",places:["park","pond","tea"],action:"wander"},
  ye:{label:"观察水岸与云影",icon:"🌙",places:["harbor","park","meadow","forest"],action:"wander"},
- hui:{label:"采集风景写生灵感",icon:"🎨",places:["meadow","orchard","garden","spring","forest"],action:"wander"},
+ hui:{label:"采集风景写生灵感",icon:"🎨",places:["meadow","orchard","garden","spring","forest","flowerSlope"],action:"wander"},
  post:{label:"阅读旅行小记",icon:"✉️",places:["cafe","library","garden"],action:"read"}
 });
 // The artist's studies are public NPC memories, not a player's private nature diary.
@@ -545,6 +548,22 @@ function residentForestHistory(n){
  }
  return out;
 }
+function valleyTravelerAt(p){return !!p&&p.x>=60&&p.y<40&&mapPassable(p.x,p.y)}
+function valleyExplorationOpen(w){return Number.isSafeInteger(w?.valleyOpenedAt)&&w.valleyOpenedAt>=0&&w.valleyOpenedAt<=w.minute}
+function openValleyExploration(w,players=[]){
+ if(valleyExplorationOpen(w)||!players.some(valleyTravelerAt))return false;
+ w.valleyOpenedAt=w.minute;return true;
+}
+function residentValleyVisit(w,n){
+ if(n?.id!=="hui")return null;
+ const r=n.memory?.find(m=>m?.type==="valleySketch"&&m.placeId==="flowerSlope"&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<1000000000&&Number.isSafeInteger(m.at)&&m.at>=30&&m.at<=w.minute&&forestHobbyWeather(m.at-30)&&forestHobbyWeather(m.at)&&m.evidenceIds?.length===2&&m.evidenceIds.every((id,i)=>Number.isSafeInteger(id)&&id>0&&id<(i?m.eventId:m.evidenceIds[1])));
+ if(!r)return null;
+ const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="hobbyCompleted"||e.npcId!=="hui"||e.placeId!=="flowerSlope"||!e.valleySketch||e.minutes!==30||e.at!==r.at||e.evidenceIds?.length!==2||e.evidenceIds.some((id,i)=>id!==r.evidenceIds[i])))return null;
+ const intent=w.events?.find(e=>e.id===r.evidenceIds[0]),arrival=w.events?.find(e=>e.id===r.evidenceIds[1]);
+ if(intent&&(intent.eventType!=="hobbyIntent"||intent.npcId!=="hui"||intent.placeId!=="flowerSlope"||!intent.valleySketch||intent.at>=r.at-30))return null;
+ if(arrival&&(arrival.eventType!=="hobbyArrived"||arrival.npcId!=="hui"||arrival.placeId!=="flowerSlope"||arrival.at!==r.at-30||arrival.evidenceIds?.[0]!==r.evidenceIds[0]))return null;
+ return {at:r.at,eventId:r.eventId,evidenceIds:r.evidenceIds,weather:climateAt(r.at).weather};
+}
 function hobbyBlocked(w,n){
  return !!(n.recovery||w.conversation?.participants.some(p=>p.id===n.id)||w.friendMeeting?.ids.includes(n.id)||w.socialInvitation?.ids.includes(n.id)||w.shoppingTrip?.id===n.id||w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage)));
 }
@@ -568,7 +587,7 @@ function localHobbyInviteChoices(w,n){
  const day=Math.floor(w.minute/1440),m=w.minute%1440,schedule=SCHEDULES[n.id],block=schedule.slice().reverse().find(([start])=>m>=start*60),until=Math.min(1140,(schedule.find(([start])=>start*60>m)?.[0]??24)*60);
  const g=residentAspiration(w,n),market=residentMarketView(n),near=!!w.player&&(mapRoute(w.player,n)?.length??Infinity)<=3;
  const safe=m>=660&&m<1140&&["socialize","wander"].includes(block[2])&&["clear","cloud"].includes(climateAt(w.minute).weather)&&!n.destination&&!hobbyBlocked(w,n)&&!w.hobbyTrip&&w.lastHobbyAttemptDay!==day&&day-(n.lastHobbyAttemptDay??-3)>=3&&professionView(w,n).complete&&n.energy>=55&&residentSatiety(n)>=50&&residentSocialLevel(n)>=65&&(!g||g.complete||g.kind==="craft")&&(n.id!=="mi"||market.lastBatchDay===day)&&(n.id!=="qing"||market.lastSupplyDay===day);
- return spec.places.filter(place=>!forestHobbyPlace(place)&&place!==professionSpec(n).place).map(place=>{
+ return spec.places.filter(place=>!forestHobbyPlace(place)&&place!=="flowerSlope"&&place!==professionSpec(n).place).map(place=>{
   const steps=mapRoute(n,MAP_CONFIG.places[place])?.length??null;
   const available=!!safe&&place!==block[1]&&steps!==null&&steps>0&&steps<=10&&m+(Math.ceil(steps/5)+1)*30<=until;
   return {place,steps,available,ready:available&&near};

@@ -414,3 +414,5 @@
 - **v0.200.0 远东溪谷地图扩建**：参考 [Tiled 地图尺寸及碰撞/对象层](https://docs.mapeditor.org/en/latest/manual/maps/) 与 [AI Town 的共享地图与引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创68×42扩展、第五桥和两处真实新地标、局部视角、小地图适配、既有区域保存不回退。519项测试、原内部地图逐格保留、28日原NPC指标一致、浏览器实际53+20格跨桥和两章、刷新，API0。下一轮可继续补远东溪谷专属探索/居民自主行动，保持旧日程指标并验证真实抵达。
 
 - **v0.201.0 溪谷晨昏自然观察**：参考 [Biome Lib](https://github.com/minetest-mods-camp/biome_lib) 的局部环境条件与 [Minetest Game](https://github.com/luanti-org/minetest_game) 的休闲探索，原创花露、暖金木台光纹、双时段实地记录、独立溪谷纪念与旧11项里程碑保留。521项测试、28日NPC行为指标一致、实际浏览器完整两时段路线和刷新保存，API0。下一轮优先独立且确实抵达溪谷的居民自主行程，避免篡改现有约会计划。
+
+- **v0.202.0 自主溪谷写生**：参考 [AI Town 的路径移动/行动引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 的日常计划及地点状态](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)。玩家实际探索开启区域后，绘溪独立中午出游、真实抵达停驻半小时、证据记忆、回住所工作；保留旧邀约与私人档案隔离。523项测试、未探索原28日指标完全一致，开启后职业/交易/家餐/货运不降，实际浏览器走21格、见闻、返程和刷新，API0。下一轮可继续让其他居民参与新地图或将写生见闻扩展成实际作品。

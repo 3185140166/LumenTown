@@ -2415,6 +2415,7 @@ function hobbyCandidates(w,plans){
   g&&!g.complete&&g.kind!=="craft"||!freePlan(routine.find(d=>d.id===n.id))||!freePlan(plans.find(d=>d.id===n.id)))continue;
   const selected=plans.find(d=>d.id===n.id);
   for(const place of spec.places){
+   if(place==="flowerSlope")continue; // Reserved for the separately budgeted valley itinerary.
    const forest=forestHobbyPlace(place);
    if(forest&&(!forestHobbyWeather(w.minute)||day-(n.lastForestHobbyDay??-7)<7||n.energy<60||residentSatiety(n)<60||residentSocialLevel(n)<75))continue;
    if(place===selected.destination||place===professionSpec(n).place||wet&&OUTDOOR_LEISURE.has(place))continue;
@@ -2509,20 +2510,31 @@ function cancelHobby(w,t,n,reason){
  const e=event(w,"hobby",(n?.name||"居民")+" 的休闲爱好计划取消："+reason+"，未记为完成。");
  Object.assign(e,{eventType:"hobbyCancelled",npcId:t.id,placeId:t.place,evidenceIds:[t.eventId]});delete w.hobbyTrip;
 }
+// A one-time longer sketching excursion, after the initial three days.
+// The noon and orchard leisure blocks are contiguous; reserve time for
+// actual travel, half-hour sketch, return, and the artist's evening rest.
+function valleyHobbyCandidate(w,plans){
+ const day=Math.floor(w.minute/1440),m=w.minute%1440,n=w.npcs.find(n=>n.id==="hui");
+ if(!n||!valleyExplorationOpen(w)||day<3||m!==720||w.hobbyTrip||w.lastHobbyAttemptDay===day||n.lastValleyAttemptDay===day||residentValleyVisit(w,n)||n.destination||n.location!=="atelier"||!professionView(w,n).complete||!forestHobbyWeather(w.minute)||hobbyBlocked(w,n)||!freePlan(plans.find(d=>d.id===n.id)))return null;
+ const g=residentAspiration(w,n);if(g&&!g.complete&&g.kind!=="craft"||day-(n.lastHobbyAttemptDay??-3)<3)return null;
+ const steps=pathTo(n,PLACES.flowerSlope)?.length,back=pathTo(PLACES.flowerSlope,PLACES.atelier)?.length;
+ if(!Number.isInteger(steps)||steps<1||!Number.isInteger(back)||Math.ceil(steps/NPC_STEP_TILES)+1>8||Math.ceil(steps/NPC_STEP_TILES)+1+Math.ceil(back/NPC_STEP_TILES)+2>14||n.energy<70||residentSatiety(n)<60||residentSocialLevel(n)<65)return null;
+ return {id:n.id,place:"flowerSlope",steps,valley:true};
+}
 function hobbyPlans(w,plans,allowCreate=true){
  let t=w.hobbyTrip;
  if(t){
   const n=w.npcs.find(n=>n.id===t.id),spec=hobbySpec(n),routine=rulesDecisions(w).find(d=>d.id===t.id);
-  if(!n||!spec||!spec.places.includes(t.place)||w.turn>=t.expiresTurn||hobbyBlocked(w,n)||n.energy<35||residentSatiety(n)<=30||residentSocialLevel(n)<=25||!freePlan(routine)||!freePlan(plans.find(d=>d.id===t.id))||n.destination&&n.destination!==t.place||["rain","snow"].includes(climateAt(w.minute).weather)&&OUTDOOR_LEISURE.has(t.place)||forestHobbyPlace(t.place)&&!forestHobbyWeather(w.minute)){
+  if(!n||!spec||!spec.places.includes(t.place)||w.turn>=t.expiresTurn||hobbyBlocked(w,n)||n.energy<35||residentSatiety(n)<=30||residentSocialLevel(n)<=25||!freePlan(routine)||!freePlan(plans.find(d=>d.id===t.id))||n.destination&&n.destination!==t.place||["rain","snow"].includes(climateAt(w.minute).weather)&&OUTDOOR_LEISURE.has(t.place)||(forestHobbyPlace(t.place)||t.place==="flowerSlope")&&!forestHobbyWeather(w.minute)){
    cancelHobby(w,t,n,"日程、需求或其他活动优先");t=null;
   }
  }
  if(!t&&allowCreate){
-  const c=hobbyCandidates(w,plans)[0];if(c){
+  const c=valleyHobbyCandidate(w,plans)||hobbyCandidates(w,plans)[0];if(c){
    const n=w.npcs.find(n=>n.id===c.id),spec=hobbySpec(n),day=Math.floor(w.minute/1440),e=event(w,"hobby",n.name+" 想在空闲时前往"+PLACES[c.place].name+"："+spec.label+"（尚未完成）。");
-   Object.assign(e,{eventType:"hobbyIntent",npcId:n.id,placeId:c.place});
+   Object.assign(e,{eventType:"hobbyIntent",npcId:n.id,placeId:c.place,...(c.valley?{valleySketch:true}:{})});
    t=w.hobbyTrip={id:c.id,place:c.place,phase:"walking",eventId:e.id,expiresTurn:w.turn+Math.ceil(c.steps/NPC_STEP_TILES)+2};
-   n.lastHobbyAttemptDay=w.lastHobbyAttemptDay=day;if(forestHobbyPlace(c.place))n.lastForestHobbyDay=day;
+   n.lastHobbyAttemptDay=w.lastHobbyAttemptDay=day;if(c.valley)n.lastValleyAttemptDay=day;if(forestHobbyPlace(c.place))n.lastForestHobbyDay=day;
   }
  }
  if(!t)return plans;
@@ -2542,9 +2554,9 @@ function hobbyTick(w,wasAt,previousMinute){
   t.phase="staying";t.arrivedEventId=e.id;return;
  }
  if(t.phase==="staying"&&wasAt&&w.minute-previousMinute===30){
-  if(forestHobbyPlace(t.place)&&(!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute))){cancelHobby(w,t,n,"东境天气或日照不合适");return;}
+  if((forestHobbyPlace(t.place)||t.place==="flowerSlope")&&(!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute))){cancelHobby(w,t,n,"东境天气或日照不合适");return;}
   const e=event(w,"hobby",n.name+" 在"+PLACES[t.place].name+"连续休闲半小时，完成了「"+spec.label+"」。");
-  Object.assign(e,{eventType:"hobbyCompleted",npcId:n.id,placeId:t.place,minutes:30,evidenceIds:[t.eventId,t.arrivedEventId]});
+  Object.assign(e,{eventType:"hobbyCompleted",npcId:n.id,placeId:t.place,minutes:30,evidenceIds:[t.eventId,t.arrivedEventId],...(n.id==="hui"&&t.place==="flowerSlope"?{valleySketch:true,weather:climateAt(w.minute).weather}:{})});
   n.lastHobby={place:t.place,at:w.minute,eventId:e.id};remember(n,e);delete w.hobbyTrip;
  }
 }
@@ -2774,6 +2786,11 @@ function installLifePlan(w,result,model,now=Date.now(),report=null){
  return fallbackCount;
 }
 function advanceLife(w,now=Date.now()){
+ // A personal exploration can be discovered from actual position or an
+ // existing private stamp. Public discovery uses only current public positions.
+ if(w.player&&!w.player.publicId&&!valleyExplorationOpen(w)){
+  if(!openValleyExploration(w,[w.player])&&explorationView(w).areas.find(a=>a.id==="farEast")?.count>0)w.valleyOpenedAt=w.minute;
+ }
  const plan=w.lifePlan;
  if(!plan||w.turn>=plan.untilTurn||now>=plan.untilMs){
   delete w.lifePlan;const lunch=homeLunchPlans(w,hobbyPlans(w,shoppingPlans(w,friendMeetingPlans(w,rulesDecisions(w)))));return advance(w,lunch.plans,"rule",null,[],lunch.id);
@@ -2825,6 +2842,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(isValleySketchQuery(q)){
+  const v=residentValleyVisit(w,n);return v?{reply:clockDisplay(v.at)+"，我亲自走到了晴岚花坡，在那里连续停留半小时采集写生灵感。"+climateAt(v.at).weatherName+"的花坡让我想记录花带与山间光影。",evidenceIds:[v.eventId]}:{reply:"我还没有在晴岚花坡真正停留写生的记录，不会把出游计划当成亲历。",evidenceIds:[]};
+ }
+
  if(/三水钓鱼巡礼|三水巡礼|钓鱼巡礼/.test(q)){
   if(n.id!=="xi")return {reply:"汐舟在带旅人进行三水钓鱼巡礼，可以到他身边了解实际的三处钓点。",evidenceIds:[]};
   const v=fishTourView(w);return {reply:v.complete?"记得！你亲自完成了三处钓鱼，池塘的星池银鱼、码头与芦苇滩的月湾鲈鱼。我已经为你颁发三水巡礼纪念。":v.status==="available"?"先来找我接取吧！池塘、码头与涨潮的芦苇滩各收一次指定鱼获。":"你已实际完成 "+v.count+"/3 处钓鱼。"+(v.status==="ready"?"来找我领取巡礼纪念吧！":"还需："+v.entries.filter(r=>!r.record).map(r=>FISHING[r.spot].name+"的"+ITEMS[r.item].name).join("、")+"。"),evidenceIds:v.complete?[v.complete.eventId,...v.complete.evidenceIds]:v.records.map(r=>r.eventId)};
