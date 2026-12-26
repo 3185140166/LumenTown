@@ -1103,6 +1103,15 @@ function trailView(w){
 const CHEST_CAPACITY=40;
 const CHEST_ITEMS=Object.freeze(COLLECTION.map(e=>e.id));
 function houseCell(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<HOUSE.width&&y>=0&&y<HOUSE.height?x+","+y:null}
+// An original fictional companion is a personal save field, not a shared
+// resident, inventory item or autonomous inference loop. There is no neglect penalty.
+function travelPetView(w){
+ const p=w.player||{},r=p.travelPet,day=Math.floor(w.minute/1440),valid=!!(r?.id==="starfinch"&&Number.isSafeInteger(r.adoptedAt)&&r.adoptedAt>=0&&r.adoptedAt<=w.minute&&Number.isSafeInteger(r.adoptEventId)&&r.adoptEventId>0&&["following","home"].includes(r.mode)&&Number.isInteger(r.care)&&r.care>=0&&r.care<=10);
+ const pet=valid?r:null,nearMeadow=!!w.player&&(mapRoute(p,MAP_CONFIG.places.meadow)?.length??Infinity)<=3,nearHome=!!w.player&&(mapRoute(p,MAP_CONFIG.places.cottage)?.length??Infinity)<=3;
+ const c=climateAt(w.minute),open=!c.night&&["clear","cloud"].includes(c.weather),fed=!!pet&&pet.lastFeedDay===day,berries=p.inventory?.starberry||0;
+ return {pet,nearMeadow,nearHome,open,day,fed,berries,following:pet?.mode==="following",canAdopt:!pet&&nearMeadow&&open,canFeed:!!pet&&!fed&&pet.care<10&&(pet.mode==="following"||nearHome)&&berries>0,canToggle:!!pet&&nearHome};
+}
+function travelPetVisual(w){const v=w?.player?.travelPet;return v?.id==="starfinch"&&v.mode==="following"&&Number.isSafeInteger(v.adoptEventId)&&v.adoptEventId>0?{id:"starfinch",name:"星羽雀"}:null}
 function houseView(w){
  const h=w?.player?.house||{},owned={},placements={},available={};
  for(const [id,item] of Object.entries(FURNITURE)){

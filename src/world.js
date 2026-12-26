@@ -872,6 +872,29 @@ function medalShelfAction(w,data){
  w.player.medalShelf=[...records.filter(r=>r.slot!==slot),{slot,id:award.id,at:e.at,eventId:e.id,evidenceIds:e.evidenceIds.slice()}];return e.text;
 }
 // Housing changes write only to the current player's save.
+function travelPetAction(w,data){
+ const p=w.player,v=travelPetView(w),op=data.operation;
+ if(op==="adopt"){
+  if(v.pet)throw Error("你已经领养了星羽雀。");
+  if(!v.canAdopt)throw Error("请在晴天或多云的白天，沿合法路线走到晨风花径3格内。");
+  const e=event(w,"house","你在晨风花径与一只星羽雀结为旅行伙伴。");
+  Object.assign(e,{eventType:"travelPetAdopted",placeId:"meadow"});
+  p.travelPet={id:"starfinch",adoptedAt:w.minute,adoptEventId:e.id,mode:"following",care:0};return "星羽雀愿意陪你旅行啦！";
+ }
+ if(!v.pet)throw Error("请先领养星羽雀。");
+ if(op==="feed"){
+  if(!v.canFeed)throw Error(v.fed?"今天已经喂过星羽雀。":v.pet.care>=10?"星羽雀的照料纪念已满。":!v.berries?"背包需要一份星莓。":"请回到小屋附近照料休息中的星羽雀。");
+  const bag={...p.inventory};if(bag.starberry===1)delete bag.starberry;else bag.starberry--;recordCollection(p);p.inventory=bag;
+  const e=event(w,"house","你喂给虚构旅行伙伴星羽雀一份星莓。");Object.assign(e,{eventType:"travelPetFed",itemId:"starberry",quantity:1,evidenceIds:[v.pet.adoptEventId]});
+  p.travelPet={...v.pet,care:v.pet.care+1,lastFeedDay:v.day,lastFeedEventId:e.id};return "星羽雀收到星莓 · 照料 "+p.travelPet.care+"/10。";
+ }
+ if(op==="home"||op==="follow"){
+  if(!v.canToggle)throw Error("请沿合法路线走到居民小屋3格内。");
+  const mode=op==="home"?"home":"following";if(v.pet.mode===mode)throw Error("星羽雀已经处于该状态。");
+  p.travelPet={...v.pet,mode};return mode==="home"?"星羽雀回到你的私人小屋休息。":"星羽雀再次陪你旅行。";
+ }
+ throw Error("未知旅行伙伴操作。");
+}
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
  if(op==="medalDisplay"||op==="medalClear")return medalShelfAction(w,data);
