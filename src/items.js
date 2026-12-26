@@ -47,6 +47,16 @@ function cropView(w,plot="first"){
  return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/(watered?spec.growMinutes-30:spec.growMinutes)*100))),readyAt:planted.readyAt,watered,canWater};
 }
 
+// Read-only status for the owner's current planted plots. Guidance is always
+// to a legal interaction cell; the original authoritative farm actions persist.
+function farmMapStatus(w){
+ if(!w?.player)return [];
+ return Object.entries(FARM_PLOTS).flatMap(([plot,p])=>{
+  const crop=cropView(w,plot);if(crop.stage==="empty")return [];
+  const item=ITEMS[crop.kind],spec=CROPS[crop.kind],path=mapLegalRadiusRoute(w.player,p,3),near=path?.length===0,held=w.player.inventory?.[crop.kind]||0,full=held+spec.yield>item.max;
+  return [{plot,name:p.name,...crop,item:crop.kind,itemName:item.name,icon:item.icon,yield:spec.yield,held,limit:item.max,full,path,steps:path?.length??null,near,canHarvest:crop.stage==="ready"&&near&&!full,canWater:crop.canWater&&near,waterAvailable:crop.canWater}];
+ }).sort((a,b)=>(a.stage==="ready"?0:1)-(b.stage==="ready"?0:1)||a.remaining-b.remaining||a.plot.localeCompare(b.plot));
+}
 // First verified, watered harvest of each species, retained in the personal save.
 const FARM_STUDY_REQUIRED=Object.freeze(["sunroot","starberry"]);
 function farmStudyView(w){

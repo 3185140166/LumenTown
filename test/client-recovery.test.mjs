@@ -25,7 +25,7 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
-  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
+  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
    requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null});

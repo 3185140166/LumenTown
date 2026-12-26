@@ -462,3 +462,6 @@
 
 
 - **v0.219.0 居民双人对话观察镜头**：参考 [AI Town 的参与会话和实际移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [Godot Camera2D](https://docs.godotengine.org/en/4.5/classes/class_camera2d.html)，原创同一有效会话的双人中心、真实近距与视觉插值保护、双入口、自动结束和不移动旅人。下一轮优先不同可玩内容或居民自主日程。
+
+
+- **v0.220.0 双田实时农事提醒**：参考 [Stardew Mods Data Layers 的成熟作物显示](https://github.com/Pathoschild/StardewMods/blob/develop/DataLayers/docs/README.md) 及 [Lookup Anything 的实际成熟信息](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创两块田的独立真实状态、合法返田、显式浇水/收获和容量守卫；不更改经济或API。下一轮优先新的居民生活或多人合作。
