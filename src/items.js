@@ -420,7 +420,8 @@ const EXPLORATION_AREAS=Object.freeze([
  Object.freeze({id:"east",name:"东部生活区",icon:"🎨",places:Object.freeze(["market","workshop","bakery","orchard","atelier","postoffice"])}),
  Object.freeze({id:"south",name:"南部花径",icon:"🌿",places:Object.freeze(["park","harbor","observatory","meadow","tea"])}),
  Object.freeze({id:"forest",name:"东境森林",icon:"🌲",places:Object.freeze(["spring","forest"])}),
- Object.freeze({id:"coast",name:"南境潮岸",icon:"⚓",places:Object.freeze(["lighthouse","reedbank"])})
+ Object.freeze({id:"coast",name:"南境潮岸",icon:"⚓",places:Object.freeze(["lighthouse","reedbank"])}),
+ Object.freeze({id:"farEast",name:"远东溪谷",icon:"🌸",places:Object.freeze(["flowerSlope","waveDeck"])})
 ]);
 function explorationHistory(player){
  const entries=Array.isArray(player?.exploration)?player.exploration:[],found=new Map();
@@ -444,7 +445,7 @@ function explorationView(w){
   return {...area,entries,count:entries.filter(e=>e.stamp).length,total:entries.length};
  });
  const total=areas.reduce((sum,a)=>sum+a.total,0),count=areas.reduce((sum,a)=>sum+a.count,0);
- return {areas,total,count,classicComplete:areas.filter(a=>["center","east","south"].includes(a.id)).every(a=>a.count===a.total),forestComplete:areas.filter(a=>a.id!=="coast").every(a=>a.count===a.total),complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
+ return {areas,total,count,classicComplete:areas.filter(a=>["center","east","south"].includes(a.id)).every(a=>a.count===a.total),forestComplete:areas.filter(a=>["center","east","south","forest"].includes(a.id)).every(a=>a.count===a.total),coastComplete:areas.filter(a=>a.id!=="farEast").every(a=>a.count===a.total),complete:count===total,completedAreas:areas.filter(a=>a.count===a.total).length,history};
 }
 
 // A fixed, one-time scenic route. Completing a stamp alone does not advance it.

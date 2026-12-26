@@ -17,7 +17,7 @@ const CUSTOM_SCHEDULE=[[0,"cottage","rest"],[7,"plaza","wander"],[10,"market","w
 // allow residents to settle in the new districts instead of spending the day commuting.
 // Rain and snow redirect only optional outdoor leisure. Work, rest,
 // in-progress journeys and valid model intentions keep their existing semantics.
-const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest","lighthouse","reedbank"]);
+const OUTDOOR_LEISURE=new Set(["plaza","garden","pond","market","orchard","park","harbor","meadow","spring","forest","lighthouse","reedbank","flowerSlope","waveDeck"]);
 const SHELTER_PLANS=Object.freeze({
  bai:["library","read","阅读故事"],cheng:["library","read","整理资料"],
  lan:["cafe","socialize","和朋友喝杯热饮"],mi:["bakery","socialize","与邻居分享面包"],

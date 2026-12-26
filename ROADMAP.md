@@ -410,3 +410,5 @@
 - **v0.198.0 图书馆居民自主读报**：参考 [AI Town 的实际活动与 Agent 记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的观察/记忆](https://github.com/joonspk-research/generative_agents)，原创真实休闲阅读两端和同一已发行镇报→本人第一份读报证据，区分报纸报道、真实会话及亲眼目击。自然28日新增白曦#221和橙璃#222两项，其他指标一致；515项测试、浏览器实际阅读和问答刷新、API0。下一轮优先玩家实地探索，或有条件的不同居民行动。
 
 - **v0.199.0 三处实体风景长椅**：参考 [Solarus 地图实体与持久交互](https://docs.solarus-games.org/lua-api/map-entities/chest/) 和 [SuperTuxKart 探索挑战](https://supertuxkart.github.io/stk-website/Discover)，原创池畔/松泉/风铃三个非地标实体格、玩家连续静坐与走动中断、私人风景记录、明确完成，保持原地图可通行性及世界活动。517项测试、实际三处走动静坐和刷新，API0。下一轮可优先不同生活交互、地图探索或NPC自治。
+
+- **v0.200.0 远东溪谷地图扩建**：参考 [Tiled 地图尺寸及碰撞/对象层](https://docs.mapeditor.org/en/latest/manual/maps/) 与 [AI Town 的共享地图与引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创68×42扩展、第五桥和两处真实新地标、局部视角、小地图适配、既有区域保存不回退。519项测试、原内部地图逐格保留、28日原NPC指标一致、浏览器实际53+20格跨桥和两章、刷新，API0。下一轮可继续补远东溪谷专属探索/居民自主行动，保持旧日程指标并验证真实抵达。
