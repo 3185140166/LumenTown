@@ -516,3 +516,6 @@
 
 
 - **v0.237.0 面包代售反馈簿**：参考 [Generative Agents 现场感知、经历检索与计划执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)，原创物流→真实购买用餐→自然会话反馈，区别蓝团实际送货与听闻售出，不增加自动行程、资源和模型消耗。下一轮优先多人玩法或新区域探索。
+
+
+- **v0.238.0 双旅人星灯合阵**：参考 [boardgame.io 阶段与回合](https://github.com/boardgameio/boardgame.io) 和 [Colyseus 权威状态同步](https://github.com/colyseus/colyseus)，原创小镇合作翻灯谜面、双角色同意及近距校验、12步重试、并发与公开投影隔离。后续优先物理地图活动或居民自主生活。

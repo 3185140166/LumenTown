@@ -337,6 +337,77 @@ async function travelerBoardAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("棋桌或旅人状态刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
+// Independent cooperative Lights Out-style puzzle. A move flips a cell and
+// its orthogonal neighbors; both players alternate, no stakes or rewards.
+const LIGHT_PUZZLE_SEEDS=Object.freeze([[0,2,4,8],[1,3,5,7],[0,4,6,8]].map(Object.freeze)),LIGHT_PUZZLE_LIMIT=12;
+function lightPuzzleReplay(day,moves){
+ if(!Number.isSafeInteger(day)||day<0||!Array.isArray(moves)||moves.length>LIGHT_PUZZLE_LIMIT)return null;
+ const cells=Array(9).fill(true),flip=i=>{for(let j=0;j<9;j++)if(Math.abs(Math.floor(i/3)-Math.floor(j/3))+Math.abs(i%3-j%3)<=1)cells[j]=!cells[j]};
+ for(const i of LIGHT_PUZZLE_SEEDS[day%LIGHT_PUZZLE_SEEDS.length])flip(i);
+ for(const i of moves){if(!Number.isInteger(i)||i<0||i>8||cells.every(Boolean))return null;flip(i)}
+ const result=cells.every(Boolean)?"solved":moves.length===LIGHT_PUZZLE_LIMIT?"retry":null;
+ return {cells,result,turn:result?null:moves.length%2?"moon":"star"};
+}
+function lightPuzzleRecord(w,now=Date.now()){
+ const r=w.lightPuzzleRecord,board=lightPuzzleReplay(r?.day,r?.moves);
+ if(!board||!parcelId(r.token)||!parcelId(r.starId)||!Number.isSafeInteger(r.expiresAt)||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute||r.day!==Math.floor(r.startedAt/1440))return null;
+ if(r.moonId===null){if(r.moves.length||r.finishedId||r.expiresAt<=now)return null;return {...r,board,phase:"waiting"}}
+ if(!parcelId(r.moonId)||r.moonId===r.starId)return null;
+ if(board.result){
+  if(!Number.isSafeInteger(r.finishedId)||r.finishedId<1||r.finishedId>w.seq||r.finishedId>=PERSONAL_EVENT_BASE)return null;
+  const e=w.events?.find(e=>e.id===r.finishedId);if(e&&(e.eventType!=="lightPuzzleFinished"||e.placeId!=="plaza"||e.result!==board.result||e.moves!==r.moves.length||e.puzzleDay!==r.day))return null;
+  return {...r,board,phase:"finished"};
+ }
+ if(r.finishedId||r.expiresAt<=now)return null;
+ return {...r,board,phase:"playing"};
+}
+function lightPuzzleView(w,me,visitors=[],now=Date.now()){
+ const r=lightPuzzleRecord(w,now),near=landmarkNear(me,"plaza");
+ if(!r)return {phase:"empty",near,role:null,ready:false,cells:lightPuzzleReplay(Math.floor(w.minute/1440),[]).cells,ply:0};
+ const role=me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null,peerId=r.phase==="waiting"&&!role?r.starId:r.phase==="playing"&&role==="star"?r.moonId:r.phase==="playing"&&role==="moon"?r.starId:null;
+ const peer=peerId?visitors.find(v=>v.id==="remote-"+peerId):null,ready=travelerBoardPairNear(me,peer);
+ return {phase:r.phase,near,role,ready,cells:r.board.cells,result:r.board.result,turn:r.board.turn,ply:r.moves.length,...(r.phase==="waiting"||role&&r.phase==="playing"?{token:r.token}:{}),...(r.phase!=="finished"?{remainingMs:Math.max(0,r.expiresAt-now)}:{}),...(r.finishedId?{finishedId:r.finishedId}:{})};
+}
+async function lightPuzzleAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),r=lightPuzzleRecord(w,now),op=body.operation,conflict=msg=>Object.assign(Error(msg),{status:409});
+ if(body.playerRevision!==p.revision)throw conflict("旅人状态已变化，请同步。");
+ if(!["start","join","flip","cancel"].includes(op))throw Error("未知星灯合阵操作。");
+ const role=r&&(me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null);
+ let peer=null,receipt;
+ if(op==="start"){
+  if(r&&r.phase!=="finished")throw conflict("已有活动，请同步。");
+  if(!landmarkNear(me,"plaza"))throw Error("请实际走到星灯广场3格内。");
+  w.lightPuzzleRecord={token:crypto.randomUUID(),starId:me.publicId,moonId:null,moves:[],day:Math.floor(w.minute/1440),startedAt:w.minute,expiresAt:now+TRAVELER_BOARD_WAIT};
+  receipt="已登记星灯合阵，等待另一位旅人同意合作。";
+ }else{
+  if(!r||r.phase==="finished"||body.token!==r.token)throw conflict("活动已变化或到期，请同步。");
+  if(op==="cancel"){
+   if(!role)throw Error("仅本局旅人可以取消。");
+   delete w.lightPuzzleRecord;receipt="已结束本局合阵，无物品或星币变化。";
+  }else{
+   if(op==="join"&&(r.phase!=="waiting"||role)||op==="flip"&&(r.phase!=="playing"||!role||role!==r.board.turn||body.ply!==r.moves.length))throw conflict("当前不是你的有效入座或翻灯机会。");
+   const peerId=op==="join"?r.starId:role==="star"?r.moonId:r.starId;
+   peer=await scenicWaitingPeer(db,uid,peerId,now);
+   if(!peer||!travelerBoardPairNear(me,peer))throw Error("两位旅人须同时在线、实际在广场3格内且相距3个合法通行格内。");
+   if(r.expiresAt<=Date.now())throw conflict("活动已过期，请同步。");
+   const {board,phase,...raw}=r;
+   if(op==="join"){w.lightPuzzleRecord={...raw,moonId:me.publicId,expiresAt:now+TRAVELER_BOARD_IDLE};receipt="已同意合作，由星位先翻灯。"}
+   else{
+    if(!Number.isInteger(body.cell)||body.cell<0||body.cell>8)throw Error("请选择九宫格内的一盏灯。");
+    const moves=[...raw.moves,body.cell],after=lightPuzzleReplay(raw.day,moves);if(!after)throw Error("无效翻灯。");
+    w.lightPuzzleRecord={...raw,moves,expiresAt:now+TRAVELER_BOARD_IDLE};receipt="已翻转该灯与其上下左右，轮到另一位旅人。";
+    if(after.result){
+     const e=event(w,"festival",after.result==="solved"?"两位旅人在星灯广场共同点亮九盏灯，成功完成星灯合阵。":"两位旅人的星灯合阵达到12步，可重新开始。");
+     Object.assign(e,{eventType:"lightPuzzleFinished",placeId:"plaza",result:after.result,moves:moves.length,puzzleDay:raw.day});
+     w.lightPuzzleRecord.finishedId=e.id;receipt=after.result==="solved"?"合作成功！九盏星灯全部点亮。":"已用12步，欢迎再试一局。";
+    }
+   }
+  }
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra).bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,now-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("灯阵或旅人位置刚变化，请同步后重试。");return publicResponse(env,uid,{receipt});
+}
 // Private, asynchronous in-game parcels use the existing atomic
 // personal+shared revision transaction. No public event publishes recipients.
 const PARCEL_OPEN_CAP=64,PARCEL_HISTORY_CAP=60;
@@ -415,6 +486,7 @@ function playerView(shared,p,includeSharedEvents=true){
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
  w.butterflyPair=butterflyPairView(shared,p.player.publicId);delete w.butterflyPairPending;delete w.butterflyPairRecords;
  w.travelerBoard=travelerBoardView(shared,p.player);delete w.travelerBoardRecord;
+ w.lightPuzzle=lightPuzzleView(shared,p.player);delete w.lightPuzzleRecord;
  w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;delete w.communityGardenHarvests;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
  w.communitySoup=communitySoupView(shared,p.player);delete w.communitySoupRecord;
@@ -505,6 +577,7 @@ async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
  world.travelerBoard=travelerBoardView(row.world,p.personal.player,world.visitors);
+ world.lightPuzzle=lightPuzzleView(row.world,p.personal.player,world.visitors);
  if(world.butterflyPair.pending&&!world.butterflyPair.pending.mine){
  const point=butterflyAt(world.butterflyPair.pending.id,row.world.minute),peer=await scenicWaitingPeer(db,uid,row.world.butterflyPairPending.waitingId,Date.now());
  world.butterflyPair.peerNear=!!peer&&butterflyPairNear(peer,point);
@@ -545,6 +618,7 @@ async function publicAction(env,uid,body){
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
  if(type==="butterflyPair")return butterflyPairAction(env,uid,body);
  if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
+ if(type==="lightPuzzle")return lightPuzzleAction(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
  if(type==="forestInvite"||type==="localHobbyInvite"||type==="harborWatch"||type==="orchardWeatherOpen"||type==="workshopFollowupOpen"||type==="cafeFeedbackOpen"){
