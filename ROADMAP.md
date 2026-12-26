@@ -543,3 +543,6 @@
 
 
 - **v0.246.0 星灯夜巡**：参考 [Godot AStarGrid2D 的合法格子导航](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml)，原创基于小镇真实街灯和夜间光照的三处现场检查、同夜跨午夜归档、私有最近7份报告、清晰全图标记与并发隔离。下一轮优先多人合作或不同居民自主生活。
+
+
+- **v0.247.0 附近在线旅人快捷互动**：参考 [AI Town 的真实世界位置与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Colyseus](https://github.com/colyseus/colyseus) 的权威多人同步理念，复用原在线心跳的有界合法距离投影，真实3格相遇时主动公开挥手，堵住隔河误判，同步过期关闭，不增加网络循环。下一轮优先NPC自主生活或公共合作。

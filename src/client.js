@@ -135,7 +135,7 @@ function updatePresence(j){
  if(!W||worldMode!=="public")return;
  const previous=W.visitors||[];
  for(const n of j.visitors)remoteRoute(previous.find(p=>p.id===n.id),n);
- W.visitors=j.visitors;presenceData=j;updateMapEmotes(j.emotes,j.at,j.sentAt??j.receivedAt,j.receivedAt);updateEmoteControls();if(selectedVisitor&&!j.visitors.some(v=>v.id===selectedVisitor))clearVisitorMeetup("所选旅人已不在当前在线名单，定位已结束。");updatePresenceLabel();updateVisitorHUD();updateBenchPeerLabels();updateCoopSignalHUD();if(tab==="players")renderPlayerPanel();
+ W.visitors=j.visitors;presenceData=j;updateMapEmotes(j.emotes,j.at,j.sentAt??j.receivedAt,j.receivedAt);updateEmoteControls();if(selectedVisitor&&!j.visitors.some(v=>v.id===selectedVisitor))clearVisitorMeetup("所选旅人已不在当前在线名单，定位已结束。");updatePresenceLabel();updateVisitorHUD();updateBenchPeerLabels();updateCoopSignalHUD();updateNearbyTravelerHUD();if(tab==="players")renderPlayerPanel();
 }
 function updatePresenceLabel(){
  $("worldHint").textContent=worldMode==="public"?(presenceData?("公共小镇 · "+presenceData.online+" 位在线 · "+(Date.now()-presenceData.receivedAt>5000?"重连中":"约 1 秒位置同步")):"公共小镇 · 正在同步玩家…"):"个人小镇 · 独立旧存档";
@@ -147,7 +147,7 @@ async function pollPresence(){
   const r=await fetch("/api/presence",{cache:"no-store",signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error("同步失败");const j=await r.json();
   if(worldMode!=="public"||epoch!==worldEpoch||document.hidden)return;
   updatePresence({...j,sentAt,receivedAt:Date.now()});
- }catch{if(epoch===worldEpoch){if(presenceData&&Date.now()-presenceData.receivedAt>30000){W.visitors=[];presenceData=null;clearVisitorMeetup();if(tab==="players")renderPlayerPanel()}updatePresenceLabel();updateVisitorHUD();updateBenchPeerLabels();updateCoopSignalHUD();if(tab==="players")renderPlayerPanel()}}finally{presenceBusy=false}
+ }catch{if(epoch===worldEpoch){if(presenceData&&Date.now()-presenceData.receivedAt>30000){W.visitors=[];presenceData=null;clearVisitorMeetup();if(tab==="players")renderPlayerPanel()}updatePresenceLabel();updateVisitorHUD();updateBenchPeerLabels();updateCoopSignalHUD();updateNearbyTravelerHUD();if(tab==="players")renderPlayerPanel()}}finally{presenceBusy=false}
 }
 async function pollPublicChat(){
  if(!W||worldMode!=="public"||tab!=="players"||document.hidden||chatPolling||socialBusy||Date.now()-chatFetchTime<1800)return;
@@ -157,8 +157,8 @@ async function pollPublicChat(){
  }catch{}finally{chatPolling=false}
 }
 async function social(type,data={}){
- if(!W||worldMode!=="public"||socialBusy||document.hidden)return false;const epoch=worldEpoch,sentAt=Date.now();socialBusy=true;socialGeneration++;updateEmoteControls();
- try{const r=await fetch("/api/public-chat",{method:"POST",signal:AbortSignal.timeout(10000),headers:{"Content-Type":"application/json"},body:JSON.stringify({type,...data})}),j=await r.json();if(!r.ok)throw Error(j.error||"发送失败");if(epoch===worldEpoch&&worldMode==="public"){publicMessages=j.messages;emoteCooldownUntil=Date.now()+3000;updateMapEmotes(j.emotes,j.at,sentAt);if(tab==="players")renderPlayerPanel();if(type==="emote"||type==="wave")revealMapForMove();show(type==="wave"?"已向玩家打招呼！":type==="emote"?"已发送地图表情 · "+PUBLIC_EMOTES[data.emote].label:"消息已发到公共频道。")}return true}catch(e){if(epoch===worldEpoch)show(e.message);return false}finally{socialBusy=false;updateEmoteControls()}
+ if(!W||worldMode!=="public"||socialBusy||document.hidden)return false;const epoch=worldEpoch,sentAt=Date.now();socialBusy=true;socialGeneration++;updateEmoteControls();updateNearbyTravelerHUD();
+ try{const r=await fetch("/api/public-chat",{method:"POST",signal:AbortSignal.timeout(10000),headers:{"Content-Type":"application/json"},body:JSON.stringify({type,...data})}),j=await r.json();if(!r.ok)throw Error(j.error||"发送失败");if(epoch===worldEpoch&&worldMode==="public"){publicMessages=j.messages;emoteCooldownUntil=Date.now()+3000;updateMapEmotes(j.emotes,j.at,sentAt);if(tab==="players")renderPlayerPanel();if(type==="emote"||type==="wave")revealMapForMove();show(type==="wave"?"已向玩家打招呼！":type==="emote"?"已发送地图表情 · "+PUBLIC_EMOTES[data.emote].label:"消息已发到公共频道。")}return true}catch(e){if(epoch===worldEpoch)show(e.message);return false}finally{socialBusy=false;updateEmoteControls();updateNearbyTravelerHUD()}
 }
 function renderPlayerPanel(){
  const host=$("content");if(!W)return;
@@ -171,9 +171,9 @@ function renderPlayerPanel(){
   $("publicChatForm").onsubmit=async e=>{e.preventDefault();const input=$("publicMessage"),v=input.value.trim();if(v&&await social("message",{message:v})){if(input.value.trim()===v)input.value=""}};
  }
  $("onlineCount").textContent=(presenceData?.online??(1+(W.visitors||[]).length))+" 位在线";
- const list=$("playerList"),visitors=W.visitors||[];
- const html=visitors.length?visitors.map(v=>{const d=Math.abs(W.player.x-v.x)+Math.abs(W.player.y-v.y);return '<div class="online-player '+(v.id===selectedVisitor?"chosen":"")+'"><span class="avatar-dot" style="background:'+palette(v)[0]+'"></span><div><b>'+esc(v.name)+'</b><small>旅人 #'+esc(v.id.slice(-4).toUpperCase())+' · '+(d<=3?"相距不超过3格":d+" 格直线距离")+(freshVisitorSeat(v)?" · 🪑 "+esc(freshVisitorSeat(v).name)+"静坐":"")+(freshVisitorFishing(v)?" · 🎣 "+esc(FISHING[freshVisitorFishing(v)].name)+"钓鱼":"")+'</small></div><button data-locate-visitor="'+esc(v.id)+'" aria-pressed="'+(v.id===selectedVisitor)+'" aria-label="定位'+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+'">定位</button><button data-approach="'+esc(v.id)+'" aria-label="前往'+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+'" '+(!presenceData||Date.now()-presenceData.receivedAt>VISITOR_FRESH_MS||busy||playerTraveling()||heldKeys.size?"disabled":"")+'>前往</button><button data-wave="'+esc(v.id)+'" '+(d>3?"disabled":"")+'>👋</button></div>'}).join(""):'<div class="empty">目前只有你在线，邀请朋友进入共享小镇即可相遇。</div>';
- if(list.renderedHTML!==html){list.renderedHTML=html;list.innerHTML=html;list.querySelectorAll("[data-locate-visitor]").forEach(b=>b.onclick=()=>selectVisitorMeetup(b.dataset.locateVisitor,{overview:true}));list.querySelectorAll("[data-approach]").forEach(b=>b.onclick=()=>{if(selectVisitorMeetup(b.dataset.approach))goVisitorMeetup()});list.querySelectorAll("[data-wave]").forEach(b=>b.onclick=()=>social("wave",{target:b.dataset.wave}))}
+ const list=$("playerList"),visitors=W.visitors||[],nearby=new Map(currentNearbyTravelers().map(v=>[v.id,v.distance])),waveLocked=nearbyWaveLocked();
+ const html=visitors.length?visitors.map(v=>{const d=Math.abs(W.player.x-v.x)+Math.abs(W.player.y-v.y);return '<div class="online-player '+(v.id===selectedVisitor?"chosen":"")+'"><span class="avatar-dot" style="background:'+palette(v)[0]+'"></span><div><b>'+esc(v.name)+'</b><small>旅人 #'+esc(v.id.slice(-4).toUpperCase())+' · '+(nearby.has(v.id)?nearby.get(v.id)+" 格合法步行距离":d+" 格直线距离")+(freshVisitorSeat(v)?" · 🪑 "+esc(freshVisitorSeat(v).name)+"静坐":"")+(freshVisitorFishing(v)?" · 🎣 "+esc(FISHING[freshVisitorFishing(v)].name)+"钓鱼":"")+'</small></div><button data-locate-visitor="'+esc(v.id)+'" aria-pressed="'+(v.id===selectedVisitor)+'" aria-label="定位'+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+'">定位</button><button data-approach="'+esc(v.id)+'" aria-label="前往'+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+'" '+(!presenceData||Date.now()-presenceData.receivedAt>VISITOR_FRESH_MS||busy||playerTraveling()||heldKeys.size?"disabled":"")+'>前往</button><button data-wave="'+esc(v.id)+'" '+(!nearby.has(v.id)||waveLocked?"disabled":"")+'>👋</button></div>'}).join(""):'<div class="empty">目前只有你在线，邀请朋友进入共享小镇即可相遇。</div>';
+ if(list.renderedHTML!==html){list.renderedHTML=html;list.innerHTML=html;list.querySelectorAll("[data-locate-visitor]").forEach(b=>b.onclick=()=>selectVisitorMeetup(b.dataset.locateVisitor,{overview:true}));list.querySelectorAll("[data-approach]").forEach(b=>b.onclick=()=>{if(selectVisitorMeetup(b.dataset.approach))goVisitorMeetup()});list.querySelectorAll("[data-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.wave))}
  const log=$("publicChatLog"),messages=publicMessages.map(m=>'<div class="bubble '+(m.senderId==="remote-"+W.player.publicId?"player":"")+'"><small>'+esc(m.name)+' #'+esc(m.senderId.slice(-4).toUpperCase())+' · '+new Date(m.at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+'</small>'+esc(m.text)+'</div>').join("")||'<div class="empty">还没有公开消息。</div>';
  if(log.renderedHTML!==messages){log.renderedHTML=messages;const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<40;log.innerHTML=messages;if(nearBottom)log.scrollTop=log.scrollHeight}
 }
@@ -664,8 +664,21 @@ function updateHobbySignal(){
  });
  if(prior)[...body.querySelectorAll("button")].find(b=>b.dataset.hobbySignal===prior&&!b.disabled)?.focus({preventScroll:true});
 }
+function currentNearbyTravelers(){return W?freshNearbyVisitors(W.player,presenceData,Date.now(),worldMode,document.hidden):[]}
+function nearbyWaveLocked(){return !W||busy||socialBusy||playerTraveling()||heldKeys.size>0||keyPosition||mapView==="resident"||Date.now()<emoteCooldownUntil}
+function waveNearbyTraveler(id){
+ if(nearbyWaveLocked()||!currentNearbyTravelers().some(v=>v.id===id))return false;
+ return social("wave",{target:id});
+}
+function updateNearbyTravelerHUD(){
+ const bar=$("nearbyTravelerBar"),host=$("nearbyTravelerChips"),rows=currentNearbyTravelers();if(!bar||!host)return;
+ bar.hidden=!rows.length;if(!rows.length){host.renderedHTML=null;host.innerHTML="";return}
+ $("nearbyTravelerCount").textContent=rows.length+" 位";const locked=nearbyWaveLocked();
+ const html=rows.map(v=>'<button type="button" data-nearby-wave="'+esc(v.id)+'" '+(locked?"disabled":"")+' aria-label="向附近旅人 '+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+' 挥手">👋 '+esc(v.name)+' <span>· '+v.distance+'格 · #'+esc(v.id.slice(-4).toUpperCase())+'</span></button>').join("")+'<button type="button" data-nearby-players>玩家列表</button>';
+ if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players")}
+}
 function updateNearbyHUD(){
- updateFriendshipHUD();updateHobbySignal();
+ updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();
  const host=$("nearbyChips");if(!host)return;
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
  const greeting=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).find(r=>candidates.some(n=>n.id===r.npcId)):null;
@@ -3032,7 +3045,7 @@ let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawFootfall();
 if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawBridgeWalkFlags();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
-drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();if(tab==="fish")updateFishingPeerLabels()}
+drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();if(tab==="fish")updateFishingPeerLabels()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:(restBenchCurrent(W)&&!keyPosition?"🪑 ":"")+"你 · "+W.player.name+(travelPetVisual(W)?" · 星羽雀":"")}];
 const activeIds=new Set(all.map(n=>n.id));for(const [id,el] of emoteBubbles)if(!activeIds.has(id)){el.remove();emoteBubbles.delete(id)}for(const [id,el] of actorLabels)if(!activeIds.has(id)){el.remove();actorLabels.delete(id);delete renderPos[id];delete walkRoutes[id]}
 const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...(groups.get(k)||[]),n.id])}

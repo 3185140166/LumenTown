@@ -91,6 +91,21 @@ function mapLegalRadiusRoute(from,to,radius=3){
  return null;
 }
 
+// Real nearby players: bounded legal walk, not Manhattan distance through a
+// river or building. Only ordinary public position fields are projected.
+function nearbyVisitorView(player,visitors){
+ if(!mapPassable(player?.x,player?.y)||!Array.isArray(visitors))return [];
+ const start={x:player.x,y:player.y,d:0},cells=[start],dist=new Map([[start.x+","+start.y,0]]);
+ for(let i=0;i<cells.length;i++){const p=cells[i];if(p.d===3)continue;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=p.x+dx,y=p.y+dy,key=x+","+y;if(mapPassable(x,y)&&!dist.has(key)){dist.set(key,p.d+1);cells.push({x,y,d:p.d+1})}}}
+ const seen=new Set(),out=[];
+ for(const v of visitors){if(typeof v?.id!=="string"||!v.id.startsWith("remote-")||v.id==="remote-"+player.publicId||seen.has(v.id)||!mapPassable(v.x,v.y))continue;const distance=dist.get(v.x+","+v.y);if(distance===undefined)continue;seen.add(v.id);out.push({id:v.id,name:String(v.name??"旅人"),distance,x:v.x,y:v.y});}
+ return out.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
+}
+function freshNearbyVisitors(player,presence,now,worldMode,hidden=false){
+ if(worldMode!=="public"||hidden||!Number.isFinite(now)||!Number.isFinite(presence?.receivedAt)||now<presence.receivedAt||now-presence.receivedAt>5000)return [];
+ return nearbyVisitorView(player,presence.visitors);
+}
+
 // Uses only currently supplied public position fields; no identity or predicted tiles.
 function visitorMeetupRoute(player,visitors,targetId){
  if(typeof targetId!=="string"||!targetId.startsWith("remote-")||!Array.isArray(visitors)||!mapPassable(player?.x,player?.y))return null;

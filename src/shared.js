@@ -567,7 +567,7 @@ async function publicSocial(env,uid,body){
  const db=env.DB,p=await getPublicPlayer(db,uid),me=p.personal.player,now=Date.now();let text,kind;
  if(body.type==="wave"){
   const target=(await otherVisitors(db,uid,now)).find(x=>x.id===body.target);
-  if(!target||Math.abs(me.x-target.x)+Math.abs(me.y-target.y)>3)throw Object.assign(Error("请先靠近仍在线的玩家。"),{status:400});
+  if(!target||!nearbyVisitorView(me,[target]).length)throw Object.assign(Error("请先沿3个合法通行格靠近仍在线的玩家。"),{status:400});
   kind="wave";text="向 "+target.name+" 挥了挥手 👋";
  }else if(body.type==="emote"){
   if(typeof body.emote!=="string"||!Object.hasOwn(PUBLIC_EMOTES,body.emote))throw Error("无效地图表情。");
