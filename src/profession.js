@@ -312,6 +312,20 @@ function harborSamplingView(w){
  const active=harborSamplingActive(w),history=harborSamplingHistory(w);
  return {opened:harborSamplingOpen(w),active,history,near:!!w.player&&(mapRoute(w.player,FISHING.harbor)?.length??Infinity)<=3};
 }
+// A player's own witness of a real sample is distinct from the public record.
+// Standing within the legal radius, recording the active cast, and not
+// moving until the actual release are required. A later visit is not evidence.
+function harborWitnessHistory(w){
+ return (Array.isArray(w?.player?.harborWitnesses)?w.player.harborWitnesses:[]).filter(r=>Number.isSafeInteger(r?.eventId)&&r.eventId>0&&Number.isSafeInteger(r.startEventId)&&r.startEventId>0&&r.eventId>r.startEventId&&Number.isSafeInteger(r.castEventId)&&r.castEventId>0&&Number.isSafeInteger(r.releaseEventId)&&r.releaseEventId>r.castEventId&&Number.isSafeInteger(r.startedAt)&&Number.isSafeInteger(r.releasedAt)&&[30,60].includes(r.releasedAt-r.startedAt)&&Number.isSafeInteger(r.at)&&r.at>=r.releasedAt&&r.at<=r.releasedAt+30&&r.at<=w.minute&&mapPassable(r.x,r.y)&&(mapRoute(r,FISHING.harbor)?.length??Infinity)<=3).slice(0,4);
+}
+function harborWitnessView(w){
+ const v=harborSamplingView(w),p=w.player||{},history=harborWitnessHistory(w),pending=p.harborWitnessPending;
+ const still=!!pending&&pending.x===p.x&&pending.y===p.y&&v.near;
+ const release=pending&&v.history.find(r=>r.castEventId===pending.castEventId);
+ const ready=!!(still&&release&&[30,60].includes(release.at-pending.startedAt)&&w.minute>=release.at&&w.minute<=release.at+30&&!history.some(r=>r.releaseEventId===release.eventId));
+ const waiting=!!(still&&v.active&&pending.castEventId===v.active.castEventId&&w.minute-pending.startedAt<=30);
+ return {history,pending,release:ready?release:null,state:ready?"ready":waiting?"waiting":pending?"expired":"idle",canStart:!pending&&v.near&&!!v.active&&!history.some(r=>r.castEventId===v.active.castEventId),active:v.active};
+}
 // Cosmetic state comes from the actual station and the rendered feet,
 // not a model's goal string or a planned destination. No rewards/clock changes.
 function residentActivityVisual(w,n,visual,tile=32){

@@ -37,7 +37,7 @@ function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
 function pathTo(from,to){return mapRoute(from,to)}
-function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length)delete w.player.restBench;w.player.x=x;w.player.y=y;return path}
+function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length){delete w.player.restBench;delete w.player.harborWitnessPending;}w.player.x=x;w.player.y=y;return path}
 // A short keyboard batch is atomic: every cell must be legal and adjacent.
 function movePlayerPath(w,data){
  if(!Array.isArray(data.steps)||data.steps.length<1||data.steps.length>8)throw Error("移动批次无效");
@@ -46,7 +46,7 @@ function movePlayerPath(w,data){
   if(!step||!Number.isInteger(step.x)||!Number.isInteger(step.y)||!passable(step.x,step.y)||distance(pos,step)!==1)throw Error("移动经过了不可通行格");
   pos={x:step.x,y:step.y};path.push(pos);
  }
- delete w.player.restBench;Object.assign(w.player,pos);return path;
+ delete w.player.restBench;delete w.player.harborWitnessPending;Object.assign(w.player,pos);return path;
 }
 // Only an accepted movement ending near a free resident can trigger this.
 // Strictly personal, with no need/affinity reward or simulation changes.
@@ -2520,6 +2520,22 @@ function residentAquariumTick(w,before,previousMinute){
 function coastRestingPlace(w,n){
  const place=n?.location,p=PLACES[place];
  return coastLeisurePlace(place)&&p&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&n.x===p.x&&n.y===p.y&&!w.conversation?.participants.some(x=>x.id===n.id)?place:null;
+}
+function harborWitnessAction(w,data){
+ const p=w.player,v=harborWitnessView(w),op=data.operation;
+ if(op==="cancel"){if(!v.pending)throw Error("暂无试钓观察。");delete p.harborWitnessPending;return "已结束本次观察，没有登记放流见闻。";}
+ if(op==="start"){
+  if(!v.canStart||data.castEventId!==v.active.castEventId)throw Error("请在汐舟实际试钓时走到码头3个合法格内，再开始观察。");
+  const e=event(w,"explore","你实地停在月湾码头，开始观察汐舟正在进行的试钓。");Object.assign(e,{eventType:"harborWitnessStarted",placeId:"harbor",evidenceIds:[v.active.castEventId]});
+  p.harborWitnessPending={castEventId:v.active.castEventId,startEventId:e.id,startedAt:w.minute,x:p.x,y:p.y};return "已开始试钓观察，请在原地等候实际放流。";
+ }
+ if(op==="finish"){
+  if(v.state!=="ready"||data.castEventId!==v.pending.castEventId||data.releaseEventId!==v.release.eventId)throw Error("尚无本次观察的真实放流证据，或观察位置/时限已经变化。");
+  const q=v.pending,r=v.release,e=event(w,"explore","你在月湾码头实际驻留"+(r.at-q.startedAt)+"游戏分钟，见证汐舟将月湾鲈鱼放回水中。");
+  Object.assign(e,{eventType:"harborWitnessCompleted",placeId:"harbor",minutes:r.at-q.startedAt,evidenceIds:[q.startEventId,q.castEventId,r.eventId]});
+  p.harborWitnesses=[{...q,releaseEventId:r.eventId,releasedAt:r.at,eventId:e.id,at:w.minute},...v.history].slice(0,4);delete p.harborWitnessPending;return "已收录本次真实放流观察笔记，不增加鱼获或星币。";
+ }
+ throw Error("未知试钓观察操作。");
 }
 function harborSamplingOpenAction(w,data,shared=w){
  if(data.operation!=="open")throw Error("未知码头观察操作。");

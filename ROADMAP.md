@@ -435,3 +435,6 @@
 
 
 - **v0.210.0 汐舟自主码头试钓**：参考 [Starfield Pastoral 的天气钓鱼及独立居民日程](https://github.com/ChangQingElysium/Starfield-Pastoral) 和 [AI Town 的稳定引擎节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创匿名观察牌、真实职业完成后连续停驻60分钟的抛竿放流、事件证据和像素鱼竿。540项测试、28日原活动完全一致（开放后7抛竿/3放流/4中断）、实际浏览器工作至放流、聊天与刷新验证，API0。下一轮可做不同居民活动或让旅人在真实试钓时留下独立观察笔记。
+
+
+- **v0.211.0 现场试钓观察笔记**：参考 [AI Town 权威位置与引擎状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，把既有汐舟真实放流事件与旅人实际驻留的私人笔记分离，新增明确开始/结束、移动中断、过时状态及并发校验。543项测试、实际浏览器移动取消再驻留30分钟、登记与刷新、公共切换验证，API0。下一轮优先其他居民的实际生活或多人新活动。
