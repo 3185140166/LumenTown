@@ -1131,6 +1131,35 @@ function travelPetAlbumView(w){
  });
  return {entries,count:entries.filter(e=>e.record).length,total:entries.length,following:v.following};
 }
+// Exact unweighted grid search over (legal tile, visited scenic mask).
+// The mask is only a route-planning projection; registration stays explicit.
+function travelPetRoutePlan(w,returnHome=true){
+ const a=travelPetAlbumView(w),p=w?.player;
+ if(!a.following||!mapPassable(p?.x,p?.y))return null;
+ const missing=a.entries.filter(e=>!e.record).map(e=>e.place),width=MAP_CONFIG.width,height=MAP_CONFIG.height,n=width*height,full=(1<<missing.length)-1,pass=new Uint8Array(n),masks=new Uint8Array(n),home=new Uint8Array(n);
+ const tile=(x,y)=>y*width+x,point=i=>({x:i%width,y:Math.floor(i/width)});
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(mapPassable(x,y))pass[tile(x,y)]=1;
+ const neighbors=i=>[i%width<width-1?i+1:-1,i%width>0?i-1:-1,i+width<n?i+width:-1,i-width>=0?i-width:-1].filter(j=>j>=0&&pass[j]);
+ function radius(place,mark){
+  const q=[{i:tile(MAP_CONFIG.places[place].x,MAP_CONFIG.places[place].y),d:0}],seen=new Set([q[0].i]);
+  for(let k=0;k<q.length;k++){const u=q[k];mark(u.i);if(u.d===3)continue;for(const j of neighbors(u.i))if(!seen.has(j)){seen.add(j);q.push({i:j,d:u.d+1})}}
+ }
+ missing.forEach((place,b)=>radius(place,i=>masks[i]|=1<<b));if(returnHome)radius("cottage",i=>home[i]=1);
+ const startTile=tile(p.x,p.y),start=masks[startTile]*n+startTile,prev=new Int32Array((full+1)*n).fill(-1),queue=new Int32Array(prev.length);let head=0,tail=1,end=-1;
+ queue[0]=start;prev[start]=start;
+ while(head<tail){const state=queue[head++],i=state%n,mask=Math.floor(state/n);
+  if(mask===full&&(!returnHome||home[i])){end=state;break}
+  for(const j of neighbors(i)){const next=(mask|masks[j])*n+j;if(prev[next]<0){prev[next]=state;queue[tail++]=next}}
+ }
+ if(end<0)return null;
+ const states=[];for(let cur=end;;cur=prev[cur]){states.push(cur);if(cur===start)break}states.reverse();
+ const visits=[];let mask=0;
+ states.forEach((state,steps)=>{const next=Math.floor(state/n),newBits=next&~mask;
+  missing.forEach((place,b)=>{if(newBits&(1<<b))visits.push({place,point:point(state%n),steps})});mask=next;
+ });
+ if(returnHome)visits.push({place:"cottage",point:point(end%n),steps:states.length-1});
+ return {steps:states.length-1,visits,path:states.slice(1).map(state=>point(state%n)),next:visits[0]||null};
+}
 function travelPetVisual(w){const v=w?.player?.travelPet;return v?.id==="starfinch"&&v.mode==="following"&&Number.isSafeInteger(v.adoptEventId)&&v.adoptEventId>0?{id:"starfinch",name:"星羽雀"}:null}
 function houseView(w){
  const h=w?.player?.house||{},owned={},placements={},available={};

@@ -456,3 +456,6 @@
 
 
 - **v0.217.0 多人长椅同坐**：参考 [Luanti Emote 的坐姿动画](https://github.com/minetest-mods/emote) 与 [Colyseus 权威状态同步](https://github.com/colyseus/colyseus)，原创当前公开坐姿布尔值、实际长椅坐标/时间校验、异步位置与动作同步及人数；不公开个人笔记或计时，不增加奖励和API。下一轮优先可玩合作或不同居民生活。
+
+
+- **v0.218.0 星羽雀四景最短同行路线**：参考 [Godot 网格寻路](https://docs.godotengine.org/en/4.5/classes/class_astargrid2d.html) 与实际小镇行程回归，原创格子×未访问景点状态的精确 BFS、可选回家终点、动态重算及明确下一站移动；不自动登记、不耗模型。下一轮优先不同NPC生活或多人活动。

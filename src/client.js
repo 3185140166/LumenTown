@@ -1016,9 +1016,21 @@ async function goMailOffice(){
  if(!W||busy||playerTraveling())return;if(landmarkNear(W.player,"postoffice"))return show("已在邮局附近，可以领取信件。");
  const p=sites.postoffice;setView("follow");await act("move",{x:p.x,y:p.y});
 }
+let petRouteHome=true,petRouteKey="",petRouteCache=null;
+function cachedPetRoute(w,a=travelPetAlbumView(w)){
+ if(!a.following)return null;
+ const key=[worldMode,w.player.x,w.player.y,petRouteHome,...a.entries.filter(e=>e.record).map(e=>e.place)].join("|");
+ if(petRouteKey!==key){petRouteKey=key;petRouteCache=travelPetRoutePlan(w,petRouteHome)}
+ return petRouteCache;
+}
+function petRouteHTML(w,a,locked){
+ if(!a.following)return "";
+ const plan=cachedPetRoute(w,a),next=plan?.next;
+ return '<div class="chest-item" aria-label="建议同行路线"><div class="row"><b>🧭 建议同行路线</b><span class="pill">'+(plan?plan.steps+" 格":"暂不可达")+'</span></div><div class="actions"><button data-pet-plan-toggle aria-pressed="'+petRouteHome+'">'+(petRouteHome?"✓ 最后回小屋":"只游剩余景点")+'</button></div>'+(next?'<p>'+plan.visits.map(v=>esc(sites[v.place].name)).join(" → ")+'</p><small>'+(next.steps?"下一站 "+esc(sites[next.place].name)+" · 步行 "+next.steps+" 格":next.place==="cottage"?"已在小屋附近，可自行安排旅伴休息。":"已在下一站附近，请主动登记同行纪念。")+'</small>'+(next.steps?'<div class="actions"><button class="primary" data-pet-plan-next '+(locked?"disabled":"")+'>沿建议路线前往'+esc(sites[next.place].name)+'</button></div>':""):'<small>剩余景点已收齐。</small>')+'<small>按当前实际位置与未收藏景点计算最短合法步行格数；每次只前往下一站，不自动登记或喂养。</small></div>';
+}
 function travelPetAlbumHTML(w,locked){
  const a=travelPetAlbumView(w);
- return '<section class="story-journal" aria-label="星羽雀四景旅行册"><div class="row"><h3>📖 星羽雀四景旅行册</h3><span class="pill">'+a.count+'/'+a.total+'</span></div><p>'+(a.count===a.total?"四份同行纪念全部收藏！":a.following?"带星羽雀走到四处风景地，抵达3个合法通行格内即可登记一次。":"星羽雀正在小屋休息。再次带它出游后才能登记新纪念。")+'</p>'+a.entries.map(e=>'<div class="chest-item"><div class="row"><b>'+e.icon+' '+esc(e.title)+'</b><span class="pill">'+(e.record?"已收藏":esc(e.name))+'</span></div>'+(e.record?'<small>'+esc(dt(e.record.at))+' · #'+e.record.eventId+'</small>':'<div class="actions"><button data-pet-go="'+e.place+'" '+(locked||!a.following||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-pet-scene="'+e.place+'" '+(locked||!e.available?"disabled":"")+'>登记同行纪念 · '+esc(e.name)+'</button></div>')+'</div>').join("")+'<small>这是游戏内文字纪念，不拍摄截图；无额外星币、物品或好感奖励，私人保存。</small></section>';
+ return '<section class="story-journal" aria-label="星羽雀四景旅行册"><div class="row"><h3>📖 星羽雀四景旅行册</h3><span class="pill">'+a.count+'/'+a.total+'</span></div><p>'+(a.count===a.total?"四份同行纪念全部收藏！":a.following?"带星羽雀走到四处风景地，抵达3个合法通行格内即可登记一次。":"星羽雀正在小屋休息。再次带它出游后才能登记新纪念。")+'</p>'+petRouteHTML(w,a,locked)+a.entries.map(e=>'<div class="chest-item"><div class="row"><b>'+e.icon+' '+esc(e.title)+'</b><span class="pill">'+(e.record?"已收藏":esc(e.name))+'</span></div>'+(e.record?'<small>'+esc(dt(e.record.at))+' · #'+e.record.eventId+'</small>':'<div class="actions"><button data-pet-go="'+e.place+'" '+(locked||!a.following||e.near?"disabled":"")+'>前往'+esc(e.name)+'</button><button class="primary" data-pet-scene="'+e.place+'" '+(locked||!e.available?"disabled":"")+'>登记同行纪念 · '+esc(e.name)+'</button></div>')+'</div>').join("")+'<small>这是游戏内文字纪念，不拍摄截图；无额外星币、物品或好感奖励，私人保存。</small></section>';
 }
 function travelPetHTML(w){
  const v=travelPetView(w),locked=busy||playerTraveling()||heldKeys.size>0,pet=v.pet;
@@ -1689,6 +1701,9 @@ document.querySelectorAll("[data-home-rest]").forEach(b=>b.onclick=()=>{if(!W||w
 document.querySelectorAll("[data-house-go]").forEach(b=>b.onclick=()=>goHouse(b.dataset.houseGo));
 document.querySelectorAll("[data-pet]").forEach(b=>b.onclick=()=>act("pet",{operation:b.dataset.pet}));
 document.querySelectorAll("[data-pet-scene]").forEach(b=>b.onclick=()=>act("pet",{operation:"scene",place:b.dataset.petScene}));
+document.querySelectorAll("[data-pet-plan-toggle]").forEach(b=>b.onclick=()=>{petRouteHome=!petRouteHome;renderPanel()});
+document.querySelectorAll("[data-pet-plan-next]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const next=cachedPetRoute(W)?.next;if(next?.steps){setView("follow");act("move",next.point)}});
+
 document.querySelectorAll("[data-pet-go]").forEach(b=>b.onclick=()=>{const point=sites[b.dataset.petGo],path=point?mapLegalRadiusRoute(W.player,point,3):null,d=path?.at(-1);if(d&&!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",d)}});
 
 document.querySelectorAll("[data-chest-op]").forEach(b=>b.onclick=()=>act("house",{operation:b.dataset.chestOp,item:b.dataset.chestItem,quantity:Number(b.dataset.chestQuantity)}));
