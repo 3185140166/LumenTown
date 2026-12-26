@@ -371,6 +371,7 @@ async function publicAction(env,uid,body){
  else if(type==="starRiddle")extra.receipt=starRiddleAction(w,body);
  else if(type==="libraryTrail"){if(body.revision!==row.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});extra.receipt=libraryTrailAction(w,body)}
  else if(type==="nature")extra.receipt=natureAction(w,body);
+ else if(type==="starChart"){if(body.revision!==row.revision)throw Object.assign(Error("星图时段已变化，请重新同步。"),{status:409});extra.receipt=starChartAction(w,body);}
  else if(type==="tideLesson"){if(body.revision!==row.revision)throw Object.assign(Error("潮汐或居民状态已变化，请重新同步。"),{status:409});extra.receipt=tideLessonAction(w,body)}
  else if(type==="professionWitness"){if(body.revision!==row.revision)throw Object.assign(Error("居民状态已变化，请重新同步。"),{status:409});extra.receipt=professionWitnessAction(w,body)}
  else if(type==="seasonFair")extra.receipt=fairAction(w,body);
@@ -395,6 +396,6 @@ async function publicAction(env,uid,body){
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const selection=chatMemorySelection(w,n,q),candidates=selection.candidates,m=await complete(env,CHAT_SYSTEM,{resident:compactNPC(n,w,0),player:w.player.name,question:q,relevantMemories:selection.relevantMemories,todayActivity:selection.todayActivity,gardenRecall:selection.gardenRecall===true,previousChat:selection.todayActivity||selection.gardenRecall?[]:n.chat.slice(-6),quest:w.quest,story:storyContext(w,n),daily:dailyContext(w,n),letters:mailContext(w,n),chronicle:chronicleContext(w,n,q),world:selection.todayActivity||selection.gardenRecall?[]:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
- await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(extra.greeting||["hobbyCompanion","friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder","starLink","tideLesson"].includes(type)||type==="fish"&&body.spot==="reedbank"||type==="gather"&&seasonalGatherNode(body.node)||type==="story"&&body.id===SOUP_STORY.id&&body.operation==="finish")?row.revision:undefined);
+ await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(extra.greeting||["hobbyCompanion","friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder","starLink","tideLesson","starChart"].includes(type)||type==="fish"&&body.spot==="reedbank"||type==="gather"&&seasonalGatherNode(body.node)||type==="story"&&body.id===SOUP_STORY.id&&body.operation==="finish")?row.revision:undefined);
  return publicResponse(env,uid,extra);
 }

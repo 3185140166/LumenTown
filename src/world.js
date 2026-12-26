@@ -602,6 +602,18 @@ function tideLessonAction(w,data){
  remember(n,done,"我和旅行者在两种实际潮相中一起核对了潮岸活动：退潮拾贝、涨潮抛竿。我们完成了潮汐实践课！");
  return "汐舟："+TIDE_LESSON_REPLY[v.phase]+" 潮岸学徒纪念 · 好感 +"+gain+"！";
 }
+function starChartAction(w,data){
+ const v=starChartView(w);
+ if(data.minute!==w.minute)throw Error("天空时段刚刚变化，请同步后重新辨认。");
+ if(!v.near)throw Error("请先沿合法路线走到观星台3格内。");
+ if(!v.available)throw Error("四季星图仅在晴朗夜晚开放。");
+ if(v.record)throw Error("本季星图已经收录，不会重复登记。");
+ if(data.choice!==v.spec.id)throw Error("图案没有匹配，再观察一次星点形状吧。");
+ const c=climateAt(w.minute),e=event(w,"nature","旅行者在观星台实际辨认并收录四季星图「"+v.spec.title+"」 · "+c.seasonName+"晴夜。");
+ Object.assign(e,{eventType:"starChartObserved",chartId:v.spec.id,placeId:"observatory",season:c.season,weather:c.weather,orientation:v.orientation});
+ w.player.starCharts=[...v.history,{id:v.spec.id,at:w.minute,eventId:e.id,orientation:v.orientation}];
+ return "成功收录「"+v.spec.title+"」星图！ "+w.player.starCharts.length+"/"+STAR_CHARTS.length+(w.player.starCharts.length===STAR_CHARTS.length?" · 四季观星纪念完成":"，下一季继续观察。");
+}
 function natureAction(w,data){
  const v=natureView(w),s=v.entries.find(s=>s.id===data.id);
  if(!s)throw Error("未知自然观察记录。");
@@ -2599,6 +2611,12 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/四季星图|星图观测|星图观星纪念/.test(q)){
+  if(n.id!=="ye")return {reply:"夜铃熟悉观星台四季星图。晴朗夜晚可以前往观星台辨认小镇虚构星座。",evidenceIds:[]};
+  const v=starChartView(w);
+  return {reply:"观星台的星图只在晴夜出现，每季有一幅小镇虚构图案。你的观察册已收录 "+v.count+"/4 幅。"+(v.history.length?"你亲自辨认过："+v.history.map(r=>STAR_CHARTS.find(s=>s.id===r.id).title).join("、")+"。":"待晴夜再去观星台吧。"),evidenceIds:v.history.map(r=>r.eventId)};
+ }
+
  if(/工坊修理|修好的工具|修理记录|修理工具/.test(q)){
   const rows=workshopRepairHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id);
   if(!rows.length)return {reply:"我还没有实际工坊修理交接的记录。砾石会在工作后与邻居真正见面时归还工具。",evidenceIds:[]};

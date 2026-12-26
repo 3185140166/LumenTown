@@ -372,3 +372,5 @@
 - **v0.179.0 居民历史足迹探索**：参考 [AI Town 的权威移动输入和模拟证据](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Luanti 的每玩家坐标HUD](https://github.com/ergolyam/luanti-coord_hud)，原创持久修理/画册记录映射实际历史地标、3个合法格最短路线、独立地图标记与明确步行操作，不覆写任务追踪、不伪造NPC当前坐标或奖励。475项测试、28日原指标一致，旧日志轮转后的浏览器两段实际步行、独立艺术记录、邮路终站及刷新验收，API0次。下一轮优先不同玩家活动或世界体验。
 
 - **v0.180.0 蜜芽实际面包直售**：参考 [FLARE 状态/库存供应商](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 与 [Minetest Game Farming](https://github.com/luanti-org/minetest_game/wiki/Farming) 产出与库存概念，原创NPC实际库存可选零售、居民餐食动态预留、共享CAS和外部收入/库存流出守恒核对。477项测试，28日无人购买的事件指标一致；真实购买后8日账本守恒；自然浏览器第2日工位真实出炉→库存5→4、居民收入+3、普通商店独立、回忆及刷新验收，API0次。下一轮优先不同的探索/休闲或多人活动。
+
+- **v0.181.0 四季星图观测小游戏**：参考 [Stellarium 时间驱动星图与显示层](https://github.com/Stellarium/stellarium/blob/master/guide/app_config_ini.tex) 和 [Luanti 星空渲染](https://github.com/luanti-org/luanti/blob/master/src/client/sky.cpp)，原创四个虚构星座几何、晴夜时钟/实际观星台条件、凌晨镜像与私人识别收藏，无外部星图或API依赖。479项测试、28日原事件指标一致；实际浏览器黄昏→晴夜→错误重试→春铃收录、夜铃回忆、刷新；四季和共享隔离规则测试通过。下一轮优先其他可玩生活或多人互动。

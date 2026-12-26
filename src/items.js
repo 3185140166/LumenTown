@@ -487,6 +487,44 @@ const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"coast-dusk",place:"lighthouse",icon:"🌅",title:"潮岸暮色",weather:["clear","cloud"],from:1050,to:1140,hint:"晴天或多云 17:30–19:00",note:"赤白灯塔渐渐点亮，暮色映在潮岸水面。沿木栈道看着海风吹过芦苇。"}),
  GARDEN_FIREFLY_NOTE,PLAZA_SNOW_NOTE,COAST_MIRROR_NOTE
 ]);
+// Original fictional constellations: no real-sky catalog or external assets.
+// The seasonal sky is derived from the same server game clock and weather.
+const STAR_CHARTS=Object.freeze([
+ {id:"spring-bell",season:"spring",title:"春铃",hint:"上方拱形、下方一颗铃坠",color:"#e5c2ff",points:[[50,15],[31,30],[20,61],[80,61],[69,30],[50,81]],edges:[[0,1],[1,2],[2,3],[3,4],[4,0],[2,5],[5,3]]},
+ {id:"summer-sail",season:"summer",title:"夏帆",hint:"三角帆与下方横向船身",color:"#9ce4f2",points:[[50,13],[27,49],[50,49],[73,49],[18,60],[82,60],[68,76],[32,76]],edges:[[0,1],[1,2],[2,0],[0,3],[3,2],[4,5],[5,6],[6,7],[7,4],[2,5]]},
+ {id:"autumn-leaf",season:"autumn",title:"秋叶",hint:"斜向叶片和贯穿的叶脉",color:"#f4bc80",points:[[78,14],[82,46],[61,71],[26,75],[18,44],[39,22],[49,48],[16,88]],edges:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[6,3],[3,7]]},
+ {id:"winter-crystal",season:"winter",title:"冬晶",hint:"中央一颗星向六个方向伸展",color:"#b7d5ff",points:[[50,50],[50,12],[82,31],[82,69],[50,88],[18,69],[18,31]],edges:[[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]]}
+].map(s=>Object.freeze({...s,points:Object.freeze(s.points.map(Object.freeze)),edges:Object.freeze(s.edges.map(Object.freeze))})));
+function starChartCondition(minute){if(!Number.isSafeInteger(minute)||minute<0)return false;const c=climateAt(minute);return c.night&&c.weather==="clear"}
+function starChartOrientation(minute){return minute%1440<360?"mirror":"normal"}
+function starChartHistory(w){
+ const rows=[],ids=new Set(),events=new Set();
+ for(const r of Array.isArray(w?.player?.starCharts)?w.player.starCharts:[]){
+  const spec=STAR_CHARTS.find(s=>s.id===r?.id);
+  if(!spec||ids.has(r.id)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||!starChartCondition(r.at)||climateAt(r.at).season!==spec.season||r.orientation!==starChartOrientation(r.at)||!Number.isSafeInteger(r.eventId)||r.eventId<1||events.has(r.eventId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="starChartObserved"||e.chartId!==r.id||e.at!==r.at||e.season!==spec.season||e.placeId!=="observatory"||e.orientation!==r.orientation||e.weather!=="clear"))continue;
+  rows.push({id:r.id,at:r.at,eventId:r.eventId,orientation:r.orientation});ids.add(r.id);events.add(r.eventId);
+ }
+ return rows;
+}
+function nextStarChartTime(minute,missing){
+ if(!missing.length||!Number.isSafeInteger(minute)||minute<0)return null;
+ const start=Math.floor(minute/1440);
+ for(let day=start;day<=start+28;day++){
+  const c=climateAt(day*1440);if(c.weather!=="clear"||!missing.includes(c.season))continue;
+  for(const [from,to] of [[0,360],[1140,1440]]){
+   const at=Math.max(day*1440+from,minute);
+   if(at<day*1440+to&&starChartCondition(at))return at;
+  }
+ }
+ return null;
+}
+function starChartView(w){
+ const c=climateAt(w?.minute),history=starChartHistory(w),spec=STAR_CHARTS.find(s=>s.season===c.season),record=history.find(r=>r.id===spec.id)||null;
+ const available=starChartCondition(w?.minute),near=landmarkNear(w?.player,"observatory");
+ return {spec,history,record,count:history.length,total:STAR_CHARTS.length,available,near,orientation:starChartOrientation(w?.minute??0),nextAt:nextStarChartTime(w?.minute,STAR_CHARTS.filter(s=>!history.some(r=>r.id===s.id)).map(s=>s.season))};
+}
 function natureCondition(spec,minute){
  if(!spec||!Number.isSafeInteger(minute)||minute<0)return false;
  const c=climateAt(minute),m=minute%1440,weather=Array.isArray(spec.weather)?spec.weather:[spec.weather];
