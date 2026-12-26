@@ -301,6 +301,24 @@ function starLinkAction(w,data){
  const e=event(w,"boardGame","旅行者与"+n.name+"完成星灯连线："+text+"。");Object.assign(e,{eventType:"starLinkCompleted",npcId:n.id,result:result.status,evidenceIds:[r.id]});
  p.starLink.completedId=e.id;remember(n,e,"我和旅行者完成了一局星灯连线，"+text+"。");return "星灯连线结束："+text+"！";
 }
+function fishTourAction(w,data){
+ const v=fishTourView(w),n=w.npcs.find(n=>n.id==="xi");
+ if(!v.available||!v.near||!n)throw Error("等汐舟实际在码头工作或停下休闲，再沿合法路线走近3格内。");
+ if(data.operation==="accept"){
+  if(v.status!=="available")throw Error("三水钓鱼巡礼已接取或完成。");
+  const e=event(w,"quest","汐舟邀请你完成三水钓鱼巡礼：亲自在池塘、码头、芦苇滩各完成一次指定鱼获。");
+  Object.assign(e,{eventType:"fishTourAccepted",npcId:"xi",placeId:n.location});
+  w.player.fishTour={acceptedAt:w.minute,acceptedEventId:e.id,records:[]};return "已接取三水钓鱼巡礼，请从现在开始亲自抛竿。";
+ }
+ if(data.operation!=="finish"||v.status!=="ready"||data.acceptedId!==v.acceptedEventId)throw Error("需要完成三处实际收竿并回访汐舟，奖励仅限一次。");
+ const before=n.relationships.player||0;changeRelationship(n,"player",FISH_TOUR.affinity);const gain=n.relationships.player-before;
+ w.player.coins+=FISH_TOUR.reward;
+ const e=event(w,"quest","你向汐舟分享三处实际钓鱼经历，完成三水钓鱼巡礼，获得"+FISH_TOUR.reward+"星币。");
+ Object.assign(e,{eventType:"fishTourCompleted",npcId:"xi",placeId:n.location,evidenceIds:v.records.map(r=>r.eventId),affinityGained:gain,reward:FISH_TOUR.reward});
+ w.player.fishTour={...w.player.fishTour,records:v.records,complete:{at:e.at,eventId:e.id,reward:FISH_TOUR.reward,gain,evidenceIds:e.evidenceIds.slice()}};
+ remember(n,e,"我和旅人完成了三水钓鱼巡礼：旅人亲自在星海池塘钓到银鱼、月湾码头与月影芦苇滩各钓到鲈鱼。");
+ return "三水钓鱼巡礼完成！ +"+FISH_TOUR.reward+" 星币、好感 +"+gain+"，鱼获仍归你。";
+}
 // Catch and sale are personal transactions; a line cannot be reeled twice.
 function fishAction(w,data){
  const p=w.player,bag=p.inventory||{},line=fishingView(w),op=data.operation;
@@ -333,10 +351,20 @@ function fishAction(w,data){
     const next={...bag};if(--next.starberry===0)delete next.starberry;recordCollection(p);p.inventory=next;
    }
    p.fishing={spot:data.spot,item:id,startedAt:w.minute,readyAt:w.minute+duration,...(data.bait?{bait:data.bait}:{})};
-   return receipt("在"+spot.name+"选择"+item.name+"抛竿，"+(data.bait?"使用星莓 ×1 作鱼饵，":"")+duration+" 游戏分钟后咬钩。",{eventType:"fishCast",placeId:data.spot,itemId:id,...(data.bait?{bait:data.bait,baitQuantity:1}:{})});
+   const text=receipt("在"+spot.name+"选择"+item.name+"抛竿，"+(data.bait?"使用星莓 ×1 作鱼饵，":"")+duration+" 游戏分钟后咬钩。",{eventType:"fishCast",placeId:data.spot,itemId:id,...(data.bait?{bait:data.bait,baitQuantity:1}:{})});
+   if(p.fishTour){const v=fishTourView(w),entry=v.entries.find(r=>r.spot===data.spot&&r.item===id&&!r.record);if(v.status==="active"&&entry&&(mapRoute(p,spot)?.length??Infinity)<=3){p.fishing.tourCast={acceptedId:v.acceptedEventId,eventId:w.seq,x:p.x,y:p.y};w.events.at(-1).tourAcceptedId=v.acceptedEventId;}}
+   return text;
   }
+  const rawLine=p.fishing,tourCast=rawLine.tourCast,v=p.fishTour?fishTourView(w):null,castEvent=tourCast?w.events.find(e=>e.id===tourCast.eventId):null;
+  const castProof=v?.status==="active"&&tourCast?.acceptedId===v.acceptedEventId&&Number.isSafeInteger(tourCast.eventId)&&tourCast.eventId>v.acceptedEventId&&v.entries.some(r=>r.spot===data.spot&&r.item===id&&!r.record)&&rawLine.startedAt>=v.acceptedAt&&(!castEvent||castEvent.eventType==="fishCast"&&castEvent.placeId===data.spot&&castEvent.itemId===id&&castEvent.at===rawLine.startedAt&&castEvent.tourAcceptedId===v.acceptedEventId)&&(mapRoute({x:tourCast.x,y:tourCast.y},spot)?.length??Infinity)<=3&&(mapRoute(p,spot)?.length??Infinity)<=3;
   recordCollection(p,id,1);p.inventory={...bag,[id]:count+1};delete p.fishing;
-  return receipt("钓到"+item.name+" ×1，已放入背包！",{eventType:"fishCaught",placeId:data.spot,itemId:id,quantity:1,...(line.bait?{bait:line.bait}:{})});
+  const text=receipt("钓到"+item.name+" ×1，已放入背包！",{eventType:"fishCaught",placeId:data.spot,itemId:id,quantity:1,...(line.bait?{bait:line.bait}:{}),...(castProof?{tourCastId:tourCast.eventId,tourAcceptedId:v.acceptedEventId}:{})});
+  if(castProof){
+   const r={spot:data.spot,item:id,castId:tourCast.eventId,castAt:rawLine.startedAt,readyAt:rawLine.readyAt,eventId:w.seq,at:w.minute,castX:tourCast.x,castY:tourCast.y,x:p.x,y:p.y,...(line.bait?{bait:line.bait}:{})};
+   p.fishTour={...p.fishTour,records:[...v.records,r]};
+   return text+" 三水巡礼 "+p.fishTour.records.length+"/3。";
+  }
+  return text;
  }
  if(op==="sell"){
   if(typeof data.item!=="string"||!Object.hasOwn(FISH_SPECIES,data.item))throw Error("鱼种无效。");
@@ -2678,6 +2706,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/三水钓鱼巡礼|三水巡礼|钓鱼巡礼/.test(q)){
+  if(n.id!=="xi")return {reply:"汐舟在带旅人进行三水钓鱼巡礼，可以到他身边了解实际的三处钓点。",evidenceIds:[]};
+  const v=fishTourView(w);return {reply:v.complete?"记得！你亲自完成了三处钓鱼，池塘的星池银鱼、码头与芦苇滩的月湾鲈鱼。我已经为你颁发三水巡礼纪念。":v.status==="available"?"先来找我接取吧！池塘、码头与涨潮的芦苇滩各收一次指定鱼获。":"你已实际完成 "+v.count+"/3 处钓鱼。"+(v.status==="ready"?"来找我领取巡礼纪念吧！":"还需："+v.entries.filter(r=>!r.record).map(r=>FISHING[r.spot].name+"的"+ITEMS[r.item].name).join("、")+"。"),evidenceIds:v.complete?[v.complete.eventId,...v.complete.evidenceIds]:v.records.map(r=>r.eventId)};
+ }
  if(nightRestQuery(q)){
   const v=residentNightRestView(w,n),askLast=/昨晚/.test(q),r=askLast?v.last:v.current||v.last;
   if(!r||!r.observed)return {reply:"我还没有这段夜间的实际休息记录。夜间22:00到次日06:00，只记录真正归家且停留休息的时段。",evidenceIds:[]};

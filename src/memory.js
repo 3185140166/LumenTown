@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -21,6 +21,7 @@ function memoryTier(m){
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
  if(["artistStudy","artistPainting"].includes(m?.type)&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return m.type;
  if(m?.type==="artistExhibited"&&m.placeId==="market"&&Object.hasOwn(ARTIST_LANDSCAPES,m.landscapePlace)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "artistExhibited";
+ if(m?.type==="fishTour"&&m.sourceSnapshot?.eventId===m.eventId)return "fishTour";
  if(m?.type==="tideLesson"&&m.sourceSnapshot?.eventId===m.eventId)return "tideLesson";
  if(m?.type==="professionReport"&&m.sourceSnapshot?.eventId===m.eventId)return "professionReport";
  if(m?.type==="libraryDiscussion"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(LIBRARY_DISCUSSIONS,m.bookId))return "libraryDiscussion";
@@ -71,6 +72,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
  }else if(e.eventType==="courierDelivered"&&COURIER_LETTERS.some(l=>l.id===e.courierId&&l.npc===n.id)){
   Object.assign(m,{type:"courier",courierId:e.courierId,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,1)});
+ }else if(e.eventType==="fishTourCompleted"&&n.id==="xi"){
+  Object.assign(m,{type:"fishTour",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,3)});
  }else if(e.eventType==="tideLessonCompleted"&&n.id==="xi"){
   Object.assign(m,{type:"tideLesson",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,2)});
  }else if(e.eventType==="professionReport"&&n.id==="cheng"){
@@ -207,6 +210,7 @@ function retrieve(n,query,limit=8){
  if(isOrchardRetailQuery(q))return orchardRetailMemories(n).slice(0,bound(limit,0,8));
  if(isGardenSightQuery(q))return gardenSightMemories(n,q).slice(0,bound(limit,0,8));
  if(/听过.*镇报|聊过.*镇报|分享.*镇报|镇报消息/.test(q))return memories.filter(m=>m.type==="chat"&&m.bulletinExchange&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,3));
+ if(/三水钓鱼巡礼|三水巡礼|钓鱼巡礼/.test(q))return n.id==="xi"?memories.filter(m=>m.type==="fishTour"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1):[];
  if(/潮汐实践课|潮岸学徒/.test(q))return memories.filter(m=>m.type==="tideLesson"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1).slice(0,bound(limit,0,8));
  if(/职业访学|访学报告/.test(q))return memories.filter(m=>m.type==="professionReport"&&m.sourceSnapshot?.eventId===m.eventId).slice(-1).slice(0,bound(limit,0,8));
  if(/阅读交流|一起聊过.*书/.test(q))return memories.filter(m=>m.type==="libraryDiscussion"&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));

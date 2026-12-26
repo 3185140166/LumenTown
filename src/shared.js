@@ -345,7 +345,7 @@ async function publicAction(env,uid,body){
  }
  // Personal activities read the current public NPC positions but write only this player's data.
  if(body.playerRevision!==p.revision)throw Object.assign(Error("你的存档已变化，请重新同步。"),{status:409});
- const w=playerView(row.world,p.personal,false);let extra={};
+ const w=playerView(row.world,p.personal,false);let extra={};const fishTourGuard=type==="fish"&&["cast","reel"].includes(body.operation)&&w.player.fishTour&&fishTourView(w).status==="active";
  if(type==="move"||type==="movePath"){const from={x:w.player.x,y:w.player.y};extra.path=type==="move"?movePlayer(w,body):movePlayerPath(w,body);if(type==="movePath")extra.keyboard=true;const greet=travelerArrivalGreeting(w,from,extra.path);if(greet)extra.greeting=greet}
  else if(type==="meetup"){
   const plan=visitorMeetupRoute(w.player,await otherVisitors(db,uid,now),body.target);
@@ -363,7 +363,8 @@ async function publicAction(env,uid,body){
  else if(type==="economy")extra.receipt=economyAction(w,body);
  else if(type==="marketOrder"){if(body.revision!==row.revision)throw Object.assign(Error("今日料理订单刚刚变化，请重新同步。"),{status:409});extra.receipt=marketOrderAction(w,body)}
  else if(type==="farm")extra.receipt=farmAction(w,body);
- else if(type==="fish"){if(body.spot==="reedbank"&&body.revision!==row.revision)throw Object.assign(Error("潮岸状态已变化，请重新同步。"),{status:409});extra.receipt=fishAction(w,body);}
+ else if(type==="fishTour"){if(body.revision!==row.revision)throw Object.assign(Error("汐舟或世界时间已变化，请重新同步。"),{status:409});extra.receipt=fishTourAction(w,body);}
+ else if(type==="fish"){if((body.spot==="reedbank"||fishTourGuard)&&body.revision!==row.revision)throw Object.assign(Error("潮岸状态已变化，请重新同步。"),{status:409});extra.receipt=fishAction(w,body);}
  else if(type==="starLink"){if(body.revision!==row.revision)throw Object.assign(Error("居民状态已变化，请重新同步。"),{status:409});extra.receipt=starLinkAction(w,body)}
  else if(type==="gather"){if(seasonalGatherNode(body.node)&&body.revision!==row.revision)throw Object.assign(Error("小镇季节和天气或潮汐已同步，请重新确认采集时机。"),{status:409});extra.receipt=gatherAction(w,body)}
  else if(type==="house")extra.receipt=houseAction(w,body);
@@ -398,6 +399,6 @@ async function publicAction(env,uid,body){
   if(body.mode==="rule")extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const selection=chatMemorySelection(w,n,q),candidates=selection.candidates,m=await complete(env,CHAT_SYSTEM+(nightRestQuery(q)?NIGHT_REST_CHAT_SYSTEM:""),{resident:compactNPC(n,w,0),player:w.player.name,question:q,nightRest:nightRestQuery(q)?nightRestChatContext(w,n):undefined,relevantMemories:selection.relevantMemories,todayActivity:selection.todayActivity,gardenRecall:selection.gardenRecall===true,previousChat:selection.todayActivity||selection.gardenRecall?[]:n.chat.slice(-6),quest:w.quest,story:storyContext(w,n),daily:dailyContext(w,n),letters:mailContext(w,n),chronicle:chronicleContext(w,n,q),world:selection.todayActivity||selection.gardenRecall?[]:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
- await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(extra.greeting||["hobbyCompanion","friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder","starLink","tideLesson","starChart","artistExhibit"].includes(type)||type==="fish"&&body.spot==="reedbank"||type==="gather"&&seasonalGatherNode(body.node)||type==="story"&&body.id===SOUP_STORY.id&&body.operation==="finish")?row.revision:undefined);
+ await savePublicPlayer(db,uid,p.revision,extractPersonal(w),(extra.greeting||["hobbyCompanion","friendshipMoment","friendshipApproach","libraryTrail","courier","courierApproach","professionWitness","marketOrder","starLink","tideLesson","starChart","artistExhibit","fishTour"].includes(type)||fishTourGuard||type==="fish"&&body.spot==="reedbank"||type==="gather"&&seasonalGatherNode(body.node)||type==="story"&&body.id===SOUP_STORY.id&&body.operation==="finish")?row.revision:undefined);
  return publicResponse(env,uid,extra);
 }

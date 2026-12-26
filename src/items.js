@@ -183,6 +183,27 @@ function fishingView(w){
  return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,...(line.bait?{bait:line.bait}:{}),progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/duration*100)))};
 }
 
+// A personal fishing challenge tracks actual catches, not inventory.
+const FISH_TOUR=Object.freeze({reward:10,affinity:5,spots:Object.freeze(["pond","harbor","reedbank"])});
+function fishTourView(w){
+ const p=w.player,raw=p?.fishTour,validId=id=>Number.isSafeInteger(id)&&id>0;
+ const accepted=validId(raw?.acceptedEventId)&&Number.isSafeInteger(raw.acceptedAt)&&raw.acceptedAt>=0&&raw.acceptedAt<=w.minute;
+ const acceptedEvent=accepted?w.events?.find(e=>e.id===raw.acceptedEventId):null;
+ const start=accepted&&(!acceptedEvent||acceptedEvent.eventType==="fishTourAccepted"&&acceptedEvent.npcId==="xi"&&acceptedEvent.at===raw.acceptedAt);
+ const records=[],seen=new Set(),ids=new Set();
+ if(start)for(const r of Array.isArray(raw.records)?raw.records:[]){
+  const spec=FISHING[r?.spot];if(!FISH_TOUR.spots.includes(r?.spot)||r.item!==spec?.item||seen.has(r.spot)||!validId(r.castId)||r.castId<=raw.acceptedEventId||!validId(r.eventId)||r.eventId<=r.castId||ids.has(r.eventId)||ids.has(r.castId)||!Number.isSafeInteger(r.castAt)||r.castAt<raw.acceptedAt||!Number.isSafeInteger(r.at)||r.at>w.minute||!fishAvailableAt(r.item,r.castAt,r.spot)||fishWaitMinutes(r.item,r.bait)===null||r.readyAt!==r.castAt+fishWaitMinutes(r.item,r.bait)||r.at<r.readyAt||records.length&&(r.castId<=records.at(-1).eventId||r.castAt<records.at(-1).at))continue;
+  const legal=(x,y)=>(mapRoute({x,y},spec)?.length??Infinity)<=3;
+  if(!legal(r.castX,r.castY)||!legal(r.x,r.y))continue;
+  const cast=w.events?.find(e=>e.id===r.castId),e=w.events?.find(e=>e.id===r.eventId);
+  if(cast&&(cast.eventType!=="fishCast"||cast.placeId!==r.spot||cast.itemId!==r.item||cast.at!==r.castAt||cast.tourAcceptedId!==raw.acceptedEventId)||e&&(e.eventType!=="fishCaught"||e.placeId!==r.spot||e.itemId!==r.item||e.at!==r.at||e.tourCastId!==r.castId||e.tourAcceptedId!==raw.acceptedEventId))continue;
+  seen.add(r.spot);ids.add(r.castId);ids.add(r.eventId);records.push({spot:r.spot,item:r.item,castId:r.castId,castAt:r.castAt,readyAt:r.readyAt,eventId:r.eventId,at:r.at,castX:r.castX,castY:r.castY,x:r.x,y:r.y,...(r.bait?{bait:r.bait}:{})});
+ }
+ const c=raw?.complete,evidence=records.map(r=>r.eventId),completedEvent=c?w.events?.find(e=>e.id===c.eventId):null,complete=start&&records.length===3&&(!completedEvent||completedEvent.eventType==="fishTourCompleted"&&completedEvent.npcId==="xi"&&completedEvent.at===c.at&&completedEvent.reward===FISH_TOUR.reward&&completedEvent.evidenceIds?.length===3&&evidence.every((id,i)=>id===completedEvent.evidenceIds[i]))&&validId(c?.eventId)&&c.eventId>Math.max(...evidence)&&Number.isSafeInteger(c.at)&&c.at>=Math.max(...records.map(r=>r.at))&&c.at<=w.minute&&c.reward===FISH_TOUR.reward&&Number.isInteger(c.gain)&&c.gain>=0&&c.gain<=FISH_TOUR.affinity&&c.evidenceIds?.length===3&&evidence.every((id,i)=>c.evidenceIds[i]===id)?{eventId:c.eventId,at:c.at,reward:c.reward,gain:c.gain,evidenceIds:evidence}:null;
+ const status=complete?"complete":!start?"available":records.length===3?"ready":"active",contact=tideLessonView(w);
+ return {status,acceptedAt:start?raw.acceptedAt:null,acceptedEventId:start?raw.acceptedEventId:null,records,complete,count:records.length,total:3,near:contact.near,available:contact.available,approach:contact.approach,reward:FISH_TOUR.reward,affinity:FISH_TOUR.affinity,
+  entries:FISH_TOUR.spots.map(spot=>({spot,item:FISHING[spot].item,record:records.find(r=>r.spot===spot)||null,available:fishAvailableAt(FISHING[spot].item,w.minute,spot),distance:mapLegalRadiusRoute(p,FISHING[spot],3)?.length??null})),tide:coastTide(w.minute)};
+}
 // One actual exhibit per species per world. A personal receipt is counted
 // only when it matches that world's immutable exhibit evidence.
 function aquariumView(w){

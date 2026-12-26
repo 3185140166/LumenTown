@@ -380,3 +380,5 @@
 - **v0.183.0 绘溪自主集市展画**：参考 [AI Town 共享世界活动与移动状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 的事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创已完成作品→真实集市停驻→像素展墙与独立现场观画凭证，绘溪长期真实记忆；不强行变更日程、经济和共享公开/私人记录。483项测试，28日原指标一致、额外1次展画，实际浏览器查看0→1、步行观赏、免费回忆和刷新，API0次。下一轮优先独立居民生活或其他可玩探索。
 
 - **v0.184.0 居民夜间实际休息**：参考 [AI Town 引擎节拍与独立状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 个体生活日程](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创22–06实际双端停驻观测、16位有界夜间观测/休息记录、全镇实际状态与七夜色带，规则/显式模型问题采用同一测量依据；不把计划、移动或未知时间当成事实。487项测试，28日原事件完全一致，实际浏览器跨午夜与回忆刷新，API0次。下一轮优先具体玩家玩法或多人活动。
+
+- **v0.185.0 汐舟三水钓鱼巡礼**：参考 [Ethereal 区分鱼种与钓点](https://github.com/AntumLuanti/mod-ethereal) 和 [Rejects Quest Mod 实际任务推进](https://github.com/fauxdetox/Rejects-Quest-Mod)，原创接取起的三处指定新鱼线、实际合法抛竿/收竿证据和一次性回访纪念奖励，不消费鱼获、不替代潮汐实践课、公开世界私人隔离及CAS。489项测试，28日原指标完全一致，实际浏览器从接取到三次收获和领赏、回忆与刷新，API0次。下一轮优先检查重复实际面包直售对居民经济和饱腹的压力，保持玩家常驻商店不变。
