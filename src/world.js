@@ -1726,6 +1726,25 @@ function orchardRetailAction(w,data,shared=w){
  p.orchardRetailReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id};
  return own.text;
 }
+// A visitor buys one resident-owned loaf without touching the separate shop.
+// The bread reserve and both wallets are checked before the sale is committed.
+function bakeryRetailAction(w,data,shared=w){
+ const p=w.player,v=bakeryRetailView({...shared,player:p}),n=shared.npcs.find(n=>n.id==="mi");
+ if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==1)throw Error("面包直售日期或数量已变化。");
+ if(v.reason)throw Error(v.reason);
+ if(!v.near)throw Error("请走到蜜糖面包坊3个可通行格内。");
+ if(!v.eligible)throw Error("星币不足或蜜果面包背包已满。");
+ const ledger=npcLedgerDay(shared),m=residentMarketView(n),profession=professionView(shared,n);
+ const e=event(shared,"npcMarket","蜜芽在蜜糖面包坊向一位旅人出售实际居民库存中的蜜果面包 ×1，收入 "+v.price+" 星币；保留居民用餐及代运库存。");
+ Object.assign(e,{eventType:"bakeryRetailSale",npcId:"mi",placeId:"bakery",itemId:"honeyBread",quantity:1,price:v.price,evidenceIds:[profession.eventId],reserve:v.reserve});
+ recordCollection(p,"honeyBread",1);p.coins-=v.price;p.inventory={...p.inventory,honeyBread:v.held+1};
+ n.residentMarket={...m,coins:m.coins+v.price,bread:m.bread-1};
+ shared.bakeryRetail={day:v.day,at:shared.minute,eventId:e.id};recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);remember(n,e,"我在蜜糖面包坊实际向一位旅人出售蜜果面包 ×1，收到 "+v.price+" 星币，保留居民餐食库存。");
+ const own=event(w,"economy","你向蜜芽支付 "+v.price+" 星币，购得实际烘焙库存的蜜果面包 ×1。");
+ Object.assign(own,{eventType:"bakeryRetailReceipt",placeId:"bakery",itemId:"honeyBread",quantity:1,price:v.price,evidenceIds:[e.id]});
+ p.bakeryRetailReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id};
+ return own.text;
+}
 function bakeryDonate(w,data,shared=w){
  const v=bakeryDonationView({...shared,player:w.player}),m=shared.npcs.find(n=>n.id==="mi");
  if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==v.quantity)throw Error("供货日期或数量已变化，请重新查看。");
@@ -1828,6 +1847,8 @@ function recordNPCMarket(w,e){
  const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
  if(e.eventType==="professionComplete"){
   s.wages+=e.npcWage||0;s.berriesHarvested+=e.npcBerriesProduced||0;s.breadBaked+=e.npcBreadProduced||0;
+ }else if(e.eventType==="bakeryRetailSale"){
+  s.breadRetailSold=(s.breadRetailSold||0)+e.quantity;s.bakeryRetailRevenue=(s.bakeryRetailRevenue||0)+e.price;
  }else if(e.eventType==="orchardRetailSale"){
   s.berriesRetailSold=(s.berriesRetailSold||0)+e.quantity;s.orchardRetailRevenue=(s.orchardRetailRevenue||0)+e.price;
  }else if(e.eventType==="bakeryIngredientDonation"){
@@ -2682,6 +2703,10 @@ function ruleReply(w,n,q){
   return history.length?{reply:history.map(r=>clockDisplay(r.at)+"，我在"+PLACES[r.place].name+"实际休闲了半小时，记录了"+(r.place==="spring"?"松泉与树影":"林间风铃")+"。").join(" "),evidenceIds:history.map(r=>r.eventId)}:{reply:"我还没有这部分东境森林的实际休闲见闻记录，不会把计划当成亲历。",evidenceIds:[]};
  }
  if(/果园直售|果园星莓摊/.test(q)&&/怎么|如何|哪里|在哪/.test(q))return {reply:"青禾完成当天果园工作、实际停驻果园且库存有余时，到晨露果园3格内可支付4星币购买1份，每镇每日一次，保留2份供货原料。"};
+ if(/面包直售|面包坊直售/.test(q)&&/怎么|如何|哪里|在哪/.test(q))return {reply:"蜜芽实际完成当天工作、在面包坊且居民库存有余时，支付3游戏星币购买1份，每镇每日一次，至少保留4份给居民及代运。常驻商店仍可独立购买。"};
+ if(isBakeryRetailQuery(q)){
+  const m=bakeryRetailMemories(n)[0];return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我没有亲自完成面包直售的真实记录，不能把烘焙或居民采购当作旅人购买。",evidenceIds:[]};
+ }
  if(isOrchardRetailQuery(q)){
   const m=orchardRetailMemories(n)[0];
   return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我没有亲自完成果园直售的真实记录，不能把采收或送货当作旅人购买。",evidenceIds:[]};
