@@ -41,7 +41,9 @@ function cropView(w,plot="first"){
  const planted=farmPlotUnlocked(w,plot)?w?.player?.[FARM_PLOTS[plot].key]:null;
  if(!planted||!Object.hasOwn(CROPS,planted.kind)||!Number.isSafeInteger(planted.readyAt)||!Number.isSafeInteger(planted.plantedAt))return {stage:"empty",remaining:0,progress:0};
  const remaining=Math.max(0,planted.readyAt-w.minute),spec=CROPS[planted.kind];
- return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/spec.growMinutes*100))),readyAt:planted.readyAt};
+ const watered=Number.isSafeInteger(planted.wateredAt)&&planted.wateredAt>=planted.plantedAt&&planted.wateredAt<=w.minute&&planted.wateredAt<planted.readyAt&&planted.readyAt===planted.plantedAt+spec.growMinutes-30;
+ const canWater=planted.wateredAt===undefined&&planted.readyAt===planted.plantedAt+spec.growMinutes&&remaining>30;
+ return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/(watered?spec.growMinutes-30:spec.growMinutes)*100))),readyAt:planted.readyAt,watered,canWater};
 }
 
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.

@@ -241,8 +241,8 @@ function farmAction(w,data){
   p.coins-=plot.cost;p.secondPlot=true;
   const e=event(w,"farm","永久开垦第二块田，花费 "+plot.cost+" 星币。现在可同时种植两块田。");e.eventType="farmExpanded";e.plotId=plotId;return e.text;
  }
- if((op==="plant"||op==="harvest")&&!farmPlotUnlocked(w,plotId))throw Error("请先开垦第二块田。");
- const id=data.item===undefined?(op==="harvest"?crop.kind||"starberry":"starberry"):data.item;
+ if((op==="plant"||op==="harvest"||op==="water")&&!farmPlotUnlocked(w,plotId))throw Error("请先开垦第二块田。");
+ const id=data.item===undefined?(["harvest","water"].includes(op)?crop.kind||"starberry":"starberry"):data.item;
  if(typeof id!=="string"||!Object.hasOwn(CROPS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("种植或售卖数量无效。");
  const spec=CROPS[id],item=ITEMS[id];
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
@@ -253,6 +253,13 @@ function farmAction(w,data){
   if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");
   p.coins-=spec.seedCost;p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
   return receipt(label+"播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
+ }
+ if(op==="water"){
+  if((mapRoute(p,plot)?.length??Infinity)>3)throw Error("请沿可通行路线走到田地3格内。");
+  if(crop.kind!==id||!crop.canWater)throw Error("需要仍有超过30分钟生长时间且尚未浇水的实际作物。");
+  const planted=p[plot.key];p[plot.key]={...planted,wateredAt:w.minute,readyAt:planted.readyAt-30};
+  const e=event(w,"farm",label+"为"+item.name+"浇水，提前30游戏分钟成熟。");
+  Object.assign(e,{eventType:"farmWatered",plotId,itemId:id,readyAt:p[plot.key].readyAt});return e.text;
  }
  if(op==="harvest"){
   if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage==="empty")throw Error("田地没有待收获作物。");

@@ -5219,3 +5219,25 @@ test("summer fishing outing joins actual garden observation and legal return wit
  late.minute+=30;assert.equal(summerFishingOuting(late).available,false);assert.equal(summerFishingOuting(late).stage,"waiting");late.minute+=30;assert.equal(summerFishingOuting(late).stage,"ready");fishAction(late,{operation:"reel",spot:"pond"});assert.equal(late.player.inventory.summerGlow,1);
  const rain=initialWorld();movePlayer(rain,{x:12,y:17});rain.minute=9*1440+1140;assert.throws(()=>fishAction(rain,{operation:"cast",spot:"pond",item:"summerGlow"}));assert.equal(summerFishingOuting(rain),null);
 });
+
+
+test("watering accelerates a real growing crop by exactly one tick and preserves independent plots",()=>{
+ const w=initialWorld(),act=(operation,extra={})=>farmAction(w,{operation,...extra});
+ movePlayer(w,{x:34,y:18});act("plant",{item:"starberry"});assert.equal(cropView(w).remaining,90);assert.equal(cropView(w).canWater,true);
+ act("expand",{plot:"second"});act("plant",{plot:"second",item:"sunroot"});const before=w.player.coins;
+ movePlayer(w,{x:12,y:12});assert.throws(()=>act("water"),/可通行路线/);movePlayer(w,{x:34,y:18});
+ act("water",{item:"starberry",readyAt:0});assert.equal(cropView(w).remaining,60);assert.equal(cropView(w).watered,true);assert.equal(cropView(w,"second").remaining,60);assert.equal(w.player.coins,before);
+ assert.throws(()=>act("water"),/尚未浇水/);w.minute+=30;assert.equal(cropView(w).progress,50);assert.equal(cropView(w,"second").canWater,false);assert.throws(()=>act("water",{plot:"second"}),/超过30分钟/);
+ w.minute+=30;assert.equal(cropView(w).progress,100);act("harvest");act("harvest",{plot:"second"});assert.equal(w.player.inventory.starberry,2);assert.equal(w.player.inventory.sunroot,2);
+ act("plant",{item:"sunroot"});assert.equal(cropView(w).canWater,true);assert.equal(cropView(w).watered,false);act("water");assert.equal(cropView(w).remaining,30);
+ const saved=JSON.parse(JSON.stringify(w));assert.equal(cropView(saved).watered,true);assert.throws(()=>farmAction(saved,{operation:"water"}));
+});
+test("public watering uses private revision, one-time action and keeps both other traveler and private world separate",async()=>{
+ const {call}=cadenceFixture();let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ a=await act("owner",a,"move",{x:34,y:18});a=await act("owner",a,"farm",{operation:"plant",item:"starberry"});
+ const req=body(a,"farm",{operation:"water",item:"starberry"}),rs=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
+ assert.equal(cropView(a.world).remaining,60);assert.equal(cropView(a.world).watered,true);assert.equal(cropView(b.world).stage,"empty");assert.ok(!b.world.events.some(e=>e.eventType==="farmWatered"));assert.equal(cropView((await call("/api/state","owner")).j.world).stage,"empty");assert.equal(a.model.globalUsed,0);
+});
