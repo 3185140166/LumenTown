@@ -492,3 +492,6 @@
 
 
 - **v0.229.0 齿轮工坊工具回访**：参考 [Generative Agents 的现场观察和关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 及 [记忆检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py)，复用原修理→交接→实际职业使用链条，只在后续真实自然会话中生成使用反馈，保存实际事件ID和出处；可在工坊开启，不强制路线或新会话。下一轮优先不同的自由生活或协作玩法。
+
+
+- **v0.230.0 私人月湾水景缸**：参考 [Stardew Aquarium 开源模组的动态水族展示](https://github.com/ChroniclerCherry/stardew-valley-mods)，原创采集→工坊制作→小屋摆放→真实鱼获保管与取回，五种鱼的像素水景展示；不复制素材、不增加鱼获、奖励、保养负担或模型消耗。后续优先不同NPC生活与多人共建。

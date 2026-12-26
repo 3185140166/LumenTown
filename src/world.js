@@ -943,9 +943,28 @@ function travelPetAction(w,data){
  }
  throw Error("未知旅行伙伴操作。");
 }
+function homeAquariumAction(w,data){
+ const p=w.player,v=homeAquariumView(w),op=data.operation,id=data.item;
+ if(!["tankStock","tankWithdraw"].includes(op)||typeof id!=="string"||!Object.hasOwn(FISH_SPECIES,id)||data.quantity!==undefined&&data.quantity!==1)throw Error("水景缸鱼种或数量无效。");
+ if(!v.placed||!v.near)throw Error("请先摆放月湾水景缸，并沿合法路线到居民小屋3格内。");
+ const bag={...p.inventory},held=bag[id]||0;
+ if(!Number.isSafeInteger(held)||held<0||held>ITEMS[id].max)throw Error("背包数量无效。");
+ if(op==="tankStock"){
+  if(v.fish)throw Error("水景缸已有一条鱼，请先取回。");
+  if(held<1)throw Error("背包没有这条鱼。");
+  recordCollection(p);if(held===1)delete bag[id];else bag[id]=held-1;p.inventory=bag;
+  const e=event(w,"house","把"+ITEMS[id].name+" ×1 放入私人月湾水景缸。");Object.assign(e,{eventType:"homeAquariumStocked",placeId:HOUSE.location,itemId:id,quantity:1});
+  p.homeAquarium={item:id,eventId:e.id,at:w.minute};return e.text;
+ }
+ if(v.fish?.item!==id)throw Error("水景缸没有这条鱼。");
+ if(held>=ITEMS[id].max)throw Error("背包空间不足，请先腾出空间。");
+ recordCollection(p);bag[id]=held+1;p.inventory=bag;delete p.homeAquarium;
+ const e=event(w,"house","从私人月湾水景缸取回"+ITEMS[id].name+" ×1。");Object.assign(e,{eventType:"homeAquariumWithdrawn",placeId:HOUSE.location,itemId:id,quantity:1,evidenceIds:[v.fish.eventId]});return e.text;
+}
 function houseAction(w,data){
  const p=w.player,h=houseView(w),op=data.operation;
  if(op==="medalDisplay"||op==="medalClear")return medalShelfAction(w,data);
+ if(op==="tankStock"||op==="tankWithdraw")return homeAquariumAction(w,data);
  // Real inventory transfers are atomic with the current authenticated save.
  // Furniture inventory and quest-only goods never enter this chest.
  if(op==="deposit"||op==="withdraw"){
@@ -996,6 +1015,7 @@ function houseAction(w,data){
   if(op==="remove"){
    const id=h.placements[key];if(!id)throw Error("这里没有可收回的家具。");
    if(id==="chest"&&h.stored>0)throw Error("请先取空橡木储藏箱，再收回家具。");
+   if(id==="homeAquarium"&&homeAquariumView(w,h).fish)throw Error("请先取回水景缸里的鱼，再收回家具。");
    delete h.placements[key];return receipt("收回"+FURNITURE[id].name+"，家具存入储物箱。");
   }
   if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");

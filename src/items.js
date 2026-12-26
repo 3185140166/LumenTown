@@ -1087,7 +1087,8 @@ const FURNITURE=Object.freeze({
  riverLantern:Object.freeze({name:"月湾拾光灯",max:3,style:"riverLantern",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"用亲手收集的银杏落枝与月湾圆石制作，柔蓝的装饰灯，不出售。"}),
  windChime:Object.freeze({name:"林语风铃",max:3,style:"windChime",inputs:Object.freeze({fallenwood:1,windfiber:1}),description:"东境藤丝与银杏落枝编成木架上的风铃，摆放在私人小屋中轻轻摇曳，不出售。"}),
  moonVase:Object.freeze({name:"月潮花瓶",max:3,style:"moonVase",inputs:Object.freeze({moonflower:1,tideShell:1}),description:"种植月光花，退潮时采集潮音贝，在齿轮工坊制作。淡蓝贝壳托着金色花朵，摆放于私人小屋，不出售。"}),
- medalShelf:Object.freeze({name:"星旅纪念架",max:1,style:"medalShelf",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"银杏落枝与月湾圆石制成的三格私人纪念架，可陈列已真实获得的旅行纪念，不出售。"})
+ medalShelf:Object.freeze({name:"星旅纪念架",max:1,style:"medalShelf",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"银杏落枝与月湾圆石制成的三格私人纪念架，可陈列已真实获得的旅行纪念，不出售。"}),
+ homeAquarium:Object.freeze({name:"月湾水景缸",max:1,style:"homeAquarium",inputs:Object.freeze({fallenwood:1,riverstone:1}),description:"银杏落枝和月湾圆石制成的私人水景缸，可以放入真实持有的一条鱼欣赏，再取回背包，不出售。"})
 });
 // Finite permanent construction slots, separate for each world. No public
 // contributor identity; personal receipts reference the actual world event.
@@ -1239,6 +1240,17 @@ function houseView(w){
   const n=h.storage?.[id];if(Number.isSafeInteger(n)&&n>0&&stored<CHEST_CAPACITY){storage[id]=Math.min(n,CHEST_CAPACITY-stored);stored+=storage[id]}
  }
  return {owned,placements,available,count:Object.keys(placements).length,storage,stored,capacity:CHEST_CAPACITY,chestPlaced:Object.values(placements).includes("chest"),stovePlaced:Object.values(placements).includes("stove")};
+}
+
+// One real fish is held in escrow in this private decoration. Not part of
+// the public aquarium, fish tour, shop inventory, or collection acquisition.
+function homeAquariumView(w,h=houseView(w)){
+ const p=w?.player,r=p?.homeAquarium,owned=h.owned.homeAquarium>0,placed=Object.values(h.placements).includes("homeAquarium");
+ const valid=owned&&r&&Object.hasOwn(FISH_SPECIES,r.item)&&Number.isSafeInteger(r.eventId)&&r.eventId>0&&r.eventId<=w.seq&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute;
+ const e=valid?w.events?.find(e=>e.id===r.eventId):null;
+ const fish=valid&&(!e||e.eventType==="homeAquariumStocked"&&e.itemId===r.item&&e.quantity===1&&e.at===r.at)?{item:r.item,eventId:r.eventId,at:r.at}:null;
+ const near=landmarkNear(p,HOUSE.location),held=fish?(p.inventory?.[fish.item]||0):0;
+ return {owned,placed,near,fish,full:!!fish&&held>=ITEMS[fish.item].max,entries:Object.keys(FISH_SPECIES).map(id=>({id,held:p?.inventory?.[id]||0}))};
 }
 
 // The bed is fixed in every personal cottage, including old saves. A
