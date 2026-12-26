@@ -489,3 +489,6 @@
 
 
 - **v0.228.0 多人同钓**：参考 [Colyseus 的服务器权威位置与状态同步](https://github.com/colyseus/colyseus) 和实际现有鱼线、位置心跳，原创仅在真实在场钓鱼时投影钓点及角色鱼竿，钓点同钓人数和公开名单，离场或结束即撤销。独立鱼获不混合、不新增网络循环或模型请求。后续优先新的居民自主生活。
+
+
+- **v0.229.0 齿轮工坊工具回访**：参考 [Generative Agents 的现场观察和关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 及 [记忆检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py)，复用原修理→交接→实际职业使用链条，只在后续真实自然会话中生成使用反馈，保存实际事件ID和出处；可在工坊开启，不强制路线或新会话。下一轮优先不同的自由生活或协作玩法。

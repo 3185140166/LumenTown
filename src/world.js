@@ -1556,6 +1556,27 @@ function recordWorkshopRepair(w,session,e){
  e.repairExchange={npcId:r.npcId,workEventId:r.workEventId,workAt:r.workAt};
  w.workshopRepairs=[...history,{npcId:r.npcId,work:{eventId:r.workEventId,at:r.workAt},handoff:{eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location},use:null}];
 }
+function workshopFollowupOpenAction(w,data,shared=w){
+ if(data.operation!=="open")throw Error("未知工具回访操作。");
+ if(workshopFollowupOpen(shared))throw Error("工具回访簿已经开放。");
+ if(!w.player||(mapRoute(w.player,PLACES.workshop)?.length??Infinity)>3)throw Error("请实际走到齿轮工坊3个合法通行格内。");
+ shared.workshopFollowupOpenedAt=shared.minute;return "工具回访簿已开放。实际使用过修好工具的邻居会在自然会合时交流反馈。";
+}
+function workshopFollowupCandidate(w,session,a,b){
+ if(!workshopFollowupOpen(w)||session.openedAt<w.workshopFollowupOpenedAt||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||!["workshop","market","bakery"].includes(session.location))return null;
+ const n=a.id==="shi"?b:b.id==="shi"?a:null,r=n&&workshopRepairHistory(w).find(x=>x.npcId===n.id);
+ if(!r?.use||r.use.at>session.openedAt||workshopFollowupHistory(w).some(x=>x.npcId===n.id))return null;
+ const tool=WORKSHOP_REPAIRS[n.id].tool;
+ return {npcId:n.id,useId:r.use.eventId,handoffId:r.handoff.eventId,lines:[{id:n.id,text:socialLine("砾石，上次你修好的"+tool+"我已经在实际工作中用过了，谢谢你！")},{id:"shi",text:socialLine("收到！我会把这次"+tool+"的使用反馈记在工具回访簿上。")}]};
+}
+function recordWorkshopFollowup(w,session,e){
+ const r=session.repairFollowup;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=workshopFollowupCandidate(w,session,a,b);
+ if(!actual||actual.npcId!==r.npcId||actual.useId!==r.useId||actual.handoffId!==r.handoffId||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt))return;
+ const rows=workshopFollowupHistory(w);e.repairFollowup={npcId:r.npcId,useId:r.useId,handoffId:r.handoffId};
+ w.workshopFollowups=[...rows,{...e.repairFollowup,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
+}
 function recordRepairedToolUse(w,n,e){
  const history=workshopRepairHistory(w),r=history.find(row=>row.npcId===n.id&&!row.use&&row.handoff.at<e.at);
  if(!r||e.eventType!=="professionComplete"||e.npcId!==n.id||e.minutes!==60||e.id<=r.handoff.eventId||e.at-60<r.handoff.at)return;
@@ -1689,7 +1710,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -1739,6 +1760,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange){
   const review=artistFeedbackCandidate(w,session,a,b);
   if(review){session.artFeedback=review;session.topic={...session.topic,label:session.topic.label+" · 画展感想"};lines=review.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback){
+  const followup=workshopFollowupCandidate(w,session,a,b);
+  if(followup){session.repairFollowup=followup;session.topic={...session.topic,label:session.topic.label+" · 工坊工具回访",evidenceIds:[...new Set([followup.useId,followup.handoffId,...session.topic.evidenceIds])].slice(0,3)};lines=followup.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3061,6 +3086,10 @@ function ruleReply(w,n,q){
   return {reply:"观星台的星图只在晴夜出现，每季有一幅小镇虚构图案。你的观察册已收录 "+v.count+"/4 幅。"+(v.history.length?"你亲自辨认过："+v.history.map(r=>STAR_CHARTS.find(s=>s.id===r.id).title).join("、")+"。":"待晴夜再去观星台吧。"),evidenceIds:v.history.map(r=>r.eventId)};
  }
 
+ if(/工具回访|工坊回访|维修反馈/.test(q)){
+  const rows=workshopFollowupHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id);
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="shi"?w.npcs.find(x=>x.id===r.npcId)?.name+"告诉我":"我告诉砾石")+"：修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"已经在实际职业工作中用过了。").join(" "):"尚无实际工具回访交流。需要先交接、实际使用，再与砾石自然相遇后谈起。",evidenceIds:rows.map(r=>r.eventId)};
+ }
  if(/工坊修理|修好的工具|修理记录|修理工具/.test(q)){
   const rows=workshopRepairHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id);
   if(!rows.length)return {reply:"我还没有实际工坊修理交接的记录。砾石会在工作后与邻居真正见面时归还工具。",evidenceIds:[]};

@@ -497,6 +497,25 @@ function workshopRepairHistory(w){
  }
  return rows;
 }
+// A follow-up is only a later actual conversation between the repairer and
+// the tool's owner, after the original work, handoff and actual first use.
+function workshopFollowupOpen(w){return Number.isSafeInteger(w?.workshopFollowupOpenedAt)&&w.workshopFollowupOpenedAt>=0&&w.workshopFollowupOpenedAt<=w.minute}
+function workshopFollowupHistory(w){
+ if(!workshopFollowupOpen(w))return [];
+ const repairs=workshopRepairHistory(w),out=[],seen=new Set(),validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ for(const r of Array.isArray(w.workshopFollowups)?w.workshopFollowups:[]){
+  const repair=repairs.find(x=>x.npcId===r?.npcId);
+  if(!repair?.use||seen.has(r.npcId)||!validId(r.eventId)||r.eventId<=repair.use.eventId||r.useId!==repair.use.eventId||r.handoffId!==repair.handoff.eventId||!Number.isSafeInteger(r.openedAt)||r.openedAt<Math.max(w.workshopFollowupOpenedAt,repair.use.at)||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at>w.minute||!["workshop","market","bakery"].includes(r.placeId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.location!==r.placeId||e.openedAt!==r.openedAt||e.at!==r.at||e.repairFollowup?.npcId!==r.npcId||e.repairFollowup?.useId!==r.useId||e.repairFollowup?.handoffId!==r.handoffId||e.dialogue?.[0]?.id!==r.npcId||e.dialogue?.[1]?.id!=="shi"))continue;
+  seen.add(r.npcId);out.push({npcId:r.npcId,eventId:r.eventId,at:r.at,openedAt:r.openedAt,placeId:r.placeId,useId:r.useId,handoffId:r.handoffId});
+ }
+ return out.sort((a,b)=>a.at-b.at);
+}
+function workshopFollowupView(w){
+ const rows=workshopFollowupHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.workshop,3):null;
+ return {opened:workshopFollowupOpen(w),rows,count:rows.length,near:path?.length===0,path};
+}
 const ARTIST_LANDSCAPES=Object.freeze({
  market:{title:"晨曦集市色彩",sky:"#f2d5b5",land:"#bfa88d",accent:"#dd8e86"},
  meadow:{title:"风过草甸",sky:"#b5d9e5",land:"#89bd78",accent:"#f4dea2"},

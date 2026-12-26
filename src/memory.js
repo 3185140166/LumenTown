@@ -359,6 +359,10 @@ function chatMemorySelection(w,n,q){
   return {candidates,relevantMemories:candidates,todayActivity:null};
  }
 
+ if(/工具回访|工坊回访|维修反馈/.test(q)){
+  const candidates=workshopFollowupHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"workshopFollowup",text:(w.npcs.find(x=>x.id===r.npcId)?.name||"居民")+"实际对砾石反馈已在职业工作中使用"+WORKSHOP_REPAIRS[r.npcId].tool+"（交接 #"+r.handoffId+"，实际使用 #"+r.useId+"）。"}));
+  return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
  if(/工坊修理|修好的工具|修理记录|修理工具/.test(q)){
   const rows=workshopRepairHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id),candidates=rows.flatMap(r=>{
    const name=w.npcs.find(x=>x.id===r.npcId)?.name||r.npcId,tool=WORKSHOP_REPAIRS[r.npcId].tool;
