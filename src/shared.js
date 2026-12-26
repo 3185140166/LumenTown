@@ -156,6 +156,86 @@ async function scenicPairAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("小镇或参与旅人的位置刚刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
+// One public plaza table, separate from the private NPC game. No wager,
+// asset transfer or model call. Only the server may advance alternating moves.
+const TRAVELER_BOARD_WAIT=60000,TRAVELER_BOARD_IDLE=180000;
+function travelerBoardReplay(moves){
+ if(!Array.isArray(moves)||moves.length>9)return null;
+ const cells=Array(9).fill(null);
+ for(let i=0;i<moves.length;i++){
+  const cell=moves[i];if(!Number.isInteger(cell)||cell<0||cell>=9||cells[cell]||starLinkResult(cells).status!=="playing")return null;
+  cells[cell]=i%2?"moon":"star";
+ }
+ const r=starLinkResult(cells);
+ return {cells,line:r.line,result:r.status==="win"?"star":r.status==="loss"?"moon":r.status==="draw"?"draw":null,turn:r.status==="playing"?(moves.length%2?"moon":"star"):null};
+}
+function travelerBoardRecord(w,now=Date.now()){
+ const r=w.travelerBoardRecord,board=travelerBoardReplay(r?.moves);
+ if(!board||!parcelId(r.token)||!parcelId(r.starId)||!Number.isSafeInteger(r.expiresAt)||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute)return null;
+ if(r.moonId===null){if(r.moves.length||r.finishedId||r.expiresAt<=now)return null;return {...r,board,phase:"waiting"}}
+ if(!parcelId(r.moonId)||r.starId===r.moonId)return null;
+ if(board.result){
+  if(!Number.isSafeInteger(r.finishedId)||r.finishedId<1||r.finishedId>w.seq||r.finishedId>=PERSONAL_EVENT_BASE)return null;
+  const e=w.events?.find(e=>e.id===r.finishedId);
+  if(e&&(e.eventType!=="travelerStarLinkFinished"||e.placeId!=="plaza"||e.result!==board.result||e.moves!==r.moves.length))return null;
+  return {...r,board,phase:"finished"};
+ }
+ if(r.finishedId||r.expiresAt<=now)return null;
+ return {...r,board,phase:"playing"};
+}
+function travelerBoardPairNear(me,peer){
+ return !!me&&!!peer&&landmarkNear(me,"plaza")&&landmarkNear(peer,"plaza")&&Math.abs(me.x-peer.x)+Math.abs(me.y-peer.y)<=3&&(mapRoute(me,peer)?.length??Infinity)<=3;
+}
+function travelerBoardView(w,me,visitors=[],now=Date.now()){
+ const r=travelerBoardRecord(w,now),near=landmarkNear(me,"plaza");
+ if(!r)return {phase:"empty",near,role:null,ready:false};
+ const role=me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null,peerId=r.phase==="waiting"?r.starId:role==="star"?r.moonId:role==="moon"?r.starId:null;
+ const peer=peerId?visitors.find(v=>v.id==="remote-"+peerId):null,ready=travelerBoardPairNear(me,peer);
+ return {phase:r.phase,near,role,ready,cells:r.board.cells,line:r.board.line,turn:r.board.turn,result:r.board.result,ply:r.moves.length,
+  ...(r.phase==="waiting"||role&&r.phase==="playing"?{token:r.token}:{}),...(r.phase!=="finished"?{remainingMs:Math.max(0,r.expiresAt-now)}:{}),...(r.finishedId?{finishedId:r.finishedId}:{})};
+}
+async function travelerBoardAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),r=travelerBoardRecord(w,now),op=body.operation;
+ const conflict=msg=>Object.assign(Error(msg),{status:409});
+ if(body.playerRevision!==p.revision)throw conflict("你的旅人状态已变化，请重新同步。");
+ if(!["start","join","move","cancel"].includes(op))throw Error("无效星灯棋操作。");
+ const role=r&&(me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null);
+ let peer=null,receipt="";
+ if(op==="start"){
+  if(r&&r.phase!=="finished")throw conflict("棋桌已有活动，请同步后操作。");
+  if(!landmarkNear(me,"plaza"))throw Error("请先实际到达星灯广场3格内。");
+  w.travelerBoardRecord={token:crypto.randomUUID(),starId:me.publicId,moonId:null,moves:[],startedAt:w.minute,expiresAt:now+TRAVELER_BOARD_WAIT};
+  receipt="已坐到星位，等待另一位旅人同意入座。";
+ }else{
+  if(!r||r.phase==="finished"||body.token!==r.token)throw conflict("棋局已变化或到期，请重新同步。");
+  if(op==="cancel"){
+   if(!role)throw Error("只有本局旅人可以结束棋局。");
+   delete w.travelerBoardRecord;receipt="已结束棋局，没有星币或物品变化。";
+  }else{
+   if(op==="join"&&(r.phase!=="waiting"||role)||op==="move"&&(r.phase!=="playing"||!role||role!==r.board.turn||body.ply!==r.moves.length))throw conflict("当前不是你的有效入座或落子机会。");
+   const peerId=op==="join"?r.starId:role==="star"?r.moonId:r.starId;
+   peer=await scenicWaitingPeer(db,uid,peerId,now);
+   if(!peer||!travelerBoardPairNear(me,peer))throw Error("双方需要在线、实际在广场3格内且相距3个可通行格以内。");
+   if(r.expiresAt<=Date.now())throw conflict("棋局已到期，请重新同步。");
+   const {board,phase,...raw}=r;
+   if(op==="join"){w.travelerBoardRecord={...raw,moonId:me.publicId,expiresAt:now+TRAVELER_BOARD_IDLE};receipt="已入座月位，等待星位先落子。"}
+   else{
+    if(!Number.isInteger(body.cell)||body.cell<0||body.cell>8||board.cells[body.cell])throw Error("请选择一个空棋格。");
+    const moves=[...raw.moves,body.cell],after=travelerBoardReplay(moves);if(!after)throw Error("无效落子。");
+    w.travelerBoardRecord={...raw,moves,expiresAt:now+TRAVELER_BOARD_IDLE};
+    if(after.result){
+     const e=event(w,"festival","两位旅人在星灯广场完成一局星灯棋："+(after.result==="draw"?"平局":after.result==="star"?"星位获胜":"月位获胜")+"。");
+     Object.assign(e,{eventType:"travelerStarLinkFinished",placeId:"plaza",result:after.result,moves:moves.length});
+     w.travelerBoardRecord.finishedId=e.id;receipt="棋局结束："+(after.result==="draw"?"平局":after.result===role?"你获胜了":"对方获胜了")+"。";
+    }else receipt="落子成功，轮到另一位旅人。";
+   }
+  }
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra).bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,now-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("棋桌或旅人状态刚变化，请同步后重试。");
+ return publicResponse(env,uid,{receipt});
+}
 // Private, asynchronous in-game parcels use the existing atomic
 // personal+shared revision transaction. No public event publishes recipients.
 const PARCEL_OPEN_CAP=64,PARCEL_HISTORY_CAP=60;
@@ -219,6 +299,7 @@ function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
+ w.travelerBoard=travelerBoardView(shared,p.player);delete w.travelerBoardRecord;
  w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;delete w.communityGardenHarvests;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
  w.communitySoup=communitySoupView(shared,p.player);delete w.communitySoupRecord;
@@ -281,6 +362,7 @@ async function publicSocial(env,uid,body){
 async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
+ world.travelerBoard=travelerBoardView(row.world,p.personal.player,world.visitors);
  world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
@@ -312,6 +394,7 @@ async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
+ if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
  if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule")requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
  if(type==="forestInvite"||type==="localHobbyInvite"){
