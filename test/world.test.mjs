@@ -4131,7 +4131,7 @@ test("public basket conserves items, isolates receipts and atomically rejects co
  assert.equal(travelerBasketView(c.world).take,null);assert.equal(travelerBasketView(a.world).take,null);
  assert.equal((await call("/api/action",winner,req(b,"take"))).status,400);assert.ok(!a.world.events.some(e=>e.eventType==="travelerBasketReceipt"&&e.operation==="take"));
  assert.equal(a.world.events.filter(e=>e.eventType==="travelerBasketTransfer").length,2);assert.equal(b.model.globalUsed,0);
- const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(raw.player,undefined);assert.deepEqual(raw.travelerBasket,{starberry:0,sunroot:0,honeyBread:0});
+ const raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.equal(raw.player,undefined);assert.deepEqual(raw.travelerBasket,{starberry:0,sunroot:0,honeyBread:0,silverfish:0,moonbass:0,raincarp:0,stareel:0,summerGlow:0});
  assert.ok(!raw.events.some(e=>e.eventType==="travelerBasketReceipt"));assert.ok(!JSON.stringify(raw.events.filter(e=>e.eventType==="travelerBasketTransfer")).includes(winner));
  const privateState=(await call("/api/state",winner)).j;assert.equal(travelerBasketView(privateState.world).total,0);assert.equal(privateState.world.player.inventory.honeyBread,undefined);
  assert.equal((await call("/api/action",winner,{revision:privateState.revision,type:"travelerBasket",day:0,operation:"take",item:"honeyBread"})).status,400);
@@ -5410,4 +5410,32 @@ test("winter snowlight public observations use server clock and independent priv
  const observe=req(a,"nature",{id:"plaza-snowlight"}),r=await Promise.all([call("/api/action","owner",observe),call("/api/action","owner",observe)]);
  assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);a=await state("owner");const b=await state("guest");assert.equal(natureView(a.world).count,1);assert.equal(natureView(b.world).count,0);assert.equal(a.world.lantern.count,0);assert.equal(b.world.lantern.count,0);
  assert.ok(!b.world.events.some(e=>e.observationId==="plaza-snowlight"));assert.equal(natureView((await call("/api/state","owner")).j.world).count,0);assert.equal(a.model.globalUsed,0);
+});
+
+test("two public travelers share an actual fish catch, preserve ordinary daily caps, and the recipient can donate to aquarium without fake catch",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra={})=>{const r=await call("/api/action",uid,req(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("giver"),b=await state("receiver"),c=await state("third");assert.equal(travelerBasketView(a.world).capacity,16);assert.equal(travelerBasketView(a.world).fishCapacity,10);
+ // Legacy three-slot basket retains its existing contents when first expanded.
+ const old=initialWorld();old.travelerBasket={starberry:1,sunroot:2,honeyBread:1};assert.equal(travelerBasketView(old).total,4);assert.equal(travelerBasketView(old).fishTotal,0);
+ a=await act("giver",a,"move",{x:12,y:17});a=await act("giver",a,"fish",{operation:"cast",spot:"pond",item:"silverfish"});
+ await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();
+ a=await act("giver",a,"ruleStep");a=await act("giver",a,"fish",{operation:"reel",spot:"pond"});assert.equal(a.world.player.inventory.silverfish,1);assert.ok(a.world.events.some(e=>e.eventType==="fishCaught"&&e.itemId==="silverfish"));
+ a=await act("giver",a,"move",{x:14,y:10});const deposit=req(a,"travelerBasket",{operation:"deposit",item:"silverfish",day:0});
+ const dr=await Promise.all([call("/api/action","giver",deposit),call("/api/action","giver",deposit)]);assert.deepEqual(dr.map(r=>r.status).sort(),[200,409]);a=await state("giver");assert.equal(a.world.player.inventory.silverfish,undefined);assert.equal(travelerBasketView(a.world).fishTotal,1);
+ assert.equal((await call("/api/action","giver",req(a,"travelerBasket",{operation:"deposit",item:"starberry",day:0}))).status,400);
+ b=await state("receiver");c=await state("third");b=await act("receiver",b,"move",{x:14,y:10});c=await act("third",c,"move",{x:14,y:10});b=await state("receiver");c=await state("third");
+ const take=(s)=>req(s,"travelerBasket",{operation:"take",item:"silverfish",day:0}),claims=await Promise.all([call("/api/action","receiver",take(b)),call("/api/action","third",take(c))]);assert.deepEqual(claims.map(r=>r.status).sort(),[200,409]);
+ const winner=claims[0].status===200?"receiver":"third",loser=winner==="receiver"?"third":"receiver";b=await state(winner);c=await state(loser);
+ assert.equal(b.world.player.inventory.silverfish,1);assert.equal(c.world.player.inventory.silverfish,undefined);assert.equal(travelerBasketView(b.world).fishTotal,0);assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.eventType==="fishCaught"));assert.equal(fishingView(b.world).stage,"idle");
+ b=await act(winner,b,"move",{x:17,y:25});b=await act(winner,b,"aquariumDonate",{item:"silverfish"});assert.equal(aquariumView(b.world).contributed,1);assert.equal(aquariumView((await state("giver")).world).count,1);assert.equal(aquariumView((await state("giver")).world).contributed,0);assert.equal(b.world.player.inventory.silverfish,undefined);assert.equal(collectionView(b.world).entries.find(e=>e.id==="silverfish").count,1);
+ const privateState=(await call("/api/state",winner)).j;assert.equal(travelerBasketView(privateState.world).fishTotal,0);assert.equal(privateState.world.player.inventory.silverfish,undefined);assert.equal(b.model.globalUsed,0);
+});
+test("seasonal fish already held can be shared across days, respect per-fish capacity and shared daily limits",()=>{
+ const shared=initialWorld();delete shared.player;const a=initialWorld();a.player.publicId="fixture";a.player.x=14;a.player.y=10;a.player.inventory={summerGlow:3,sunroot:1};
+ const op=(operation,item)=>travelerBasketAction(a,{operation,item,day:Math.floor(shared.minute/1440)},shared);
+ assert.equal(fishAvailableAt("summerGlow",shared.minute),false);op("deposit","summerGlow");assert.equal(shared.travelerBasket.summerGlow,1);assert.throws(()=>op("deposit","sunroot"),/今日/);
+ shared.minute+=1440;a.minute=shared.minute;op("deposit","summerGlow");assert.equal(shared.travelerBasket.summerGlow,2);shared.minute+=1440;a.minute=shared.minute;assert.throws(()=>op("deposit","summerGlow"),/已满/);assert.equal(a.player.inventory.summerGlow,1);
+ op("take","summerGlow");assert.equal(a.player.inventory.summerGlow,2);assert.equal(shared.travelerBasket.summerGlow,1);shared.travelerBasket.stareel=1;assert.throws(()=>op("take","stareel"),/今日/);
+ assert.ok(!a.events.some(e=>e.eventType==="fishCaught"));
 });
