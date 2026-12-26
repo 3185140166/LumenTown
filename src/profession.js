@@ -106,6 +106,20 @@ function postalRouteView(w,n){
  if(stops.length===2&&!completed)stops.pop();
  return {day,stops,count:stops.length,target:2};
 }
+// Live postal progress is a read-only view of the current authoritative route.
+// A walking destination, current work pose and published issue are distinct.
+function postalLiveView(w){
+ const n=w?.npcs?.find(n=>n.id==="post");if(!n||!mapPassable(n.x,n.y))return null;
+ const route=postalRouteView(w,n),stops=route.stops.filter(s=>s.at<=w.minute&&s.eventId<1000000000);
+ const issued=postalBulletinHistory(w).find(r=>r.day===route.day),done=professionView(w,n).complete;
+ const talking=w.conversation?.participants?.some(p=>p.id===n.id);
+ const target=n.action==="walk"&&n.arrivalAction==="work"&&POSTAL_STATIONS.includes(n.destination)&&!n.recovery&&!talking?n.destination:null;
+ const station=!talking?postalStationAt(n):null;
+ const current=target||station,planned=residentRoutineAt(n,w.minute,w);
+ const qualifying=!!current&&!done&&!stops.some(s=>s.place===current)&&planned.place===current&&planned.action==="work";
+ const phase=target?"travel":station?"work":n.recovery?"recovery":talking?"conversation":"other";
+ return {day:route.day,stops,count:stops.length,phase,place:current,qualifying,done,issued:issued||null};
+}
 // A town newspaper reports engine facts available to the whole town, not
 // private chat, a resident's unexecuted plan, or a first-person eyewitness claim.
 function postalBulletinFact(w,e){

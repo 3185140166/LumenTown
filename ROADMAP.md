@@ -350,3 +350,5 @@
 - **v0.168.0 共享寻料额度规划**：参考 [Lookup Anything 的库存与配方状态展示](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 和 [AI Town 权威状态输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创跨缺料的一次领取选择与保守替代来源建议，明确不预留库存及游戏日刷新。451项测试、28日NPC指标不变；真实来源回放与实际浏览器领取雨露菇、另行钓鱼、烹饪和刷新验证，API0次。下一轮恢复不同角色生活或原创活动。
 
 - **v0.169.0 橙璃的职业访学**：参考 [Generative Agents 事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [NpcAdventures 的角色互动](https://github.com/rikai/NpcAdventures)，原创三位实际工作见闻、空闲橙璃近距交流、私人纪念一次好感及结构化证据回忆。453项测试、28日NPC指标不变，浏览器实地走访三位居民、交流及刷新，API0次。下一轮优先不同探索、多人共玩或自然居民生活反馈。
+
+- **v0.170.0 小邮实时邮路巡行**：参考 [AI Town 权威世界与异步行动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创四处候选站点状态卡、实际路线观察和镇报发行凭证，明确抵达不等于工作完成，保留原日程和存档。455项测试、28日NPC指标不变，浏览器自然邮路抵达→工作→发行→刷新验收，API0次。下一轮优先原创探索或多旅人互动。
