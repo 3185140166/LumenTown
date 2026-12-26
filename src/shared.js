@@ -189,18 +189,30 @@ function travelerBoardPairNear(me,peer){
 function travelerBoardView(w,me,visitors=[],now=Date.now()){
  const r=travelerBoardRecord(w,now),near=landmarkNear(me,"plaza");
  if(!r)return {phase:"empty",near,role:null,ready:false};
- const role=me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null,peerId=r.phase==="waiting"?r.starId:role==="star"?r.moonId:role==="moon"?r.starId:null;
- const peer=peerId?visitors.find(v=>v.id==="remote-"+peerId):null,ready=travelerBoardPairNear(me,peer);
- return {phase:r.phase,near,role,ready,cells:r.board.cells,line:r.board.line,turn:r.board.turn,result:r.board.result,ply:r.moves.length,
+ const role=me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null,peerId=r.phase==="waiting"&&!role?r.starId:r.phase==="playing"&&role==="star"?r.moonId:r.phase==="playing"&&role==="moon"?r.starId:null;
+ const peer=peerId?visitors.find(v=>v.id==="remote-"+peerId):null,ready=travelerBoardPairNear(me,peer),path=!ready&&peer&&landmarkNear(peer,"plaza")?scenicMeetupPath(me,peer,"plaza"):null;
+ return {phase:r.phase,near,role,ready,...(path?.length?{approachSteps:path.length}:{}),cells:r.board.cells,line:r.board.line,turn:r.board.turn,result:r.board.result,ply:r.moves.length,
   ...(r.phase==="waiting"||role&&r.phase==="playing"?{token:r.token}:{}),...(r.phase!=="finished"?{remainingMs:Math.max(0,r.expiresAt-now)}:{}),...(r.finishedId?{finishedId:r.finishedId}:{})};
 }
 async function travelerBoardAction(env,uid,body){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),r=travelerBoardRecord(w,now),op=body.operation;
  const conflict=msg=>Object.assign(Error(msg),{status:409});
  if(body.playerRevision!==p.revision)throw conflict("你的旅人状态已变化，请重新同步。");
- if(!["start","join","move","cancel"].includes(op))throw Error("无效星灯棋操作。");
+ if(!["start","join","move","cancel","approach"].includes(op))throw Error("无效星灯棋操作。");
  const role=r&&(me.publicId===r.starId?"star":me.publicId===r.moonId?"moon":null);
  let peer=null,receipt="";
+ if(op==="approach"){
+  if(!r||r.phase==="finished"||body.token!==r.token||r.phase==="waiting"&&role||r.phase==="playing"&&!role)throw conflict("没有你的有效棋桌会合目标。");
+  const peerId=r.phase==="waiting"?r.starId:role==="star"?r.moonId:r.starId;
+  peer=await scenicWaitingPeer(db,uid,peerId,now);
+  const path=scenicMeetupPath(me,peer,"plaza");
+  if(path===null||r.expiresAt<=Date.now())throw conflict("对方已离开广场、离线或棋局到期，请重新同步。");
+  if(!path.length)return publicResponse(env,uid,{receipt:"已在对方3个可通行格内，请另行确认入座或落子。",path:[]});
+  movePlayer({player:me},path.at(-1));
+  const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,peer.user_id,peer.revision,now-PRESENCE_TTL_MS).run();
+  if(result.meta.changes!==1)throw conflict("棋局或旅人位置刚变化，请重新同步。");
+  return publicResponse(env,uid,{receipt:"已规划实际会合路线。抵达后仍需你亲自确认入座或落子。",path});
+ }
  if(op==="start"){
   if(r&&r.phase!=="finished")throw conflict("棋桌已有活动，请同步后操作。");
   if(!landmarkNear(me,"plaza"))throw Error("请先实际到达星灯广场3格内。");

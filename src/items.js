@@ -1168,6 +1168,16 @@ function starLinkBoard(moves){
  }
  const result=starLinkResult(cells);return result.status==="playing"&&moves.length%2!==0?null:{cells,...result};
 }
+// Existing plaza play radius; a visual table does not change walkable tiles.
+const TRAVELER_BOARD_ANCHOR=Object.freeze({x:10,y:10});
+function travelerBoardMapVisual(v){
+ if(!v||!["empty","waiting","playing","finished"].includes(v.phase))return null;
+ const cells=v.phase==="empty"?Array(9).fill(null):v.cells;
+ if(!Array.isArray(cells)||cells.length!==9||cells.some(c=>c!==null&&c!=="star"&&c!=="moon"))return null;
+ const line=v.phase==="finished"&&Array.isArray(v.line)&&v.line.length===3&&STAR_LINK_LINES.some(l=>l.every((x,i)=>x===v.line[i]))&&v.line.every(i=>cells[i]&&cells[i]===cells[v.line[0]])?v.line.slice():[];
+ const phaseLabel=v.phase==="empty"?"空闲":v.phase==="waiting"?"等候入座":v.phase==="playing"?"对局中":v.result==="star"?"星位胜":v.result==="moon"?"月位胜":"平局";
+ return {x:TRAVELER_BOARD_ANCHOR.x,y:TRAVELER_BOARD_ANCHOR.y,phase:v.phase,cells:cells.slice(),line,label:"星灯棋 · "+phaseLabel};
+}
 function starLinkOpponentMove(cells,npcId){
  const available=cells.map((p,i)=>p?null:i).filter(i=>i!==null);
  if(!available.length)return null;
