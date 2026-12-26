@@ -205,6 +205,22 @@ function postalBulletinHistory(w){
  }
  return records.sort((a,b)=>b.day-a.day).slice(0,7);
 }
+// A personal tour follows two already-confirmed postal stops from one real
+// issue in order. The snapshot survives the bulletin's seven-issue rotation.
+function postalReviewView(w){
+ const p=w.player||{},r=p.postalReview,ids=id=>Number.isSafeInteger(id)&&id>0,tm=t=>Number.isSafeInteger(t)&&t>=0&&t<=w.minute;
+ const issue=postalBulletinHistory(w)[0]||null;
+ const valid=!!(r&&ids(r.issueId)&&r.issueId<1000000000&&tm(r.issueAt)&&tm(r.acceptedAt)&&r.acceptedAt>=r.issueAt&&ids(r.acceptedEventId)&&r.acceptedEventId>r.issueId&&Array.isArray(r.stops)&&r.stops.length===2&&r.stops[0].place!==r.stops[1].place&&r.stops.every(s=>POSTAL_STATIONS.includes(s.place)&&tm(s.at)&&ids(s.eventId)&&s.eventId<r.issueId&&Math.floor(s.at/1440)===Math.floor(r.issueAt/1440))&&r.stops[0].at<r.stops[1].at&&r.stops[0].eventId<r.stops[1].eventId&&r.stops[1].at===r.issueAt);
+ const visits=[];
+ if(valid)for(const row of Array.isArray(r.visits)?r.visits:[]){
+  const stop=r.stops[visits.length];if(!stop||row.place!==stop.place||row.stopEventId!==stop.eventId||!ids(row.eventId)||row.eventId<=(visits.at(-1)?.eventId||r.acceptedEventId)||!tm(row.at)||row.at<(visits.at(-1)?.at||r.acceptedAt)||!mapPassable(row.x,row.y)||(mapRoute(row,MAP_CONFIG.places[stop.place])?.length??Infinity)>3)break;
+  visits.push(row);
+ }
+ const done=valid&&visits.length===2&&ids(r.finishEventId)&&r.finishEventId>visits[1].eventId&&tm(r.finishedAt)&&r.finishedAt>=visits[1].at;
+ const n=w.npcs?.find(n=>n.id==="post"),next=valid&&!done&&visits.length<2?r.stops[visits.length]:null,point=done?null:next?MAP_CONFIG.places[next.place]:valid?n:MAP_CONFIG.places.postoffice,path=point&&mapPassable(p.x,p.y)?mapLegalRadiusRoute(p,point,3):null;
+ const near=path?.length===0,availablePost=!!n&&!n.destination&&!n.recovery&&n.action!=="rest"&&!w.conversation?.participants?.some(a=>a.id===n.id);
+ return {issue,record:valid?r:null,visits,next,done,path,canAccept:!valid&&!!issue&&near,canVisit:!!next&&near,canFinish:valid&&!done&&visits.length===2&&near&&availablePost,postName:n?.name||"小邮",availablePost};
+}
 function postalBulletinHeadline(w,h){
  const names=h.residentIds.map(id=>w.npcs.find(n=>n.id===id)?.name||"居民"),place=h.placeId?MAP_CONFIG.places[h.placeId].name:"小镇街道";
  return (h.carry?"【上期之后】":"")+(h.kind==="work"?names[0]+"在"+place+"实际完成了"+(h.carry?"":"今日")+"职业活动。":h.kind==="trade"?names[0]+"在"+place+"向"+names[1]+"购买了蜜果面包。":names[0]+"与"+names[1]+"在"+place+"完成了一次真实会话。");

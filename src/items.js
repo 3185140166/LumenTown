@@ -1082,6 +1082,8 @@ function chronicleSite(w,eventId){
 }
 function isChronicleQuery(q){return /月影镇志|小镇镇志|图书馆.{0,8}镇志|镇志/.test(q)}
 function chronicleContext(w,n,q){
+ if(n.id==="post"&&/邮路巡访|邮路复核|巡访报告/.test(q)){const v=postalReviewView(w);return {kind:"privatePostalReview",record:v.record,visits:v.visits,complete:v.done,note:"当前旅人私人巡访卡真实走访和实际交付证据，未完成不能说已发纪念；回访不代表旅人目击早先的邮差工作。"};}
+
  if(n.id==="qing"&&/农事实习|农事手册|农事证书/.test(q)){
   const v=farmStudyView(w);return {kind:"privateFarmStudy",count:v.count,certificate:v.certificate,records:v.records,note:"私人手册仅以服务端真实播种、浇水、收获证据为准。证书只有当面核验后才签发；未签发不声称已领取。不是青禾亲眼观察种植过程。"};
  }

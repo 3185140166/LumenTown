@@ -739,6 +739,31 @@ function townMailAction(w,data){
 }
 // Pick up one sealed in-game letter; deliver only to the actual stationary
 // recipient within a legal interaction radius. The receipt is personal.
+function postalReviewAction(w,data){
+ const p=w.player,v=postalReviewView(w),op=data.operation;
+ if(op==="accept"){
+  if(v.record)throw Error("已经接取过邮路巡访。");
+  if(!v.canAccept||data.issueId!==v.issue.eventId)throw Error("请到星光邮局3个合法格内，选择最新实际已发行镇报。");
+  const r=v.issue,e=event(w,"mail","你从星光邮局接取邮路巡访，按已发行镇报回访小邮实际工作过的两站。");
+  Object.assign(e,{eventType:"postalReviewAccepted",placeId:"postoffice",evidenceIds:[r.eventId,...r.stops.map(s=>s.eventId)]});
+  p.postalReview={issueId:r.eventId,issueAt:r.at,stops:r.stops.map(s=>({...s})),acceptedAt:w.minute,acceptedEventId:e.id,visits:[]};return "已领取邮路巡访卡，请依照原邮路顺序回访两站。";
+ }
+ if(!v.record||v.done)throw Error("暂无未完成的邮路巡访。");
+ if(op==="visit"){
+  if(!v.canVisit||data.place!==v.next.place||data.stopEventId!==v.next.eventId)throw Error("请按巡访卡顺序走到下一站3个可通行格内。");
+  const stop=v.next,e=event(w,"explore","你沿巡访卡实地回访"+PLACES[stop.place].name+"，核对小邮此前真实完成的邮路工作。");
+  Object.assign(e,{eventType:"postalReviewVisited",placeId:stop.place,evidenceIds:[stop.eventId,v.record.acceptedEventId]});
+  p.postalReview={...v.record,visits:[...v.visits,{place:stop.place,stopEventId:stop.eventId,at:w.minute,eventId:e.id,x:p.x,y:p.y}]};return "已回访"+PLACES[stop.place].name+" · "+p.postalReview.visits.length+"/2。";
+ }
+ if(op==="finish"){
+  if(!v.canFinish)throw Error("完成两站实地回访后，走到实际停驻的小邮3个合法格内交付。");
+  const n=w.npcs.find(n=>n.id==="post"),before=n.relationships.player||0;changeRelationship(n,"player",3);
+  const e=event(w,"mail","小邮核对了你的两站邮路巡访报告，签发星灯邮路巡访纪念。");
+  Object.assign(e,{eventType:"postalReviewCompleted",npcId:"post",evidenceIds:[v.record.issueId,...v.visits.map(r=>r.eventId)],affinityGained:n.relationships.player-before});
+  p.postalReview={...v.record,visits:v.visits,finishEventId:e.id,finishedAt:w.minute};remember(n,e);return e.text+" 好感 +"+e.affinityGained+"。";
+ }
+ throw Error("未知邮路巡访操作。");
+}
 function courierAction(w,data){
  const v=courierView(w),l=v.letters.find(l=>l.id===data.id),op=data.operation,p=w.player;
  if(!l||!["pickup","deliver","cancel"].includes(op))throw Error("未知邮差任务。");
@@ -2913,6 +2938,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/邮路巡访|邮路复核|巡访报告/.test(q)){
+  if(n.id!=="post")return {reply:"邮路巡访报告由小邮核对，请找他查看你的私人进度。",evidenceIds:[]};
+  const v=postalReviewView(w);return v.done?{reply:"我记得你实地回访了"+v.record.stops.map(s=>PLACES[s.place].name).join("和")+"，并亲手把巡访报告交给我。我已经签发你的纪念。",evidenceIds:[v.record.finishEventId]}:{reply:v.record?"你的巡访卡已经实地回访 "+v.visits.length+"/2 站，按原邮路顺序完成后再来找我。":"请在星光邮局领取已发行的真实镇报巡访卡。",evidenceIds:[]};
+ }
+
  const harborIntent=harborSamplingIntent(q);
  if(harborIntent){
   if(n.id!=="xi")return {reply:"码头试钓由汐舟自行进行，请问他本人。",evidenceIds:[]};

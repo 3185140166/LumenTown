@@ -441,3 +441,6 @@
 
 
 - **v0.212.0 汐舟当前与历史对话一致性**：根据实际第8天第二次抛竿回归修复旧记录覆盖当前状态，参考 [Generative Agents 区分当前状态与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)。原创当前/回忆/同问区分、当前进度、证据门控和模型上下文分离。545项测试，实际浏览器第二轮0→30→完成时当前与旧回忆变化正确，模拟供应商检查双世界请求，真实API0次。下一轮优先不同居民生活或多人玩法。
+
+
+- **v0.213.0 小邮真实邮路巡访**：参考 [QuestFramework 的位置触发与阶段任务](https://github.com/Caco-o-sapo/QuestFramework/blob/master/docs/content-pack-guide.md) 与现有真实镇报工作链，原创接取时冻结真实两站、按顺序合法回访、实地向小邮交报告及私人纪念。548项测试，实际浏览器从领取到两站回访、交付、聊天与刷新；公共私人隔离，API0。下一轮优先不同生活内容或合作玩法。
