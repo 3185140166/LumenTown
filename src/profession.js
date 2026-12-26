@@ -281,6 +281,40 @@ function professionAt(n,spec){
  return !n.destination&&n.location===spec.place&&n.action===spec.action&&n.x===p.x&&n.y===p.y;
 }
 
+// The four weather notes are observed after paid orchard work, never a
+// weather forecast or extra harvest. The optional sign is shared per world.
+const ORCHARD_WEATHER=Object.freeze([
+ {id:"clear",name:"晴天日照",icon:"☀",note:"晴天：照料果园后，在果园停留记录当时日照。"},
+ {id:"cloud",name:"多云云影",icon:"☁",note:"多云：照料果园后，在果园停留记录当时云量。"},
+ {id:"rain",name:"雨天雨声",icon:"🌧",note:"雨天：照料果园后，在果园停留记录当时降雨。"},
+ {id:"snow",name:"雪天落雪",icon:"❄",note:"雪天：照料果园后，在果园停留记录当时落雪。"}
+].map(Object.freeze));
+function orchardWeatherOpen(w){return Number.isSafeInteger(w?.orchardWeatherOpenedAt)&&w.orchardWeatherOpenedAt>=0&&w.orchardWeatherOpenedAt<=w.minute}
+function orchardWeatherHistory(w){
+ if(!orchardWeatherOpen(w))return [];
+ const n=w.npcs?.find(n=>n.id==="qing"),seen=new Set(),out=[],id=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000;
+ for(const m of (n?.memory||[]).slice().reverse()){
+  if(m.type!=="orchardWeather"||m.placeId!=="orchard"||!ORCHARD_WEATHER.some(s=>s.id===m.weather)||seen.has(m.weather)||!id(m.eventId)||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at||!Number.isSafeInteger(m.at)||m.at<w.orchardWeatherOpenedAt+30||m.at>w.minute||m.minutes!==30||!Number.isSafeInteger(m.workAt)||m.workAt>m.at-30||Math.floor(m.workAt/1440)!==Math.floor(m.at/1440)||climateAt(m.at).weather!==m.weather||climateAt(m.at-30).weather!==m.weather||climateAt(m.at).night||climateAt(m.at-30).night||m.evidenceIds?.length!==1||!id(m.evidenceIds[0])||m.evidenceIds[0]>=m.eventId)continue;
+  const e=w.events?.find(e=>e.id===m.eventId),job=w.events?.find(e=>e.id===m.evidenceIds[0]);
+  if(e&&(e.eventType!=="residentOrchardWeather"||e.npcId!=="qing"||e.placeId!=="orchard"||e.weather!==m.weather||e.at!==m.at||e.minutes!==30||e.workAt!==m.workAt||e.evidenceIds?.[0]!==m.evidenceIds[0]))continue;
+  if(job&&(job.eventType!=="professionComplete"||job.npcId!=="qing"||job.placeId!=="orchard"||job.at!==m.workAt||job.minutes!==60))continue;
+  seen.add(m.weather);out.push({weather:m.weather,at:m.at,eventId:m.eventId,workId:m.evidenceIds[0],workAt:m.workAt});
+ }
+ return out.sort((a,b)=>a.at-b.at);
+}
+function orchardWeatherAt(w,n){
+ if(n?.id!=="qing"||!orchardWeatherOpen(w)||!professionAt(n,professionSpec(n))||n.recovery||w.conversation?.participants?.some(p=>p.id===n.id))return null;
+ const c=climateAt(w.minute),v=professionView(w,n);
+ if(c.night||!ORCHARD_WEATHER.some(s=>s.id===c.weather)||!v.complete||!Number.isSafeInteger(v.completedAt)||v.completedAt>w.minute||orchardWeatherHistory(w).some(r=>r.weather===c.weather))return null;
+ // That morning's real profession receipt must exist; older unsupported
+ // completion flags or unsupported model goal text cannot start observation.
+ if(!w.events?.some(e=>e.id===v.eventId&&e.eventType==="professionComplete"&&e.npcId==="qing"&&e.placeId==="orchard"&&e.at===v.completedAt&&e.minutes===60)&&!n.memory?.some(m=>m.type==="profession"&&m.eventId===v.eventId&&m.placeId==="orchard"&&m.at===v.completedAt&&m.sourceSnapshot?.eventId===v.eventId))return null;
+ return {weather:c.weather,workId:v.eventId,workAt:v.completedAt};
+}
+function orchardWeatherView(w){
+ const n=w.npcs?.find(a=>a.id==="qing"),rows=orchardWeatherHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.orchard,3):null;
+ return {opened:orchardWeatherOpen(w),rows,count:rows.length,active:orchardWeatherAt(w,n),path,near:path?.length===0,weather:climateAt(w.minute).weather};
+}
 // A personal field journal is a witness of the current authoritative work
 // pose, not an inferred career completion, photograph or NPC memory.
 const WITNESS_IDS=Object.freeze(Object.keys(PROFESSIONS).filter(id=>id!=="custom"));
@@ -373,6 +407,7 @@ function residentActivityVisual(w,n,visual,tile=32){
  if(!n||!w?.npcs?.some(r=>r.id===n.id)||!visual||visual.pose?.moving||n.destination||n.recovery||
    w.conversation?.participants?.some(p=>p.id===n.id)||!Number.isFinite(visual.x)||!Number.isFinite(visual.y)||
    Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1)return null;
+ if(n.id==="qing"&&orchardWeatherAt(w,n))return {kind:"hobby-cheng",label:"果园气象观察",icon:"📝",professional:true};
  if(n.id==="xi"&&harborSamplingActive(w,n))return {kind:"harbor-sampling",label:"码头试钓 · 观察后放流",icon:"🎣",professional:true};
  const spec=professionSpec(n),atJob=n.id==="post"?!!postalStationAt(n):professionAt(n,spec);
  if(atJob)return {kind:Object.hasOwn(PROFESSIONS,n.id)?n.id:"custom",label:spec.label,icon:spec.icon,professional:true};

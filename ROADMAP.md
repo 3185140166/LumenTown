@@ -480,3 +480,6 @@
 
 
 - **v0.225.0 多人协作实时召集**：参考 [Colyseus 的权威房间及实时匹配状态](https://github.com/colyseus/colyseus) 和 [KAPLAY 的多人状态同步](https://github.com/kaplayjs/kaplay-site/blob/main/docs/guides/integrations/0_multiplayer_with_colyseus.mdx)，原创在既有位置心跳投影三类有效匿名等待登记、客户端保守倒计时、主动同步打开活动与原服务端确认分离。无需新网络循环、模型请求或额外奖励。下一轮优先不同居民自主生活或其他实质玩法。
+
+
+- **v0.226.0 青禾果园气象观察册**：参考 [AI Town 的世界状态与活动执行](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的现场感知记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py)，原创实地开启、完成职业后连续30分钟实际工作与气象一致性、四种天气永久证据及可见观察动作。默认未开启时不改仿真。下一轮优先不同居民生活或多人共建。

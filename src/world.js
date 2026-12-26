@@ -2379,6 +2379,22 @@ function libraryNewsTick(w,before,previousMinute){
   Object.assign(e,{eventType:"residentLibraryNews",npcId:n.id,placeId:"library",minutes:30,libraryNews:{issueId:issue.eventId,issueAt:issue.at,fact:structuredClone(fact)},evidenceIds:[issue.eventId,fact.eventId]});remember(n,e);
  }
 }
+function orchardWeatherOpenAction(w,data,shared=w){
+ if(data.operation!=="open")throw Error("未知果园观察操作。");
+ if(orchardWeatherOpen(shared))throw Error("果园气象观察牌已经开放。");
+ if(!w.player||(mapRoute(w.player,PLACES.orchard)?.length??Infinity)>3)throw Error("请实际走到晨露果园3个合法通行格内。");
+ shared.orchardWeatherOpenedAt=shared.minute;
+ return "果园气象观察牌已开放。青禾完成职业后会在适宜的实际工作间隙记录天气。";
+}
+function orchardWeatherTick(w,before,previousMinute){
+ if(!before||w.minute-previousMinute!==30||Math.floor(w.minute/1440)!==Math.floor(previousMinute/1440))return;
+ const n=w.npcs.find(n=>n.id==="qing"),after=orchardWeatherAt(w,n);
+ if(!after||after.weather!==before.weather||after.workId!==before.workId||after.workAt!==before.workAt)return;
+ const spec=ORCHARD_WEATHER.find(s=>s.id===after.weather);
+ const e=event(w,"hobby",n.name+" 在晨露果园完成1小时职业活动后，继续实地观察半小时，记录「"+spec.name+"」。");
+ Object.assign(e,{eventType:"residentOrchardWeather",npcId:n.id,placeId:"orchard",weather:after.weather,minutes:30,workAt:after.workAt,evidenceIds:[after.workId]});
+ remember(n,e,spec.note+" 实地连续半小时，职业凭证 #"+after.workId+"。");
+}
 function residentStarAt(w,n){
  const p=PLACES.observatory;return !!(n?.id==="ye"&&starChartCondition(w.minute)&&n.location==="observatory"&&n.x===p.x&&n.y===p.y&&!n.destination&&!n.recovery&&n.action==="read"&&!w.conversation?.participants.some(r=>r.id===n.id));
 }
@@ -2801,11 +2817,11 @@ function trackResidentNightRest(w,before,previousMinute){
   n.nightRestRecords=[...rows.filter(r=>r.day!==day),next].sort((a,b)=>a.day-b.day).slice(-(NIGHT_REST_KEEP+1));
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),newsBefore=libraryNewsBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),newsBefore=libraryNewsBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -3072,6 +3088,10 @@ function ruleReply(w,n,q){
   if(n.id!=="cheng")return {reply:"橙璃会和旅人整理真实职业见闻，可以去找她。",evidenceIds:[]};
   const v=professionReportView(w);
   return {reply:v.record?"记得！"+clockDisplay(v.record.at)+"，我们在"+PLACES[v.record.placeId].name+"完成了职业访学。"+professionReportReply(v):"先亲自收录三位不同居民的真实职业见闻，再等我空闲时来一起整理吧。",evidenceIds:v.record?[v.record.eventId]:[]};
+ }
+ if(/果园气象|果园天气笔记|果园观察牌/.test(q)){
+  const rows=n.id==="qing"?orchardWeatherHistory(w):[];
+  return rows.length?{reply:"我在完成职业活动后，亲自在果园观察过这些天气："+rows.map(r=>clockDisplay(r.at)+"，"+ORCHARD_WEATHER.find(s=>s.id===r.weather).note).join(" ")+" 这些是实际记录，不是预报。",evidenceIds:rows.map(r=>r.eventId)}:{reply:n.id==="qing"?"目前还没有真实果园气象笔记。可以在晨露果园开放观察牌，等我实际完成工作后观察。":"青禾会在晨露果园记录气象。",evidenceIds:[]};
  }
  if(/镇报读书会|一起讨论.*镇报/.test(q)){
   const v=libraryNewsDiscussionView(w,n),r=v?.record;
