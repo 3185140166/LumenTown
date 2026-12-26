@@ -471,3 +471,6 @@
 
 
 - **v0.222.0 居民真实用餐动态**：参考 [AI Town 的世界状态与客户端渲染](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [StanfordHCI Generative Agents 的经历记忆](https://github.com/StanfordHCI/genagents/blob/main/README.md)，原创仅当前真实餐食凭证的地图标记与需求卡、只读观察入口；保留会话、职业、经济规则和私人赠餐边界。下一轮优先新的可玩居民生活或多人协作。
+
+
+- **v0.223.0 星夜鳗暖煲**：参考 [Luanti Food 的原料与食物配方](https://github.com/rubenwardy/food) 和 [Terminal-Farming 的熟食与实际消耗](https://github.com/artofscripting/Terminal-Farming)，原创夜钓鱼获+农田向居民食物援助的完整链条、24项图鉴和14项成就、实际爱心餐取用证据、共享CAS隔离。下一轮优先不同类别的NPC生活或合作玩法。

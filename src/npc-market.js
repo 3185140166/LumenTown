@@ -142,7 +142,7 @@ function residentMealVisual(w,n,visual=null,tile=32){
 
 // A real player-owned meal may address actual hunger, at most once per day
 // per resident per world. Player money, resident market stock and wages stay independent.
-const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80});
+const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80,nightEelStew:85});
 // Only an actual anonymous public pantry consumption creates this receipt.
 // Listening to a neighbor or privately gifting food never assigns it.
 function pantryMealMemory(m){

@@ -913,7 +913,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,23);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,24);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -7448,4 +7448,38 @@ test("autonomous meal scene distinguishes home, pantry and direct traveler meal"
  assert.equal(receipt("cafe","travelMeal","travelerMeal",{mealOrigin:"cafePantry",itemId:"mushroomSoup"},{pantry:true,itemId:"mushroomSoup"}).label,"爱心餐架 · 雨露菇汤");
  assert.equal(receipt("cafe","travelMeal","travelerMeal",{itemId:"honeyBread"},{itemId:"honeyBread"}),null);
  assert.equal(receipt("cafe","travelMeal","travelerMeal",{mealOrigin:"cafePantry",itemId:"starberry"},{pantry:true,itemId:"starberry"}),null);
+});
+
+test("night eel warm stew connects real crop, cast-time night fish, crafting and pantry receipt",()=>{
+ const w=initialWorld(),craft=()=>economyAction(w,{operation:"craft",recipe:"nightEelStew"});
+ movePlayer(w,{x:34,y:15});farmAction(w,{operation:"plant",item:"sunroot"});farmAction(w,{operation:"water"});
+ advanceLife(w,1000);farmAction(w,{operation:"harvest"});
+ assert.equal(w.player.inventory.sunroot,2);assert.equal(w.player.coins,27);
+ movePlayer(w,{x:17,y:25});assert.throws(()=>fishAction(w,{operation:"cast",spot:"harbor",item:"stareel"}),/条件/);
+ for(let i=1;i<22;i++)advanceLife(w,1000+i*7000);
+ assert.equal(w.minute,1140);fishAction(w,{operation:"cast",spot:"harbor",item:"stareel"});
+ assert.throws(()=>fishAction(w,{operation:"reel",spot:"harbor"}),/咬钩/);
+ for(let i=22;i<25;i++)advanceLife(w,1000+i*7000);
+ fishAction(w,{operation:"reel",spot:"harbor"});
+ assert.deepEqual(w.player.inventory,{sunroot:2,stareel:1});assert.throws(craft,/柜台/);
+ movePlayer(w,{x:19,y:7});craft();assert.deepEqual(w.player.inventory,{sunroot:1,nightEelStew:1});assert.throws(craft,/缺少/);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="nightEelStew").count,1);assert.ok(collectionView(w).badges.find(b=>b.id==="nightEelCook").earned);
+ cafePantryDonate(w,{day:0,item:"nightEelStew"});const r=cafePantryView(w).record;assert.equal(r.itemId,"nightEelStew");assert.equal(w.player.inventory.nightEelStew,undefined);
+ const n=w.npcs.find(n=>n.id==="lan");Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",satiety:10,destination:null,recovery:null});delete n.lastTravelerMealDay;
+ for(const other of w.npcs)if(other!==n)other.satiety=100;cafePantryTick(w);assert.equal(n.satiety,95);assert.equal(n.lastMeal.itemId,"nightEelStew");assert.match(ruleReply(w,n,"你饿吗").reply,/星夜鳗暖煲/);
+ assert.equal(cafePantryView(w).stock,0);assert.deepEqual(w.events.find(e=>e.id===n.lastMeal.eventId).evidenceIds,[r.eventId]);assert.equal(residentMealVisual(w,n).gain,85);assert.ok(npcLedgerView(w).days[0].balanced);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="nightEelStew").count,1);
+});
+test("night eel stew public craft and share use CAS and independent backpacks",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest"],state=async id=>(await call("/api/state?world=public",id)).j;
+ const body=(s,type,x)=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...x});
+ for(const id of ids)await state(id);
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',19,'$.player.y',7,'$.player.inventory.stareel',1,'$.player.inventory.sunroot',1) WHERE user_id='owner'").bind().run();
+ const a=await state("owner"),req=body(a,"economy",{operation:"craft",recipe:"nightEelStew"}),race=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);
+ assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);assert.deepEqual((await state("owner")).world.player.inventory,{nightEelStew:1});assert.equal((await state("guest")).world.player.inventory.nightEelStew,undefined);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].satiety',5) WHERE id=1").bind().run();
+ for(const id of ids)await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7) WHERE user_id=?").bind(id).run();
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.inventory.honeyBread',1) WHERE user_id='guest'").bind().run();
+ const states=await Promise.all(ids.map(state)),items=["nightEelStew","honeyBread"],results=await Promise.all(ids.map((id,i)=>call("/api/action",id,body(states[i],"shareMeal",{npc:"bai",item:items[i]}))));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);const winner=results[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(state));assert.equal(views[winner].world.npcs[0].satiety,winner===0?90:45);assert.equal(views[winner].world.player.inventory[items[winner]],undefined);assert.equal(views[loser].world.player.inventory[items[loser]],1);assert.equal(views[winner].model.globalUsed,0);
 });

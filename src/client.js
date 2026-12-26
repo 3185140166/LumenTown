@@ -663,6 +663,7 @@ function renderQuickResident(){
  const mushroom=shareMealView(W,n,"mushroomSoup");$("quickMushroom").hidden=!n||mushroom.served||mushroom.satiety>SATIETY_HUNGRY;$("quickMushroom").disabled=!can||!mushroom.eligible;$("quickMushroom").textContent=mushroom.held?"分享雨露菇汤 ×1 · 饱腹 +"+mushroom.gain:"需要雨露菇汤 · 背包为空";
  const stew=shareMealView(W,n,"herbFishStew");$("quickHerbFish").hidden=!n||stew.served||stew.satiety>SATIETY_HUNGRY||!stew.held;$("quickHerbFish").disabled=!can||!stew.eligible;$("quickHerbFish").textContent="分享月湾香草鱼煲 ×1 · 饱腹 +"+stew.gain;
  const rainFish=shareMealView(W,n,"rainFishSoup");$("quickRainFish").hidden=!n||rainFish.served||rainFish.satiety>SATIETY_HUNGRY||!rainFish.held;$("quickRainFish").disabled=!can||!rainFish.eligible;$("quickRainFish").textContent="分享雨湾鲜鱼汤 ×1 · 饱腹 +"+rainFish.gain;
+ const eel=shareMealView(W,n,"nightEelStew");$("quickNightEel").hidden=!n||eel.served||eel.satiety>SATIETY_HUNGRY||!eel.held;$("quickNightEel").disabled=!can||!eel.eligible;$("quickNightEel").textContent="分享星夜鳗暖煲 ×1 · 饱腹 +"+eel.gain;
  const soup=shareMealView(W,n,"riverSoup");$("quickSoup").hidden=!n||soup.served||soup.satiety>SATIETY_HUNGRY;$("quickSoup").disabled=!can||!soup.eligible;$("quickSoup").textContent=soup.held?"分享鱼汤 ×1 · 饱腹 +"+soup.gain:"需要暖湾鱼汤 · 背包为空";
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
  renderQuickContext(n,can);
@@ -718,7 +719,7 @@ async function quickShareMeal(item){
  const ok=await act("shareMeal",{npc:id,item});
  if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?"餐食已分享，居民实际恢复饱腹。":"分享未执行，请检查居民需求与背包。";renderQuickResident()}
 }
-$("quickMeal").onclick=()=>quickShareMeal("honeyBread");$("quickSoup").onclick=()=>quickShareMeal("riverSoup");$("quickMushroom").onclick=()=>quickShareMeal("mushroomSoup");$("quickHerbFish").onclick=()=>quickShareMeal("herbFishStew");$("quickRainFish").onclick=()=>quickShareMeal("rainFishSoup");
+$("quickMeal").onclick=()=>quickShareMeal("honeyBread");$("quickSoup").onclick=()=>quickShareMeal("riverSoup");$("quickMushroom").onclick=()=>quickShareMeal("mushroomSoup");$("quickHerbFish").onclick=()=>quickShareMeal("herbFishStew");$("quickRainFish").onclick=()=>quickShareMeal("rainFishSoup");$("quickNightEel").onclick=()=>quickShareMeal("nightEelStew");
 $("quickCompany").onclick=async()=>{
  const id=quickNPC,n=W?.npcs.find(a=>a.id===id);
  if(nearbyLocked()||!travelerCompanyView(W,n).eligible)return;
