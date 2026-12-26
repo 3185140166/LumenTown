@@ -382,3 +382,5 @@
 - **v0.184.0 居民夜间实际休息**：参考 [AI Town 引擎节拍与独立状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 个体生活日程](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创22–06实际双端停驻观测、16位有界夜间观测/休息记录、全镇实际状态与七夜色带，规则/显式模型问题采用同一测量依据；不把计划、移动或未知时间当成事实。487项测试，28日原事件完全一致，实际浏览器跨午夜与回忆刷新，API0次。下一轮优先具体玩家玩法或多人活动。
 
 - **v0.185.0 汐舟三水钓鱼巡礼**：参考 [Ethereal 区分鱼种与钓点](https://github.com/AntumLuanti/mod-ethereal) 和 [Rejects Quest Mod 实际任务推进](https://github.com/fauxdetox/Rejects-Quest-Mod)，原创接取起的三处指定新鱼线、实际合法抛竿/收竿证据和一次性回访纪念奖励，不消费鱼获、不替代潮汐实践课、公开世界私人隔离及CAS。489项测试，28日原指标完全一致，实际浏览器从接取到三次收获和领赏、回忆与刷新，API0次。下一轮优先检查重复实际面包直售对居民经济和饱腹的压力，保持玩家常驻商店不变。
+
+- **v0.186.0 居民面包供应保护**：参考 [Agora 的需求与库存贸易](https://github.com/nicolagheza/Agora) 和 [OpenTTD 真实货物输送](https://github.com/OpenTTD/OpenTTD)，原创将旅人直售基础保护量4→6、保留在途采购+1、实际富余展示及同面板常驻商店独立原价入口；实际旧规则/新规则28日三旅人竞争＋成熟档复测。新档咖啡馆送达10→24、居民交易100→114、零饱腹880→620；成熟档6→8、22→25、2069→2042，仍可真实直售（2次/1次），不承诺完全无影响。原无人购买指标完全一致，490项测试、实际浏览器低库存普通购→出炉直售→蓝团送达→居民真用餐与刷新，API0次。下一轮优先具体可玩内容或另一类NPC行为。

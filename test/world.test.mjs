@@ -6191,41 +6191,44 @@ test("artist study and painting provenance locate only independently certified s
 test("actual baker retail preserves resident reserve, charges the same price into resident wallet, and balances the separate ledger",()=>{
  const w=initialWorld(),n=w.npcs.find(n=>n.id==="mi");
  for(let i=0;i<3;i++)advanceLife(w,1000+i*7000);
- movePlayer(w,{x:28,y:15});assert.equal(bakeryRetailView(w).stock,3);assert.match(bakeryRetailView(w).reason,/预留4份/);
+ movePlayer(w,{x:28,y:15});assert.equal(bakeryRetailView(w).stock,3);assert.match(bakeryRetailView(w).reason,/预留6份/);
  const beforeShop=residentMarketView(n);economyAction(w,{operation:"buy",item:"honeyBread"});assert.deepEqual(residentMarketView(n),beforeShop);
  for(let i=3;i<47;i++)advanceLife(w,1000+i*7000);
- const v=bakeryRetailView(w),day=v.day;assert.equal(w.minute,1890);assert.equal(v.stock,5);assert.equal(v.reserve,4);assert.equal(v.eligible,true);
- const wrong=structuredClone(w);wrong.shoppingTrip={id:"bai"};assert.equal(bakeryRetailView(wrong).reserve,5);assert.throws(()=>bakeryRetailAction(wrong,{day,quantity:1}),/预留5份/);
+ const early=bakeryRetailView(w);assert.equal(w.minute,1890);assert.equal(early.stock,5);assert.equal(early.reserve,6);assert.equal(early.eligible,false);assert.throws(()=>bakeryRetailAction(w,{day:early.day,quantity:1}),/预留6份/);
+ for(let i=47;i<191;i++)advanceLife(w,1000+i*7000);
+ const v=bakeryRetailView(w),day=v.day;assert.equal(w.minute,6210);assert.equal(v.stock,7);assert.equal(v.reserve,6);assert.equal(v.surplus,1);assert.equal(v.eligible,true);
+ for(const bread of [4,5,6]){const x=structuredClone(w);x.npcs.find(n=>n.id==="mi").residentMarket.bread=bread;assert.equal(bakeryRetailView(x).surplus,0);assert.throws(()=>bakeryRetailAction(x,{day,quantity:1}),/预留6份/)}
+ const wrong=structuredClone(w);wrong.shoppingTrip={id:"bai"};assert.equal(bakeryRetailView(wrong).reserve,7);assert.equal(bakeryRetailView(wrong).shopperReserve,1);assert.throws(()=>bakeryRetailAction(wrong,{day,quantity:1}),/预留7份/);
  for(const alter of [
   x=>{x.player.inventory.honeyBread=20},x=>{x.player.coins=2},x=>{x.npcs.find(n=>n.id==="mi").destination="market"},x=>{x.npcs.find(n=>n.id==="mi").residentMarket.coins=498},x=>{x.conversation={participants:[{id:"mi"}]}}
  ]){const x=structuredClone(w);alter(x);assert.throws(()=>bakeryRetailAction(x,{day,quantity:1}));}
  assert.throws(()=>bakeryRetailAction(w,{day:day-1,quantity:1}),/日期/);
  assert.throws(()=>bakeryRetailAction(w,{day,quantity:2}),/数量/);
  const coins=w.player.coins,stock=residentMarketView(n);bakeryRetailAction(w,{day,quantity:1});
- assert.equal(w.player.coins,coins-3);assert.equal(w.player.inventory.honeyBread,2);assert.equal(residentMarketView(n).bread,4);assert.equal(residentMarketView(n).coins,stock.coins+3);
- const e=w.events.find(e=>e.eventType==="bakeryRetailSale");assert.equal(e.reserve,4);assert.deepEqual(e.evidenceIds,[professionView(w,n).eventId]);assert.equal(navigationFixture().lifeEventSite(e).placeId,"bakery");
+ assert.equal(w.player.coins,coins-3);assert.equal(w.player.inventory.honeyBread,2);assert.equal(residentMarketView(n).bread,6);assert.equal(residentMarketView(n).coins,stock.coins+3);
+ const e=w.events.find(e=>e.eventType==="bakeryRetailSale");assert.equal(e.reserve,6);assert.deepEqual(e.evidenceIds,[professionView(w,n).eventId]);assert.equal(navigationFixture().lifeEventSite(e).placeId,"bakery");
  assert.match(ruleReply(w,n,"你还记得面包直售吗？").reply,/收到 3 星币/);assert.deepEqual(ruleReply(w,n,"你还记得面包直售吗？").evidenceIds,[e.id]);assert.equal(retrieve(n,"你还记得面包直售吗？")[0].eventId,e.id);
  assert.equal(retrieve(w.npcs.find(x=>x.id==="qing"),"你还记得面包直售吗？").length,0);
  const ledger=npcLedgerView(w).days[0];assert.equal(ledger.stats.breadRetailSold,1);assert.equal(ledger.stats.bakeryRetailRevenue,3);assert.equal(ledger.stats.breadEaten,0);assert.ok(ledger.balanced);
  assert.throws(()=>bakeryRetailAction(w,{day,quantity:1}),/今日/);
- for(let i=47;i<48*8;i++)advanceLife(w,1000+i*7000);
+ for(let i=191;i<48*8;i++){advanceLife(w,1000+i*7000);if(i===203){const delivery=w.events.find(x=>x.eventType==="cafeDelivery"&&x.at===6600);assert.ok(delivery);}}
  assert.ok(npcLedgerView(w).days.every(d=>d.balanced));assert.ok(!w.events.some(x=>x.id===e.id));assert.deepEqual(ruleReply(w,n,"你还记得面包直售吗？").evidenceIds,[e.id]);
 });
 test("public bakery retail competing visitors transfer exactly one loaf and payment, preserve private receipts and separate personal shop",async()=>{
  const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
  const body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
  let a=await state("owner"),b=await state("guest");
- const seed=initialWorld();for(let i=0;i<47;i++)advanceLife(seed,1000+i*7000);delete seed.player;delete seed.quest;for(const n of seed.npcs){delete n.relationships.player;n.chat=[]}
+ const seed=initialWorld();for(let i=0;i<191;i++)advanceLife(seed,1000+i*7000);delete seed.player;delete seed.quest;for(const n of seed.npcs){delete n.relationships.player;n.chat=[]}
  await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(seed)).run();
  a=await state("owner");b=await state("guest");
  const move=async(uid,s)=>{const r=await call("/api/action",uid,body(s,"move",{x:28,y:15}));assert.equal(r.status,200);return r.j};
  a=await move("owner",a);b=await move("guest",b);
  assert.equal(bakeryRetailView(a.world).eligible,true);assert.equal(bakeryRetailView(b.world).eligible,true);
- const request=s=>body(s,"bakeryRetail",{quantity:1,day:1});
+ const request=s=>body(s,"bakeryRetail",{quantity:1,day:4});
  const result=await Promise.all([call("/api/action","owner",request(a)),call("/api/action","guest",request(b))]);assert.deepEqual(result.map(r=>r.status).sort(),[200,409]);
  a=await state("owner");b=await state("guest");
  const stock=s=>residentMarketView(s.world.npcs.find(n=>n.id==="mi"));
- assert.deepEqual(stock(a),stock(b));assert.equal(stock(a).bread,4);assert.equal(stock(a).coins,18);
+ assert.deepEqual(stock(a),stock(b));assert.equal(stock(a).bread,6);assert.equal(stock(a).coins,54);
  const winner=result[0].status===200?a:b,loser=result[0].status===200?b:a;
  assert.equal(winner.world.player.inventory.honeyBread,1);assert.equal(winner.world.player.coins,27);assert.equal(loser.world.player.inventory.honeyBread,undefined);assert.equal(loser.world.player.coins,30);
  assert.ok(winner.world.player.bakeryRetailReceipt);assert.equal(loser.world.player.bakeryRetailReceipt,undefined);
@@ -6425,4 +6428,28 @@ test("public fishing tour remains private, requires current shared revision, and
  const req=body(a,"fishTour",{operation:"finish",acceptedId:fishTourView(a.world).acceptedEventId}),result=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(result.map(r=>r.status).sort(),[200,409]);a=await state("owner");b=await state("guest");
  assert.equal(a.world.player.coins,40);assert.equal(a.world.player.inventory.moonbass,2);assert.equal(fishTourView(a.world).status,"complete");assert.equal(fishTourView(b.world).count,0);assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.eventType==="fishTourCompleted"));assert.equal(b.world.npcs.find(n=>n.id==="xi").relationships.player,0);
  const personal=(await call("/api/state","owner")).j;assert.equal(fishTourView(personal.world).status,"available");assert.equal(a.model.globalUsed,0);
+});
+
+test("repeated resident bakery retail stress protects supply and meals on both fresh and mature towns with real three-traveler purchases",()=>{
+ function simulate(warm,buy){
+  const w=initialWorld();delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+  for(let i=0;i<warm;i++)advanceLife(w,1000+i*7000);
+  const buyers=buy?Array.from({length:3},(_,i)=>{const p=initialWorld();p.player.publicId="retail-stress-"+i;movePlayer(p,{x:28,y:15});return p}):[];
+  let last=w.seq,sales=0,delivery=0,trade=0,zero=0,hungry=0,work=0,chat=0;
+  for(let i=0;i<48*28;i++){
+   advanceLife(w,1000+(warm+i)*7000);
+   const p=buyers.find(p=>p.player.coins>=3&&(p.player.inventory.honeyBread||0)<20);
+   if(p){p.minute=w.minute;const v=bakeryRetailView({...w,player:p.player});if(v.eligible){const before=residentMarketView(w.npcs.find(n=>n.id==="mi"));bakeryRetailAction(p,{day:v.day,quantity:1},w);const after=residentMarketView(w.npcs.find(n=>n.id==="mi"));assert.equal(after.bread,before.bread-1);assert.ok(after.bread>=v.reserve);assert.equal(after.coins,before.coins+3);sales++}}
+   for(const e of w.events.filter(e=>e.id>last)){if(e.eventType==="cafeDelivery")delivery++;if(e.eventType==="npcTrade")trade++;if(e.eventType==="professionComplete")work++;if(e.kind==="social")chat++}last=w.seq;
+   for(const n of w.npcs){zero+=+(n.satiety===0);hungry+=+(n.satiety<=45)}
+   assert.ok(npcLedgerView(w).days.every(d=>d.balanced));
+  }
+  assert.equal(buyers.reduce((s,p)=>s+p.player.coins,0),buyers.length*30-sales*3);assert.equal(buyers.reduce((s,p)=>s+(p.player.inventory.honeyBread||0),0),sales);
+  return {sales,delivery,trade,zero,hungry,work,chat};
+ }
+ const fresh=simulate(0,false),withFresh=simulate(0,true),mature=simulate(48*28,false),withMature=simulate(48*28,true);
+ assert.deepEqual({sales:fresh.sales,delivery:fresh.delivery,trade:fresh.trade,zero:fresh.zero,hungry:fresh.hungry,work:fresh.work},{sales:0,delivery:26,trade:116,zero:610,hungry:3850,work:264});
+ assert.deepEqual({sales:withFresh.sales,delivery:withFresh.delivery,trade:withFresh.trade,zero:withFresh.zero,hungry:withFresh.hungry,work:withFresh.work},{sales:2,delivery:24,trade:114,zero:620,hungry:3952,work:264});
+ assert.deepEqual({sales:mature.sales,delivery:mature.delivery,trade:mature.trade,zero:mature.zero,hungry:mature.hungry,work:mature.work},{sales:0,delivery:8,trade:26,zero:2022,hungry:7206,work:263});
+ assert.deepEqual({sales:withMature.sales,delivery:withMature.delivery,trade:withMature.trade,zero:withMature.zero,hungry:withMature.hungry,work:withMature.work},{sales:1,delivery:8,trade:25,zero:2042,hungry:7250,work:263});assert.equal(fresh.chat,withFresh.chat);assert.equal(mature.chat,withMature.chat);
 });

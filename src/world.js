@@ -2830,7 +2830,7 @@ function ruleReply(w,n,q){
   return history.length?{reply:history.map(r=>clockDisplay(r.at)+"，我在"+PLACES[r.place].name+"实际休闲了半小时，记录了"+(r.place==="spring"?"松泉与树影":"林间风铃")+"。").join(" "),evidenceIds:history.map(r=>r.eventId)}:{reply:"我还没有这部分东境森林的实际休闲见闻记录，不会把计划当成亲历。",evidenceIds:[]};
  }
  if(/果园直售|果园星莓摊/.test(q)&&/怎么|如何|哪里|在哪/.test(q))return {reply:"青禾完成当天果园工作、实际停驻果园且库存有余时，到晨露果园3格内可支付4星币购买1份，每镇每日一次，保留2份供货原料。"};
- if(/面包直售|面包坊直售/.test(q)&&/怎么|如何|哪里|在哪/.test(q))return {reply:"蜜芽实际完成当天工作、在面包坊且居民库存有余时，支付3游戏星币购买1份，每镇每日一次，至少保留4份给居民及代运。常驻商店仍可独立购买。"};
+ if(/面包直售|面包坊直售/.test(q)&&/怎么|如何|哪里|在哪/.test(q))return {reply:"蜜芽实际完成当天工作、在面包坊且居民库存有余时，支付3游戏星币购买1份，每镇每日一次，至少保留6份给居民及代运，若居民正前往采购则保留7份。常驻商店仍以3星币独立购买。"};
  if(isBakeryRetailQuery(q)){
   const m=bakeryRetailMemories(n)[0];return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我没有亲自完成面包直售的真实记录，不能把烘焙或居民采购当作旅人购买。",evidenceIds:[]};
  }

@@ -1,7 +1,7 @@
 // NPC-only simulation account and bakery stock. These never alias a player's
 // wallet or the legacy player-facing shop/crafting inventory.
 const NPC_WAGE=4,NPC_WALLET_MAX=500,NPC_BREAD_CAP=12,NPC_BREAD_BATCH=3,NPC_BREAD_PRICE=3,NPC_BREAD_ENERGY=8,NPC_SELF_RESERVE=1,NPC_COMMUNITY_RESERVE=3,NPC_BERRY_CAP=12,NPC_BERRY_HARVEST=4,NPC_SUPPLY_QTY=2,NPC_SUPPLY_PRICE=2,NPC_SUPPLY_BREAD=2;
-const NPC_ORCHARD_RETAIL_PRICE=4,NPC_BREAD_RETAIL_RESERVE=4;
+const NPC_ORCHARD_RETAIL_PRICE=4,NPC_BREAD_RETAIL_RESERVE=6;
 function residentMarketView(n){
  const m=n?.residentMarket||{},count=(v,max)=>Number.isSafeInteger(v)?Math.max(0,Math.min(max,v)):0;
  return {coins:count(m.coins,NPC_WALLET_MAX),bread:n?.id==="mi"?count(m.bread,NPC_BREAD_CAP):0,berries:["mi","qing"].includes(n?.id)?count(m.berries,NPC_BERRY_CAP):0,
@@ -45,16 +45,17 @@ function orchardRetailView(w){
 // One actual community batch can be waiting at a time. A donation enters
 // the same bounded NPC ingredient stock, but does not generate wages/items.
 // Actual bakery retail is optional and remains separate from the legacy
-// player-facing shop. Keep four loaves, plus one if an NPC is already en route.
+// player-facing shop. Protect six loaves, plus one if an NPC is already en route.
+// Repeated retail can otherwise consume tomorrow’s real transport and meals.
 function bakeryRetailRecord(w){
  const r=w?.bakeryRetail;
  return r&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute&&Math.floor(r.at/1440)===r.day&&Number.isSafeInteger(r.eventId)&&r.eventId>0&&r.eventId<1000000000?{day:r.day,at:r.at,eventId:r.eventId}:null;
 }
 function bakeryRetailView(w){
  const day=Math.floor(w.minute/1440),n=w.npcs?.find(n=>n.id==="mi"),m=residentMarketView(n),v=n&&professionView(w,n),record=bakeryRetailRecord(w),p=w.player,held=collectionCount(p?.inventory?.honeyBread),near=landmarkNear(p,"bakery"),point=MAP_CONFIG.places.bakery;
- const reserve=NPC_BREAD_RETAIL_RESERVE+(w.shoppingTrip?.id?1:0),staffed=!!n&&!n.destination&&!n.recovery&&n.action==="work"&&n.location==="bakery"&&n.x===point.x&&n.y===point.y&&n.energy>=25&&!w.conversation?.participants?.some(p=>p.id===n.id);
+ const shopperReserve=w.shoppingTrip?.id?1:0,reserve=NPC_BREAD_RETAIL_RESERVE+shopperReserve,staffed=!!n&&!n.destination&&!n.recovery&&n.action==="work"&&n.location==="bakery"&&n.x===point.x&&n.y===point.y&&n.energy>=25&&!w.conversation?.participants?.some(p=>p.id===n.id);
  const reason=record?.day===day?"今日面包直售已成交":!staffed?"蜜芽尚未在面包坊实际停驻工作":!v?.complete||m.lastWageDay!==day||!Number.isSafeInteger(v.eventId)||v.eventId<=0||v.eventId>=1000000000?"等待蜜芽实际完成今日烘焙工作":m.bread<=reserve?"需为居民餐食、公益餐与代运预留"+reserve+"份面包":m.coins>NPC_WALLET_MAX-2*NPC_BREAD_PRICE?"居民钱包需预留后续交易空间":"";
- return {day,price:NPC_BREAD_PRICE,stock:m.bread,reserve,near,held,staffed,reason,record,personal:p?.bakeryRetailReceipt||null,eligible:!!p&&!reason&&near&&held<ITEMS.honeyBread.max&&Number.isSafeInteger(p.coins)&&p.coins>=NPC_BREAD_PRICE};
+ return {day,price:NPC_BREAD_PRICE,stock:m.bread,reserve,baseReserve:NPC_BREAD_RETAIL_RESERVE,shopperReserve,surplus:Math.max(0,m.bread-reserve),near,held,staffed,reason,record,personal:p?.bakeryRetailReceipt||null,eligible:!!p&&!reason&&near&&held<ITEMS.honeyBread.max&&Number.isSafeInteger(p.coins)&&p.coins>=NPC_BREAD_PRICE};
 }
 function bakeryDonationRecord(w){
  const r=w?.bakeryDonation,validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
