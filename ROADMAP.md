@@ -422,3 +422,5 @@
 - **v0.204.0 溪谷蝶谱**：参考 [Minetest Game 蝴蝶与萤火虫环境实体](https://github.com/luanti-org/minetest_game/issues/2786) 和 [Ethereal 生态区域](https://github.com/AntumLuanti/mod-ethereal)，原创三类非捕捉式蝴蝶、四个真实栖息格按时钟换位、可见地图与安全合法接近、过时状态校验，个人图鉴独立保存。527项测试，原已探索及未探索的自然模拟指标精确一致，实际三种追踪/刷新、API0。下一轮优先不同生活或协作玩法。
 
 - **v0.205.0 双旅人共同观蝶**：参考 [Colyseus 服务端权威同步](https://docs.colyseus.io/state) 和 [AI Town 位置/会话验证](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创同一动态蝴蝶双旅人意愿、合法实际位置、60秒等待、过时/离线/并发拒绝，匿名公共纪念和个人参与档案。旧自然模拟指标不变、529项测试及双模拟浏览器换位后真正会合完成，API0。下一轮可优先不同居民生活行为或者提升复杂地图导航。
+
+- **v0.206.0 目的地搜索与路线预览**：参考 [Godot NavigationAgent 路线查询/跟随分离](https://docs.godotengine.org/en/latest/tutorials/navigation/navigation_using_navigationagents.html) 与 [AI Town 的引擎实际路径移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创名称/区域/服务/NPC职业搜索，单源合法距离场、紫色独立预览、明确步行并重新校验、移动居民路线更新和世界隔离。531项测试，原28日两类模拟完全一致、实际69格地标与51格居民路线/清除/换世界验证，API0。下一轮优先不同居民生活和玩家交互。

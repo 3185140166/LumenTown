@@ -1,3 +1,55 @@
+// Destination search is a read-only projection of the current world.
+// One BFS from the player provides exact legal distances for the entire
+// catalog. A separate explicit movement request still uses server checks.
+function destinationTargets(w){
+ if(!w?.player)return [];
+ const places=Object.entries(MAP_CONFIG.places).map(([id,p])=>{
+  const area=EXPLORATION_AREAS.find(a=>a.places.includes(id))?.name||"",meta=PLACE_GUIDES[id];
+  return {key:"place:"+id,id,kind:"place",name:p.name,detail:area,x:p.x,y:p.y,radius:0,terms:[id,area,meta?.desc,...(meta?.services||[]).flat()]};
+ });
+ const residents=(w.npcs||[]).filter(n=>mapPassable(n.x,n.y)).map(n=>{
+  const location=MAP_CONFIG.places[n.destination||n.location]?.name||"小镇街道",detail=n.destination?"正在前往 "+location:location;
+  return {key:"resident:"+n.id,id:n.id,kind:"resident",name:n.name,detail:(n.role||"居民")+" · "+detail,x:n.x,y:n.y,radius:3,terms:[n.id,n.role,location]};
+ });
+ return [...places,...residents].filter(t=>mapPassable(t.x,t.y));
+}
+function destinationDistanceField(from){
+ const width=MAP_CONFIG.width,height=MAP_CONFIG.height;
+ if(!mapPassable(from?.x,from?.y))return null;
+ const key=p=>p.y*width+p.x,prev=new Int32Array(width*height).fill(-2),distance=new Int32Array(width*height).fill(-1),rank=new Int32Array(width*height).fill(-1),start=key(from),q=[start],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+ prev[start]=-1;distance[start]=0;rank[start]=0;
+ for(let i=0;i<q.length;i++){
+  const k=q[i],x=k%width,y=Math.floor(k/width);
+  for(const [dx,dy] of dirs){const nx=x+dx,ny=y+dy,z=ny*width+nx;if(!mapPassable(nx,ny)||prev[z]!==-2)continue;prev[z]=k;distance[z]=distance[k]+1;rank[z]=q.length;q.push(z)}
+ }
+ return {width,prev,distance,rank};
+}
+function destinationFieldPath(field,t){
+ if(!field||!mapPassable(t?.x,t?.y)||!Number.isInteger(t.radius)||t.radius<0||t.radius>3)return null;
+ const {width,prev,distance,rank}=field,key=(x,y)=>y*width+x,dirs=[[1,0],[-1,0],[0,1],[0,-1]],cells=[{x:t.x,y:t.y,d:0}],seen=new Set([key(t.x,t.y)]);
+ let best=-1;
+ for(let i=0;i<cells.length;i++){
+  const p=cells[i],k=key(p.x,p.y);
+  if(distance[k]>=0&&(best<0||distance[k]<distance[best]||distance[k]===distance[best]&&rank[k]<rank[best]))best=k;
+  if(p.d>=t.radius)continue;
+  for(const [dx,dy] of dirs){const x=p.x+dx,y=p.y+dy,k=key(x,y);if(mapPassable(x,y)&&!seen.has(k)){seen.add(k);cells.push({x,y,d:p.d+1})}}
+ }
+ if(best<0)return null;const path=[];
+ for(let k=best;prev[k]!==-1;k=prev[k])path.push({x:k%width,y:Math.floor(k/width)});
+ return path.reverse();
+}
+function destinationFinderChoices(w,query="",kind="all"){
+ if(!["all","place","resident"].includes(kind))return [];
+ const field=destinationDistanceField(w?.player),norm=v=>String(v??"").normalize("NFKC").toLowerCase().trim(),q=norm(query).slice(0,80),terms=q?q.split(/\s+/):[];
+ return destinationTargets(w).filter(t=>(kind==="all"||t.kind===kind)&&terms.every(term=>norm([t.name,t.detail,...t.terms].join(" ")).includes(term))).map(t=>{
+  const path=destinationFieldPath(field,t);return {...t,path,distance:path?.length??null};
+ }).sort((a,b)=>(q?Number(norm(b.name)===q)-Number(norm(a.name)===q):0)||(a.distance??Infinity)-(b.distance??Infinity)||a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
+}
+function destinationFinderPlan(w,key){
+ const t=destinationTargets(w).find(t=>t.key===key);if(!t)return null;
+ const path=t.radius?mapLegalRadiusRoute(w.player,t,t.radius):mapRoute(w.player,t);
+ return {...t,path,distance:path?.length??null};
+}
 // Nameplate selection is read-only and always resolves against current world.
 function mapActorLabelTarget(w,id,worldMode){
  if(!w||typeof id!=="string"||id==="player")return null;

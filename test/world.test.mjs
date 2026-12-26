@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -6990,4 +6990,32 @@ test("butterfly waiting registration expires, is cancelable only by owner and no
  a=await state("owner");assert.equal(a.world.butterflyPair.pending,null);assert.equal((await call("/api/action","owner",req(a,"start"))).status,200);
  await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',?) WHERE id=1").bind(660).run();
  a=await state("owner");b=await state("guest");assert.equal(b.world.butterflyPair.ready,false);assert.equal((await call("/api/action","guest",req(b,"confirm"))).status,409);assert.equal((await call("/api/action","owner",req(a,"cancel"))).status,200);assert.equal((await state("owner")).world.butterflyPair.today.length,0);
+});
+
+test("destination finder searches names services and areas, exact shortest legal routes from one field match server navigation",()=>{
+ const nav=navigationFixture(),w=initialWorld(),before=JSON.stringify(w);
+ const all=nav.destinationFinderChoices(w);assert.equal(all.length,33);assert.equal(JSON.stringify(w),before);
+ assert.ok(all.every((r,i)=>i===0||all[i-1].distance<=r.distance));
+ const valley=nav.destinationFinderChoices(w,"远东溪谷","place");assert.deepEqual(Array.from(valley,r=>r.id).sort(),["flowerSlope","waveDeck"]);
+ assert.equal(nav.destinationFinderChoices(w,"晴岚花坡","place")[0].id,"flowerSlope");
+ assert.equal(nav.destinationFinderChoices(w,"绘溪","resident")[0].id,"hui");
+ assert.ok(nav.destinationFinderChoices(w,"面包","place").some(r=>r.id==="bakery"));
+ assert.equal(nav.destinationFinderChoices(w,"不会存在的名称").length,0);
+ for(const player of [{x:12,y:12},{x:63,y:10},{x:64,y:29},{x:44,y:38},{x:54,y:10},{x:6,y:25}]){
+  w.player={...w.player,...player};
+  for(const r of nav.destinationFinderChoices(w)){
+   const expected=r.radius?nav.mapLegalRadiusRoute(w.player,r,r.radius):nav.mapRoute(w.player,r);
+   assert.equal(r.distance,expected.length);assert.deepEqual(Array.from(r.path,p=>[p.x,p.y]),Array.from(expected,p=>[p.x,p.y]));
+   const current=nav.destinationFinderPlan(w,r.key);assert.deepEqual(Array.from(current.path,p=>[p.x,p.y]),Array.from(expected,p=>[p.x,p.y]));
+  }
+ }
+ const n=w.npcs.find(n=>n.id==="hui");Object.assign(n,{x:63,y:10,destination:"flowerSlope"});const plan=nav.destinationFinderPlan(w,"resident:hui");assert.equal(plan.x,63);assert.equal(plan.y,10);assert.match(plan.detail,/正在前往 晴岚花坡/);
+ Object.assign(n,{x:64,y:29,destination:"waveDeck"});assert.equal(nav.destinationFinderPlan(w,"resident:hui").x,64);assert.notDeepEqual(nav.destinationFinderPlan(w,"resident:hui").path,plan.path);
+ assert.equal(nav.destinationFinderPlan(w,"resident:unknown"),null);assert.equal(nav.destinationFinderChoices(null).length,0);assert.equal(nav.destinationFinderChoices(w,"","invalid").length,0);
+});
+test("destination preview endpoint is an actual server-validated walk, no new persistence or paid action",()=>{
+ const nav=navigationFixture(),w=initialWorld(),v=nav.destinationFinderPlan(w,"place:waveDeck");
+ assert.equal(w.player.x,12);assert.equal(w.player.y,12);assert.ok(v.path.some(p=>p.y===21&&nav.mapPassable(p.x,p.y)));
+ const received=movePlayer(w,v.path.at(-1));assert.deepEqual(Array.from(received,p=>[p.x,p.y]),Array.from(v.path,p=>[p.x,p.y]));assert.deepEqual([w.player.x,w.player.y],[64,29]);assert.equal(nav.destinationFinderPlan(w,"place:waveDeck").distance,0);assert.equal(w.player.coins,30);assert.equal(w.quest.status,"available");movePlayer(w,{x:63,y:10});assert.ok(nav.destinationFinderPlan(w,"place:waveDeck").path.some(p=>p.y===21&&p.x>=62&&p.x<=64));
+ const n=w.npcs.find(n=>n.id==="hui");Object.assign(n,{x:44,y:8});let r=nav.destinationFinderPlan(w,"resident:hui");movePlayer(w,r.path.at(-1));assert.ok(pathTo(w.player,n).length<=3);assert.equal(nav.destinationFinderPlan(w,"resident:hui").distance,0);
 });
