@@ -300,6 +300,32 @@ function residentFootfall(w,minutes=180){
  const points=[...cells.values()].map(c=>({x:c.x,y:c.y,steps:c.steps,ids:[...c.residents].sort(),count:c.residents.size})).sort((a,b)=>b.count-a.count||b.steps-a.steps||a.y-b.y||a.x-b.x);
  return {window,observedMinutes,observedResidents,movers:movers.size,steps,points};
 }
+// A souvenir is explicitly requested while a resident is genuinely idle
+// at a named landmark. It never starts, delays or claims a conversation.
+const PORTRAIT_ACTIONS=Object.freeze(["wander","read","socialize"]);
+function residentPortraitAt(w,n){
+ const p=typeof n?.location==="string"&&Object.hasOwn(MAP_CONFIG.places,n.location)?MAP_CONFIG.places[n.location]:null;
+ if(!WITNESS_IDS.includes(n?.id)||!p||n.x!==p.x||n.y!==p.y||n.destination||n.recovery||!PORTRAIT_ACTIONS.includes(n.action)||professionAt(n,professionSpec(n))||w.conversation?.participants?.some(r=>r.id===n.id))return null;
+ return {id:n.id,place:n.location,x:n.x,y:n.y,action:n.action};
+}
+function residentPortraitHistory(w){
+ const out=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(w?.player?.residentPortraits)?w.player.residentPortraits:[]){
+  const p=typeof r?.place==="string"&&Object.hasOwn(MAP_CONFIG.places,r.place)?MAP_CONFIG.places[r.place]:null;
+  if(!p||!WITNESS_IDS.includes(r.id)||seen.has(r.id)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<1||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||r.x!==p.x||r.y!==p.y||!PORTRAIT_ACTIONS.includes(r.action)||!Number.isInteger(r.style)||r.style<0||r.style>5||!mapPassable(r.playerX,r.playerY)||(mapRoute({x:r.playerX,y:r.playerY},p)?.length??Infinity)>3)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="residentPortraitTaken"||e.at!==r.at||e.npcId!==r.id||e.placeId!==r.place||e.playerX!==r.playerX||e.playerY!==r.playerY||e.pose!==r.action||e.style!==r.style))continue;
+  out.push({id:r.id,place:r.place,x:p.x,y:p.y,at:r.at,action:r.action,style:r.style,playerX:r.playerX,playerY:r.playerY,eventId:r.eventId});seen.add(r.id);ids.add(r.eventId);
+ }
+ return out.sort((a,b)=>a.at-b.at||a.eventId-b.eventId).slice(0,WITNESS_IDS.length);
+}
+function residentPortraitView(w){
+ const history=residentPortraitHistory(w),entries=WITNESS_IDS.map(id=>{
+  const n=w.npcs?.find(n=>n.id===id),record=history.find(r=>r.id===id)||null,active=!record&&residentPortraitAt(w,n),route=active&&w.player?mapLegalRadiusRoute(w.player,active,3):null;
+  return {id,name:n?.name||CHRONICLE_RESIDENTS[id],record,active:active||null,route,ready:route?.length===0};
+ });
+ return {history,entries,count:history.length,total:WITNESS_IDS.length};
+}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;
  const valid=record?.day===day&&[0,30,60].includes(record.minutes),complete=!!(valid&&record.minutes===60&&Number.isSafeInteger(record.eventId)&&record.eventId>0&&Number.isSafeInteger(record.completedAt));

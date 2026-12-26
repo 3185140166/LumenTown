@@ -702,6 +702,16 @@ function butterflyAction(w,data){
  w.player.butterflyNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,x:s.point.x,y:s.point.y,playerX:w.player.x,playerY:w.player.y}];
  return "已记录「"+s.title+"」！"+w.player.butterflyNotes.length+"/"+v.total+(w.player.butterflyNotes.length===v.total?" · 溪谷蝶谱完成":"");
 }
+function residentPortraitAction(w,data){
+ const n=w.npcs.find(n=>n.id===data.id),active=residentPortraitAt(w,n),history=residentPortraitHistory(w);
+ if(history.some(r=>r.id===data.id))throw Error("这位居民的合影纪念已收录。");
+ if(!active||data.place!==active.place||data.minute!==w.minute)throw Error("居民当前不在该地休闲，或小镇时刻已变化，请同步。");
+ if((mapRoute(w.player,active)?.length??Infinity)>3)throw Error("请实际走到这位居民3个合法通行格内。");
+ const style=playerStyle(w.player),e=event(w,"explore","旅人与"+n.name+"在"+MAP_CONFIG.places[active.place].name+"留下了一张私人像素纪念卡。");
+ Object.assign(e,{eventType:"residentPortraitTaken",npcId:n.id,placeId:active.place,playerX:w.player.x,playerY:w.player.y,pose:active.action,style});
+ w.player.residentPortraits=[...history,{...active,at:w.minute,style,playerX:w.player.x,playerY:w.player.y,eventId:e.id}];
+ return "已收录与"+n.name+"的旅途合影！"+w.player.residentPortraits.length+"/"+WITNESS_IDS.length+" 位。";
+}
 function driftBottleAction(w,data){
  const v=driftBottleView(w),p=v.point;
  if(!p||data.minute!==w.minute||data.id!==p.id||data.x!==p.x||data.y!==p.y)throw Error("潮汐或漂流瓶位置已变化，请同步后重试。");

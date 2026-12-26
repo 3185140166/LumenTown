@@ -525,3 +525,6 @@
 
 
 - **v0.240.0 居民真实步行热度地图**：参考 [AI Town 引擎位置历史](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Leaflet.heat 点位聚合](https://github.com/Leaflet/Leaflet.heat)，原创仅对现有权威合法足迹的最近30/90/180分钟做按格去重聚合、可视化与热点观察，不引入依赖或新历史存储。下一轮优先独立地图玩法或居民自主行为。
+
+
+- **v0.241.0 居民旅途合影册**：参考 [AI Town 实际靠近交互与独立角色行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创十位居民空闲现场的私人单次纪念、可导航的实况机会、服务器校验位置和当前时钟、固定小镇像素双人卡。自然仿真首日十位均有机会。下一轮优先新的居民自主生活逻辑或地图互动。
