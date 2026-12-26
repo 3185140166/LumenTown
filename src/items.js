@@ -39,6 +39,22 @@ const CROPS=Object.freeze({
  moonflower:Object.freeze({seedCost:8,growMinutes:180,yield:2,color:"#e9c568",highlight:"#fff4b3",hint:"高价值花礼"}),
  windflower:Object.freeze({seedCost:6,growMinutes:120,yield:2,color:"#a5b8e3",highlight:"#eee3ff",hint:"青禾喜爱的花礼"})
 });
+// Private one-slot seed drying tray; no extra market item or NPC stock.
+const FARM_SEED_CAP=3,FARM_SEED_DRY_MINUTES=30;
+function farmSeedStock(w){
+ return Object.fromEntries(Object.keys(CROPS).map(id=>[id,Math.min(FARM_SEED_CAP,collectionCount(w?.player?.savedSeeds?.[id]))]));
+}
+function farmSeedDrying(w){
+ const r=w?.player?.seedDrying;
+ if(!r||typeof r.item!=="string"||!Object.hasOwn(CROPS,r.item)||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||r.startedAt>w.minute||r.readyAt!==r.startedAt+FARM_SEED_DRY_MINUTES||!Number.isSafeInteger(r.eventId)||r.eventId<1)return null;
+ const e=w.events?.find(e=>e.id===r.eventId);
+ if(e&&(e.eventType!=="farmSeedDrying"||e.at!==r.startedAt||e.itemId!==r.item||e.readyAt!==r.readyAt))return null;
+ return {item:r.item,startedAt:r.startedAt,readyAt:r.readyAt,eventId:r.eventId,ready:w.minute>=r.readyAt,remaining:Math.max(0,r.readyAt-w.minute)};
+}
+function farmSeedView(w){
+ const stock=farmSeedStock(w),active=farmSeedDrying(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.orchard,3):null,near=path?.length===0;
+ return {stock,active,path,near,cap:FARM_SEED_CAP,entries:Object.keys(CROPS).map(id=>({id,count:stock[id],held:collectionCount(w.player?.inventory?.[id]),unlocked:cropUnlocked(w,id),canStart:!active&&near&&cropUnlocked(w,id)&&stock[id]<FARM_SEED_CAP&&collectionCount(w.player?.inventory?.[id])>0})),canCollect:!!(active?.ready&&near&&stock[active.item]<FARM_SEED_CAP&&cropUnlocked(w,active.item))};
+}
 function cropView(w,plot="first"){
  const planted=farmPlotUnlocked(w,plot)?w?.player?.[FARM_PLOTS[plot].key]:null;
  if(!planted||!Object.hasOwn(CROPS,planted.kind)||!Number.isSafeInteger(planted.readyAt)||!Number.isSafeInteger(planted.plantedAt))return {stage:"empty",remaining:0,progress:0};

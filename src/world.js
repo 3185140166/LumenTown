@@ -255,8 +255,30 @@ function shareMealAction(w,data,shared=w){
  return text;
 }
 // All money, timing, capacity and range decisions are authoritative.
+function farmSeedDryAction(w,data){
+ const p=w.player,v=farmSeedView(w),id=data.item,op=data.operation;
+ if(typeof id!=="string"||!Object.hasOwn(CROPS,id)||data.quantity!==undefined&&data.quantity!==1)throw Error("留种作物无效。");
+ if(!v.near)throw Error("请实际走到晨露果园3个合法通行格内。");
+ if(!cropUnlocked(w,id))throw Error("尚未解锁这类作物。");
+ if(op==="seedDryStart"){
+  if(v.active)throw Error("留种台已有正在晾晒或待收取的作物。");
+  const held=collectionCount(p.inventory?.[id]);if(held<1)throw Error("背包中没有可留种作物。");
+  if(v.stock[id]>=FARM_SEED_CAP)throw Error("这种种子包已满。");
+  recordCollection(p);p.inventory={...p.inventory};if(held===1)delete p.inventory[id];else p.inventory[id]=held-1;
+  const e=event(w,"farm","在晨露果园消耗1份"+ITEMS[id].name+"晾晒留种，30游戏分钟后可收取种子包。");
+  Object.assign(e,{eventType:"farmSeedDrying",itemId:id,readyAt:w.minute+FARM_SEED_DRY_MINUTES,placeId:"orchard"});
+  p.seedDrying={item:id,startedAt:w.minute,readyAt:e.readyAt,eventId:e.id};return e.text;
+ }
+ if(op==="seedDryCollect"){
+  if(!v.active||v.active.item!==id||!v.active.ready||!v.canCollect)throw Error("实际留种尚未完成或种子包已满。");
+  p.savedSeeds={...v.stock,[id]:v.stock[id]+1};delete p.seedDrying;
+  const e=event(w,"farm","亲手收取"+ITEMS[id].name+"种子包 ×1，可免费播种一块田。");Object.assign(e,{eventType:"farmSeedCollected",itemId:id,placeId:"orchard",evidenceIds:[v.active.eventId]});return e.text;
+ }
+ throw Error("未知留种操作。");
+}
 function farmAction(w,data){
  const p=w.player,bag=p.inventory||{},op=data.operation,plotId=data.plot===undefined?"first":data.plot;
+ if(["seedDryStart","seedDryCollect"].includes(op))return farmSeedDryAction(w,data);
  if(typeof plotId!=="string"||!Object.hasOwn(FARM_PLOTS,plotId))throw Error("田地无效。");
  const plot=FARM_PLOTS[plotId],crop=cropView(w,plotId),label=plotId==="second"?"第二块田：":"";
  if(op==="studyReview"){
@@ -277,19 +299,22 @@ function farmAction(w,data){
   p.coins-=plot.cost;p.secondPlot=true;
   const e=event(w,"farm","永久开垦第二块田，花费 "+plot.cost+" 星币。现在可同时种植两块田。");e.eventType="farmExpanded";e.plotId=plotId;return e.text;
  }
- if((op==="plant"||op==="harvest"||op==="water")&&!farmPlotUnlocked(w,plotId))throw Error("请先开垦第二块田。");
+ if((op==="plant"||op==="plantSaved"||op==="harvest"||op==="water")&&!farmPlotUnlocked(w,plotId))throw Error("请先开垦第二块田。");
  const id=data.item===undefined?(["harvest","water"].includes(op)?crop.kind||"starberry":"starberry"):data.item;
  if(typeof id!=="string"||!Object.hasOwn(CROPS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("种植或售卖数量无效。");
  const spec=CROPS[id],item=ITEMS[id];
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
  const receipt=text=>{event(w,"farm",text);return text};
- if(op==="plant"){
+ if(op==="plant"||op==="plantSaved"){
   if(!cropUnlocked(w,id))throw Error("请先完成青禾的林间育种计划，解锁风铃花种子。");
   if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
-  if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");
-  p.coins-=spec.seedCost;p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
-  const e=event(w,"farm",label+"播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
-  Object.assign(e,{eventType:"farmPlanted",plotId,itemId:id});p[plot.key].plantEventId=e.id;return e.text;
+  if(op==="plantSaved"){
+   if((mapRoute(p,plot)?.length??Infinity)>3)throw Error("请沿合法通行格走到田地附近。");
+   const stock=farmSeedStock(w);if(stock[id]<1)throw Error("没有这种已收取的种子包。");p.savedSeeds={...stock,[id]:stock[id]-1};
+  }else{if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");p.coins-=spec.seedCost}
+  p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
+  const e=event(w,"farm",label+"播种"+item.name+(op==="plantSaved"?"，使用自留种子包 ×1，不花星币，":"，花费 "+spec.seedCost+" 星币，")+spec.growMinutes+" 游戏分钟后成熟。");
+  Object.assign(e,{eventType:"farmPlanted",plotId,itemId:id,...(op==="plantSaved"?{seedSource:"saved"}:{})});p[plot.key].plantEventId=e.id;return e.text;
  }
  if(op==="water"){
   if((mapRoute(p,plot)?.length??Infinity)>3)throw Error("请沿可通行路线走到田地3格内。");
