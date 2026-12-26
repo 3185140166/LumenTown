@@ -37,6 +37,20 @@ function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
 function pathTo(from,to){return mapRoute(from,to)}
+function lampPatrolAction(w,data){
+ const v=lampPatrolView(w),p=w.player;
+ if(v.night===null||data.night!==v.night)throw Error("仅19:00至次日04:30前可完成当夜巡灯，请同步当前夜晚。");
+ if(v.complete)throw Error("今晚巡灯报告已登记。");
+ if(data.operation==="check"){
+  const s=v.entries.find(s=>s.id===data.id);if(!s||s.record)throw Error("街灯无效或今晚已经检查。");
+  if(!s.ready)throw Error("请实际走到街灯1个合法通行格内。");
+  const e=event(w,"explore","旅人夜间实际到达"+s.name+"，检查街灯光晕。");Object.assign(e,{eventType:"lampPatrolChecked",lampId:s.id,night:v.night,playerX:p.x,playerY:p.y});
+  p.lampPatrol={night:v.night,checks:[...v.checks,{id:s.id,at:w.minute,eventId:e.id,playerX:p.x,playerY:p.y}]};return "已检查"+s.name+" · "+p.lampPatrol.checks.length+"/3。";
+ }
+ if(data.operation!=="report"||v.count!==3||!v.reportReady)throw Error("完成当夜三处街灯检查后，请实际回到齿轮工坊3格内登记报告。");
+ const e=event(w,"explore","旅人回到齿轮工坊登记了当夜三处街灯巡检报告。");Object.assign(e,{eventType:"lampPatrolReported",night:v.night,playerX:p.x,playerY:p.y,evidenceIds:v.checks.map(r=>r.eventId)});
+ p.lampPatrolReports=[{night:v.night,at:w.minute,eventId:e.id,playerX:p.x,playerY:p.y,checks:v.checks},...v.reports].slice(0,7);delete p.lampPatrol;return "当夜三处街灯巡检完成，已登记私人夜巡报告！";
+}
 function bridgeWalkOpenAction(w,data){
  if(data.operation!=="open"||bridgeWalkOpen(w))throw Error("五桥漫游已经开启或操作无效。");
  w.player.bridgeWalkOpenedAt=w.minute;delete w.player.bridgeWalkPending;return "五桥漫游已开启。实际从一侧桥岸走到另一侧才收录。";

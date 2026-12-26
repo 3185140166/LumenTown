@@ -540,3 +540,6 @@
 
 
 - **v0.245.0 月影共读后自然交流**：参考 [AI Town 权威会话与实际位置](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创同书双人独立实际阅读→图书馆自然会合→双向读后交流→关闭后留下可持久验证的证据，三册最多各一次，不改原生活路线及事件数量。下一轮优先不同地图互动或多人合作。
+
+
+- **v0.246.0 星灯夜巡**：参考 [Godot AStarGrid2D 的合法格子导航](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml)，原创基于小镇真实街灯和夜间光照的三处现场检查、同夜跨午夜归档、私有最近7份报告、清晰全图标记与并发隔离。下一轮优先多人合作或不同居民自主生活。

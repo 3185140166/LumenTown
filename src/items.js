@@ -804,6 +804,44 @@ const DRIFT_BOTTLES=Object.freeze([
 ].map(Object.freeze));
 // Five bridge lanes, west to east, sharing the authoritative map geometry.
 const BRIDGE_WALK_NAMES=Object.freeze(["银杏桥","晨曦桥","晨风桥","松语桥","溪谷桥"]);
+// Same-night physical streetlamp inspection; the actual lamps already exist
+// in MAP_LAMPS. Inspections never change shared lighting or NPC behavior.
+const LAMP_PATROL=Object.freeze([
+ Object.freeze({id:"plaza",name:"广场东南街灯",x:14,y:13}),
+ Object.freeze({id:"bridge",name:"晨曦桥北岸街灯",x:28,y:20}),
+ Object.freeze({id:"meadow",name:"晨风花径街灯",x:43,y:31})
+]);
+function lampPatrolNight(at){
+ if(!Number.isSafeInteger(at)||at<0)return null;
+ const day=Math.floor(at/1440),minute=at%1440;
+ return minute>=1140?day:minute<270&&day>0?day-1:null;
+}
+function lampPatrolChecks(w,raw){
+ if(!raw||!Number.isSafeInteger(raw.night)||raw.night<0)return [];
+ const out=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(raw.checks)?raw.checks:[]){
+  const p=LAMP_PATROL.find(p=>p.id===r?.id);
+  if(!p||seen.has(r.id)||ids.has(r.eventId)||lampPatrolNight(r.at)!==raw.night||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId<=(out.at(-1)?.eventId??0)||r.at<(out.at(-1)?.at??-1)||!mapPassable(r.playerX,r.playerY)||Math.abs(r.playerX-p.x)+Math.abs(r.playerY-p.y)>1)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="lampPatrolChecked"||e.at!==r.at||e.lampId!==p.id||e.night!==raw.night||e.playerX!==r.playerX||e.playerY!==r.playerY))continue;
+  out.push({id:p.id,at:r.at,eventId:r.eventId,playerX:r.playerX,playerY:r.playerY});seen.add(r.id);ids.add(r.eventId);
+ }
+ return out.slice(0,LAMP_PATROL.length);
+}
+function lampPatrolReports(w){
+ const out=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(w?.player?.lampPatrolReports)?w.player.lampPatrolReports:[]){
+  const checks=lampPatrolChecks(w,r);
+  if(!r||checks.length!==LAMP_PATROL.length||seen.has(r.night)||ids.has(r.eventId)||lampPatrolNight(r.at)!==r.night||r.at>w.minute||r.at<checks.at(-1).at||!Number.isSafeInteger(r.eventId)||r.eventId<=checks.at(-1).eventId||!mapPassable(r.playerX,r.playerY)||(mapRoute({x:r.playerX,y:r.playerY},MAP_CONFIG.places.workshop)?.length??Infinity)>3)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="lampPatrolReported"||e.at!==r.at||e.night!==r.night||e.playerX!==r.playerX||e.playerY!==r.playerY||e.evidenceIds?.length!==checks.length||!checks.every((c,i)=>e.evidenceIds[i]===c.eventId)))continue;
+  out.push({night:r.night,at:r.at,eventId:r.eventId,playerX:r.playerX,playerY:r.playerY,checks});seen.add(r.night);ids.add(r.eventId);
+ }
+ return out.sort((a,b)=>b.night-a.night).slice(0,7);
+}
+function lampPatrolView(w){
+ const night=lampPatrolNight(w.minute),reports=lampPatrolReports(w),complete=night!==null&&reports.find(r=>r.night===night)||null;
+ const active=night!==null&&w.player?.lampPatrol?.night===night?w.player.lampPatrol:null,checks=complete?.checks||lampPatrolChecks(w,active),reportRoute=checks.length===3&&!complete&&w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.workshop,3):null;
+ return {night,reports,complete,checks,count:checks.length,reportRoute,reportReady:night!==null&&reportRoute?.length===0,entries:LAMP_PATROL.map(p=>{const record=checks.find(r=>r.id===p.id),route=night!==null&&!complete&&!record&&w.player?mapLegalRadiusRoute(w.player,p,1):null;return {...p,record,route,ready:route?.length===0}})};
+}
 function bridgeWalkLane(p){return p&&Number.isInteger(p.x)&&[20,21,22,23].includes(p.y)?MAP_CONFIG.bridges.findIndex(x=>p.x>=x&&p.x<x+3):-1}
 function bridgeWalkOpen(w){return Number.isSafeInteger(w?.player?.bridgeWalkOpenedAt)&&w.player.bridgeWalkOpenedAt>=0&&w.player.bridgeWalkOpenedAt<=w.minute}
 function bridgeWalkHistory(w){
