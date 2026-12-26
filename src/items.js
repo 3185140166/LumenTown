@@ -47,6 +47,16 @@ function cropView(w,plot="first"){
  return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/(watered?spec.growMinutes-30:spec.growMinutes)*100))),readyAt:planted.readyAt,watered,canWater};
 }
 
+// First verified, watered harvest of each species, retained in the personal save.
+const FARM_STUDY_REQUIRED=Object.freeze(["sunroot","starberry"]);
+function farmStudyView(w){
+ const p=w.player||{},records=Object.keys(CROPS).flatMap(id=>{const r=p.farmStudy?.[id];return r?.itemId===id&&Object.hasOwn(FARM_PLOTS,r.plotId)&&Number.isSafeInteger(r.harvestEventId)&&Number.isSafeInteger(r.plantEventId)&&Number.isSafeInteger(r.waterEventId)&&r.plantEventId<r.waterEventId&&r.waterEventId<r.harvestEventId&&Number.isSafeInteger(r.plantedAt)&&Number.isSafeInteger(r.wateredAt)&&Number.isSafeInteger(r.harvestedAt)&&r.plantedAt<=r.wateredAt&&r.wateredAt<r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt>=r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt<=w.minute?[r]:[]});
+ const count=FARM_STUDY_REQUIRED.filter(id=>records.some(r=>r.itemId===id)).length,qing=w.npcs?.find(n=>n.id==="qing"),certificate=p.farmStudyCertificate;
+ const done=count===2&&Number.isSafeInteger(certificate?.eventId)&&certificate.eventId>0&&certificate.at<=w.minute&&FARM_STUDY_REQUIRED.every(id=>certificate.evidenceIds?.includes(records.find(r=>r.itemId===id).harvestEventId));
+ const path=qing&&mapPassable(p.x,p.y)?mapLegalRadiusRoute(p,qing,3):null;
+ return {records,count,done,certificate:done?certificate:null,path,canReview:!done&&count===2&&path?.length===0};
+}
+
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.
 const RECIPES=Object.freeze({
  starberryTart:Object.freeze({name:"星莓挞",place:"bakery",station:"面包房",label:"烘焙制作",verb:"烘焙",story:"收获星莓，再购买蜜果面包，制作成更特别的礼物。制作仅消耗原料，不另收星币。",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1}),
@@ -1072,6 +1082,9 @@ function chronicleSite(w,eventId){
 }
 function isChronicleQuery(q){return /月影镇志|小镇镇志|图书馆.{0,8}镇志|镇志/.test(q)}
 function chronicleContext(w,n,q){
+ if(n.id==="qing"&&/农事实习|农事手册|农事证书/.test(q)){
+  const v=farmStudyView(w);return {kind:"privateFarmStudy",count:v.count,certificate:v.certificate,records:v.records,note:"私人手册仅以服务端真实播种、浇水、收获证据为准。证书只有当面核验后才签发；未签发不声称已领取。不是青禾亲眼观察种植过程。"};
+ }
  if(n.id!=="bai"||!isChronicleQuery(q))return undefined;
  return {kind:"worldArchive",deliveries:cafeChronicleHistory(w).map(r=>({loadedAt:r.loadedAt,loadEventId:r.loadEventId,arrivedAt:r.arrivedAt,arrivalEventId:r.arrivalEventId,...(r.sale?{sale:{at:r.sale.at,eventId:r.sale.eventId,buyer:CHRONICLE_RESIDENTS[r.sale.buyerId]||"一位居民",price:r.sale.price,satietyGained:r.sale.satietyGained}}:{})})),chapters:chronicleChapters(w).filter(c=>c.status==="published").map(c=>({title:c.title,observations:c.observations.map(r=>({observer:r.observerName,phase:r.phase,at:r.at,eventId:r.eventId}))})),note:"公开档案来源于署名居民实际见闻；不是白曦的亲历或与观察者直接交流；面包纪事仅为实际装载、送达及已证实交易，不把计划或未证实出售说成完成。"};
 }

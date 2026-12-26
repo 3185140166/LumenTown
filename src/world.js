@@ -233,6 +233,16 @@ function farmAction(w,data){
  const p=w.player,bag=p.inventory||{},op=data.operation,plotId=data.plot===undefined?"first":data.plot;
  if(typeof plotId!=="string"||!Object.hasOwn(FARM_PLOTS,plotId))throw Error("田地无效。");
  const plot=FARM_PLOTS[plotId],crop=cropView(w,plotId),label=plotId==="second"?"第二块田：":"";
+ if(op==="studyReview"){
+  const v=farmStudyView(w),n=w.npcs.find(a=>a.id==="qing");
+  if(v.done)throw Error("农事实习证书已经领取。");
+  if(v.count!==2)throw Error("先完成日光萝卜与星莓的真实播种、浇水、收获。");
+  if(!n||!v.canReview)throw Error("请沿可通行路线走到青禾3格内。");
+  const evidenceIds=FARM_STUDY_REQUIRED.map(id=>v.records.find(r=>r.itemId===id).harvestEventId);
+  const e=event(w,"farm","青禾核对了你亲手浇水并收获的日光萝卜与星莓，签发星灯农事实习证书。");
+  Object.assign(e,{eventType:"farmStudyCertified",npcId:"qing",evidenceIds});
+  p.farmStudyCertificate={eventId:e.id,at:w.minute,evidenceIds};remember(n,e);return e.text;
+ }
  if(op==="expand"){
   if(plotId!=="second"||data.quantity!==undefined&&data.quantity!==1)throw Error("开垦目标或数量无效。");
   if(farmPlotUnlocked(w,plotId))throw Error("第二块田已开垦。");
@@ -252,22 +262,29 @@ function farmAction(w,data){
   if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
   if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");
   p.coins-=spec.seedCost;p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
-  return receipt(label+"播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
+  const e=event(w,"farm",label+"播种"+item.name+"，花费 "+spec.seedCost+" 星币，"+spec.growMinutes+" 游戏分钟后成熟。");
+  Object.assign(e,{eventType:"farmPlanted",plotId,itemId:id});p[plot.key].plantEventId=e.id;return e.text;
  }
  if(op==="water"){
   if((mapRoute(p,plot)?.length??Infinity)>3)throw Error("请沿可通行路线走到田地3格内。");
   if(crop.kind!==id||!crop.canWater)throw Error("需要仍有超过30分钟生长时间且尚未浇水的实际作物。");
   const planted=p[plot.key];p[plot.key]={...planted,wateredAt:w.minute,readyAt:planted.readyAt-30};
   const e=event(w,"farm",label+"为"+item.name+"浇水，提前30游戏分钟成熟。");
-  Object.assign(e,{eventType:"farmWatered",plotId,itemId:id,readyAt:p[plot.key].readyAt});return e.text;
+  Object.assign(e,{eventType:"farmWatered",plotId,itemId:id,readyAt:p[plot.key].readyAt});p[plot.key].waterEventId=e.id;return e.text;
  }
  if(op==="harvest"){
   if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage==="empty")throw Error("田地没有待收获作物。");
   if(crop.kind!==id)throw Error("实际种植的作物不同。");
   if(crop.stage!=="ready")throw Error(item.name+"尚未成熟。");
   const count=bag[id]||0;if(count+spec.yield>item.max)throw Error("背包"+item.name+"容量不足，请先出售。");
-  recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p[plot.key];
-  return receipt(label+"收获"+item.name+" ×"+spec.yield+"，已放入背包。");
+  const planted=p[plot.key];recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p[plot.key];
+  const e=event(w,"farm",label+"收获"+item.name+" ×"+spec.yield+"，已放入背包。");
+  Object.assign(e,{eventType:"farmHarvested",plotId,itemId:id,quantity:spec.yield});
+  if(crop.watered&&Number.isSafeInteger(planted.plantEventId)&&Number.isSafeInteger(planted.waterEventId)&&planted.plantEventId<planted.waterEventId&&planted.waterEventId<e.id&&!farmStudyView(w).records.some(r=>r.itemId===id)){
+   p.farmStudy={...p.farmStudy,[id]:{itemId:id,plotId,plantedAt:planted.plantedAt,wateredAt:planted.wateredAt,harvestedAt:w.minute,plantEventId:planted.plantEventId,waterEventId:planted.waterEventId,harvestEventId:e.id}};
+   e.evidenceIds=[planted.plantEventId,planted.waterEventId];return e.text+" 农事实习手册已收录。";
+  }
+  return e.text;
  }
  if(op==="sell"){
   at(PLACES[FARM.market],"晨曦集市");const count=bag[id]||0;
@@ -2853,6 +2870,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/农事实习|农事手册|农事证书/.test(q)){
+  if(n.id!=="qing")return {reply:"农事实习手册由果园的青禾核验，请找她查看你的私人记录。",evidenceIds:[]};
+  const v=farmStudyView(w);return v.done?{reply:"我已核对你亲手浇水收获的日光萝卜和星莓，签发了星灯农事实习证书。恭喜你！",evidenceIds:[v.certificate.eventId,...v.certificate.evidenceIds]}:{reply:"你的农事实习已记录 "+v.count+"/2 种必修作物。亲手播种、浇水、成熟后收获日光萝卜和星莓，再来找我核验。",evidenceIds:v.records.filter(r=>FARM_STUDY_REQUIRED.includes(r.itemId)).map(r=>r.harvestEventId)};
+ }
+
  if(isValleySketchQuery(q)){
   const v=residentValleyVisit(w,n);return v?{reply:clockDisplay(v.at)+"，我亲自走到了晴岚花坡，在那里连续停留半小时采集写生灵感。"+climateAt(v.at).weatherName+"的花坡让我想记录花带与山间光影。",evidenceIds:[v.eventId]}:{reply:"我还没有在晴岚花坡真正停留写生的记录，不会把出游计划当成亲历。",evidenceIds:[]};
  }

@@ -426,3 +426,6 @@
 - **v0.206.0 目的地搜索与路线预览**：参考 [Godot NavigationAgent 路线查询/跟随分离](https://docs.godotengine.org/en/latest/tutorials/navigation/navigation_using_navigationagents.html) 与 [AI Town 的引擎实际路径移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创名称/区域/服务/NPC职业搜索，单源合法距离场、紫色独立预览、明确步行并重新校验、移动居民路线更新和世界隔离。531项测试，原28日两类模拟完全一致、实际69格地标与51格居民路线/清除/换世界验证，API0。下一轮优先不同居民生活和玩家交互。
 
 - **v0.207.0 双人观蝶交汇路线**：依据实际双人位置回归发现交集路径缺口，参考 [Godot NavigationAgent2D](https://docs.godotengine.org/en/4.5/classes/class_navigationagent2d.html) 的真实目标距离与 [Colyseus 权威状态同步](https://docs.colyseus.io/state)，原创两个合法半径交集最短路径、明确移动与独立确认、双方版本及新蝴蝶位置校验。533项测试、实际两模拟旅人1格会合、刷新及原两类28日指标一致，API0。后续优先不同实际生活内容。
+
+
+- **v0.208.0 青禾的农事实习手册**：参考 [godot-farming 的播种浇水收获阶段](https://github.com/dongyu-games/godot-farming) 与 [Bloomrise 的居民引导农事教程](https://github.com/Ellemire/Bloomrise)，原创实际种植链证据、两种必修及选修花卉、合法接近青禾与私人一次性证书。不补写旧历史、不改变作物产量和经济。536项测试、两类28日指标完全一致，实际浏览器完整种植、走近核验、刷新和免费对话验证，API0。下一轮优先不同的居民生活或协作内容。
