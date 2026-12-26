@@ -364,3 +364,5 @@
 - **v0.175.0 多人实时匿名观景会合**：参考 [Colyseus 权威多人游戏](https://github.com/colyseus/colyseus) 和 [AI Town 权威移动输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创计算双方合法距离与景点距离交集的最短路径、等待有效期与现场状态、安全双人位置版本校验，路线只改变点击者位置，仍由两人自主同意，无身份泄露或增加奖励。465项测试、28日NPC统计不变，双模拟身份实际浏览器7格会合→确认→双方刷新与私人隔离，API0次。下一轮优先其他可玩生活或自主居民行为。
 
 - **v0.176.0 绘溪自主写生画册**：参考 [Generative Agents 的感知、检索与执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 和 [NPC Adventures](https://github.com/rikai/NpcAdventures) 的角色特定活动互动，原创真实半小时写生→后续一小时职业完成→永久作品，六幅原创像素画示意、双凭证、独立玩家手册及免费回忆。468项测试、28日原事件指标一致，新增实际写生和作品各1次；自然浏览器草图→画作→实际到访→规则聊天→刷新，API0次。下一轮优先其他职业行为或多人共享生活。
+
+- **v0.177.0 砾石的邻里工具修理**：参考 [Generative Agents 的事件关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [OpenTTD 服务维护条件](https://github.com/OpenTTD/OpenTTD/blob/master/src/train_cmd.cpp)，原创角色职业工具修理→实际自然对话交接→后续完整工作使用，三条有限记录，不影响原行为、经济或玩家存档。471项测试，28日原事件/会话指标一致，三个交接与三个用途记录；真实隔离浏览器完成第一条流程并查阅记录、规则回忆、刷新。API0次。下一轮优先可玩生活或联机协作。

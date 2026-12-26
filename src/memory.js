@@ -278,6 +278,12 @@ function todayRecallContext(w,n,q){
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ if(/工坊修理|修好的工具|修理记录|修理工具/.test(q)){
+  const rows=workshopRepairHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id),candidates=rows.flatMap(r=>{
+   const name=w.npcs.find(x=>x.id===r.npcId)?.name||r.npcId,tool=WORKSHOP_REPAIRS[r.npcId].tool;
+   return [{eventId:r.handoff.eventId,at:r.handoff.at,text:"砾石实际把修好的"+tool+"交给"+name+"（工坊工作 #"+r.work.eventId+"）",type:"workshopRepair"},...(r.use?[{eventId:r.use.eventId,at:r.use.at,text:name+"在实际完成的职业工作中使用了"+tool+"（交接 #"+r.handoff.eventId+"）",type:"workshopRepair"}]:[])];
+  });return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
  const today=todayRecallContext(w,n,q);
  if(today)return {candidates:today.records,relevantMemories:today.records,todayActivity:{day:today.day+1,kind:today.intent,retainedOnly:true}};
  const candidates=retrieve(n,q);return {candidates,relevantMemories:candidates.map(memoryProjection),todayActivity:null,gardenRecall:isGardenSightQuery(q)};

@@ -305,6 +305,31 @@ const HOBBIES=Object.freeze({
  post:{label:"阅读旅行小记",icon:"✉️",places:["cafe","library","garden"],action:"read"}
 });
 // The artist's studies are public NPC memories, not a player's private nature diary.
+// One repaired occupational tool per eligible resident; receipts are public
+// NPC state, independent of player inventories and private conversations.
+const WORKSHOP_REPAIRS=Object.freeze({
+ hui:{tool:"写生画架",icon:"🎨",place:"atelier"},
+ post:{tool:"邮包搭扣",icon:"✉",place:"postal"},
+ mi:{tool:"烘焙托盘",icon:"🍞",place:"bakery"}
+});
+function workshopRepairHistory(w){
+ const rows=[],ids=new Set(),workIds=new Set(),safe=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ for(const r of Array.isArray(w?.workshopRepairs)?w.workshopRepairs:[]){
+  if(!r||!Object.hasOwn(WORKSHOP_REPAIRS,r.npcId)||ids.has(r.npcId)||!safe(r.work?.eventId)||workIds.has(r.work.eventId)||!safe(r.handoff?.eventId)||r.work.eventId>=r.handoff.eventId||
+   !Number.isSafeInteger(r.work.at)||r.work.at<0||!Number.isSafeInteger(r.handoff.openedAt)||!Number.isSafeInteger(r.handoff.at)||r.work.at>r.handoff.openedAt||r.handoff.openedAt>r.handoff.at||r.handoff.at>w.minute||r.handoff.openedAt-r.work.at>3*1440||
+   !["workshop","market","bakery"].includes(r.handoff.placeId))continue;
+  const workEvent=w.events?.find(e=>e.id===r.work.eventId),handEvent=w.events?.find(e=>e.id===r.handoff.eventId);
+  if(workEvent&&(workEvent.eventType!=="professionComplete"||workEvent.npcId!=="shi"||workEvent.placeId!=="workshop"||workEvent.minutes!==60||workEvent.at!==r.work.at))continue;
+  if(handEvent&&(handEvent.kind!=="social"||handEvent.repairExchange?.npcId!==r.npcId||handEvent.repairExchange?.workEventId!==r.work.eventId||handEvent.openedAt!==r.handoff.openedAt||handEvent.at!==r.handoff.at||handEvent.location!==r.handoff.placeId))continue;
+  let use=null;const u=r.use;
+  if(u&&safe(u.eventId)&&u.eventId>r.handoff.eventId&&Number.isSafeInteger(u.at)&&u.at-60>=r.handoff.at&&u.at<=w.minute&&Object.hasOwn(MAP_CONFIG.places,u.placeId)&&(r.npcId==="post"?POSTAL_STATIONS.includes(u.placeId):u.placeId===WORKSHOP_REPAIRS[r.npcId].place)){
+   const e=w.events?.find(x=>x.id===u.eventId);
+   if(!e||e.eventType==="professionComplete"&&e.npcId===r.npcId&&e.at===u.at&&e.placeId===u.placeId&&e.minutes===60&&e.repairedToolUse?.handoffEventId===r.handoff.eventId)use={eventId:u.eventId,at:u.at,placeId:u.placeId};
+  }
+  rows.push({npcId:r.npcId,work:{eventId:r.work.eventId,at:r.work.at},handoff:{eventId:r.handoff.eventId,openedAt:r.handoff.openedAt,at:r.handoff.at,placeId:r.handoff.placeId},use});ids.add(r.npcId);workIds.add(r.work.eventId);
+ }
+ return rows;
+}
 const ARTIST_LANDSCAPES=Object.freeze({
  market:{title:"晨曦集市色彩",sky:"#f2d5b5",land:"#bfa88d",accent:"#dd8e86"},
  meadow:{title:"风过草甸",sky:"#b5d9e5",land:"#89bd78",accent:"#f4dea2"},

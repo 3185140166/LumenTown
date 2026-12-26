@@ -1332,6 +1332,38 @@ function bulletinExchangeCandidate(w,session,a,b){
  const lines=[{id:"post",text:"镇报记下了："+postalBulletinHeadline(w,fact)},{id:listener.id,text:"谢谢小邮告诉我！这是镇报里的消息，我可不能说自己亲眼看过。"}].map(l=>({...l,text:socialLine(l.text)}));
  return {issueEventId:issue.eventId,issueAt:issue.at,factEventId:fact.eventId,factAt:fact.at,listenerId:listener.id,lines};
 }
+function repairExchangeLines(w,npcId,weather){
+ const n=w.npcs.find(n=>n.id===npcId),spec=WORKSHOP_REPAIRS[npcId];if(!n||!spec)return [];
+ return [{id:"shi",text:socialLine((weather==="rain"?"雨天慢些走！":weather==="snow"?"雪天小心！":"")+n.name+"，我在工坊完成了修理工作。这件修好的"+spec.tool+"还给你！")},{id:npcId,text:socialLine("谢谢砾石！我收下"+spec.tool+"，下次实际工作就用它。")}];
+}
+function workshopRepairCandidate(w,session,a,b){
+ if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||!["workshop","market","bakery"].includes(session.location))return null;
+ const n=a.id==="shi"?b:b.id==="shi"?a:null;if(!n||!Object.hasOwn(WORKSHOP_REPAIRS,n.id))return null;
+ const history=workshopRepairHistory(w);if(history.some(r=>r.npcId===n.id))return null;
+ const shi=a.id==="shi"?a:b;
+ const m=shi.memory.slice().reverse().find(m=>{
+  if(m.type!=="profession"||m.placeId!=="workshop"||m.professionDay!==Math.floor(m.at/1440)||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at||!m.sourceSnapshot?.text?.startsWith(shi.name+" 在齿轮工坊完成了连续 1 小时的工坊修理。")||m.at>session.openedAt||session.openedAt-m.at>3*1440||m.eventId<=0||m.eventId>=1000000000||history.some(r=>r.work.eventId===m.eventId))return false;
+  const e=w.events.find(e=>e.id===m.eventId);
+  return !e||e.eventType==="professionComplete"&&e.npcId==="shi"&&e.placeId==="workshop"&&e.minutes===60&&e.at===m.at;
+ });
+ return m?{npcId:n.id,workEventId:m.eventId,workAt:m.at,lines:repairExchangeLines(w,n.id,session.topic.weather)}:null;
+}
+function recordWorkshopRepair(w,session,e){
+ const r=session.repairExchange;if(!r||e.source!=="rule"||!Array.isArray(e.dialogue)||e.dialogue.length<2)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const candidate=workshopRepairCandidate(w,session,a,b);
+ if(!candidate||candidate.npcId!==r.npcId||candidate.workEventId!==r.workEventId||candidate.workAt!==r.workAt||!candidate.lines.every((l,i)=>e.dialogue[i]?.id===l.id&&e.dialogue[i]?.text===l.text&&e.dialogue[i].at===session.openedAt))return;
+ const history=workshopRepairHistory(w);
+ e.repairExchange={npcId:r.npcId,workEventId:r.workEventId,workAt:r.workAt};
+ w.workshopRepairs=[...history,{npcId:r.npcId,work:{eventId:r.workEventId,at:r.workAt},handoff:{eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location},use:null}];
+}
+function recordRepairedToolUse(w,n,e){
+ const history=workshopRepairHistory(w),r=history.find(row=>row.npcId===n.id&&!row.use&&row.handoff.at<e.at);
+ if(!r||e.eventType!=="professionComplete"||e.npcId!==n.id||e.minutes!==60||e.id<=r.handoff.eventId||e.at-60<r.handoff.at)return;
+ if(n.id==="post"&&(!Array.isArray(e.evidenceIds)||e.evidenceIds.length!==2||!e.evidenceIds.every(id=>w.events.some(x=>x.id===id&&x.eventType==="postalStop"&&x.npcId==="post"&&x.at-30>=r.handoff.at))))return;
+ e.repairedToolUse={npcId:n.id,handoffEventId:r.handoff.eventId,workEventId:r.work.eventId};
+ r.use={eventId:e.id,at:e.at,placeId:e.placeId};w.workshopRepairs=history;
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -1439,6 +1471,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
+ recordWorkshopRepair(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -1480,6 +1513,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange){
   const news=bulletinExchangeCandidate(w,session,a,b);
   if(news){session.bulletinExchange=news;session.topic={...session.topic,label:session.topic.label+" · 镇报消息"};lines=news.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange){
+  const repair=workshopRepairCandidate(w,session,a,b);
+  if(repair){session.repairExchange=repair;session.topic={...topic,label:topic.weather?topic.label:topic.label+" · 工坊修理"};lines=repair.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -2062,7 +2099,7 @@ function postalProfessionTick(w,n,wasPlace,previousMinute){
  if(stops.length!==2)return;
  const done=event(w,"profession",n.name+" 完成今日邮路：在"+stops.map(r=>PLACES[r.place].name).join("及")+"各实际工作半小时。");
  Object.assign(done,{eventType:"professionComplete",npcId:n.id,placeId:place,professionDay:route.day,minutes:60,evidenceIds:stops.map(r=>r.eventId),postalStops:stops.map(r=>r.place)});
- Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);remember(n,done);publishPostalBulletin(w,n,done,stops);
+ Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);recordRepairedToolUse(w,n,done);remember(n,done);publishPostalBulletin(w,n,done,stops);
 }
 function artistRestingPlace(w,n){
  const p=PLACES[n?.location];
@@ -2095,7 +2132,7 @@ function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null,protectedWo
  if(minutes===PROFESSION_MINUTES){
   const e=event(w,"profession",n.name+" 在"+PLACES[spec.place].name+"完成了连续 1 小时的"+spec.label+"。");
   Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes,...(protectedWork?{completionOrigin:"modelWorkContinuity"}:{})});
-  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);remember(n,e);artistPaint(w,n,e);
+  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);recordRepairedToolUse(w,n,e);remember(n,e);artistPaint(w,n,e);
  }
 }
 // Seal one day only at the actual midnight boundary. The selected facts are
@@ -2541,6 +2578,12 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/工坊修理|修好的工具|修理记录|修理工具/.test(q)){
+  const rows=workshopRepairHistory(w).filter(r=>n.id==="shi"||r.npcId===n.id);
+  if(!rows.length)return {reply:"我还没有实际工坊修理交接的记录。砾石会在工作后与邻居真正见面时归还工具。",evidenceIds:[]};
+  return {reply:rows.map(r=>clockDisplay(r.handoff.at)+"，"+(n.id==="shi"?"我把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了"+w.npcs.find(x=>x.id===r.npcId)?.name:"砾石把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了我")+"。"+(r.use?clockDisplay(r.use.at)+"，"+(n.id==="shi"?"对方":"我")+"已在实际职业工作中使用。":"尚未记录交接后的职业工作。")).join(" "),evidenceIds:rows.flatMap(r=>[r.handoff.eventId,...(r.use?[r.use.eventId]:[])])};
+ }
+
  if(/写生画册|写生草图|画室作品|风景画册|绘溪的画/.test(q)){
   if(n.id!=="hui")return {reply:"绘溪会在实地写生后到彩云画室创作，可以去看看她的画册。",evidenceIds:[]};
   const rows=artistGallery(w,n),done=rows.filter(r=>r.painting),pending=rows.filter(r=>!r.painting);
