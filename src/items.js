@@ -162,6 +162,24 @@ function fishAvailableAt(id,minute,spot=FISH_SPECIES[id]?.spot){
  if(condition==="tide"||condition==="tideNight")return !coastTide(minute).low&&(condition!=="tideNight"||c.night);
  return condition==="all"||condition==="rain"&&c.weather==="rain"||condition==="night"&&c.night||condition==="summerGlow"&&c.season==="summer"&&["clear","cloud"].includes(c.weather)&&minute%1440>=1140&&minute%1440<1320;
 }
+// Weather is constant per day and all existing fishing rules can only change
+// at these calendar/tide boundaries. Merge adjacent open ranges across midnight.
+function fishWindowForecast(id,spot,minute){
+ const spec=fishSpotSpec(id,spot);
+ if(!spec||!Number.isSafeInteger(minute)||minute<0||minute>Number.MAX_SAFE_INTEGER-32*1440)return null;
+ if(spec.window==="all")return {always:true,current:null,next:null};
+ const day=Math.floor(minute/1440),ranges=[],lastDay=day+30;
+ let from=null;
+ for(let d=Math.max(0,day-2);d<=lastDay;d++){
+  for(const time of [0,360,600,900,1140,1320]){
+   const at=d*1440+time,on=fishAvailableAt(id,at,spot);
+   if(on&&from===null)from=at;
+   else if(!on&&from!==null){ranges.push({from,to:at});from=null}
+  }
+ }
+ const current=ranges.find(r=>r.from<=minute&&minute<r.to)||null,next=ranges.find(r=>r.from>minute)||null;
+ return {always:false,current,next};
+}
 // One actual starberry shortens a long wait by one engine step. It does not
 // alter fish species, weather or price; ordinary 30-minute lines need no bait.
 function fishWaitMinutes(id,bait){

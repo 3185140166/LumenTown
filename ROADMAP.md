@@ -388,3 +388,5 @@
 - **v0.187.0 星旅纪念架**：参考 [Luanti Awards 玩家实际成就](https://github.com/asuna-mt/awards) 与 [MultiCraft Itemframes 装饰展示](https://github.com/MultiCraft/Itemframes)，原创真成就凭证→采集/工坊制作→个人小屋三格选择与像素视觉，无重复领奖，锁定未获得成就、实际位置、旧存档、私人隔离。492项测试，28日原事件指标完全一致，实际浏览器采集制作陈列及刷新，API0次。下一轮优先不同的居民生活、多人互动或新的探索玩法。
 
 - **v0.188.0 居民自主观画**：实地休闲完整半小时，实际展画证据、每居民每画一次、访客名册与真实记忆问答；维持原日程和独立私人纪念。参考 [AI Town 的 Agent 活动与会话分离](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts)，不复制素材。
+
+- **v0.189.0 特殊鱼出没时刻表**：参考 [Minetest Fishing](https://github.com/MinetestForFun/fishing) 的差异鱼种与钓鱼规则，原创按现有小镇固定天气、季节及潮汐边界合并连续开放区间，显示游戏时间剩余与下一窗口，不改真实抛竿权限及鱼获。496项测试、实际浏览器跨午夜雨天抛竿收竿及刷新。下一轮优先实质多人或居民生活。
