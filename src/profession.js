@@ -594,6 +594,18 @@ function hobbyCompanionView(w,n,source=w){
  return {...topic,record,active,near,ready:!!active&&near&&!record};
 }
 
+// The map signal is only a projection of the current real leisure trip.
+// In-transit intent is distinct from an actual arrival and never allows chat.
+function hobbySignalView(w,source=w){
+ const t=source?.hobbyTrip,n=w?.npcs?.find(a=>a.id===t?.id),h=hobbySpec(n);
+ if(!t||!n||!h?.places.includes(t.place)||!Number.isSafeInteger(t.eventId)||t.eventId<=0)return null;
+ const base={npc:n.id,name:n.name,place:t.place,label:h.label,icon:h.icon,intentId:t.eventId};
+ if(t.phase==="walking"&&n.destination===t.place&&!hobbyBlocked(source,n)&&source.events?.some(e=>e.id===t.eventId&&e.eventType==="hobbyIntent"&&e.npcId===n.id&&e.placeId===t.place))
+  return {...base,state:"walking",arrivalId:null,ready:false};
+ const v=hobbyCompanionView(w,n,source);if(!v?.active)return null;
+ const path=mapLegalRadiusRoute(w.player,n,3);
+ return {...base,state:"arrived",arrivalId:v.active.arrivalId,question:v.question,recorded:!!v.record,near:v.near,ready:v.ready,path,steps:path?.length??null};
+}
 // A brief focus window protects the final actual 30-minute block of a
 // pending career aspiration, not invitations, player chat or ongoing sessions.
 function professionFocusEligible(w,n){

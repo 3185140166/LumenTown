@@ -450,3 +450,6 @@
 
 
 - **v0.215.0 星羽雀四景旅行册**：参考 [Petz 自主跟随与停留](https://github.com/toddllm/petz) 的伙伴状态与本项目合法路径，引入原创四处景点、实际带伴到达、明确登记与永久私人记忆；不增加资源、照料要求或真实模型调用。下一轮优先不同居民的实际生活或多人合作。
+
+
+- **v0.216.0 居民休闲信号**：参考 [AI Town 的真实路径与活动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Schedule Viewer 的当前居民位置展示](https://github.com/BinaryLip/ScheduleViewer)，原创地图实时休闲信号、在途与已到分离、主动会合及当前抵达证据守卫，不自动延长或消耗模型。下一轮优先不同可玩内容或多人合作。

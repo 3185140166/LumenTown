@@ -821,6 +821,13 @@ function friendshipMomentAction(w,data){
  n.chat.push({at:w.minute,from:"player",text:c.question},{at:w.minute,from:n.id,text:c.reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
  return "完成"+v.title+"，好感 +"+(n.relationships.player-before)+"。";
 }
+function hobbySignalApproach(w,data,source=w){
+ const v=hobbySignalView(w,source);
+ if(!v||v.state!=="arrived"||v.npc!==data.npc||v.arrivalId!==data.arrivalId)throw Error("居民休闲状态已变化，请重新查看当前信号。");
+ if(v.recorded)throw Error("这位居民的爱好交流已纪念。");
+ if(v.path===null)throw Error("暂无合法会合路线。");
+ return v.path.length?movePlayer(w,v.path.at(-1)):[];
+}
 // Conversation only; the resident's public schedule and needs are untouched.
 function hobbyCompanionAction(w,data,source=w){
  const n=w.npcs.find(n=>n.id===data.npc),v=hobbyCompanionView(w,n,source);
