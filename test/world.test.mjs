@@ -5469,3 +5469,21 @@ test("town bulletin rejects malformed or private highlights and isolates each wo
  post.bulletins[0].highlights.shift();await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
  a=await state("owner");const b=await state("guest");assert.deepEqual(postalBulletinHistory(a.world),postalBulletinHistory(b.world));assert.equal(postalBulletinHistory((await call("/api/state","owner")).j.world).length,0);assert.equal(a.model.globalUsed,0);assert.equal(a.world.player.coins,30);
 });
+
+test("leisure visuals require an actual active arrival receipt and settled feet, not an intention, profession or completed trip",()=>{
+ const w=initialWorld(),v=n=>({x:n.x*32+16,y:n.y*32+16,pose:{moving:false}});
+ for(const n of w.npcs){
+  const h=hobbyView(w,n),place=h.places[0],p=PLACES_FOR_TEST(place);
+  Object.assign(n,{x:p.x,y:p.y,location:place,action:h.action,goal:"休闲爱好 · "+h.label});
+  w.hobbyTrip={id:n.id,place,phase:"walking",eventId:100,arrivedEventId:101};
+  assert.notEqual(residentActivityVisual(w,n,v(n))?.kind,"hobby-"+n.id);
+  w.hobbyTrip.phase="staying";assert.notEqual(residentActivityVisual(w,n,v(n))?.kind,"hobby-"+n.id);
+  w.events=[{id:101,eventType:"hobbyArrived",npcId:n.id,placeId:place,evidenceIds:[100]}];
+  const snap=JSON.stringify(w),a=residentActivityVisual(w,n,v(n));
+  assert.deepEqual(a,{kind:"hobby-"+n.id,label:h.label,icon:h.icon,professional:false});assert.equal(JSON.stringify(w),snap);
+  assert.equal(residentActivityVisual(w,n,{...v(n),pose:{moving:true}}),null);
+  w.conversation={participants:[{id:n.id}]};assert.equal(residentActivityVisual(w,n,v(n)),null);delete w.conversation;
+  delete w.hobbyTrip;assert.notEqual(residentActivityVisual(w,n,v(n))?.kind,"hobby-"+n.id);w.events=[];
+ }
+ function PLACES_FOR_TEST(id){return ({pond:{x:12,y:16},garden:{x:18,y:15},market:{x:29,y:8},park:{x:6,y:25},harbor:{x:17,y:25},meadow:{x:43,y:31},cafe:{x:19,y:7}})[id]}
+});

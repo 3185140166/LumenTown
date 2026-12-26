@@ -1087,7 +1087,8 @@ function residentPlanAuditHTML(w,n){
 function residentTodayHTML(w,n){
  const v=residentTodayTimeline(w,n.id,worldMode==="public");if(!v)return "";
  const c=v.current,expanded=todayExpanded.has(worldMode+":"+n.id),visible=v.entries.slice(0,expanded?12:3);
- const status=c.destination?"前往 "+c.destination+" · "+(c.steps===null?"路线暂不可用":c.steps+" 格剩余")+"（尚未抵达）":(actionNames[c.action]||c.action)+" · "+c.place;
+ const leisure=residentActivityVisual(w,n,{x:n.x*32+16,y:n.y*32+16});
+ const status=c.destination?"前往 "+c.destination+" · "+(c.steps===null?"路线暂不可用":c.steps+" 格剩余")+"（尚未抵达）":((leisure?.kind.startsWith("hobby-")?leisure.icon+" "+leisure.label:actionNames[c.action]||c.action))+" · "+c.place;
  return '<section class="diary-card resident-today" aria-label="居民今日实况"><div class="row"><b>🕰 今日实况</b><span class="pill">第 '+(v.day+1)+' 天</span></div><div class="profession-card"><b>'+esc(status)+'</b><small>'+esc(c.context)+(c.origin?' · '+esc(c.origin):'')+' · 坐标 ('+c.x+', '+c.y+')</small><div class="actions"><button data-guide-observe="'+esc(n.id)+'">观察当前行动</button></div></div>'+residentPlanAuditHTML(w,n)+'<h4>已实际发生 · 近期保留 '+v.retained+' 条</h4>'+(visible.length?visible.map(r=>'<div class="diary-fact"><span class="eyebrow">'+esc(dt(r.at))+' · '+esc(r.label)+'</span><p>'+esc(r.detail)+(r.origin?' · '+esc(r.origin):'')+'</p><div class="row"><small>真实事件 #'+r.id+'</small>'+(r.locatable?'<button data-today-locate="'+r.id+'" aria-label="定位今日事件 #'+r.id+'">📍 定位</button>':'')+'</div></div>').join(""):'<small>今日尚无保留的实际活动记录。当前目标不等于完成。</small>')+(v.entries.length>3?'<button data-today-expand="'+esc(n.id)+'" aria-expanded="'+expanded+'">'+(expanded?"收起今日实况":"查看更多今日实况")+'</button>':'')+'<p class="tiny">只取本世界今日仍保留的真实事件，最近12条；不含私人聊天、礼物或未执行计划。午夜后今日列表重新开始，既有生活日记继续保留。靠近后可问「你今天做了什么？」、「今天去了哪些地方？」或「今天和谁聊天了？」。</p></section>';
 }
 function diaryHTML(n){
@@ -1508,6 +1509,39 @@ function drawResidentProp(g,kind,frame){
  g.save();g.translate(0,frame?1:0);
  // Each silhouette is constructed from pixel rectangles, not imported art.
  switch(kind){
+  // Leisure equipment is distinct from paid work. No item or result is
+  // implied; these small silhouettes only appear after real arrival.
+  case "hobby-bai":
+  case "hobby-post": // pocket travel book
+   rect(g,-8,-2,16,9,ink);rect(g,-7,-1,6,7,"#fce6bf");rect(g,1,-1,6,7,"#e5c9a3");
+   rect(g,-1,-2,2,9,"#a75e77");rect(g,-6,1,4,1,wood);rect(g,2,1,4,1,wood);
+   rect(g,frame?2:5,-1,2,5,"#fff6d3");if(kind==="hobby-post")rect(g,3,3,2,2,"#b87453");break;
+  case "hobby-cheng": // botanical field notebook
+   rect(g,-8,-2,14,10,ink);rect(g,-7,-1,12,8,"#f5eac8");rect(g,-4,1,2,5,green);
+   rect(g,-6,1,4,2,"#dc8caf");rect(g,0,2,3,1,wood);rect(g,4,-4+frame,2,10,"#e5ad59");break;
+  case "hobby-lan": // recipe sketch, not a meal or bowl
+   rect(g,-8,-2,15,10,ink);rect(g,-7,-1,13,8,cream);rect(g,-5,0,8,1,"#7b9fb0");
+   rect(g,-4,2,3,2,"#90ba68");rect(g,0,3,3,2,"#db9a62");rect(g,5,-4+frame,2,9,wood);break;
+  case "hobby-mi": // cloth flower-colour swatches
+   rect(g,-8,-1,15,8,ink);rect(g,-7,0,13,6,cream);
+   rect(g,-6,0,3,5,"#c9859d");rect(g,-2,-1+frame,3,6,"#e6b65e");rect(g,2,0,3,5,"#83b9a2");break;
+  case "hobby-shi": // decorative-pattern sketch
+   rect(g,-8,-2,15,9,ink);rect(g,-7,-1,13,7,"#d8c699");rect(g,-5,0,9,1,"#966948");
+   rect(g,-5,2,2,3,"#966948");rect(g,-1,2,2,3,"#966948");rect(g,3,2,2,3,"#966948");
+   rect(g,5,-4+frame,2,8,wood);break;
+  case "hobby-qing": // loupe held over observation notes, no picking
+   rect(g,-8,0,12,7,ink);rect(g,-7,1,10,5,cream);rect(g,-4,2,4,2,green);
+   rect(g,4,-6+frame,6,6,ink);rect(g,5,-5+frame,4,4,"#b9e2de");rect(g,6,0+frame,2,5,wood);break;
+  case "hobby-xi": // water ripple sketch
+   rect(g,-8,-2,16,9,ink);rect(g,-7,-1,14,7,"#b7d6df");
+   rect(g,-5,1,5,1,"#528fbb");rect(g,1,3,5,1,"#528fbb");rect(g,frame?2:0,0,2,2,"#eff7e0");break;
+  case "hobby-ye": // small binoculars, not a work telescope
+   rect(g,-7,-7+frame,6,6,ink);rect(g,1,-7+frame,6,6,ink);rect(g,-1,-5+frame,2,2,metal);
+   rect(g,-6,-6+frame,4,4,"#7ea7bc");rect(g,2,-6+frame,4,4,"#7ea7bc");rect(g,-5,-5+frame,2,2,"#dbeddb");rect(g,3,-5+frame,2,2,"#dbeddb");break;
+  case "hobby-hui": // landscape sketchbook rather than painting palette
+   rect(g,-8,-3,16,10,ink);rect(g,-7,-2,14,8,cream);rect(g,-6,-1,11,3,"#a9cce0");
+   rect(g,-6,2,4,3,"#72a975");rect(g,-2,1,4,4,"#567d65");rect(g,2,3,4,2,"#d2b37d");
+   rect(g,5,-5+frame,2,10,wood);break;
   case "bai": // open book, turning a page
    rect(g,-8,-1,16,8,ink);rect(g,-7,-2,7,7,cream);rect(g,1,-2,7,7,"#e6d49c");
    rect(g,-1,-1,2,6,wood);rect(g,-6,0,4,1,"#9b9477");rect(g,2,1,4,1,"#9b9477");rect(g,frame?3:5,-1,2,5,"#fff5d6");break;

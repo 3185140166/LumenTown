@@ -326,3 +326,5 @@
 - **v0.156.0 多人鱼获互助**：参考 [Colyseus](https://github.com/colyseus/colyseus) 权威同步和共享状态，原创在原有原子物资互助中增加5种鱼获，总16份容量，保持每日跨物资限制、匿名收据和存档隔离，连接料理/水族展柜而不伪造钓鱼证据。430项测试，双模拟身份实际浏览器亲钓→存入→另一旅人领取→捐赠→刷新验证，API0次。
 
 - **v0.157.0 星灯镇报**：参考 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的经历与反思及 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的状态证据，原创小邮实际两站职业完成后发行最近七期、结构化同日三条工作/交易/对话消息，避免私人数据及虚假现场见闻。432项测试、实际浏览器首期自动发行、展开/刷新与居民回忆验收，真实API0次。
+
+- **v0.158.0 居民爱好像素动作**：参考 [AI Town 的活动与移动](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 及 [角色动画定义](https://github.com/a16z-infra/ai-town/blob/main/data/characters.ts)，原创按真实到达凭证和已稳定脚步显示十种业余像素道具，区别职业动作，观察与实况呈现具体爱好。433项测试、28日NPC指标一致；下一轮优先不同的真实居民活动或玩家互动。

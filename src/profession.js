@@ -188,7 +188,15 @@ function residentActivityVisual(w,n,visual,tile=32){
    Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1)return null;
  const spec=professionSpec(n),atJob=n.id==="post"?!!postalStationAt(n):professionAt(n,spec);
  if(atJob)return {kind:Object.hasOwn(PROFESSIONS,n.id)?n.id:"custom",label:spec.label,icon:spec.icon,professional:true};
- const p=MAP_CONFIG.places[n.location];
+ const p=MAP_CONFIG.places[n.location],h=w.hobbyTrip,leisure=hobbySpec(n);
+ // The trip's real arrival receipt is required; an intention or goal alone
+ // cannot show someone enjoying a hobby. In rain, keep outdoor weather gear.
+ if(h?.id===n.id&&h.phase==="staying"&&leisure?.places.includes(h.place)&&
+   h.place===n.location&&p&&n.x===p.x&&n.y===p.y&&n.action===leisure.action&&
+   n.goal==="休闲爱好 · "+leisure.label&&!hobbyBlocked(w,n)&&
+   ["clear","cloud"].includes(climateAt(w.minute).weather)&&
+   w.events?.some(e=>e.id===h.arrivedEventId&&e.eventType==="hobbyArrived"&&e.npcId===n.id&&e.placeId===h.place&&e.evidenceIds?.includes(h.eventId)))
+  return {kind:"hobby-"+n.id,label:leisure.label,icon:leisure.icon,professional:false};
  if(n.action==="read"&&p&&n.x===p.x&&n.y===p.y)return {kind:"bai",label:"安静阅读",icon:"📖",professional:false};
  return null;
 }
