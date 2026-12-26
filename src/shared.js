@@ -156,12 +156,72 @@ async function scenicPairAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("小镇或参与旅人的位置刚刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
+// Private, asynchronous in-game parcels use the existing atomic
+// personal+shared revision transaction. No public event publishes recipients.
+const PARCEL_OPEN_CAP=64,PARCEL_HISTORY_CAP=60;
+function parcelId(id){return typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)}
+function parcelRecords(shared){
+ const out=[],seen=new Set();for(const r of Array.isArray(shared?.parcelRecords)?shared.parcelRecords:[]){
+  if(!r||!parcelId(r.id)||seen.has(r.id)||!parcelId(r.senderId)||!parcelId(r.receiverId)||r.senderId===r.receiverId||!PARCEL_ITEMS.includes(r.item)||!["pending","declined","claimed","recalled"].includes(r.status)||
+   !Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute||typeof r.senderName!=="string"||!r.senderName.trim()||typeof r.receiverName!=="string"||!r.receiverName.trim())continue;
+  if(r.status!=="pending"&&(!Number.isSafeInteger(r.updatedAt)||r.updatedAt<r.at||r.updatedAt>shared.minute))continue;
+  seen.add(r.id);out.push({id:r.id,senderId:r.senderId,receiverId:r.receiverId,senderName:sText(r.senderName,12),receiverName:sText(r.receiverName,12),item:r.item,at:r.at,status:r.status,...(r.status!=="pending"?{updatedAt:r.updatedAt}:{})});
+ }
+ return out;
+}
+function parcelEscrow(r){return r.status==="pending"||r.status==="declined"}
+function parcelView(shared,player){
+ const records=parcelRecords(shared),mine=records.filter(r=>r.senderId===player.publicId||r.receiverId===player.publicId),day=Math.floor(shared.minute/1440);
+ return {day,near:landmarkNear(player,"postoffice"),sentToday:player.lastParcelDay===day,hasEscrow:mine.some(r=>r.senderId===player.publicId&&parcelEscrow(r)),available:records.filter(parcelEscrow).length<PARCEL_OPEN_CAP,
+  incoming:mine.filter(r=>r.receiverId===player.publicId&&r.status==="pending").length,
+  records:mine.slice().sort((a,b)=>Number(parcelEscrow(b))-Number(parcelEscrow(a))||(b.updatedAt??b.at)-(a.updatedAt??a.at)).map(r=>{
+   const outgoing=r.senderId===player.publicId;
+   return {id:r.id,direction:outgoing?"out":"in",other:outgoing?r.receiverName:r.senderName,otherTag:(outgoing?r.receiverId:r.senderId).slice(-4).toUpperCase(),item:r.item,at:r.at,status:r.status,...(r.updatedAt!==undefined?{updatedAt:r.updatedAt}:{})};
+  })};
+}
+function parcelAction(w,data,shared,target=null){
+ if(!shared||shared===w||shared.player||!parcelId(w.player?.publicId))throw Error("旅人包裹仅在共享小镇开放。");
+ if(!landmarkNear(w.player,"postoffice"))throw Error("请先实际走到星光邮局3个可通行格内。");
+ const p=w.player,bag={...p.inventory},rows=parcelRecords(shared),op=data.operation,day=Math.floor(shared.minute/1440);
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("每件包裹只能寄一份物品。");
+ let item,receipt,row;
+ if(op==="send"){
+  if(data.day!==day||p.lastParcelDay===day||rows.some(r=>r.senderId===p.publicId&&parcelEscrow(r)))throw Error("今日已寄出一件包裹，或上一件仍待处理。");
+  if(!PARCEL_ITEMS.includes(data.item)||!target||!parcelId(target.id?.slice(7))||target.id!=="remote-"+target.id.slice(7)||target.id==="remote-"+p.publicId)throw Error("请选择在线的另一位旅人和可寄物品。");
+  if(rows.filter(parcelEscrow).length>=PARCEL_OPEN_CAP||rows.filter(r=>r.receiverId===target.id.slice(7)&&r.status==="pending").length>=3)throw Error("邮局或收件人的待领包裹已满。");
+  item=data.item;if(collectionCount(bag[item])<1)throw Error("背包中没有"+ITEMS[item].name+"。");
+  recordCollection(p);bag[item]--;if(!bag[item])delete bag[item];
+  row={id:crypto.randomUUID(),senderId:p.publicId,receiverId:target.id.slice(7),senderName:p.name,receiverName:target.name,item,at:shared.minute,status:"pending"};
+  rows.push(row);p.lastParcelDay=day;receipt="已寄出 "+ITEMS[item].name+" ×1 给 "+target.name+"。对方尚未签收，可到邮局取回。";
+ }else{
+  row=rows.find(r=>r.id===data.id);
+  if(!row||!parcelEscrow(row))throw Error("包裹不存在或已处理。");
+  item=row.item;
+  if(op==="decline"){
+   if(row.receiverId!==p.publicId||row.status!=="pending")throw Error("只有收件人可以拒收待领包裹。");
+   row.status="declined";receipt="已拒收 "+ITEMS[item].name+"，物品保留在邮局等待寄件人取回。";
+  }else if(op==="claim"||op==="recall"){
+   if(op==="claim"?(row.receiverId!==p.publicId||row.status!=="pending"):row.senderId!==p.publicId)throw Error("只有对应旅人可以签收或取回该包裹。");
+   if(collectionCount(bag[item])>=ITEMS[item].max)throw Error("背包容量不足，请先腾出空间。");
+   recordCollection(p,...(op==="claim"?[item,1]:[]));bag[item]=collectionCount(bag[item])+1;
+   row.status=op==="claim"?"claimed":"recalled";
+   receipt=(op==="claim"?"已签收 "+row.senderName+" 的":"已取回 ")+ITEMS[item].name+" ×1。";
+  }else throw Error("未知包裹操作。");
+  row.updatedAt=shared.minute;
+ }
+ p.inventory=bag;
+ // Never discard escrow while trimming completed receipts.
+ shared.parcelRecords=[...rows.filter(parcelEscrow),...rows.filter(r=>!parcelEscrow(r)).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,PARCEL_HISTORY_CAP)];
+ const own=event(w,"mail",receipt);Object.assign(own,{eventType:"travelerParcelReceipt",operation:op,itemId:item,quantity:1,placeId:"postoffice"});
+ return receipt;
+}
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
  w.communityGarden=communityGardenView(shared,p.player);delete w.communityGardenRecord;delete w.communityGardenHarvests;
  w.coastMosaic=coastMosaicView(shared,p.player);delete w.coastMosaicRecord;
+ w.parcels=parcelView(shared,p.player);delete w.parcelRecords;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
  return w;
@@ -236,7 +296,8 @@ async function savePublicPlayer(db,uid,rev,p,worldRevision){
 async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
- const receipt=body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):aquariumDonate(w,body,row.world);
+ const target=body.type==="travelerParcel"&&body.operation==="send"?(await otherVisitors(db,uid)).find(v=>v.id===body.target):null;
+ const receipt=body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):aquariumDonate(w,body,row.world);
  const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
@@ -259,7 +320,7 @@ async function publicAction(env,uid,body){
   if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   return publicResponse(env,uid,{receipt});
  }
- if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic")return sharePublicSupport(env,uid,body,row,p);
+ if(type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="travelerParcel")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){

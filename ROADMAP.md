@@ -366,3 +366,5 @@
 - **v0.176.0 绘溪自主写生画册**：参考 [Generative Agents 的感知、检索与执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 和 [NPC Adventures](https://github.com/rikai/NpcAdventures) 的角色特定活动互动，原创真实半小时写生→后续一小时职业完成→永久作品，六幅原创像素画示意、双凭证、独立玩家手册及免费回忆。468项测试、28日原事件指标一致，新增实际写生和作品各1次；自然浏览器草图→画作→实际到访→规则聊天→刷新，API0次。下一轮优先其他职业行为或多人共享生活。
 
 - **v0.177.0 砾石的邻里工具修理**：参考 [Generative Agents 的事件关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [OpenTTD 服务维护条件](https://github.com/OpenTTD/OpenTTD/blob/master/src/train_cmd.cpp)，原创角色职业工具修理→实际自然对话交接→后续完整工作使用，三条有限记录，不影响原行为、经济或玩家存档。471项测试，28日原事件/会话指标一致，三个交接与三个用途记录；真实隔离浏览器完成第一条流程并查阅记录、规则回忆、刷新。API0次。下一轮优先可玩生活或联机协作。
+
+- **v0.178.0 星光邮局旅人包裹**：参考 [Luanti Mail](https://github.com/mt-mods/mail) 的独立游戏收件箱与 [Colyseus](https://github.com/colyseus/colyseus) 的服务端权威状态，原创可寄实物池、邮局代保管、明确在线收件人、实地签收/拒收/取回、两方私人投影及D1原子CAS；不新增数据库表、不影响旧存档或API。473项测试，双模拟浏览器真实购买→步行寄送→另一旅人实地领取→刷新、数量守恒及私人隔离。API0次。下一轮优先新探索或多人合作。

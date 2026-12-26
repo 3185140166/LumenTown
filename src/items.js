@@ -211,6 +211,8 @@ function residentAquariumHistory(w,n){
 // Small public exchange basket: only actual held goods, no generated stock or
 // participant IDs. Daily action history lives in the individual player save.
 const BASKET_SEASONAL_INGREDIENTS=Object.freeze(["pineMint","rainMushroom"]);
+// Small collectible gifts; quest-bound goods, currency and furniture are never transferable.
+const PARCEL_ITEMS=Object.freeze(["honeyBread","starberry","sunroot","moonflower","starberryTart","starberryTea","pineMintTea","windflower","silverfish","moonbass","tideShell"]);
 const TRAVELER_BASKET=Object.freeze({x:14,y:10,cap:2,items:Object.freeze(["starberry","sunroot","honeyBread",...BASKET_SEASONAL_INGREDIENTS,...Object.keys(FISH_SPECIES)])});
 function travelerBasketStock(w){
  return Object.fromEntries(TRAVELER_BASKET.items.map(id=>[id,Math.min(TRAVELER_BASKET.cap,collectionCount(w?.travelerBasket?.[id]))]));

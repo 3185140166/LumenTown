@@ -6099,3 +6099,56 @@ test("shared repair receipt persists across both synthetic identities without pl
  assert.deepEqual(workshopRepairHistory(a.world),workshopRepairHistory(b.world));assert.equal(workshopRepairHistory(a.world)[0].use.eventId,34);assert.equal(a.world.player.coins,30);assert.deepEqual(a.world.player.inventory,b.world.player.inventory);assert.equal(a.model.globalUsed,0);
  assert.equal(workshopRepairHistory((await call("/api/state","owner")).j.world).length,0);
 });
+
+test("private traveler parcel uses actual purchased inventory, online recipient, office distance, same revision, and exactly one signature or recall",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
+ const body=(s,type,extra={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("owner"),b=await state("guest"),c=await state("other");
+ a=await act("owner",a,"move",{x:28,y:15});a=await act("owner",a,"economy",{operation:"buy",item:"honeyBread"});
+ const req=s=>body(s,"travelerParcel",{operation:"send",day:0,target:"remote-"+b.world.player.publicId,item:"honeyBread"});
+ assert.equal((await call("/api/action","owner",req(a))).status,400);
+ a=await act("owner",a,"move",{x:43,y:16});
+ assert.equal((await call("/api/action","owner",{...req(a),target:"remote-"+a.world.player.publicId})).status,400);
+ assert.equal((await call("/api/action","owner",{...req(a),item:"fruitBasket"})).status,400);
+ assert.equal((await call("/api/action","owner",{...req(a),quantity:2})).status,400);
+ const sent=await call("/api/action","owner",req(a));assert.equal(sent.status,200,JSON.stringify(sent.j));a=sent.j;
+ const r=a.world.parcels.records[0];assert.equal(r.status,"pending");assert.equal(r.direction,"out");assert.equal(a.world.player.inventory.honeyBread,undefined);assert.equal(a.world.player.coins,27);
+ assert.equal(a.world.parcelRecords,undefined);assert.equal(a.world.parcels.sentToday,true);assert.equal(a.world.parcels.hasEscrow,true);
+ b=await state("guest");c=await state("other");assert.equal(b.world.parcels.incoming,1);assert.equal(b.world.parcels.records[0].id,r.id);assert.equal(b.world.parcels.records[0].direction,"in");assert.equal(b.world.parcels.records[0].senderId,undefined);assert.deepEqual(c.world.parcels.records,[]);assert.equal(c.world.parcelRecords,undefined);assert.ok(!JSON.stringify(c.world).includes(r.id));
+ const request=(s,operation)=>body(s,"travelerParcel",{operation,id:r.id});
+ assert.equal((await call("/api/action","guest",request(b,"claim"))).status,400); // not at office
+ assert.equal((await call("/api/action","owner",request(a,"claim"))).status,400);
+ b=await act("guest",b,"move",{x:43,y:16});c=await act("other",c,"move",{x:43,y:16});
+ assert.equal((await call("/api/action","other",request(c,"claim"))).status,400);
+ assert.equal((await call("/api/action","other",request(c,"recall"))).status,400);
+ const before=a.world.minute;const race=await Promise.all([call("/api/action","owner",request(a,"recall")),call("/api/action","guest",request(b,"claim"))]);assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);
+ a=await state("owner");b=await state("guest");c=await state("other");
+ assert.equal((a.world.player.inventory.honeyBread||0)+(b.world.player.inventory.honeyBread||0),1);
+ const final=a.world.parcels.records[0];assert.ok(["claimed","recalled"].includes(final.status));assert.equal(final.status,b.world.parcels.records[0].status);assert.equal(a.world.parcels.hasEscrow,false);assert.equal(b.world.parcels.incoming,0);assert.deepEqual(c.world.parcels.records,[]);
+ assert.equal(a.world.minute,before);assert.equal(a.world.player.coins,27);assert.equal(b.world.player.coins,30);assert.equal(a.model.globalUsed,0);
+ assert.equal((await call("/api/action","guest",request(b,"claim"))).status,400);
+ const privateState=(await call("/api/state","owner")).j;assert.equal(privateState.world.parcels,undefined);assert.equal(privateState.world.player.inventory.honeyBread,undefined);
+ const shared=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);
+ assert.ok(!shared.events.some(e=>e.eventType==="travelerParcelReceipt"||e.text.includes("寄出")));assert.equal(shared.parcelRecords[0].status,final.status);
+});
+test("declined parcels are safely held until sender recalls, capacity blocks claim, daily limit holds and third parties cannot view records",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j;
+ const body=(s,type,extra={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const act=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,body(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("owner"),b=await state("guest");
+ a=await act("owner",a,"move",{x:28,y:15});for(let i=0;i<2;i++)a=await act("owner",a,"economy",{operation:"buy",item:"honeyBread"});a=await act("owner",a,"move",{x:43,y:16});b=await act("guest",b,"move",{x:43,y:16});
+ const send=s=>body(s,"travelerParcel",{operation:"send",day:Math.floor(s.world.minute/1440),target:"remote-"+b.world.player.publicId,item:"honeyBread"});
+ a=(await call("/api/action","owner",send(a))).j;const id=a.world.parcels.records[0].id;assert.equal(a.world.player.inventory.honeyBread,1);
+ assert.equal((await call("/api/action","owner",send(a))).status,400);
+ b=await state("guest");
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.inventory.honeyBread',20),revision=revision+1 WHERE user_id=?").bind("guest").run();
+ b=await state("guest");assert.equal((await call("/api/action","guest",body(b,"travelerParcel",{operation:"claim",id}))).status,400);
+ b=await act("guest",b,"travelerParcel",{operation:"decline",id});assert.equal(b.world.player.inventory.honeyBread,20);assert.equal(b.world.parcels.records[0].status,"declined");assert.equal(b.world.parcels.incoming,0);
+ a=await state("owner");assert.equal(a.world.parcels.hasEscrow,true);assert.equal(a.world.parcels.records[0].status,"declined");
+ a=await act("owner",a,"travelerParcel",{operation:"recall",id});assert.equal(a.world.player.inventory.honeyBread,2);assert.equal(a.world.parcels.hasEscrow,false);assert.equal(a.world.parcels.records[0].status,"recalled");
+ assert.equal((await call("/api/action","owner",send(a))).status,400);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1440),revision=revision+1 WHERE id=1").bind().run();a=await state("owner");
+ const next=await call("/api/action","owner",send(a));assert.equal(next.status,200);assert.equal(next.j.world.parcels.records[0].status,"pending");assert.equal(next.j.world.player.inventory.honeyBread,1);
+ assert.deepEqual((await state("other")).world.parcels.records,[]);
+});
