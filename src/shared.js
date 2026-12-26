@@ -433,11 +433,38 @@ async function recentPublicEmotes(db,publicId,visitors,now){
  for(const row of rows.results||[]){const e=serverEmote(row);if(allowed.has(e.senderId)&&!seen.has(e.senderId)){seen.add(e.senderId);out.push(e)}if(out.length>=25)break}
  return out;
 }
+// Lightweight anonymous lobby signals. Only a live waiting player at the
+// actual activity location qualifies. No participant id, token or position
+// is ever returned by the presence summary; joining still uses the CAS route.
+function publicCoopSignals(w,visitors,now=Date.now()){
+ if(!Number.isSafeInteger(w?.minute)||w.minute<0||!Array.isArray(visitors))return [];
+ const day=Math.floor(w.minute/1440),out=[],peer=id=>visitors.find(v=>v.id==="remote-"+id),valid=r=>r&&typeof r.token==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now&&r.expiresAt-now<=60000;
+ const scenic=w.scenicPairRecord;
+ if(valid(scenic)&&scenic.day===day&&scenic.placeId===SCENIC_PAIR_PLACES[day%SCENIC_PAIR_PLACES.length]&&!scenic.completedIds&&peer(scenic.waitingId)&&scenicPairNear(peer(scenic.waitingId),scenic.placeId))
+  out.push({kind:"scenic",placeId:scenic.placeId,remainingMs:scenic.expiresAt-now});
+ const butterfly=w.butterflyPairPending,point=butterflyAt(butterfly?.id,w.minute),spec=BUTTERFLY_SPECIES.find(s=>s.id===butterfly?.id);
+ if(valid(butterfly)&&butterfly.day===day&&spec&&point&&!(w.butterflyPairRecords||[]).some(r=>r.day===day&&r.id===butterfly.id)&&butterflyPairNear(peer(butterfly.waitingId),point))
+  out.push({kind:"butterfly",placeId:spec.place,speciesId:spec.id,remainingMs:butterfly.expiresAt-now});
+ const board=travelerBoardRecord(w,now),opponent=peer(board?.starId);
+ if(board?.phase==="waiting"&&valid(board)&&opponent&&landmarkNear(opponent,"plaza"))
+  out.push({kind:"board",placeId:"plaza",remainingMs:board.expiresAt-now});
+ return out.sort((a,b)=>a.remainingMs-b.remainingMs||a.kind.localeCompare(b.kind));
+}
+async function presenceCoopSignals(db,visitors,now){
+ // Project only the small waiting records from the shared JSON, not a full
+ // world read/migration or a second expensive path search on every heartbeat.
+ if(!visitors.length)return [];
+ const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board FROM public_worlds WHERE id=?").bind(1).first();
+ if(!r)return [];
+ const parse=x=>{try{return JSON.parse(x)}catch{return null}};
+ return publicCoopSignals({minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board)},visitors,now);
+}
 async function presence(env,uid){
  const db=env.DB,p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const now=Date.now(),visitors=await otherVisitors(db,uid,now);
  const count=await db.prepare("SELECT COUNT(*) AS n FROM public_players WHERE active_at_ms>=?").bind(now-PRESENCE_TTL_MS).first();
- return {visitors,online:Number(count?.n||0),at:now,emotes:await recentPublicEmotes(db,p.personal.player.publicId,visitors,now)};
+ const [emotes,coopSignals]=await Promise.all([recentPublicEmotes(db,p.personal.player.publicId,visitors,now),presenceCoopSignals(db,visitors,now)]);
+ return {visitors,online:Number(count?.n||0),at:now,emotes,coopSignals};
 }
 async function publicMessages(db){
  const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? AND NOT(kind='wave' AND text IN (?,?,?)) ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000,...EMOTE_MARKERS).all();

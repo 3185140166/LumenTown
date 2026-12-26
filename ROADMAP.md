@@ -477,3 +477,6 @@
 
 
 - **v0.224.0 月影图书馆镇报读书会**：参考 [AI Town 的真实世界状态与互动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [NPC Dialogue Log 的个人对话历史](https://github.com/JoinFreeMe/npc-dialogue-log)，原创两位实际读报者的近距互动、真实报道凭证、永久私人纪念和CAS隔离；修复浏览器与服务端共享地点别名，新增VM回归。后续优先多人活动或不同居民自主生活。
+
+
+- **v0.225.0 多人协作实时召集**：参考 [Colyseus 的权威房间及实时匹配状态](https://github.com/colyseus/colyseus) 和 [KAPLAY 的多人状态同步](https://github.com/kaplayjs/kaplay-site/blob/main/docs/guides/integrations/0_multiplayer_with_colyseus.mdx)，原创在既有位置心跳投影三类有效匿名等待登记、客户端保守倒计时、主动同步打开活动与原服务端确认分离。无需新网络循环、模型请求或额外奖励。下一轮优先不同居民自主生活或其他实质玩法。

@@ -494,3 +494,19 @@ function minimapViewport(camera,worldWidth,worldHeight,width,height,miniWidth,mi
  const right=bound(camera.x+(width-camera.ox)/camera.scale,worldWidth),bottom=bound(camera.y+(height-camera.oy)/camera.scale,worldHeight);
  return {x:left/worldWidth*miniWidth,y:top/worldHeight*miniHeight,w:Math.max(0,right-left)/worldWidth*miniWidth,h:Math.max(0,bottom-top)/worldHeight*miniHeight};
 }
+
+
+// Relative server TTL is anchored to request send time conservatively, so
+// browser clock skew or a stale heartbeat cannot extend a waiting signal.
+function currentCoopSignals(snapshot,now){
+ if(!snapshot||!Number.isFinite(now)||!Number.isFinite(snapshot.receivedAt)||now<snapshot.receivedAt||now-snapshot.receivedAt>5000||!Array.isArray(snapshot.coopSignals))return [];
+ const anchor=Number.isFinite(snapshot.sentAt)?Math.min(snapshot.sentAt,snapshot.receivedAt):snapshot.receivedAt,seen=new Set(),out=[];
+ for(const r of snapshot.coopSignals){
+  if(!r||!["scenic","board","butterfly"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>60000)continue;
+  const spec=r.kind==="butterfly"?BUTTERFLY_SPECIES.find(s=>s.id===r.speciesId&&s.place===r.placeId):null;
+  if(r.kind==="board"&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec)continue;
+  const remainingMs=r.remainingMs-(now-anchor);if(remainingMs<=0)continue;seen.add(r.kind);
+  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
+ }
+ return out.sort((a,b)=>a.remaining-b.remaining||a.kind.localeCompare(b.kind));
+}
