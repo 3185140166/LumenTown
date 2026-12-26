@@ -37,16 +37,42 @@ function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
 function near(w,n){return distance(w.player,n)<=3}
 const passable=mapPassable;
 function pathTo(from,to){return mapRoute(from,to)}
-function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length){delete w.player.restBench;delete w.player.harborWitnessPending;}w.player.x=x;w.player.y=y;return path}
+function bridgeWalkOpenAction(w,data){
+ if(data.operation!=="open"||bridgeWalkOpen(w))throw Error("五桥漫游已经开启或操作无效。");
+ w.player.bridgeWalkOpenedAt=w.minute;delete w.player.bridgeWalkPending;return "五桥漫游已开启。实际从一侧桥岸走到另一侧才收录。";
+}
+function recordBridgeWalk(w,from,path){
+ if(!bridgeWalkOpen(w)||!path?.length)return;
+ let prev=from,pending=bridgeWalkPending(w,from),rows=bridgeWalkHistory(w);
+ if(rows.length===MAP_CONFIG.bridges.length){delete w.player.bridgeWalkPending;return}
+ for(const p of path){
+  const lane=bridgeWalkLane(p),prior=bridgeWalkLane(prev),inSpan=[21,22].includes(p.y),wasSpan=[21,22].includes(prev.y);
+  if(lane>=0&&lane===prior&&inSpan&&!wasSpan&&((prev.y===20&&p.y===21)||(prev.y===23&&p.y===22))){pending={bridge:lane,side:prev.y===20?"north":"south",enteredAt:w.minute,fromX:prev.x,lastX:p.x,lastY:p.y}}
+  else if(pending&&wasSpan&&inSpan&&lane===pending.bridge&&prior===lane){pending.lastX=p.x;pending.lastY=p.y}
+  else if(pending&&wasSpan&&!inSpan&&lane===pending.bridge&&prior===lane&&[20,23].includes(p.y)){
+   const direction=pending.side==="north"?"south":"north",crossed=direction==="south"?p.y===23:p.y===20;
+   if(crossed&&!rows.some(r=>r.bridge===lane)){
+    const e=event(w,"explore","旅人从"+(direction==="south"?"北岸":"南岸")+"实际走过"+BRIDGE_WALK_NAMES[lane]+"，抵达另一岸。");
+    Object.assign(e,{eventType:"bridgeWalkCrossed",bridge:lane,direction,fromX:pending.fromX,toX:p.x});
+    rows.push({bridge:lane,direction,at:w.minute,enteredAt:pending.enteredAt,fromX:pending.fromX,toX:p.x,eventId:e.id});
+   }
+   pending=null;
+  }else pending=null;
+  prev=p;
+ }
+ if(rows.length)w.player.bridgeWalkStamps=rows;
+ if(pending)w.player.bridgeWalkPending=pending;else delete w.player.bridgeWalkPending;
+}
+function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const from={x:w.player.x,y:w.player.y},path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length){delete w.player.restBench;delete w.player.harborWitnessPending;}w.player.x=x;w.player.y=y;recordBridgeWalk(w,from,path);return path}
 // A short keyboard batch is atomic: every cell must be legal and adjacent.
 function movePlayerPath(w,data){
  if(!Array.isArray(data.steps)||data.steps.length<1||data.steps.length>8)throw Error("移动批次无效");
- let pos={x:w.player.x,y:w.player.y};const path=[];
+ const from={x:w.player.x,y:w.player.y};let pos=from;const path=[];
  for(const step of data.steps){
   if(!step||!Number.isInteger(step.x)||!Number.isInteger(step.y)||!passable(step.x,step.y)||distance(pos,step)!==1)throw Error("移动经过了不可通行格");
   pos={x:step.x,y:step.y};path.push(pos);
  }
- delete w.player.restBench;delete w.player.harborWitnessPending;Object.assign(w.player,pos);return path;
+ delete w.player.restBench;delete w.player.harborWitnessPending;Object.assign(w.player,pos);recordBridgeWalk(w,from,path);return path;
 }
 // Only an accepted movement ending near a free resident can trigger this.
 // Strictly personal, with no need/affinity reward or simulation changes.

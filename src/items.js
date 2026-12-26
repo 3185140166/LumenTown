@@ -786,6 +786,34 @@ const DRIFT_BOTTLES=Object.freeze([
  {id:"horizon",title:"海风纸页",place:"observatory",label:"观星台南岸",x:32,y:39,note:"白天望向海的尽头，夜晚抬头看星空。不急着抵达，路上的风也值得记住。"},
  {id:"reeds",title:"芦苇轻语",place:"reedbank",label:"月影芦苇滩东侧",x:46,y:39,note:"退潮后留下浅浅水镜，风轻轻划过芦苇。把这一刻留给下一位路过的旅人。"}
 ].map(Object.freeze));
+// Five bridge lanes, west to east, sharing the authoritative map geometry.
+const BRIDGE_WALK_NAMES=Object.freeze(["银杏桥","晨曦桥","晨风桥","松语桥","溪谷桥"]);
+function bridgeWalkLane(p){return p&&Number.isInteger(p.x)&&[20,21,22,23].includes(p.y)?MAP_CONFIG.bridges.findIndex(x=>p.x>=x&&p.x<x+3):-1}
+function bridgeWalkOpen(w){return Number.isSafeInteger(w?.player?.bridgeWalkOpenedAt)&&w.player.bridgeWalkOpenedAt>=0&&w.player.bridgeWalkOpenedAt<=w.minute}
+function bridgeWalkHistory(w){
+ if(!bridgeWalkOpen(w))return [];
+ const out=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(w.player.bridgeWalkStamps)?w.player.bridgeWalkStamps:[]){
+  const x=MAP_CONFIG.bridges[r?.bridge],north=r?.direction==="south",south=r?.direction==="north";
+  if(!Number.isInteger(r?.bridge)||!Number.isInteger(x)||seen.has(r.bridge)||ids.has(r.eventId)||!north&&!south||!Number.isSafeInteger(r.at)||r.at>w.minute||!Number.isSafeInteger(r.enteredAt)||r.enteredAt<w.player.bridgeWalkOpenedAt||r.enteredAt>r.at||!Number.isSafeInteger(r.eventId)||r.eventId<1||!Number.isInteger(r.fromX)||r.fromX<x||r.fromX>x+2||!Number.isInteger(r.toX)||r.toX<x||r.toX>x+2)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="bridgeWalkCrossed"||e.at!==r.at||e.bridge!==r.bridge||e.direction!==r.direction||e.fromX!==r.fromX||e.toX!==r.toX))continue;
+  out.push({bridge:r.bridge,direction:r.direction,at:r.at,enteredAt:r.enteredAt,fromX:r.fromX,toX:r.toX,eventId:r.eventId});seen.add(r.bridge);ids.add(r.eventId);
+ }
+ return out.slice(0,MAP_CONFIG.bridges.length);
+}
+function bridgeWalkPending(w,from=w?.player){
+ const r=w?.player?.bridgeWalkPending,x=MAP_CONFIG.bridges[r?.bridge];
+ if(!bridgeWalkOpen(w)||!r||!Number.isInteger(x)||!["north","south"].includes(r.side)||!Number.isSafeInteger(r.enteredAt)||r.enteredAt<w.player.bridgeWalkOpenedAt||r.enteredAt>w.minute||!Number.isInteger(r.fromX)||r.fromX<x||r.fromX>x+2||!from||![21,22].includes(from.y)||bridgeWalkLane(from)!==r.bridge||r.lastX!==from.x||r.lastY!==from.y)return null;
+ return {...r};
+}
+function bridgeWalkView(w){
+ const opened=bridgeWalkOpen(w),history=bridgeWalkHistory(w),pending=bridgeWalkPending(w),p=w.player,lane=bridgeWalkLane(p);
+ const side=p.y<=21?"north":"south";
+ return {opened,history,pending,count:history.length,total:MAP_CONFIG.bridges.length,entries:MAP_CONFIG.bridges.map((x,i)=>{
+  const record=history.find(r=>r.bridge===i)||null,actualSide=pending?.bridge===i?pending.side:side,entry={x:x+1,y:actualSide==="north"?20:23},exit={x:x+1,y:actualSide==="north"?23:20},ready=lane===i&&(p.y===entry.y||pending?.bridge===i),route=opened&&!record&&!ready?mapRoute(p,entry):null;
+  return {bridge:i,name:BRIDGE_WALK_NAMES[i],record,entry,exit,side:actualSide,ready,route};
+ })};
+}
 function driftBottleAt(minute){
  if(!Number.isSafeInteger(minute)||minute<0||!coastTide(minute).low)return null;
  const day=Math.floor(minute/1440),s=DRIFT_BOTTLES[day%DRIFT_BOTTLES.length];

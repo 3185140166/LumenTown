@@ -531,3 +531,6 @@
 
 
 - **v0.242.0 月影共读书架**：参考 [Generative Agents 经历的记忆与检索](https://github.com/joonspk-research/generative_agents) 和 [AI Town 真实状态与发动行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创可选开放世界级书架，完成职业后实际空闲阅读、一次/人/日、优先接力另一位的已读册、顺序证据与无虚假同场，原事件计数保持。后续优先真实生活新链路或物理地图互动。
+
+
+- **v0.243.0 五桥漫游**：参考 [boardgame.io 可验证移动与状态机](https://github.com/boardgameio/boardgame.io) 及既有权威网格路径，原创真实跨桥入岸→桥面→对岸的私有单次凭证、分段持久状态及桥岸导航。下一轮优先NPC自治或新资源玩法。
