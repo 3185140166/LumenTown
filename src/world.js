@@ -1576,6 +1576,23 @@ function recordWorkshopRepair(w,session,e){
  e.repairExchange={npcId:r.npcId,workEventId:r.workEventId,workAt:r.workAt};
  w.workshopRepairs=[...history,{npcId:r.npcId,work:{eventId:r.workEventId,at:r.workAt},handoff:{eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location},use:null}];
 }
+function orchardWeatherShareCandidate(w,session,a,b){
+ const q=a.id==="qing"?a:b.id==="qing"?b:null,listener=q===a?b:a;
+ if(!q||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather)return null;
+ const shared=orchardWeatherShares(w),note=orchardWeatherHistory(w).find(r=>r.at<=session.openedAt&&!shared.some(x=>x.noteId===r.eventId));
+ if(!note)return null;
+ const label=ORCHARD_WEATHER.find(s=>s.id===note.weather).name;
+ return {noteId:note.eventId,weather:note.weather,listenerId:listener.id,lines:[{id:"qing",text:socialLine(listener.name+"，我实际在果园记录过"+label+"，想和你分享。")},{id:listener.id,text:socialLine("谢谢青禾！这是你亲身观察的笔记，我只是听你分享。")}]};
+}
+function recordOrchardWeatherShare(w,session,e){
+ const r=session.orchardWeatherShare;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=orchardWeatherShareCandidate(w,session,a,b);
+ if(!actual||actual.noteId!==r.noteId||actual.weather!==r.weather||actual.listenerId!==r.listenerId||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const rows=orchardWeatherShares(w);
+ e.orchardWeatherShare={noteId:r.noteId,weather:r.weather,listenerId:r.listenerId};
+ w.orchardWeatherShares=[...rows,{...e.orchardWeatherShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
+}
 function workshopFollowupOpenAction(w,data,shared=w){
  if(data.operation!=="open")throw Error("未知工具回访操作。");
  if(workshopFollowupOpen(shared))throw Error("工具回访簿已经开放。");
@@ -1730,7 +1747,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -1784,6 +1801,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback){
   const followup=workshopFollowupCandidate(w,session,a,b);
   if(followup){session.repairFollowup=followup;session.topic={...session.topic,label:session.topic.label+" · 工坊工具回访",evidenceIds:[...new Set([followup.useId,followup.handoffId,...session.topic.evidenceIds])].slice(0,3)};lines=followup.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup){
+  const share=orchardWeatherShareCandidate(w,session,a,b);
+  if(share){session.orchardWeatherShare=share;session.topic={...session.topic,label:session.topic.label+" · 果园气象见闻",evidenceIds:[...new Set([share.noteId,...session.topic.evidenceIds])].slice(0,3)};lines=share.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3161,6 +3182,10 @@ function ruleReply(w,n,q){
   if(n.id!=="cheng")return {reply:"橙璃会和旅人整理真实职业见闻，可以去找她。",evidenceIds:[]};
   const v=professionReportView(w);
   return {reply:v.record?"记得！"+clockDisplay(v.record.at)+"，我们在"+PLACES[v.record.placeId].name+"完成了职业访学。"+professionReportReply(v):"先亲自收录三位不同居民的真实职业见闻，再等我空闲时来一起整理吧。",evidenceIds:v.record?[v.record.eventId]:[]};
+ }
+ if(/果园气象分享|听过.*果园气象|果园气象见闻/.test(q)){
+  const rows=orchardWeatherShares(w).filter(r=>n.id==="qing"||r.listenerId===n.id);
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="qing"?"我向"+w.npcs.find(x=>x.id===r.listenerId).name+"分享亲自观察的":"青禾向我分享她亲自观察的")+ORCHARD_WEATHER.find(s=>s.id===r.weather).name+"。"+(n.id==="qing"?"":"这是听闻，不是我亲眼见过。")).join(" "):"目前没有实际果园气象分享会话。",evidenceIds:rows.map(r=>r.eventId)};
  }
  if(/果园气象|果园天气笔记|果园观察牌/.test(q)){
   const rows=n.id==="qing"?orchardWeatherHistory(w):[];

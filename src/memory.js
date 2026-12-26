@@ -335,6 +335,9 @@ function chatMemorySelection(w,n,q){
   return {candidates,relevantMemories:candidates,todayActivity:null};
  }
 
+ if(/果园气象分享|听过.*果园气象|果园气象见闻/.test(q)){
+  const candidates=orchardWeatherShares(w).filter(r=>n.id==="qing"||r.listenerId===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"orchardWeatherShare",text:(n.id==="qing"?"青禾亲自观察后向"+w.npcs.find(x=>x.id===r.listenerId).name+"分享":"青禾向该居民分享，听闻而非亲历")+ORCHARD_WEATHER.find(s=>s.id===r.weather).name+"（实际笔记 #"+r.noteId+"）"}));return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
  if(/果园气象|果园天气笔记|果园观察牌/.test(q)){
   const candidates=n.id==="qing"?orchardWeatherHistory(w).map(r=>({eventId:r.eventId,at:r.at,type:"orchardWeather",text:"青禾在完成真实职业工作 #"+r.workId+" 后于晨露果园实际观察半小时："+ORCHARD_WEATHER.find(s=>s.id===r.weather).note})):[];return {candidates,relevantMemories:candidates,todayActivity:null};
  }

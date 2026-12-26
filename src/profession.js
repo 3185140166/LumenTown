@@ -315,6 +315,19 @@ function orchardWeatherHistory(w){
  }
  return out.sort((a,b)=>a.at-b.at);
 }
+// A neighbor's hearing is not a first-person orchard observation. Retain
+// bounded receipts independently of the rotating public event log.
+function orchardWeatherShares(w){
+ const notes=orchardWeatherHistory(w),seen=new Set(),out=[],id=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000;
+ for(const r of Array.isArray(w.orchardWeatherShares)?w.orchardWeatherShares:[]){
+  const note=notes.find(n=>n.eventId===r.noteId&&n.weather===r.weather),listener=w.npcs?.find(n=>n.id===r.listenerId&&n.id!=="qing");
+  if(!note||!listener||seen.has(r.noteId)||!id(r.eventId)||r.eventId<=r.noteId||!Number.isSafeInteger(r.openedAt)||r.openedAt<note.at||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at>w.minute||r.placeId!==null&&!Object.hasOwn(MAP_CONFIG.places,r.placeId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.openedAt!==r.openedAt||e.location!==r.placeId||e.orchardWeatherShare?.noteId!==r.noteId||e.orchardWeatherShare?.listenerId!==r.listenerId||e.orchardWeatherShare?.weather!==r.weather||e.dialogue?.[0]?.id!=="qing"||e.dialogue?.[1]?.id!==r.listenerId))continue;
+  seen.add(r.noteId);out.push({noteId:r.noteId,weather:r.weather,listenerId:r.listenerId,eventId:r.eventId,openedAt:r.openedAt,at:r.at,placeId:r.placeId});
+ }
+ return out.sort((a,b)=>a.at-b.at).slice(0,4);
+}
 function orchardWeatherAt(w,n){
  if(n?.id!=="qing"||!orchardWeatherOpen(w)||!professionAt(n,professionSpec(n))||n.recovery||w.conversation?.participants?.some(p=>p.id===n.id))return null;
  const c=climateAt(w.minute),v=professionView(w,n);
@@ -326,7 +339,7 @@ function orchardWeatherAt(w,n){
 }
 function orchardWeatherView(w){
  const n=w.npcs?.find(a=>a.id==="qing"),rows=orchardWeatherHistory(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.orchard,3):null;
- return {opened:orchardWeatherOpen(w),rows,count:rows.length,active:orchardWeatherAt(w,n),path,near:path?.length===0,weather:climateAt(w.minute).weather};
+ return {opened:orchardWeatherOpen(w),rows,shares:orchardWeatherShares(w),count:rows.length,active:orchardWeatherAt(w,n),path,near:path?.length===0,weather:climateAt(w.minute).weather};
 }
 // A personal field journal is a witness of the current authoritative work
 // pose, not an inferred career completion, photograph or NPC memory.

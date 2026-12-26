@@ -501,3 +501,6 @@
 
 
 - **v0.232.0 自选地标印章路线**：参考 [Godot 的合法网格寻路](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml) 及 [Route Explorer 多站路线优化](https://github.com/kimutaiwycliff/isochrone-map)，原创4站以内格子×景点掩码精确搜索，逐站主动盖章，世界分离的浏览会话选择与真实剩余路径。复用星羽雀路线不改原行为。下一轮优先真实居民自主生活或多人活动。
+
+
+- **v0.233.0 青禾果园气象分享**：参考 [Generative Agents 现场感知与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town 真实状态与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创既有实际气象笔记→自然双向会话→有出处的听闻记录，不伪造亲历、无额外路径、报酬与模型调用。后续优先多人可玩活动。
