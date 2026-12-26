@@ -403,6 +403,14 @@ function natureHistory(player){
  }
  return history;
 }
+// A voluntary side trip while a real summer fish line is locked.
+function summerFishingOuting(w){
+ const f=fishingView(w);if(f.item!=="summerGlow")return null;
+ const back=mapLegalRadiusRoute(w.player,FISHING.pond,3),garden=mapLegalRadiusRoute(w.player,MAP_CONFIG.places.garden,3);
+ const collected=natureHistory(w.player).some(r=>r.id===GARDEN_FIREFLY_NOTE.id),available=natureCondition(GARDEN_FIREFLY_NOTE,w.minute);
+ const canVisit=f.stage==="waiting"&&available&&!collected&&garden!==null;
+ return {stage:f.stage,remaining:f.remaining,readyAt:f.readyAt,collected,available,canVisit,garden,back};
+}
 function natureView(w){
  const history=natureHistory(w?.player),seen=new Map(history.map(r=>[r.id,r]));
  return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),coastComplete:NATURE_NOTES.slice(0,8).every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,

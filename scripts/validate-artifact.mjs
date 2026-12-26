@@ -1,3 +1,4 @@
+import { Script } from "node:vm";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -22,4 +23,13 @@ assert.equal(
   `${pathToFileURL(workerPath)} must export default.fetch`,
 );
 
-console.log("Artifact is valid ESM and exports default.fetch");
+// The HTML string contains a classic browser script, which ESM parsing alone
+// cannot validate. Compile it without executing any browser or provider code.
+const declaration = source.split("\n", 2)[1];
+assert.ok(declaration?.startsWith("const HTML=") && declaration.endsWith(";"), "Missing generated HTML");
+const html = JSON.parse(declaration.slice("const HTML=".length, -1));
+const script = html.match(/<script>([\s\S]*?)<\/script>/i);
+assert.ok(script?.[1]?.length, "Missing embedded client script");
+new Script(script[1], { filename: "embedded-client.js" });
+
+console.log("Artifact is valid ESM, exports default.fetch, and embeds valid classic browser JS");

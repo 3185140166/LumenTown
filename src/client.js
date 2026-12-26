@@ -418,6 +418,14 @@ async function goFarm(id){
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}
  const d=path.at(-1);setView("follow");await act("move",{x:d.x,y:d.y});
 }
+function summerFishingOutingHTML(){
+ const v=summerFishingOuting(W);if(!v)return "";
+ const disabled=busy||playerTraveling()||heldKeys.size>0;
+ const go=v.canVisit&&v.garden.length?'<button data-fish-outing="garden" '+(disabled?"disabled":"")+'>前往萤火花园 · '+v.garden.length+' 格</button>':v.canVisit?'<button data-nature-observe="garden-fireflies" '+(disabled?"disabled":"")+'>收录萤火夜舞</button>':"";
+ const back=v.back?.length?'<button data-fish-go="pond" '+(disabled?"disabled":"")+'>返回星海池塘 · '+v.back.length+' 格</button>':"";
+ const status=v.stage==="ready"?"鱼已咬钩，回到原钓点再收竿。":v.collected?"萤火夜舞已收录，可以慢慢走回钓点。":v.canVisit?"现在可以去花园看萤火，回来再收竿。":"当前萤火观察窗口已结束或不可达，保持鱼线即可。";
+ return '<section class="farm-card"><b>✨ 夏夜钓鱼小旅行</b><p>'+status+'</p><p class="tiny">只要在22:00前满足抛竿条件，已经锁定的鱼线在22:00后仍可收竿。走到花园不会取消鱼线；游戏时间可能继续推进，观察受当前时段限制。</p><div class="actions">'+go+back+'</div></section>';
+}
 function fishingHTML(){
  const f=fishingView(W),bag=W.player.inventory||{},walk=playerTraveling(),atMarket=farmNear(sites.market),climate=climateAt(W.minute);
  const disabled=(ok)=>busy||walk||!ok?"disabled":"";
@@ -430,7 +438,7 @@ function fishingHTML(){
   }).join("");
   return '<section class="farm-card fish-card"><div class="farm-header"><div class="fish-art '+(ready?"ready":"")+'" aria-hidden="true">'+(ready?target.icon:active?"🎣":"🌊")+'</div><div><h3 class="farm-title">'+spot.name+'</h3><div class="farm-status">'+state+'</div>'+(active?'<p>已锁定 '+target.icon+' '+target.name+' · '+esc(dt(f.readyAt))+' 后可收竿'+(f.bait?' · 已消耗星莓鱼饵':'')+'</p>':'<p>此处有'+fishOfferView(W,id).length+'种鱼类，抛竿条件如下。</p>')+'</div></div>'+(active?'<div class="farm-progress" role="progressbar" aria-label="咬钩进度" aria-valuenow="'+f.progress+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+f.progress+'%"></i></div>':'')+'<div class="actions"><button data-fish-go="'+id+'" '+disabled(true)+'>前往'+spot.name+'</button>'+(active?'<button class="primary" data-fish-action="reel" data-spot="'+id+'" data-item="'+f.item+'" '+disabled(here&&(f.item!=="summerGlow"||(mapRoute(W.player,spot)?.length??Infinity)<=3)&&!full&&ready)+'>收竿</button><button data-fish-action="cancel" '+disabled(true)+'>取消鱼线</button>':'')+'</div><p>'+(walk?"正在行走，抵达后可操作":here?"已到钓点附近":"到钓点 3 格内可操作")+(full?" · 背包已满，请先出售":"")+'</p>'+(!active?offers:'')+'</section>';
  }).join("");
- return '<div class="row"><h3>休闲钓鱼</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">免费借用鱼竿。'+climate.weatherIcon+' '+climate.weatherName+' · '+(climate.night?"夜晚":"白天")+'。普通鱼全天可钓，特殊鱼按抛竿时的季节、天气和时段判定。鱼线锁定目标，条件变化不影响收竿。鱼线与鱼获只属于自己。较长鱼线可选择消耗 1 颗星莓作鱼饵，提前 30 游戏分钟咬钩（取消不返还）；目前持有 '+ (bag.starberry||0) +' 颗。</p>'+cards+'<section class="farm-card farm-market"><h3 class="farm-title">晨曦集市 · 鱼获收购</h3><div class="actions"><button data-fish-go="market" '+disabled(true)+'>前往晨曦集市</button></div>'+Object.entries(FISH_SPECIES).map(([id])=>{const item=ITEMS[id],count=bag[id]||0;return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+'</b><p>背包 '+count+'/'+item.max+'</p></div><button data-fish-action="sell" data-item="'+id+'" '+disabled(atMarket&&count>0)+' aria-label="出售'+item.name+' ×1">出售 ×1 · +'+item.sellPrice+'</button></div>'}).join("")+'</section><div class="actions"><button data-open-bag>打开背包</button><button data-collection-tab="collection">查看鱼类图鉴</button><button data-collection-tab="aquarium">打开水族展柜</button></div>';
+ return '<div class="row"><h3>休闲钓鱼</h3><span class="pill">'+W.player.coins+' 星币</span></div><p class="tiny">免费借用鱼竿。'+climate.weatherIcon+' '+climate.weatherName+' · '+(climate.night?"夜晚":"白天")+'。普通鱼全天可钓，特殊鱼按抛竿时的季节、天气和时段判定。鱼线锁定目标，条件变化不影响收竿。鱼线与鱼获只属于自己。较长鱼线可选择消耗 1 颗星莓作鱼饵，提前 30 游戏分钟咬钩（取消不返还）；目前持有 '+ (bag.starberry||0) +' 颗。</p>'+summerFishingOutingHTML()+cards+'<section class="farm-card farm-market"><h3 class="farm-title">晨曦集市 · 鱼获收购</h3><div class="actions"><button data-fish-go="market" '+disabled(true)+'>前往晨曦集市</button></div>'+Object.entries(FISH_SPECIES).map(([id])=>{const item=ITEMS[id],count=bag[id]||0;return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+'</b><p>背包 '+count+'/'+item.max+'</p></div><button data-fish-action="sell" data-item="'+id+'" '+disabled(atMarket&&count>0)+' aria-label="出售'+item.name+' ×1">出售 ×1 · +'+item.sellPrice+'</button></div>'}).join("")+'</section><div class="actions"><button data-open-bag>打开背包</button><button data-collection-tab="collection">查看鱼类图鉴</button><button data-collection-tab="aquarium">打开水族展柜</button></div>';
 }
 async function goFishing(id){
  if(!W||busy||playerTraveling())return;const point=id==="market"?sites.market:FISHING[id],path=mapLegalRadiusRoute(W.player,point,3);
@@ -1296,6 +1304,7 @@ document.querySelectorAll("[data-trail-go]").forEach(b=>b.onclick=()=>goTrail(b.
 document.querySelectorAll("[data-trail-install]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const v=trailView(W),slot=v.entries.find(e=>e.id===b.dataset.trailInstall);if(slot?.near&&!slot.record&&v.available)act("trailInstall",{slot:slot.id})});
 document.querySelectorAll("[data-aquarium-donate]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const view=aquariumView(W),entry=view.entries.find(e=>e.id===b.dataset.aquariumDonate);if(view.near&&entry&&!entry.record&&entry.held)act("aquariumDonate",{item:entry.id})});
 document.querySelectorAll("[data-fish-go]").forEach(b=>b.onclick=()=>goFishing(b.dataset.fishGo));
+document.querySelectorAll("[data-fish-outing]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const v=summerFishingOuting(W);if(v?.canVisit&&v.garden.length){const d=v.garden.at(-1);setView("follow");act("move",{x:d.x,y:d.y})}});
 document.querySelectorAll("[data-fish-action]").forEach(b=>b.onclick=()=>act("fish",{operation:b.dataset.fishAction,spot:b.dataset.spot,item:b.dataset.item,...(b.dataset.bait?{bait:b.dataset.bait}:{})}));
 document.querySelectorAll("[data-open-bag]").forEach(b=>b.onclick=()=>setTab("bag"));
 document.querySelectorAll("[data-open-quests]").forEach(b=>b.onclick=()=>setTab("quests"));
