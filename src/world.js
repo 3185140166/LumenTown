@@ -1237,8 +1237,20 @@ function aquariumExchangeCandidate(w,session,a,b){
  }
  return null;
 }
+// A meal recipient can tell a neighbor about a real, anonymous pantry
+// receipt in an already permitted rule conversation. A listener only learns
+// about the shelf; they do not receive a meal or fabricated memory of eating.
+function pantryExchangeCandidate(w,session,a,b){
+ if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
+ const c=[a,b].flatMap(n=>residentPantryMeals(w,n).filter(r=>!r.shared&&r.at<=session.openedAt&&session.openedAt-r.at<=7*1440).map(r=>({n,r}))).sort((x,y)=>y.r.eventId-x.r.eventId)[0];
+ if(!c)return null;
+ const other=c.n===a?b:a,snapshot=c.n.memory.find(m=>m.eventId===c.r.eventId&&pantryMealMemory(m))?.sourceSnapshot;
+ if(!snapshot)return null;
+ return {npcId:c.n.id,otherId:other.id,item:c.r.item,donationId:c.r.donationId,snapshot,lines:[{id:c.n.id,text:"我在咖啡馆爱心餐架吃过"+ITEMS[c.r.item].name+"，谢谢那位好心的旅人！"},{id:other.id,text:"原来爱心餐架真的帮到了你！谢谢你分享这件事。"}]};
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
  if(session.aquariumExchange)return [{id:session.aquariumExchange.npcId,text:"小镇的展柜又有新故事了。希望大家也能去看看。"},{id:session.aquariumExchange.otherId,text:"好呀。我们下次见面再聊。"}];
  // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
  if(!session.meetingOrigin&&!topic.meetingTopic&&!topic.weather&&session.dialogue.every(l=>l.source==="rule")&&(!topic.placeId||topic.placeId===session.location)){
@@ -1318,6 +1330,15 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
+ if(session.pantryExchange&&session.dialogue.length>=2&&origin==="rule"){
+  const {npcId,otherId,item,snapshot,donationId}=session.pantryExchange,n=w.npcs.find(n=>n.id===npcId);
+  const r=n&&residentPantryMeals(w,n).find(r=>!r.shared&&r.item===item&&r.eventId===snapshot.eventId&&r.donationId===donationId);
+  if(r&&session.dialogue[0].id===npcId&&session.dialogue[1].id===otherId){
+   n.pantrySharedEvents=[...residentPantryMeals(w,n).filter(m=>m.shared).map(m=>m.eventId),r.eventId].slice(-5);
+   e.pantryExchange={npcId,otherId,item,mealEventId:snapshot.eventId,donationId};
+   e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
+  }
+ }
  if(session.aspirationExchange&&session.dialogue.length===4){
   const {npcId,snapshot}=session.aspirationExchange,n=w.npcs.find(n=>n.id===npcId);
   if(n&&session.participants.some(p=>p.id===npcId)&&snapshot.eventId<(MEMORY_PERSONAL_EVENT_BASE)&&snapshot.eventId>(n.lastAspirationSharedEventId??0)){
@@ -1358,6 +1379,11 @@ function startConversation(w,pair,lines=null){
   const aquarium=aquariumExchangeCandidate(w,session,a,b);
   if(aquarium){const {lines:spoken,...facts}=aquarium;session.aquariumExchange=facts;
    session.topic={...topic,label:"聊聊水族见闻",evidenceIds:[...new Set([facts.snapshot.eventId,facts.exhibitId,...topic.evidenceIds])].slice(0,3)};lines=spoken;}
+  else{
+   const pantry=pantryExchangeCandidate(w,session,a,b);
+   if(pantry){const {lines:spoken,...facts}=pantry;session.pantryExchange=facts;
+    session.topic={...topic,label:"聊聊爱心餐架",evidenceIds:[...new Set([facts.snapshot.eventId,facts.donationId,...topic.evidenceIds])].slice(0,3)};lines=spoken;}
+  }
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -2373,6 +2399,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/爱心餐架/.test(q)&&/记得|吃过|用餐|取用|收到|餐食/.test(q)){
+  const rows=residentPantryMeals(w,n).slice(0,3);
+  return rows.length?{reply:rows.map(r=>clockDisplay(r.at)+"，我在咖啡馆实际吃了旅人匿名捐赠的"+ITEMS[r.item].name+"，恢复"+r.gain+"饱腹。").join(" "),evidenceIds:rows.map(r=>r.eventId)}:{reply:"我没有亲自在爱心餐架取食的可核实记录。听其他居民讲起餐架，不代表我自己吃过。",evidenceIds:[]};
+ }
+
  if(/萤火(?:夜舞|虫|时光)/.test(q)&&/亲眼|见过|看见|看到|看过|记得/.test(q)){
   const r=residentFireflyHistory(n)[0];return r?{reply:clockDisplay(r.at)+"，我在萤火花园实际停留半小时，亲眼看到了金绿色的萤火夜舞。",evidenceIds:[r.eventId]}:{reply:"我还没有亲眼见到萤火夜舞的记录。春夏晴天或多云的19:00–22:00前，可以到萤火花园看看。",evidenceIds:[]};
  }

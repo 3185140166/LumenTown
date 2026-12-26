@@ -86,6 +86,23 @@ function residentNeedView(n){
 // A real player-owned meal may address actual hunger, at most once per day
 // per resident per world. Player money, resident market stock and wages stay independent.
 const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80});
+// Only an actual anonymous public pantry consumption creates this receipt.
+// Listening to a neighbor or privately gifting food never assigns it.
+function pantryMealMemory(m){
+ const publicId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ return m?.type==="meal"&&publicId(m.eventId)&&Number.isSafeInteger(m.at)&&m.at>=0&&m.placeId==="cafe"&&
+  m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot.at===m.at&&typeof m.sourceSnapshot.text==="string"&&
+  Object.hasOwn(TRAVELER_MEALS,m.pantryItemId)&&publicId(m.pantryDonationId)&&m.pantryDonationId<m.eventId&&
+  m.evidenceIds?.[0]===m.pantryDonationId&&Number.isSafeInteger(m.pantryGain)&&m.pantryGain>0&&m.pantryGain<=TRAVELER_MEALS[m.pantryItemId];
+}
+function residentPantryMeals(w,n){
+ const shared=Array.isArray(n?.pantrySharedEvents)?n.pantrySharedEvents:[],seen=new Set(),out=[];
+ for(const m of (n?.memory||[]).slice().reverse()){
+  if(!pantryMealMemory(m)||m.at>w.minute||seen.has(m.eventId))continue;
+  seen.add(m.eventId);out.push({item:m.pantryItemId,at:m.at,eventId:m.eventId,donationId:m.pantryDonationId,gain:m.pantryGain,shared:shared.includes(m.eventId)});
+ }
+ return out.slice(0,5);
+}
 function travelerMealName(m){return Object.hasOwn(TRAVELER_MEALS,m?.itemId)?ITEMS[m.itemId].name:ITEMS.honeyBread.name}
 function shareMealView(w,n,id="honeyBread"){
  const valid=Object.hasOwn(TRAVELER_MEALS,id),satiety=residentSatiety(n),held=valid&&Number.isSafeInteger(w?.player?.inventory?.[id])?Math.max(0,w.player.inventory[id]):0;

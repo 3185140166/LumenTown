@@ -316,3 +316,5 @@
 - **v0.151.0 蓝团夏夜自主散步**：参考 [Generative Agents 日程与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创真实公共花圃采收或独立个人自然见闻启发每年夏季首日的夜游；实际连续休闲才形成独立见闻，保留原未解锁世界的日程及指标。419项测试及浏览器自然回放、回忆和刷新验证；真实API0次。
 
 - **v0.152.0 雨湾鲜鱼汤**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的鱼获与炖煮食物机制和 [Luanti 炉具](https://github.com/luanti-org/minetest_game/wiki/Furnace)，原创雨纹鲤与雨露菇双生态原料料理，实际附近分享或匿名餐架自主用餐、23项图鉴；保持每日限制、账本、原日程。421项测试，雨天采钓→制作→蓝团自主取食及刷新验收，真实API0次。
+
+- **v0.153.0 爱心餐架暖食记忆**：参考 [AI Town 的会话记忆检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的实际经历和后续交流机制，原创真实匿名用餐证据独立保留、自然会话一次分享、听者与亲历者区分、规则回忆和档案；423项测试与自然回放浏览器真实相遇及刷新，API0次。
