@@ -402,3 +402,5 @@
 - **v0.194.0 可见星灯棋桌与棋友会合**：参考 [boardgame.io 服务端权威棋局同步](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/multiplayer.md)，原创地图实体像素棋盘、清晰实时入口、匿名合法步行会合且需另外同意入座/落子；共享及个人版本守卫，不暴露棋友身份。506项测试、实际双模拟旅人9格会合落子与刷新。下一轮优先原创地图探索或不同居民生活。
 
 - **v0.195.0 地图鱼线提醒与快速回程**：参考 [AI Town 真实位置与交互分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Solarus 地图实体](https://docs.solarus-games.org/tutorials/getting-started/map-editor/)，原创个人真实鱼线的状态、地图可点击标牌与合法返回路线，近距主动收竿、跨世界隔离。508项测试、实际抛竿→离开→咬钩→切换世界→9格返回并收竿刷新，真实API0。下一轮优先不同居民生活或全新可玩探索。
+
+- **v0.196.0 居民棋友单人入口**：参考 [Lichess 的人机游戏与线上大厅分离](https://github.com/lichess-org/lila) 和 [AI Town 真实位置与活动规则](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创真实空闲人员筛选、合法距离排序及接近、明确进入/开局、私人续局独立于公共棋桌。510项测试及实际3格会合、白曦对局与刷新，API0。下一轮优先不同地图探索、NPC生活或玩家实际活动。

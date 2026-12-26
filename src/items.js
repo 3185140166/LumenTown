@@ -1196,9 +1196,12 @@ function starLinkOpponentMove(cells,npcId){
  const corners=[0,2,8,6],offset=Array.from(npcId).reduce((s,c)=>s+c.codePointAt(0),0)%4;
  return [4,...corners.slice(offset),...corners.slice(0,offset),1,3,5,7].find(i=>available.includes(i));
 }
+function starLinkIdle(w,n){
+ return !!(n&&w?.player&&!n.destination&&!n.recovery&&["socialize","wander"].includes(n.action)&&n.energy>=25&&!w.conversation?.participants?.some(p=>p.id===n.id)&&!w.friendMeeting?.ids?.includes(n.id)&&!w.socialInvitation?.ids?.includes(n.id)&&w.hobbyTrip?.id!==n.id&&w.shoppingTrip?.id!==n.id);
+}
 function starLinkAvailability(w,n){
  if(!n||!w?.player)return "尚未选择居民。";
- if(n.destination||n.recovery||!["socialize","wander"].includes(n.action)||n.energy<25||w.conversation?.participants?.some(p=>p.id===n.id)||w.friendMeeting?.ids?.includes(n.id)||w.hobbyTrip?.id===n.id||w.shoppingTrip?.id===n.id)return "居民正在忙碌，等对方实际停下休闲时再玩。";
+ if(!starLinkIdle(w,n))return "居民正在忙碌，等对方实际停下休闲时再玩。";
  const path=mapRoute(w.player,n);return path!==null&&path.length<=3?"":"请沿可通行路线走到居民3格内。";
 }
 function starLinkView(w,selected){
@@ -1210,6 +1213,24 @@ function starLinkView(w,selected){
  return {record,reason:starLinkAvailability(w,opponent),targetId:target?.id||null,targetName:target?.name||null};
 }
 
+
+// Discover actual nearby, unoccupied resident opponents. A private game is
+// never a slot in the shared board or a substitute human traveler.
+function soloStarLinkChoices(w){
+ if(!w?.player||!Array.isArray(w.npcs))return {resume:null,choices:[]};
+ const r=starLinkView(w,null).record;
+ const row=n=>{
+  const idle=starLinkIdle(w,n),path=idle?mapLegalRadiusRoute(w.player,n,3):null;
+  return {id:n.id,name:n.name,idle,steps:path?.length??null,point:path?.at(-1)??null,ready:idle&&path?.length===0};
+ };
+ if(r?.status==="playing"){
+  const n=w.npcs.find(n=>n.id===r.npcId);
+  return {resume:{...row(n),gameId:r.id,ply:r.moves.length,reason:starLinkAvailability(w,n)},choices:[]};
+ }
+ const choices=w.npcs.filter(n=>starLinkIdle(w,n)).map(row).filter(v=>v.steps!==null&&v.steps<=12)
+  .sort((a,b)=>a.steps-b.steps||a.id.localeCompare(b.id)).slice(0,3);
+ return {resume:null,choices};
+}
 
 // Private walk-up greetings record only real encounters, never a shared chat.
 const TRAVELER_GREETING_LINES=Object.freeze({
