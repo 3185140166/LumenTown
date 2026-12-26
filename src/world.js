@@ -702,6 +702,16 @@ function butterflyAction(w,data){
  w.player.butterflyNotes=[...v.history,{id:s.id,at:w.minute,eventId:e.id,x:s.point.x,y:s.point.y,playerX:w.player.x,playerY:w.player.y}];
  return "已记录「"+s.title+"」！"+w.player.butterflyNotes.length+"/"+v.total+(w.player.butterflyNotes.length===v.total?" · 溪谷蝶谱完成":"");
 }
+function driftBottleAction(w,data){
+ const v=driftBottleView(w),p=v.point;
+ if(!p||data.minute!==w.minute||data.id!==p.id||data.x!==p.x||data.y!==p.y)throw Error("潮汐或漂流瓶位置已变化，请同步后重试。");
+ if(v.record)throw Error("这封漂流札记已经收录。");
+ if(!v.near)throw Error("请走到漂流瓶当前所在格2个合法通行格内。");
+ const spec=DRIFT_BOTTLES.find(s=>s.id===p.id),e=event(w,"nature","旅人在退潮时实际于"+spec.label+"拾取漂流札记「"+spec.title+"」。");
+ Object.assign(e,{eventType:"driftBottleFound",bottleId:p.id,placeId:p.place,observedX:p.x,observedY:p.y,playerX:w.player.x,playerY:w.player.y});
+ w.player.driftBottleNotes=[...v.history,{id:p.id,at:w.minute,eventId:e.id,x:p.x,y:p.y,playerX:w.player.x,playerY:w.player.y}];
+ return "已拾取「"+spec.title+"」！"+w.player.driftBottleNotes.length+"/3 私人漂流札记。";
+}
 function natureAction(w,data){
  const v=natureView(w),s=v.entries.find(s=>s.id===data.id);
  if(!s)throw Error("未知自然观察记录。");

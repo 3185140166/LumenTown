@@ -778,6 +778,39 @@ function butterflyView(w){
   return {...s,point,record,route,near:route?.length===0};
  })};
 }
+// Original atmospheric notes, not attributed to actual residents or players.
+// A common game-clock tide determines their safe shore locations; each
+// traveler's journal is independent so pickups never remove another's note.
+const DRIFT_BOTTLES=Object.freeze([
+ {id:"beacon",title:"归航微光",place:"lighthouse",label:"星潮灯塔西岸",x:19,y:39,note:"灯塔的光绕过海面，也照亮归途。愿你走累时，总有一盏灯等你。"},
+ {id:"horizon",title:"海风纸页",place:"observatory",label:"观星台南岸",x:32,y:39,note:"白天望向海的尽头，夜晚抬头看星空。不急着抵达，路上的风也值得记住。"},
+ {id:"reeds",title:"芦苇轻语",place:"reedbank",label:"月影芦苇滩东侧",x:46,y:39,note:"退潮后留下浅浅水镜，风轻轻划过芦苇。把这一刻留给下一位路过的旅人。"}
+].map(Object.freeze));
+function driftBottleAt(minute){
+ if(!Number.isSafeInteger(minute)||minute<0||!coastTide(minute).low)return null;
+ const day=Math.floor(minute/1440),s=DRIFT_BOTTLES[day%DRIFT_BOTTLES.length];
+ return mapPassable(s.x,s.y)?{id:s.id,day,x:s.x,y:s.y,place:s.place}:null;
+}
+function driftBottleHistory(w){
+ const rows=[],seen=new Set(),ids=new Set();
+ for(const r of Array.isArray(w?.player?.driftBottleNotes)?w.player.driftBottleNotes:[]){
+  const p=driftBottleAt(r?.at);
+  if(!p||p.id!==r.id||seen.has(r.id)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.at>w.minute||r.x!==p.x||r.y!==p.y||!mapPassable(r.playerX,r.playerY)||(mapRoute({x:r.playerX,y:r.playerY},p)?.length??Infinity)>2)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="driftBottleFound"||e.bottleId!==r.id||e.at!==r.at||e.placeId!==p.place||e.observedX!==p.x||e.observedY!==p.y||e.playerX!==r.playerX||e.playerY!==r.playerY))continue;
+  rows.push({id:r.id,at:r.at,eventId:r.eventId,x:p.x,y:p.y,playerX:r.playerX,playerY:r.playerY});seen.add(r.id);ids.add(r.eventId);
+ }
+ return rows.sort((a,b)=>a.at-b.at).slice(0,3);
+}
+function driftBottleView(w){
+ const history=driftBottleHistory(w),point=driftBottleAt(w.minute),record=point&&history.find(r=>r.id===point.id),route=point&&!record&&w.player?mapLegalRadiusRoute(w.player,point,2):null;
+ let next=null;const day=Math.floor(w.minute/1440);
+ for(let d=day;d<=day+6;d++){
+  const s=DRIFT_BOTTLES[d%3],from=d*1440+(d%2===0?360:900),to=from+240,at=Math.max(from,w.minute);
+  if(at<to&&!history.some(r=>r.id===s.id)){next={id:s.id,at};break}
+ }
+ return {history,count:history.length,total:3,point,record,route,near:route?.length===0,next};
+}
 function natureHistory(player){
  const rows=Array.isArray(player?.natureNotes)?player.natureNotes:[],seen=new Set(),history=[];
  for(const r of rows){

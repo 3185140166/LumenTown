@@ -510,3 +510,6 @@
 
 
 - **v0.235.0 夜铃四季星谱对读**：参考 [AI Town 权威居民实际活动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Lookup Anything 居民事实状态](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创双份独立本季真实观测凭证、晴夜现场交流、私人纪念与规则/模型上下文证据分离；不增加自动推断或改变NPC日程。下一轮优先地图探索或多人实质活动。
+
+
+- **v0.236.0 潮岸漂流札记**：参考 [Lookup Anything 采集事实与位置](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 和小镇既有权威潮汐，原创三处轮换真实地图拾取、下一次有效时段、私人匿名札记与公开同潮汐独立进度。下一轮优先多人实际活动或居民自主生活。
