@@ -283,6 +283,23 @@ function residentRecentTrail(w,n){
  }
  return {rows,steps:rows.reduce((sum,r)=>sum+r.points.length-1,0),minutes:rows.length*30};
 }
+// Count each actual arrival step in a recent validated NPC trace; the
+// colour represents distinct residents, not simultaneous crowd density.
+function residentFootfall(w,minutes=180){
+ const window=[30,90,180].includes(minutes)?minutes:180,cells=new Map(),movers=new Set(),seen=new Set();
+ let steps=0,observedMinutes=0,observedResidents=0;
+ for(const n of (w?.npcs||[])){
+  if(!n||typeof n.id!=="string"||!n.id||seen.has(n.id))continue;seen.add(n.id);
+  const rows=residentRecentTrail(w,n).rows.slice(-window/30);
+  if(rows.length){observedResidents++;observedMinutes=Math.max(observedMinutes,rows.length*30)}
+  for(const row of rows)for(const p of row.points.slice(1)){
+   const key=p.x+","+p.y,cell=cells.get(key)||{x:p.x,y:p.y,steps:0,residents:new Set()};
+   cell.steps++;cell.residents.add(n.id);cells.set(key,cell);steps++;movers.add(n.id);
+  }
+ }
+ const points=[...cells.values()].map(c=>({x:c.x,y:c.y,steps:c.steps,ids:[...c.residents].sort(),count:c.residents.size})).sort((a,b)=>b.count-a.count||b.steps-a.steps||a.y-b.y||a.x-b.x);
+ return {window,observedMinutes,observedResidents,movers:movers.size,steps,points};
+}
 function professionView(w,n){
  const day=Math.floor(w.minute/1440),spec=professionSpec(n),record=n?.professionDay;
  const valid=record?.day===day&&[0,30,60].includes(record.minutes),complete=!!(valid&&record.minutes===60&&Number.isSafeInteger(record.eventId)&&record.eventId>0&&Number.isSafeInteger(record.completedAt));

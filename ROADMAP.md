@@ -522,3 +522,6 @@
 
 
 - **v0.239.0 广场实体合阵与实时寻伴**：参考 [Colyseus 状态同步](https://github.com/colyseus/colyseus) 和 [NPC Map Locations 地图标记](https://github.com/bouhm/stardew-valley-mods/tree/main/NPCMapLocations)，原创复用在线心跳的匿名灯阵投影、过期降级、九灯台地图交互与位置验证等待提示。下一轮优先独立居民生活或区域探索。
+
+
+- **v0.240.0 居民真实步行热度地图**：参考 [AI Town 引擎位置历史](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Leaflet.heat 点位聚合](https://github.com/Leaflet/Leaflet.heat)，原创仅对现有权威合法足迹的最近30/90/180分钟做按格去重聚合、可视化与热点观察，不引入依赖或新历史存储。下一轮优先独立地图玩法或居民自主行为。

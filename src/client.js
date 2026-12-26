@@ -2329,9 +2329,29 @@ function currentMapNeeds(){
  return needMapFrame;
 }
 function updateNeedMapLegend(){
+ updateFootfallLegend();
  const host=$("needMapLegend");host.hidden=!mapNeedMode||!W;if(host.hidden)return;
  const list=[...currentMapNeeds().values()],food=list.filter(r=>r.food).length,company=list.filter(r=>r.company).length;
  $("needMapCount").textContent="餐食 "+food+" 位 · 陪伴 "+company+" 位";
+}
+let footfallMode=false,footfallWindow=180,footfallWorld=null,footfallCachedWindow=0,footfallCache=null;
+function currentFootfall(){
+ if(footfallWorld!==W||footfallCachedWindow!==footfallWindow){footfallWorld=W;footfallCachedWindow=footfallWindow;footfallCache=residentFootfall(W,footfallWindow)}
+ return footfallCache;
+}
+function updateFootfallLegend(){
+ const host=$("footfallLegend");host.hidden=!footfallMode||!W;if(host.hidden)return;
+ const v=currentFootfall(),text=v.observedMinutes?("实际记录 "+v.observedMinutes+" 分钟 · "+v.movers+" 位行走居民 · "+v.steps+" 步 / "+v.points.length+" 格"):"尚无实际足迹，推进生活后显示（旧档不补记）";
+ if($("footfallCount").textContent!==text)$("footfallCount").textContent=text;
+ const rows=$("footfallHotspots"),html=v.points.slice(0,3).map(p=>'<button data-footfall-x="'+p.x+'" data-footfall-y="'+p.y+'" title="'+esc(p.ids.map(id=>W.npcs.find(n=>n.id===id)?.name||"居民").join("、"))+'">查看热点 ('+p.x+', '+p.y+') · '+p.count+' 位 / '+p.steps+' 步</button>').join("");
+ if(rows.innerHTML!==html){rows.innerHTML=html;rows.querySelectorAll("[data-footfall-x]").forEach(b=>b.onclick=()=>{const x=Number(b.dataset.footfallX),y=Number(b.dataset.footfallY);if(!W||!currentFootfall().points.some(p=>p.x===x&&p.y===y))return;setView("survey",{x:x*T+16,y:y*T+16});revealMapForMove()})}
+}
+$("footfallToggle").onclick=()=>{footfallMode=!footfallMode;$("footfallToggle").setAttribute("aria-pressed",String(footfallMode));$("footfallToggle").textContent=footfallMode?"步行热度 · 开":"步行热度";updateFootfallLegend()};
+$("footfallWindow").onchange=()=>{footfallWindow=Number($("footfallWindow").value);updateFootfallLegend()};
+function drawFootfall(){
+ if(!W||!footfallMode)return;
+ for(const p of currentFootfall().points){const x=p.x*T,y=p.y*T,color=p.count>=3?"#ff7548":p.count===2?"#ffc65b":"#43d6c0";ctx.globalAlpha=p.count>=3?.68:p.count===2?.54:.40;rect(ctx,x+1,y+1,T-2,T-2,color);ctx.globalAlpha=.85;rect(ctx,x+2,y+T-5,T-4,3,color)}
+ ctx.globalAlpha=1;
 }
 $("needMapToggle").onclick=()=>{mapNeedMode=!mapNeedMode;$("needMapToggle").setAttribute("aria-pressed",String(mapNeedMode));$("needMapToggle").textContent=mapNeedMode?"需求图层 · 开":"需求图层";lastLabelLayout=-Infinity;lastMiniDraw=-Infinity;updateNeedMapLegend()};
 
@@ -2933,7 +2953,7 @@ function drawTravelPet(g,x,y,size,pose,now){
  rect(g,6,-3,2,2,"#f5cf64");rect(g,-3,flap?-6:-1,4,3,"#4b8eb6");rect(g,-5,4,2,2,"#c2e9ea");rect(g,-2,-6,2,2,"#e6f1bb");g.restore();
 }
 let lastFrame=performance.now();
-function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
+function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawFootfall();
 if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();if(tab==="fish")updateFishingPeerLabels()}
