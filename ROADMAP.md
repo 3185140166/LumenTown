@@ -330,3 +330,5 @@
 - **v0.158.0 居民爱好像素动作**：参考 [AI Town 的活动与移动](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts) 及 [角色动画定义](https://github.com/a16z-infra/ai-town/blob/main/data/characters.ts)，原创按真实到达凭证和已稳定脚步显示十种业余像素道具，区别职业动作，观察与实况呈现具体爱好。433项测试、28日NPC指标一致；下一轮优先不同的真实居民活动或玩家互动。
 
 - **v0.159.0 镇报跨日见闻**：参考 [AI Town 权威世界历史](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 时间戳记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创上一期的发行截止凭证、跨午夜真实公开事实的单条补录及实际日期，保留其余当天两条和原7期历史。434项测试，28日NPC指标不变，实际浏览器自然发行和刷新，API0次。下一轮优先其他居民行为或互动。
+
+- **v0.160.0 居民爱好交流**：参考 [AI Town 的共享权威交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [StardewValleyAIDialogueMod](https://github.com/phenyisole/StardewValleyAIDialogueMod) 的角色当前活动、友谊和接近交流理念，原创按真实爱好到访、近距个性化话题、一人一居民一次、私人证据记忆与共享状态版本检查，普通休闲/职业不被强制打断。436项测试、28日NPC统计一致及实际浏览器对话与刷新通过，API0次。下一轮优先不同类型的探索或合作。

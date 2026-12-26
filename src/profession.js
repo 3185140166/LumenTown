@@ -267,6 +267,35 @@ function hobbyView(w,n){
  return {...spec,active:t&&spec.places.includes(t.place)?{place:t.place,phase:t.phase,eventId:t.eventId}:null,last:done};
 }
 
+// A short private conversation can happen during real leisure; unlike a
+// hobby completion it does not imply the traveler stayed for the next tick.
+const HOBBY_COMPANION=Object.freeze({
+ bai:{question:"你在读什么样的故事？",reply:"我喜欢在书里遇见不熟悉的世界。有时一句简单的话也值得慢慢读。"},
+ cheng:{question:"可以看看你的花草笔记吗？",reply:"当然。先看叶形，再记花色和光线，下次来就知道它有没有变化。"},
+ lan:{question:"水边给了你什么食谱灵感？",reply:"我想起清清爽爽的汤和一点莓果的酸甜。以后可以试试这样搭配。"},
+ mi:{question:"哪种花色最适合点心？",reply:"我喜欢淡黄配浅粉。就像清晨第一缕光落在花瓣上。"},
+ shi:{question:"你在观察怎样的装饰？",reply:"我喜欢看接缝和轮廓。小小的重复花纹也能让一件东西耐看。"},
+ qing:{question:"怎么观察野生花草？",reply:"先不要摘下来，看看它长在哪里，还有附近的阳光和泥土。"},
+ xi:{question:"你会怎样记录水边的景色？",reply:"先看水波的方向，再看岸边的影子。不同时间的水面都不一样。"},
+ ye:{question:"你喜欢观察怎样的云影？",reply:"我喜欢那些缓慢变化的云。观察时不必急着给每片云起名字。"},
+ hui:{question:"你会怎样开始一幅风景速写？",reply:"先抓住大块的光和影，再画几笔最有特点的轮廓，不急着画满整页。"},
+ post:{question:"你最喜欢哪种旅行小记？",reply:"我喜欢写下小小的相遇，比起走了多远，旅途中发现什么更有趣。"}
+});
+function hobbyCompanionRecord(w,n){
+ const h=hobbySpec(n),r=w?.player?.hobbyCompanions?.[n?.id];
+ if(!h||!r||!h.places.includes(r.place)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||
+  !Number.isSafeInteger(r.eventId)||!Number.isSafeInteger(r.arrivalId)||r.arrivalId<1||r.arrivalId>=1000000000||r.eventId<=r.arrivalId||
+  !Number.isSafeInteger(r.gain)||r.gain<0||r.gain>3)return null;
+ return {place:r.place,at:r.at,eventId:r.eventId,arrivalId:r.arrivalId,gain:r.gain};
+}
+function hobbyCompanionView(w,n,source=w){
+ const h=hobbySpec(n),topic=HOBBY_COMPANION[n?.id];if(!h||!topic)return null;
+ const record=hobbyCompanionRecord(w,n),activity=residentActivityVisual(source,n,{x:n.x*32+16,y:n.y*32+16}),trip=source.hobbyTrip;
+ const active=activity?.kind==="hobby-"+n.id&&Number.isSafeInteger(trip?.arrivedEventId)?{place:trip.place,arrivalId:trip.arrivedEventId}:null;
+ const near=!!w.player&&(mapRoute(w.player,n)?.length??Infinity)<=3;
+ return {...topic,record,active,near,ready:!!active&&near&&!record};
+}
+
 // A brief focus window protects the final actual 30-minute block of a
 // pending career aspiration, not invitations, player chat or ongoing sessions.
 function professionFocusEligible(w,n){

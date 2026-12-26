@@ -661,6 +661,22 @@ function friendshipMomentAction(w,data){
  n.chat.push({at:w.minute,from:"player",text:c.question},{at:w.minute,from:n.id,text:c.reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
  return "完成"+v.title+"，好感 +"+(n.relationships.player-before)+"。";
 }
+// Conversation only; the resident's public schedule and needs are untouched.
+function hobbyCompanionAction(w,data,source=w){
+ const n=w.npcs.find(n=>n.id===data.npc),v=hobbyCompanionView(w,n,source);
+ if(!v)throw Error("未知居民爱好交流。");
+ if(v.record)throw Error("已记录这位居民的爱好交流，可在档案重温。");
+ if(!v.active||data.arrivalId!==v.active.arrivalId)throw Error("居民当前没有可交流的真实爱好活动，请等实际抵达。");
+ if(!v.near)throw Error("请沿可通行路线走到居民3格内。");
+ const before=n.relationships.player||0;changeRelationship(n,"player",3);const gain=n.relationships.player-before;
+ const e=event(w,"social",n.name+" 与旅行者在"+PLACES[v.active.place].name+"进行爱好交流："+v.question);
+ Object.assign(e,{eventType:"hobbyCompanion",npcId:n.id,placeId:v.active.place,affinityGained:gain,evidenceIds:[v.active.arrivalId]});
+ const record={place:v.active.place,at:w.minute,eventId:e.id,arrivalId:v.active.arrivalId,gain};
+ w.player.hobbyCompanions={...Object.fromEntries(w.npcs.flatMap(a=>{const r=hobbyCompanionRecord(w,a);return r?[[a.id,r]]:[]})),[n.id]:record};
+ remember(n,e,"我和旅行者在"+PLACES[v.active.place].name+"进行爱好交流，旅行者问："+v.question+"；我回答："+v.reply);
+ n.chat.push({at:w.minute,from:"player",text:v.question},{at:w.minute,from:n.id,text:v.reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+ return n.name+"的爱好交流已纪念，好感 +"+gain+"。";
+}
 // Each validated note is saved only in the authenticated personal state.
 function gatherAction(w,data){
  const p=w.player;
@@ -2425,6 +2441,10 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/爱好交流|一起聊过爱好/.test(q)){
+  const v=hobbyCompanionView(w,n),r=v?.record;
+  return {reply:r?"记得！"+clockDisplay(r.at)+"，我们在"+PLACES[r.place].name+"聊起我的爱好。你问："+v.question+" 我回答："+v.reply:"我们还没有记录过实际爱好交流。等我真正抵达休闲地点后，可以走近我聊聊。",evidenceIds:r?[r.eventId]:[]};
+ }
  if(/星灯镇报|小镇新闻|今日镇报/.test(q)){
   const r=postalBulletinHistory(w)[0];
   if(n.id!=="post")return {reply:"小邮整理并发行星灯镇报，可以去星光邮局阅读。",evidenceIds:[]};
