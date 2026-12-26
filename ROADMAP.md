@@ -453,3 +453,6 @@
 
 
 - **v0.216.0 居民休闲信号**：参考 [AI Town 的真实路径与活动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Schedule Viewer 的当前居民位置展示](https://github.com/BinaryLip/ScheduleViewer)，原创地图实时休闲信号、在途与已到分离、主动会合及当前抵达证据守卫，不自动延长或消耗模型。下一轮优先不同可玩内容或多人合作。
+
+
+- **v0.217.0 多人长椅同坐**：参考 [Luanti Emote 的坐姿动画](https://github.com/minetest-mods/emote) 与 [Colyseus 权威状态同步](https://github.com/colyseus/colyseus)，原创当前公开坐姿布尔值、实际长椅坐标/时间校验、异步位置与动作同步及人数；不公开个人笔记或计时，不增加奖励和API。下一轮优先可玩合作或不同居民生活。

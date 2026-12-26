@@ -506,6 +506,16 @@ function restBenchCurrent(w,history=restBenchHistory(w)){
  const remaining=Math.max(0,r.startedAt+REST_BENCH_MINUTES-w.minute);
  return {...r,remaining,ready:remaining===0};
 }
+// Public presence exposes only the current pose, never the private note.
+function visitorSeatedBench(v){
+ if(v?.seated!==true)return null;
+ return Object.values(REST_BENCHES).find(b=>b.x===v.x&&b.y===v.y)||null;
+}
+function publicBenchPose(p){
+ if(!Number.isSafeInteger(p?.worldMinute)||p.worldMinute<0)return false;
+ const active=restBenchCurrent({player:{x:p.x,y:p.y,restBench:{id:p.benchId,startId:p.benchStartId,startedAt:p.benchStartedAt}},minute:p.worldMinute},[]);
+ return !!active;
+}
 function restBenchView(w){
  const history=restBenchHistory(w),active=restBenchCurrent(w,history);
  return {history,active,count:history.length,total:3,complete:history.length===3,benches:Object.values(REST_BENCHES).map(b=>({...b,near:w?.player?.x===b.x&&w.player.y===b.y,record:history.find(r=>r.id===b.id)||null}))};
