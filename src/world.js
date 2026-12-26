@@ -2064,6 +2064,26 @@ function postalProfessionTick(w,n,wasPlace,previousMinute){
  Object.assign(done,{eventType:"professionComplete",npcId:n.id,placeId:place,professionDay:route.day,minutes:60,evidenceIds:stops.map(r=>r.eventId),postalStops:stops.map(r=>r.place)});
  Object.assign(n.professionDay,{eventId:done.id,completedAt:w.minute});professionIncome(w,n,done);remember(n,done);publishPostalBulletin(w,n,done,stops);
 }
+function artistRestingPlace(w,n){
+ const p=PLACES[n?.location];
+ return n?.id==="hui"&&Object.hasOwn(ARTIST_LANDSCAPES,n.location)&&p&&n.x===p.x&&n.y===p.y&&!n.destination&&!n.recovery&&["wander","read"].includes(n.action)&&!w.conversation?.participants.some(r=>r.id===n.id)?n.location:null;
+}
+function artistStudyTick(w,before,previousMinute){
+ const n=w.npcs.find(n=>n.id==="hui"),place=artistRestingPlace(w,n);
+ if(!place||place!==before||w.minute-previousMinute!==30||!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute)||artistGallery(w,n).some(r=>r.place===place))return;
+ const e=event(w,"hobby",n.name+" 在"+PLACES[place].name+"真正停留半小时，画下写生草图《"+ARTIST_LANDSCAPES[place].title+"》。");
+ Object.assign(e,{eventType:"artistStudy",npcId:n.id,placeId:place,minutes:30});remember(n,e);
+}
+function artistPaint(w,n,work){
+ if(n.id!=="hui"||work.eventType!=="professionComplete"||work.placeId!=="atelier"||work.npcId!==n.id||work.at!==w.minute||work.minutes!==60)return;
+ const row=artistGallery(w,n).filter(r=>!r.painting&&r.study.at<work.at).sort((a,b)=>a.study.at-b.study.at||a.study.eventId-b.study.eventId)[0];
+ if(!row)return;
+ const source=n.memory.find(m=>m.eventId===row.study.eventId&&m.type==="artistStudy");
+ const e=event(w,"hobby",n.name+" 在彩云画室完成一小时创作，将"+PLACES[row.place].name+"实地写生绘成《"+row.title+"》。");
+ Object.assign(e,{eventType:"artistPainting",npcId:n.id,placeId:"atelier",landscapePlace:row.place,evidenceIds:[source.eventId,work.id],evidenceSnapshots:[source.sourceSnapshot,eventSnapshot(work)]});
+ // The memory identifies the subject, while the event's position is the real studio.
+ remember(n,{...e,placeId:row.place});
+}
 function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null,protectedWork=false){
  if(n.id==="post"){postalProfessionTick(w,n,wasPostalPlace,previousMinute);return;}
  const v=professionView(w,n),spec=professionSpec(n);
@@ -2075,7 +2095,7 @@ function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null,protectedWo
  if(minutes===PROFESSION_MINUTES){
   const e=event(w,"profession",n.name+" 在"+PLACES[spec.place].name+"完成了连续 1 小时的"+spec.label+"。");
   Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes,...(protectedWork?{completionOrigin:"modelWorkContinuity"}:{})});
-  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);remember(n,e);
+  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);remember(n,e);artistPaint(w,n,e);
  }
 }
 // Seal one day only at the actual midnight boundary. The selected facts are
@@ -2349,11 +2369,11 @@ function residentGardenHarvestWitness(w){
  const v=communityGardenView(w,null);if(!v.harvestEventId||w.communityGardenRecord?.harvestedAt!==w.minute)return;
  for(const n of w.npcs)if(n.action!=="rest"&&!n.recovery&&gardenSightDistance(n)!==null)recordResidentGardenSight(w,n,"harvested",{x:n.x,y:n.y,step:0},v);
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,festivalBefore=fairResidentBefore(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);hobbyTick(w,hobbyWasAt,previousMinute);artistStudyTick(w,artistBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -2521,6 +2541,12 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/写生画册|写生草图|画室作品|风景画册|绘溪的画/.test(q)){
+  if(n.id!=="hui")return {reply:"绘溪会在实地写生后到彩云画室创作，可以去看看她的画册。",evidenceIds:[]};
+  const rows=artistGallery(w,n),done=rows.filter(r=>r.painting),pending=rows.filter(r=>!r.painting);
+  return {reply:[done.length?"我已经在彩云画室完成："+done.map(r=>"《"+r.title+"》（"+PLACES[r.place].name+"实地写生）").join("、")+"。":"我还没有完成实地写生后的画作。",pending.length?"我还收集了"+pending.map(r=>"《"+r.title+"》的草图").join("、")+"，等待下次完成画室工作。":""].join(""),evidenceIds:[...done.map(r=>r.painting.eventId),...pending.map(r=>r.study.eventId)]};
+ }
+
  if(/潮汐实践课|潮岸学徒/.test(q)){
   if(n.id!=="xi")return {reply:"汐舟在小镇教旅人辨识游戏内的潮汐，可以去找他。",evidenceIds:[]};
   const v=tideLessonView(w);

@@ -217,6 +217,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="hobbyIntent")return make("plans","休闲爱好计划");
  if(type==="hobbyCancelled")return make("plans","爱好取消 · 未完成");
  if(type==="hobbyArrived")return make("activity","爱好实际抵达");
+ if(type==="artistStudy")return make("activity","绘溪实地写生",true);
+ if(type==="artistPainting")return make("activity","画室作品完成",true);
  if(type==="hobbyCompleted")return make("activity","休闲爱好完成",true);
  if(type==="residentCoastVisited")return make("activity","南境实地见闻",true);
  if(type==="residentForestVisited")return make("activity","东境居民见闻",true);
@@ -266,7 +268,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
+const EVENT_ACTUAL_PLACES=new Set(["artistStudy","artistPainting","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  if(e.eventType==="residentGardenSighted"&&e.placeId==="plaza"&&gardenSightDistance({x:e.observedX,y:e.observedY})!==null)return {eventId:e.id,at:e.at,x:e.observedX,y:e.observedY,placeId:"plaza",name:"公共星莓花圃附近",precision:"居民实际观察坐标",step:e.traceStep};
@@ -309,7 +311,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
   if(!e||!Number.isSafeInteger(e.id)||e.id<1||seen.has(e.id)||!Number.isSafeInteger(e.at)||Math.floor(e.at/1440)!==day||e.at>w.minute||lifeEventScope(e,publicWorld)!=="town")continue;
   let label="",detail="",type=e.eventType,place=Object.hasOwn(places,e.placeId)?places[e.placeId].name:null;
   if(e.npcId===id&&place){
-   const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",residentForestVisited:"东境实地见闻",residentCoastVisited:"南境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",bakeryIngredientDonation:"旅人原料援助",orchardRetailSale:"果园实际直售",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
+   const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",artistStudy:"绘溪实地写生",artistPainting:"画室作品完成",residentForestVisited:"东境实地见闻",residentCoastVisited:"南境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",bakeryIngredientDonation:"旅人原料援助",orchardRetailSale:"果园实际直售",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
    if(Object.hasOwn(labels,type)){label=type==="homeMeal"&&e.mealOrigin==="homeLunch"?"主动提前用餐":type==="professionComplete"&&e.completionOrigin==="modelWorkContinuity"?"职业专注完成":labels[type];detail=place}
   }
   if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label=e.mealOrigin==="cafePantry"?(e.pantryVisitEventId?"主动寻找爱心餐后用餐":"爱心餐架自主用餐"):"旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}

@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,courier:3};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,courier:3,artistStudy:6,artistPainting:6};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -19,6 +19,7 @@ function memoryTier(m){
  if(bookStatus(m))return "quest";
  if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
+ if(["artistStudy","artistPainting"].includes(m?.type)&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return m.type;
  if(m?.type==="tideLesson"&&m.sourceSnapshot?.eventId===m.eventId)return "tideLesson";
  if(m?.type==="professionReport"&&m.sourceSnapshot?.eventId===m.eventId)return "professionReport";
  if(m?.type==="libraryDiscussion"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(LIBRARY_DISCUSSIONS,m.bookId))return "libraryDiscussion";
@@ -108,6 +109,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"residentFair",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),season:e.season});
  }else if(e.eventType==="residentCoastVisited"){
   Object.assign(m,{type:"coastVisit",placeId:e.placeId,weather:e.weather,sourceSnapshot:eventSnapshot(e)});
+ }else if(["artistStudy","artistPainting"].includes(e.eventType)&&n.id==="hui"){
+  Object.assign(m,{type:e.eventType,placeId:e.placeId,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?{evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots}: {})});
  }else if(e.eventType==="residentForestVisited"){
   Object.assign(m,{type:"forestVisit",placeId:e.placeId,weather:e.weather,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:e.evidenceSnapshots||[]});
  }else if(e.eventType==="hobbyCompleted"){
@@ -188,6 +191,9 @@ function memorySearchText(m){
 // A quest alias matches a server-authored accepted/completed record, never chat text.
 function retrieve(n,query,limit=8){
  const q=sText(query,400),terms=memoryTokens(q),book=isBookQuery(q),story=isStoryQuery(q),postcard=isPostcardQuery(q),home=isHomeStoryQuery(q),trail=isTrailSightQuery(q),memories=retainMemory(n.memory||[]);
+ if(/写生画册|写生草图|画室作品|风景画册|绘溪的画/.test(q)){
+  const ids=new Set(artistGallery({minute:Infinity},n).map(r=>r.painting?.eventId||r.study.eventId));return memories.filter(m=>ids.has(m.eventId)).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
+ }
  if(isOrchardRetailQuery(q))return orchardRetailMemories(n).slice(0,bound(limit,0,8));
  if(isGardenSightQuery(q))return gardenSightMemories(n,q).slice(0,bound(limit,0,8));
  if(/听过.*镇报|聊过.*镇报|分享.*镇报|镇报消息/.test(q))return memories.filter(m=>m.type==="chat"&&m.bulletinExchange&&m.sourceSnapshot?.eventId===m.eventId).sort(memoryOrder).reverse().slice(0,bound(limit,0,3));
@@ -248,6 +254,8 @@ function todayRecallContext(w,n,q){
   if(m.type==="arrival"&&place){kind="places";text="实际抵达"+place}
   if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成今日职业活动"}
   if(m.type==="orchardRetail"&&n.id==="qing"&&place&&snapshot&&m.quantity===1&&m.price===NPC_ORCHARD_RETAIL_PRICE){kind="trade";text="在果园实际出售一份星莓给旅人，收入 "+m.price+" 星币"}
+  if(m.type==="artistStudy"&&n.id==="hui"&&place&&snapshot){kind="leisure";text="在"+place+"实际写生半小时"}
+  if(m.type==="artistPainting"&&n.id==="hui"&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId)&&place&&snapshot){kind="work";text="在彩云画室完成《"+ARTIST_LANDSCAPES[m.placeId].title+"》"}
   if(m.type==="hobby"&&place&&snapshot){kind="leisure";text="在"+place+"实际完成休闲爱好"}
   if(["forestVisit","coastVisit"].includes(m.type)&&place&&snapshot){kind="leisure";text="在"+place+"实际休闲半小时"}
   if(m.type==="residentFair"&&place&&snapshot){kind="leisure";text="在"+place+"实际参加节庆活动"}

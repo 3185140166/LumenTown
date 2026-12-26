@@ -304,6 +304,28 @@ const HOBBIES=Object.freeze({
  hui:{label:"采集风景写生灵感",icon:"🎨",places:["meadow","orchard","garden","spring","forest"],action:"wander"},
  post:{label:"阅读旅行小记",icon:"✉️",places:["cafe","library","garden"],action:"read"}
 });
+// The artist's studies are public NPC memories, not a player's private nature diary.
+const ARTIST_LANDSCAPES=Object.freeze({
+ market:{title:"晨曦集市色彩",sky:"#f2d5b5",land:"#bfa88d",accent:"#dd8e86"},
+ meadow:{title:"风过草甸",sky:"#b5d9e5",land:"#89bd78",accent:"#f4dea2"},
+ orchard:{title:"果园午光",sky:"#e7d4a9",land:"#72985e",accent:"#e99878"},
+ garden:{title:"花园小径",sky:"#c7d5ec",land:"#80ad81",accent:"#e8a7c4"},
+ spring:{title:"松泉树影",sky:"#bedfcf",land:"#61967e",accent:"#8bc9d5"},
+ forest:{title:"风铃林深处",sky:"#bac9d9",land:"#527d70",accent:"#f0d696"}
+});
+function artistGallery(w,n){
+ if(n?.id!=="hui")return [];
+ const memories=Array.isArray(n.memory)?n.memory:[];
+ const valid=(m,type)=>m?.type===type&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<1000000000&&Number.isSafeInteger(m.at)&&m.at>=0&&m.at<=w.minute&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId);
+ const rows=[];
+ for(const place of Object.keys(ARTIST_LANDSCAPES)){
+  const study=memories.find(m=>valid(m,"artistStudy")&&m.placeId===place&&m.at>=30&&forestHobbyWeather(m.at-30)&&forestHobbyWeather(m.at));
+  if(!study)continue;
+  const painting=memories.find(m=>valid(m,"artistPainting")&&m.placeId===place&&m.at>study.at&&m.eventId>study.eventId&&m.evidenceIds?.length===2&&m.evidenceIds[0]===study.eventId&&Number.isSafeInteger(m.evidenceIds[1])&&m.evidenceIds[1]>study.eventId&&m.evidenceIds[1]<m.eventId&&m.evidenceSnapshots?.length===2&&m.evidenceSnapshots[0]?.eventId===study.eventId&&m.evidenceSnapshots[0]?.at===study.at&&m.evidenceSnapshots[1]?.eventId===m.evidenceIds[1]&&m.evidenceSnapshots[1]?.at===m.at);
+  rows.push({place,title:ARTIST_LANDSCAPES[place].title,study:{at:study.at,eventId:study.eventId},painting:painting?{at:painting.at,eventId:painting.eventId,workEventId:painting.evidenceIds[1]}:null});
+ }
+ return rows;
+}
 function hobbySpec(n){return Object.hasOwn(HOBBIES,n?.id)?HOBBIES[n.id]:null}
 function hobbyView(w,n){
  const spec=hobbySpec(n);if(!spec)return null;
