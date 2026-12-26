@@ -5331,3 +5331,54 @@ test("pantry meal history rejects planned or private evidence, preserves five re
  for(let i=0;i<70;i++)remember(n,{id:100+i,at:480,text:"普通日常记录 "+i,kind:"rule"});
  assert.deepEqual(residentPantryMeals(w,n).map(r=>r.eventId),[32,30,28,26,24]);
 });
+
+test("warm soup story accepts actual pantry consumption only after the player's post-accept craft and persists after log and shelf replacement",()=>{
+ const w=initialWorld(),blue=w.npcs.find(n=>n.id==="lan"),act=operation=>storyAction(w,{id:"warm-soup-story",operation}),view=()=>soupStoryView(w);
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant",item:"sunroot"});movePlayer(w,{x:12,y:17});fishAction(w,{operation:"cast",spot:"pond",item:"silverfish"});
+ for(let i=0;i<2;i++)advanceLife(w,1000+i*7000);
+ fishAction(w,{operation:"reel",spot:"pond"});movePlayer(w,{x:34,y:18});farmAction(w,{operation:"harvest"});
+ for(let i=2;i<56;i++)advanceLife(w,1000+i*7000);
+ movePlayer(w,blue);act("accept");movePlayer(w,{x:19,y:7});economyAction(w,{operation:"craft",recipe:"riverSoup"});cafePantryDonate(w,{day:1,item:"riverSoup"});
+ const pending=view();assert.equal(pending.status,"cooked");assert.equal(pending.pantryState,"waiting");assert.equal(pending.held,0);assert.equal(w.player.coins,27);
+ movePlayer(w,blue);assert.throws(()=>act("finish"),/实际/);assert.match(ruleReply(w,blue,"暖汤故事进度？").reply,/等待|等居民/);
+ for(let i=56;i<72;i++)advanceLife(w,1000+i*7000);
+ const shared=view();assert.equal(shared.status,"shared");assert.equal(shared.delivery,"pantry");assert.equal(shared.recipient,"lan");assert.equal(shared.gain,55);assert.equal(shared.shareEventId,pending.pantryReceiptId);assert.equal(shared.pantryStockId,pending.pantryStockId);
+ const proof=w.soupPantryProofs[0];assert.equal(proof.mealId,shared.mealEventId);assert.deepEqual(Object.keys(proof).sort(),["gain","item","mealAt","mealId","recipient","stockId","stockedAt"].sort());
+ for(let i=72;i<48*5;i++)advanceLife(w,1000+i*7000);
+ // A different subsequent donation replaces the shelf. The old linked proof persists.
+ movePlayer(w,{x:19,y:7});w.player.inventory.honeyBread=1;cafePantryDonate(w,{day:Math.floor(w.minute/1440),item:"honeyBread"});
+ assert.ok(!w.events.some(e=>e.id===shared.mealEventId));assert.notEqual(cafePantryView(w).record.eventId,pending.pantryStockId);assert.equal(view().mealEventId,shared.mealEventId);
+ movePlayer(w,blue);act("finish");assert.equal(view().status,"complete");assert.equal(w.player.coins,39);assert.equal(blue.relationships.player,6);assert.throws(()=>act("finish"),/奖励/);
+ delete w.soupPantryProofs;assert.equal(soupStoryView(JSON.parse(JSON.stringify(w))).status,"complete");assert.equal(view().mealEventId,shared.mealEventId);
+});
+test("public pantry story uses only the donor's exact private receipt; another cooked story sees no credit, and finish is idempotent",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra)=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
+ const doAct=async(uid,s,type,extra)=>{const r=await call("/api/action",uid,req(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("owner"),b=await state("guest");
+ const row=await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first(),w=JSON.parse(row.state_json);
+ for(let i=0;i<56;i++)advanceLife(w,1000+i*7000);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+ for(const uid of ["owner","guest"]){
+  let s=await state(uid),lan=s.world.npcs.find(n=>n.id==="lan");s=await doAct(uid,s,"move",{x:lan.x,y:lan.y});s=await doAct(uid,s,"story",{id:"warm-soup-story",operation:"accept"});
+  await db.prepare("UPDATE public_players SET revision=revision+1,state_json=json_set(state_json,'$.player.inventory',json(?)) WHERE user_id=?").bind(JSON.stringify({silverfish:1,sunroot:1}),uid).run();
+  s=await state(uid);s=await doAct(uid,s,"move",{x:19,y:7});s=await doAct(uid,s,"economy",{operation:"craft",recipe:"riverSoup"});
+ }
+ a=await state("owner");const donation=req(a,"cafePantryDonate",{day:1,item:"riverSoup"}),d=await Promise.all([call("/api/action","owner",donation),call("/api/action","owner",donation)]);
+ assert.deepEqual(d.map(r=>r.status).sort(),[200,409]);a=await state("owner");b=await state("guest");const pending=soupStoryView(a.world);assert.equal(pending.pantryState,"waiting");assert.equal(soupStoryView(b.world).pantryState,undefined);assert.equal(b.world.player.soupStory.pendingPantry,undefined);
+ assert.equal(soupStoryView((await call("/api/state","owner")).j.world).status,"available");
+ // Only the shared engine advances while owner is absent. No private update is needed.
+ for(let i=56;i<72;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await doAct("guest",b,"ruleStep",{})}
+ b=await state("guest");a=await state("owner");const shared=soupStoryView(a.world);assert.equal(shared.status,"shared");assert.equal(shared.delivery,"pantry");assert.equal(shared.pantryStockId,pending.pantryStockId);assert.equal(shared.shareEventId,pending.pantryReceiptId);assert.equal(soupStoryView(b.world).status,"cooked");assert.equal(b.world.player.inventory.riverSoup,1);
+ assert.ok(!JSON.stringify(b.world.soupPantryProofs).includes(a.world.player.publicId));
+ let lan=a.world.npcs.find(n=>n.id==="lan");b=await doAct("guest",b,"move",{x:lan.x,y:lan.y});assert.equal((await call("/api/action","guest",req(b,"story",{id:"warm-soup-story",operation:"finish"}))).status,400);
+ a=await state("owner");a=await doAct("owner",a,"move",{x:lan.x,y:lan.y});const finish=req(a,"story",{id:"warm-soup-story",operation:"finish"}),race=await Promise.all([call("/api/action","owner",finish),call("/api/action","owner",finish)]);
+ assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);a=await state("owner");assert.equal(a.world.player.coins,42);assert.equal(soupStoryView(a.world).status,"complete");assert.equal((await state("guest")).world.player.coins,30);assert.equal(a.model.globalUsed,0);
+});
+test("unmatched pantry proof, wrong recipe, and mere stocking cannot advance soup story; direct handoff remains valid while waiting",()=>{
+ const w=initialWorld(),blue=w.npcs.find(n=>n.id==="lan"),bai=w.npcs.find(n=>n.id==="bai"),act=operation=>storyAction(w,{id:"warm-soup-story",operation});
+ movePlayer(w,blue);act("accept");movePlayer(w,{x:19,y:7});w.player.inventory={silverfish:2,sunroot:2,rainFishSoup:1};economyAction(w,{operation:"craft",recipe:"riverSoup"});economyAction(w,{operation:"craft",recipe:"riverSoup"});
+ cafePantryDonate(w,{item:"rainFishSoup",day:0});assert.equal(soupStoryView(w).pantryState,undefined);assert.equal(soupStoryView(w).status,"cooked");
+ // Isolated fixture for next day; unrelated actual meal proof from another shelf.
+ w.minute+=1440;delete w.cafePantry;w.soupPantryProofs=[{item:"riverSoup",stockId:2,stockedAt:480,mealId:3,mealAt:510,recipient:"lan",gain:50}];
+ cafePantryDonate(w,{item:"riverSoup",day:1});assert.equal(soupStoryView(w).status,"cooked");assert.equal(soupStoryView(w).pantryState,"waiting");bai.satiety=20;movePlayer(w,bai);shareMealAction(w,{npc:bai.id,item:"riverSoup"});assert.equal(soupStoryView(w).delivery,"direct");assert.equal(soupStoryView(w).status,"shared");assert.equal(w.player.soupStory.pendingPantry,undefined);
+});

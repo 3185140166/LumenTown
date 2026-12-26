@@ -318,3 +318,5 @@
 - **v0.152.0 雨湾鲜鱼汤**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的鱼获与炖煮食物机制和 [Luanti 炉具](https://github.com/luanti-org/minetest_game/wiki/Furnace)，原创雨纹鲤与雨露菇双生态原料料理，实际附近分享或匿名餐架自主用餐、23项图鉴；保持每日限制、账本、原日程。421项测试，雨天采钓→制作→蓝团自主取食及刷新验收，真实API0次。
 
 - **v0.153.0 爱心餐架暖食记忆**：参考 [AI Town 的会话记忆检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的实际经历和后续交流机制，原创真实匿名用餐证据独立保留、自然会话一次分享、听者与亲历者区分、规则回忆和档案；423项测试与自然回放浏览器真实相遇及刷新，API0次。
+
+- **v0.154.0 暖汤故事自主取食路线**：参考 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的实际任务触发与 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的共享权威事务，原创本人真实制作与餐架存放原子凭证、匿名实际用餐证据、待取用/完成状态和直接路线并存；426项测试、浏览器自然取用与奖励刷新验收，真实API0次。

@@ -875,7 +875,7 @@ function recordSoupStoryCraft(w,e){
 }
 function recordSoupStoryShare(w,n,e,meal){
  const v=soupStoryView(w);if(v?.status!=="cooked"||e.eventType!=="mealContribution"||e.itemId!==v.item||meal.eventType!=="travelerMeal"||meal.npcId!==n.id||e.npcId!==n.id||meal.itemId!==v.item||!e.evidenceIds?.includes(meal.id)||e.satietyGained<=0||!postcardNear(w,n))return;
- w.player.soupStory={...w.player.soupStory,status:"shared",shareEventId:e.id,sharedAt:e.at,recipient:n.id,gain:e.satietyGained,mealEventId:meal.id};e.soupStoryId=v.id;
+ w.player.soupStory={...w.player.soupStory,status:"shared",shareEventId:e.id,sharedAt:e.at,recipient:n.id,gain:e.satietyGained,mealEventId:meal.id,delivery:"direct"};delete w.player.soupStory.pendingPantry;e.soupStoryId=v.id;
 }
 function soupStoryAction(w,data){
  const v=soupStoryView(w),p=w.player,n=w.npcs.find(n=>n.id===v.npc);
@@ -891,8 +891,8 @@ function soupStoryAction(w,data){
   if(!Number.isSafeInteger(p.coins)||p.coins<0||p.coins>Number.MAX_SAFE_INTEGER-v.reward)throw Error("钱包状态无效。");
   const before=n.relationships.player||0;p.coins+=v.reward;changeRelationship(n,"player",v.relation);
   const e=event(w,"story","完成「"+v.title+"」：旅行者亲手制作暖湾鱼汤，"+v.recipientName+"实际用餐恢复 "+v.gain+" 饱腹。蓝团奖励 "+v.reward+" 星币。");
-  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,npcId:n.id,reward:v.reward,evidenceIds:[v.acceptedEventId,v.craftEventId,v.shareEventId]});
-  p.soupStory={...p.soupStory,status:"complete",completionEventId:e.id,completedAt:w.minute};remember(n,e,"旅行者完成了暖汤故事：亲手制作暖湾鱼汤，并让"+v.recipientName+"实际恢复 "+v.gain+" 点饱腹。");
+  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,npcId:n.id,reward:v.reward,evidenceIds:[v.acceptedEventId,v.craftEventId,v.shareEventId],...(v.delivery==="pantry"?{delivery:"pantry",pantryStockId:v.pantryStockId,mealEventId:v.mealEventId}:{})});
+  p.soupStory={...p.soupStory,status:"complete",shareEventId:v.shareEventId,sharedAt:v.sharedAt,recipient:v.recipient,gain:v.gain,mealEventId:v.mealEventId,delivery:v.delivery,...(v.delivery==="pantry"?{pantryStockId:v.pantryStockId}:{}),completionEventId:e.id,completedAt:w.minute};delete p.soupStory.pendingPantry;remember(n,e,"旅行者完成了暖汤故事：亲手制作暖湾鱼汤，并让"+v.recipientName+"实际恢复 "+v.gain+" 点饱腹。");
   return "完成暖汤故事！获得 "+v.reward+" 星币、蓝团好感 +"+(n.relationships.player-before)+"。";
  }
  throw Error("未知暖汤故事操作。");
@@ -1618,7 +1618,7 @@ function cafePantryDonate(w,data,shared=w){
  if(typeof id!=="string"||!Object.hasOwn(TRAVELER_MEALS,id))throw Error("无效餐食，仅可存放已制作的餐食或面包。");
  if(v.reason)throw Error(v.reason);
  if(!v.near)throw Error("请走到云朵咖啡馆3个可通行格内。");
- const entry=v.entries.find(q=>q.id===id),name=ITEMS[id].name;
+ const entry=v.entries.find(q=>q.id===id),name=ITEMS[id].name,story=id===SOUP_STORY.item?soupStoryView(w):null;
  if(entry.held<1)throw Error("背包需要实际"+name+" ×1。");
  const ledger=npcLedgerDay(shared),bag={...w.player.inventory};if(--bag[id]===0)delete bag[id];
  const e=event(shared,"npcMarket","一位旅人在云朵咖啡馆爱心餐架存放"+name+" ×1，尚未有人取用。");
@@ -1628,6 +1628,10 @@ function cafePantryDonate(w,data,shared=w){
  const own=event(w,"economy","你向云朵咖啡馆爱心餐架捐赠"+name+" ×1。");
  Object.assign(own,{eventType:"cafePantryReceipt",placeId:"cafe",itemId:id,quantity:1,evidenceIds:[e.id]});
  w.player.cafePantryReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id,itemId:id};
+ if(story?.status==="cooked"&&story.pantryState!=="waiting"){
+  w.player.soupStory={...w.player.soupStory,pendingPantry:{craftEventId:story.craftEventId,receiptId:own.id,stockId:e.id,at:shared.minute}};
+  own.soupStoryId=SOUP_STORY.id;
+ }
  return "已存放"+name+" ×1；实际饥饿居民到咖啡馆后可自主取用。";
 }
 // A nearby, genuinely hungry and unoccupied resident can choose a short
@@ -1680,7 +1684,12 @@ function cafePantryTick(w){
  const e=event(w,"meal",n.name+(arrival?" 因饥饿主动步行到云朵咖啡馆，":" 在云朵咖啡馆")+"从爱心餐架自主取用一份旅人捐赠的"+name+"，实际用餐，饱腹 +"+(n.satiety-before)+"（免费）。");
  Object.assign(e,{eventType:"travelerMeal",mealOrigin:"cafePantry",npcId:n.id,placeId:"cafe",itemId:id,satietyGained:n.satiety-before,mealDay:day,evidenceIds:[r.eventId,...(arrival?[arrival.id]:[])],...(arrival?{pantryVisitEventId:arrival.id,evidenceSnapshots:[eventSnapshot(arrival)]}:{})});
  n.lastMeal={source:"travelMeal",itemId:id,pantry:true,at:w.minute,eventId:e.id,gained:e.satietyGained};
- w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id,...(arrival?{visitEventId:arrival.id}:{})};recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);ledger.cookedEnd=cafePantryCookedStock(w);remember(n,e);
+ w.cafePantry={...r,mealAt:w.minute,mealEventId:e.id,npcId:n.id,...(arrival?{visitEventId:arrival.id}:{})};
+ if(id===SOUP_STORY.item&&e.satietyGained>0){
+  const proof={item:id,stockId:r.eventId,stockedAt:r.at,mealId:e.id,mealAt:e.at,recipient:n.id,gain:e.satietyGained};
+  w.soupPantryProofs=[proof,...soupPantryProofs(w).filter(p=>p.stockId!==r.eventId)].slice(0,SOUP_PANTRY_PROOF_LIMIT);
+ }
+ recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);ledger.cookedEnd=cafePantryCookedStock(w);remember(n,e);
 }
 function recordNPCMarket(w,e){
  const d=npcLedgerDay(w),s=d.stats;if(e.id<=d.lastEventId)return;
@@ -2443,7 +2452,7 @@ function ruleReply(w,n,q){
  if(isSoupStoryQuery(q)){
   if(n.id!==SOUP_STORY.npc)return {reply:"那是蓝团的暖汤故事，我没有亲自负责委托。"};
   const v=soupStoryView(w),m=retrieve(n,q).find(m=>m.type==="story"&&m.storyId===v.id&&m.storyStatus===(v.status==="complete"?"complete":"accepted"));
-  return {reply:v.status==="complete"?"我记得！你亲手制作了暖湾鱼汤，"+v.recipientName+"真实用餐恢复了 "+v.gain+" 饱腹。谢谢你照顾邻居。":v.status==="shared"?"你已经实际分享过暖汤，欢迎回来完成故事。":v.status==="cooked"?"暖汤已经做好，请送给真正饥饿的居民。":v.status==="accepted"?"先钓一条星池银鱼、收获一根日光萝卜，然后熬制暖湾鱼汤。":"欢迎来找我接取暖汤故事。",evidenceIds:m?[m.eventId]:[]};
+  return {reply:v.status==="complete"?"我记得！你亲手制作了暖湾鱼汤，"+v.recipientName+"真实用餐恢复了 "+v.gain+" 饱腹。谢谢你照顾邻居。":v.status==="shared"?"你已经实际分享过暖汤，欢迎回来完成故事。":v.status==="cooked"?(v.pantryState==="waiting"?"你已把暖汤放在爱心餐架上，等居民真正享用后再来告诉我。":"暖汤已经做好，可以直接分享给饥饿居民，或存入爱心餐架等候实际取用。"):v.status==="accepted"?"先钓一条星池银鱼、收获一根日光萝卜，然后熬制暖湾鱼汤。":"欢迎来找我接取暖汤故事。",evidenceIds:m?[m.eventId]:[]};
  }
  if(isForestStoryQuery(q)){
   if(n.id!==FOREST_STORY.npc)return {reply:"那是青禾的林间育种计划，我没有参与调查，可以去问青禾。"};

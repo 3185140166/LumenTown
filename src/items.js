@@ -955,15 +955,37 @@ function travelBookmarkView(w){
 
 
 // Blue's story only advances on the corresponding actual transactions.
-const SOUP_STORY=Object.freeze({id:"warm-soup-story",npc:"lan",title:"蓝团的一碗暖汤",item:"riverSoup",reward:12,relation:6,opening:"蓝团想让每位居民在忙碌一天后都能吃上一口暖汤。请亲手制作一份暖湾鱼汤，给一位真正饥饿的居民分享，再回来告诉蓝团。" });
+const SOUP_STORY=Object.freeze({id:"warm-soup-story",npc:"lan",title:"蓝团的一碗暖汤",item:"riverSoup",reward:12,relation:6,opening:"蓝团想让每位居民在忙碌一天后都能吃上一口暖汤。请亲手制作一份暖湾鱼汤，直接分享给饥饿居民，或存入爱心餐架等待实际取用，再回来告诉蓝团。" });
+// Anonymous stock-to-meal evidence survives replacement of the single shelf
+// slot and the ordinary event log. No visitor name or ID enters this history.
+const SOUP_PANTRY_PROOF_LIMIT=256;
+function soupPantryProofs(w){
+ const out=[],seen=new Set(),validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ for(const p of Array.isArray(w?.soupPantryProofs)?w.soupPantryProofs:[]){
+  if(!p||p.item!=="riverSoup"||!validId(p.stockId)||!validId(p.mealId)||p.mealId<=p.stockId||seen.has(p.stockId)||
+   !Number.isSafeInteger(p.stockedAt)||p.stockedAt<0||!Number.isSafeInteger(p.mealAt)||p.mealAt<p.stockedAt||p.mealAt>w.minute||
+   !Number.isSafeInteger(p.gain)||p.gain<1||p.gain>65||!w.npcs?.some(n=>n.id===p.recipient))continue;
+  seen.add(p.stockId);out.push({item:"riverSoup",stockId:p.stockId,stockedAt:p.stockedAt,mealId:p.mealId,mealAt:p.mealAt,recipient:p.recipient,gain:p.gain});
+ }
+ return out.sort((a,b)=>b.mealId-a.mealId).slice(0,SOUP_PANTRY_PROOF_LIMIT);
+}
 function soupStoryView(w){
  if(!w?.player)return null;
  const r=w.player.soupStory,validId=id=>Number.isSafeInteger(id)&&id>0,validAt=t=>Number.isSafeInteger(t)&&t>=0&&t<=w.minute;
  const accepted=r?.id===SOUP_STORY.id&&validId(r.acceptedEventId)&&validAt(r.acceptedAt);
  const cooked=accepted&&validId(r.craftEventId)&&r.craftEventId>r.acceptedEventId&&validAt(r.craftedAt)&&r.craftedAt>=r.acceptedAt;
- const shared=cooked&&validId(r.shareEventId)&&r.shareEventId>r.craftEventId&&validId(r.mealEventId)&&validAt(r.sharedAt)&&r.sharedAt>=r.craftedAt&&w.npcs?.some(n=>n.id===r.recipient)&&Number.isSafeInteger(r.gain)&&r.gain>0&&r.gain<=65;
- const done=shared&&r.status==="complete"&&validId(r.completionEventId)&&r.completionEventId>r.shareEventId&&validAt(r.completedAt)&&r.completedAt>=r.sharedAt;
- return {...SOUP_STORY,status:done?"complete":shared?"shared":cooked?"cooked":accepted?"accepted":"available",held:collectionCount(w.player.inventory?.riverSoup),...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(cooked?{craftEventId:r.craftEventId,craftedAt:r.craftedAt}:{}),...(shared?{shareEventId:r.shareEventId,sharedAt:r.sharedAt,recipient:r.recipient,recipientName:w.npcs.find(n=>n.id===r.recipient).name,gain:r.gain,mealEventId:r.mealEventId}:{}),...(done?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
+ const savedShared=cooked&&validId(r.shareEventId)&&r.shareEventId>r.craftEventId&&validId(r.mealEventId)&&validAt(r.sharedAt)&&r.sharedAt>=r.craftedAt&&w.npcs?.some(n=>n.id===r.recipient)&&Number.isSafeInteger(r.gain)&&r.gain>0&&r.gain<=65;
+ // These exact links are written atomically with the player's actual
+ // inventory debit and public shelf stock. Never rely on the latest donation.
+ const p=r?.pendingPantry,validPending=cooked&&!savedShared&&p?.craftEventId===r.craftEventId&&validId(p.receiptId)&&p.receiptId>r.craftEventId&&
+  validId(p.stockId)&&p.stockId<1000000000&&p.stockId<p.receiptId&&validAt(p.at)&&p.at>=r.craftedAt;
+ const proof=validPending?soupPantryProofs(w).find(q=>q.stockId===p.stockId&&q.stockedAt===p.at):null;
+ const shelf=validPending&&!proof?cafePantryRecord(w):null;
+ const waiting=!!shelf&&shelf.itemId==="riverSoup"&&shelf.eventId===p.stockId&&shelf.at===p.at&&!shelf.mealEventId;
+ const shared=savedShared||!!proof,details=savedShared?{shareEventId:r.shareEventId,sharedAt:r.sharedAt,recipient:r.recipient,gain:r.gain,mealEventId:r.mealEventId,delivery:r.delivery==="pantry"?"pantry":"direct",...(r.delivery==="pantry"?{pantryStockId:r.pantryStockId}:{})}:proof?{shareEventId:p.receiptId,sharedAt:proof.mealAt,recipient:proof.recipient,gain:proof.gain,mealEventId:proof.mealId,delivery:"pantry",pantryStockId:p.stockId}:null;
+ const done=savedShared&&r.status==="complete"&&validId(r.completionEventId)&&r.completionEventId>r.shareEventId&&validAt(r.completedAt)&&r.completedAt>=r.sharedAt;
+ return {...SOUP_STORY,status:done?"complete":shared?"shared":cooked?"cooked":accepted?"accepted":"available",held:collectionCount(w.player.inventory?.riverSoup),...(accepted?{acceptedEventId:r.acceptedEventId}:{}),...(cooked?{craftEventId:r.craftEventId,craftedAt:r.craftedAt}:{}),
+  ...(validPending&&!shared?{pantryState:waiting?"waiting":"expired",pantryReceiptId:p.receiptId,pantryStockId:p.stockId,pantryAt:p.at}:{}),...(shared?{...details,recipientName:w.npcs.find(n=>n.id===details.recipient).name}:{}),...(done?{completionEventId:r.completionEventId,completedAt:r.completedAt}:{})};
 }
 
 
