@@ -401,6 +401,21 @@ function artistExhibitHistory(w){
  }
  return out.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
 }
+// A resident's own eyewitness receipt is distinct from the artist's exhibit
+// and the traveler's private visit. Keep one receipt per real painting.
+function residentArtVisits(w,n,exhibits=artistExhibitHistory(w)){
+ if(!n||n.id==="hui")return [];
+ const rows=[],seen=new Set();
+ for(const m of Array.isArray(n.memory)?n.memory:[]){
+  if(m?.type!=="residentArtViewed"||m.viewerId!==n.id||m.placeId!=="market"||m.evidenceIds?.length!==1)continue;
+  const ex=exhibits.find(r=>r.place===m.landscapePlace&&r.eventId===m.evidenceIds[0]);
+  if(!ex||seen.has(ex.place)||!Number.isSafeInteger(m.eventId)||m.eventId<=ex.eventId||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<ex.at+30||m.at>w.minute||!forestHobbyWeather(m.at-30)||!forestHobbyWeather(m.at)||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at)continue;
+  const e=w.events?.find(e=>e.id===m.eventId);
+  if(e&&(e.eventType!=="residentArtViewed"||e.npcId!==n.id||e.at!==m.at||e.placeId!=="market"||e.landscapePlace!==ex.place||e.minutes!==30||e.evidenceIds?.[0]!==ex.eventId))continue;
+  rows.push({npcId:n.id,place:ex.place,exhibitId:ex.eventId,eventId:m.eventId,at:m.at});seen.add(ex.place);
+ }
+ return rows.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
+}
 function artistExhibitView(w){
  const exhibits=artistExhibitHistory(w),ids=new Set(),visited=new Set(),history=[],p=w.player,near=!!p&&landmarkNear(p,"market");
  for(const r of Array.isArray(p?.artExhibitVisits)?p.artExhibitVisits:[]){
@@ -410,7 +425,8 @@ function artistExhibitView(w){
   if(e&&(e.eventType!=="artistExhibitViewed"||e.placeId!=="market"||e.landscapePlace!==r.place||e.at!==r.at||e.evidenceIds?.[0]!==ex.eventId))continue;
   history.push({place:r.place,exhibitId:r.exhibitId,eventId:r.eventId,at:r.at});visited.add(r.place);ids.add(r.eventId);
  }
- return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
+ const visitors=exhibits.length?(w.npcs||[]).flatMap(n=>residentArtVisits(w,n,exhibits)).sort((a,b)=>a.at-b.at||a.eventId-b.eventId):[];
+ return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,visitors:visitors.filter(v=>v.place===e.place),viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
 }
 // Durable, validated NPC records can locate historical landmarks even
 // after the public event feed rotates. They are not current actor positions.

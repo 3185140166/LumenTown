@@ -386,3 +386,5 @@
 - **v0.186.0 居民面包供应保护**：参考 [Agora 的需求与库存贸易](https://github.com/nicolagheza/Agora) 和 [OpenTTD 真实货物输送](https://github.com/OpenTTD/OpenTTD)，原创将旅人直售基础保护量4→6、保留在途采购+1、实际富余展示及同面板常驻商店独立原价入口；实际旧规则/新规则28日三旅人竞争＋成熟档复测。新档咖啡馆送达10→24、居民交易100→114、零饱腹880→620；成熟档6→8、22→25、2069→2042，仍可真实直售（2次/1次），不承诺完全无影响。原无人购买指标完全一致，490项测试、实际浏览器低库存普通购→出炉直售→蓝团送达→居民真用餐与刷新，API0次。下一轮优先具体可玩内容或另一类NPC行为。
 
 - **v0.187.0 星旅纪念架**：参考 [Luanti Awards 玩家实际成就](https://github.com/asuna-mt/awards) 与 [MultiCraft Itemframes 装饰展示](https://github.com/MultiCraft/Itemframes)，原创真成就凭证→采集/工坊制作→个人小屋三格选择与像素视觉，无重复领奖，锁定未获得成就、实际位置、旧存档、私人隔离。492项测试，28日原事件指标完全一致，实际浏览器采集制作陈列及刷新，API0次。下一轮优先不同的居民生活、多人互动或新的探索玩法。
+
+- **v0.188.0 居民自主观画**：实地休闲完整半小时，实际展画证据、每居民每画一次、访客名册与真实记忆问答；维持原日程和独立私人纪念。参考 [AI Town 的 Agent 活动与会话分离](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts)，不复制素材。

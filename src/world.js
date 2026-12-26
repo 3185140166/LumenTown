@@ -2244,6 +2244,23 @@ function artistExhibitTick(w,before,previousMinute){
  Object.assign(e,{eventType:"artistExhibited",npcId:"hui",placeId:"market",landscapePlace:row.place,minutes:30,evidenceIds:[row.painting.eventId],evidenceSnapshots:[n.memory.find(m=>m.eventId===row.painting.eventId).sourceSnapshot]});remember(n,e);
  w.artistExhibits=[...current,{place:row.place,paintingId:row.painting.eventId,eventId:e.id,at:e.at}];
 }
+function residentArtAt(w,n){
+ const p=PLACES.market;
+ return !!(n&&n.id!=="hui"&&n.location==="market"&&n.x===p.x&&n.y===p.y&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&!w.conversation?.participants.some(r=>r.id===n.id));
+}
+function residentArtTick(w,before,previousMinute){
+ if(!before.size||w.minute-previousMinute!==30||!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute))return;
+ const exhibits=artistExhibitHistory(w).filter(r=>r.at<=previousMinute);
+ if(!exhibits.length)return;
+ for(const n of w.npcs){
+  if(!before.has(n.id)||!residentArtAt(w,n))continue;
+  const visits=residentArtVisits(w,n,exhibits),ex=exhibits.find(r=>!visits.some(v=>v.place===r.place));
+  if(!ex)continue;
+  const e=event(w,"hobby",n.name+" 在晨曦集市实际休闲半小时，观赏了绘溪的《"+ARTIST_LANDSCAPES[ex.place].title+"》。");
+  Object.assign(e,{eventType:"residentArtViewed",npcId:n.id,placeId:"market",landscapePlace:ex.place,minutes:30,evidenceIds:[ex.eventId]});
+  remember(n,e);
+ }
+}
 function artistExhibitAction(w,data){
  const v=artistExhibitView(w),r=v.entries.find(r=>r.place===data.place&&r.eventId===data.exhibitId);
  if(!r)throw Error("尚无这幅实际展出的画作，请重新查看。");
@@ -2552,11 +2569,11 @@ function trackResidentNightRest(w,before,previousMinute){
   n.nightRestRecords=[...rows.filter(r=>r.day!==day),next].sort((a,b)=>a.day-b.day).slice(-(NIGHT_REST_KEEP+1));
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans,previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -2745,6 +2762,11 @@ function ruleReply(w,n,q){
   return {reply:rows.map(r=>clockDisplay(r.handoff.at)+"，"+(n.id==="shi"?"我把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了"+w.npcs.find(x=>x.id===r.npcId)?.name:"砾石把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了我")+"。"+(r.use?clockDisplay(r.use.at)+"，"+(n.id==="shi"?"对方":"我")+"已在实际职业工作中使用。":"尚未记录交接后的职业工作。")).join(" "),evidenceIds:rows.flatMap(r=>[r.handoff.eventId,...(r.use?[r.use.eventId]:[])])};
  }
 
+ if(/看过.*画|观画经历|居民观画|画廊访客/.test(q)){
+  const exhibits=artistExhibitHistory(w),visits=n.id==="hui"?(w.npcs||[]).flatMap(v=>residentArtVisits(w,v,exhibits)):residentArtVisits(w,n,exhibits);
+  if(!visits.length)return {reply:n.id==="hui"?"画廊目前还没有居民实际观画的记录。":"我还没有实际到集市观看展画的记录。",evidenceIds:[]};
+  return {reply:visits.map(r=>clockDisplay(r.at)+"，"+(n.id==="hui"?"画廊记录："+w.npcs.find(v=>v.id===r.npcId)?.name:"我")+"在晨曦集市观赏了《"+ARTIST_LANDSCAPES[r.place].title+"》。").join(" "),evidenceIds:visits.map(r=>r.eventId)};
+ }
  if(/集市画展|集市画廊|现场观画|展画纪念/.test(q)){
   if(n.id!=="hui")return {reply:"绘溪会亲自在晨曦集市布置已经完成的画作，可以去地标详情查看实际展画。",evidenceIds:[]};
   const v=artistExhibitView(w);
