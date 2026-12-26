@@ -913,7 +913,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,22);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,23);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -5274,4 +5274,35 @@ test("public summer stroll unlocks only through actual shared harvest and privat
  assert.equal(residentRoutineAt(n,summer,w).place,"garden");assert.equal(residentRoutineAt(n,8*1440+18*60,w).place,"plaza");
  const view={...w,player:b.player,communityGarden:communityGardenView(w,b.player)};delete view.communityGardenRecord;assert.equal(residentRoutineAt(n,summer,view).place,"garden");
  const privateWorld=initialWorld();assert.equal(residentRoutineAt(n,summer,privateWorld).place,"plaza");
+});
+
+test("rainy day actual fishing and mushroom gathering produce a new meal, discovery and genuine pantry consumption",()=>{
+ const w=initialWorld(),craft=()=>economyAction(w,{operation:"craft",recipe:"rainFishSoup"});
+ for(let i=0;i<48;i++)advanceLife(w,1000+i*7000);
+ assert.equal(climateAt(w.minute).weather,"rain");
+ movePlayer(w,{x:12,y:17});fishAction(w,{operation:"cast",spot:"pond",item:"raincarp"});
+ movePlayer(w,{x:8,y:28});gatherAction(w,{node:"mushroom"});assert.throws(craft,/柜台/);
+ advanceLife(w,337000);advanceLife(w,344000);movePlayer(w,{x:12,y:17});fishAction(w,{operation:"reel",spot:"pond"});
+ assert.deepEqual(w.player.inventory,{rainMushroom:1,raincarp:1});movePlayer(w,{x:19,y:7});craft();
+ assert.deepEqual(w.player.inventory,{rainFishSoup:1});assert.equal(w.player.coins,30);assert.throws(craft,/缺少/);
+ const id=w.events.at(-1).id;assert.equal(w.events.at(-1).itemId,"rainFishSoup");
+ assert.equal(collectionView(w).entries.find(e=>e.id==="rainFishSoup").count,1);
+ cafePantryDonate(w,{day:Math.floor(w.minute/1440),item:"rainFishSoup"});const record=cafePantryView(w).record;
+ assert.equal(record.itemId,"rainFishSoup");assert.equal(w.player.inventory.rainFishSoup,undefined);
+ const n=w.npcs.find(n=>n.id==="lan");Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",satiety:15,destination:null,recovery:null});delete n.lastTravelerMealDay;
+ for(const other of w.npcs)if(other!==n)other.satiety=100;cafePantryTick(w);assert.equal(n.satiety,95);assert.equal(n.lastMeal.itemId,"rainFishSoup");assert.match(ruleReply(w,n,"你饿吗").reply,/雨湾鲜鱼汤/);
+ assert.equal(cafePantryView(w).stock,0);assert.equal(collectionView(w).entries.find(e=>e.id==="rainFishSoup").count,1);assert.ok(npcLedgerView(w).days[0].balanced);assert.ok(record.eventId>id);
+});
+test("rain fish soup has private inventory and the public daily meal CAS limit",async()=>{
+ const {db,call}=cadenceFixture(),ids=["owner","guest"],state=async id=>(await call("/api/state?world=public",id)).j;
+ const body=(s,type,x)=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...x});
+ for(const id of ids)await state(id);
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',19,'$.player.y',7,'$.player.inventory.raincarp',1,'$.player.inventory.rainMushroom',1) WHERE user_id='owner'").bind().run();
+ const a=await state("owner"),request=body(a,"economy",{operation:"craft",recipe:"rainFishSoup"}),recipes=await Promise.all([call("/api/action","owner",request),call("/api/action","owner",request)]);
+ assert.deepEqual(recipes.map(r=>r.status).sort(),[200,409]);assert.deepEqual((await state("owner")).world.player.inventory,{rainFishSoup:1});assert.equal((await state("guest")).world.player.inventory.rainFishSoup,undefined);
+ await db.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.npcs[0].satiety',10) WHERE id=1").bind().run();
+ for(const id of ids)await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',5,'$.player.y',7) WHERE user_id=?").bind(id).run();
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.inventory.honeyBread',1) WHERE user_id='guest'").bind().run();
+ const states=await Promise.all(ids.map(state)),items=["rainFishSoup","honeyBread"],results=await Promise.all(ids.map((id,i)=>call("/api/action",id,body(states[i],"shareMeal",{npc:"bai",item:items[i]}))));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);const winner=results[0].status===200?0:1,loser=1-winner,views=await Promise.all(ids.map(state));assert.equal(views[winner].world.npcs[0].satiety,winner===0?90:50);assert.equal(views[winner].world.player.inventory[items[winner]],undefined);assert.equal(views[loser].world.player.inventory[items[loser]],1);assert.equal(views[winner].model.globalUsed,0);
 });

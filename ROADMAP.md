@@ -314,3 +314,5 @@
 - **v0.150.0 地图名字牌交互**：参考 [AI Town 地图与人物交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [W3C 键盘可访问性](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)，原创真实当前世界居民名字牌直达档案、键盘操作、在线旅人会合预览及旧点击寻路独立；416项测试、双模拟身份实际浏览器和切换隔离通过，API0次。
 
 - **v0.151.0 蓝团夏夜自主散步**：参考 [Generative Agents 日程与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创真实公共花圃采收或独立个人自然见闻启发每年夏季首日的夜游；实际连续休闲才形成独立见闻，保留原未解锁世界的日程及指标。419项测试及浏览器自然回放、回忆和刷新验证；真实API0次。
+
+- **v0.152.0 雨湾鲜鱼汤**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的鱼获与炖煮食物机制和 [Luanti 炉具](https://github.com/luanti-org/minetest_game/wiki/Furnace)，原创雨纹鲤与雨露菇双生态原料料理，实际附近分享或匿名餐架自主用餐、23项图鉴；保持每日限制、账本、原日程。421项测试，雨天采钓→制作→蓝团自主取食及刷新验收，真实API0次。
