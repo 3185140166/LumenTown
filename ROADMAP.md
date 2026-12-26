@@ -360,3 +360,5 @@
 - **v0.173.0 芦苇滩一站式实地探索**：参考 [Lookup Anything 真实鱼种条件和位置](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Tide 探索图鉴](https://github.com/Lightning-64/Tide-2/blob/main/README.md)，原创汐舟课后可选实际探索，按当前游戏状态集中原有拾贝、观察与钓鱼动作，精确安全岸边路线与当前鱼线条件，不新增任务、资源或奖励。461项测试、28日事件指标不变，浏览器18:30潮镜拾贝→19:00涨潮抛竿→20:30收获与刷新通过，API0次。下一轮优先不同居民自主活动或多人协作。
 
 - **v0.174.0 小邮自主分享镇报**：参考 [AI Town 自主会话记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 事件与会话记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创近期真实已发行镇报的一次自然双向转述、独立证据及听者事实记忆，不冒充亲历、不影响原工作证据或既有NPC日程。463项测试；28日原事件指标完全一致，新增16次真实新闻分享，实际浏览器会话与回忆验收，API0次。下一轮优先多人互动或其他类型生活行为。
+
+- **v0.175.0 多人实时匿名观景会合**：参考 [Colyseus 权威多人游戏](https://github.com/colyseus/colyseus) 和 [AI Town 权威移动输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创计算双方合法距离与景点距离交集的最短路径、等待有效期与现场状态、安全双人位置版本校验，路线只改变点击者位置，仍由两人自主同意，无身份泄露或增加奖励。465项测试、28日NPC统计不变，双模拟身份实际浏览器7格会合→确认→双方刷新与私人隔离，API0次。下一轮优先其他可玩生活或自主居民行为。

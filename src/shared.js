@@ -81,16 +81,53 @@ function scenicPairView(shared,publicId,now=Date.now()){
  const valid=r?.day===day&&r.placeId===placeId;
  const complete=valid&&Array.isArray(r.completedIds)&&r.completedIds.length===2&&new Set(r.completedIds).size===2&&Number.isSafeInteger(r.eventId)&&r.eventId>0;
  const pending=valid&&!complete&&typeof r.waitingId==="string"&&typeof r.token==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now;
- return {day,placeId,album:scenicAlbumView(shared,publicId),count:complete?2:pending?1:0,complete:!!complete,joined:!!complete&&r.completedIds.includes(publicId),waitingMine:!!pending&&r.waitingId===publicId,...(pending?{token:r.token}:{}),...(complete?{eventId:r.eventId}:{})};
+ return {day,placeId,album:scenicAlbumView(shared,publicId),count:complete?2:pending?1:0,complete:!!complete,joined:!!complete&&r.completedIds.includes(publicId),waitingMine:!!pending&&r.waitingId===publicId,...(pending?{token:r.token,expiresAt:r.expiresAt,remainingMs:r.expiresAt-now}:{}),...(complete?{eventId:r.eventId}:{})};
 }
 function scenicPairNear(p,placeId){return landmarkNear(p,placeId)}
+// Shortest legal path to the intersection of the scenic landmark's and
+// registered traveler's interaction radii. No identity/position is projected.
+function scenicMeetupPath(from,peer,placeId){
+ if(!mapPassable(from?.x,from?.y)||!scenicPairNear(peer,placeId))return null;
+ const key=p=>p.x+","+p.y,dirs=[[1,0],[-1,0],[0,1],[0,-1]],cells=[{x:peer.x,y:peer.y,d:0}],local=new Set([key(peer)]),targets=new Set();
+ for(let i=0;i<cells.length;i++){
+  const p=cells[i];if(scenicPairNear(p,placeId))targets.add(key(p));if(p.d>=3)continue;
+  for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy,d:p.d+1},k=key(n);if(mapPassable(n.x,n.y)&&!local.has(k)){local.add(k);cells.push(n)}}
+ }
+ const queue=[{x:from.x,y:from.y,path:[]}],seen=new Set([key(from)]);
+ for(let i=0;i<queue.length;i++){
+  const p=queue[i];if(targets.has(key(p)))return p.path;
+  for(const [dx,dy] of dirs){const n={x:p.x+dx,y:p.y+dy},k=key(n);if(mapPassable(n.x,n.y)&&!seen.has(k)){seen.add(k);queue.push({...n,path:[...p.path,n]})}}
+ }
+ return null;
+}
+async function scenicWaitingPeer(db,uid,waitingId,now){
+ return db.prepare("SELECT user_id,revision,active_at_ms,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y FROM public_players WHERE user_id<>? AND json_extract(state_json,'$.player.publicId')=? AND active_at_ms>=? LIMIT 1").bind(uid,waitingId,now-PRESENCE_TTL_MS).first();
+}
+async function scenicMeetupStatus(db,uid,shared,me,v,now){
+ if(v.count!==1||v.complete)return null;
+ if(v.waitingMine)return {state:scenicPairNear(me,v.placeId)?"waiting":"return"};
+ const peer=await scenicWaitingPeer(db,uid,shared.scenicPairRecord.waitingId,now),path=scenicMeetupPath(me,peer,v.placeId);
+ return path===null?{state:"unavailable"}:{state:path.length?"approach":"ready",steps:path.length};
+}
 async function scenicPairAction(env,uid,body){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=scenicPairView(w,me.publicId,now),op=body.operation;
  const conflict=message=>Object.assign(Error(message),{status:409});
  if(body.day!==v.day||body.playerRevision!==p.revision)throw conflict("小镇活动或你的角色状态已变化，请重新同步。");
- if(!["start","confirm","cancel"].includes(op))throw Error("无效同行操作。");
+ if(!["start","confirm","cancel","approach"].includes(op))throw Error("无效同行操作。");
  if(v.complete)throw Error("今日双人观景已完成。");
  let receipt,peer=null;
+ if(op==="approach"){
+  if(v.count!==1||v.waitingMine||body.token!==v.token)throw conflict("当前没有有效的另一位旅人登记，请重新同步。");
+  peer=await scenicWaitingPeer(db,uid,w.scenicPairRecord.waitingId,now);
+  const path=scenicMeetupPath(me,peer,v.placeId);
+  if(path===null)throw conflict("等待旅人已离开现场或不再在线，请重新同步。");
+  if(!path.length)return publicResponse(env,uid,{receipt:"已走到符合双人观景条件的位置，请另外点击确认。",path:[]});
+  const end=path.at(-1);movePlayer({player:me},end);
+  if(v.expiresAt<=Date.now())throw conflict("当前登记已过期，请重新同步。");
+  const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,peer.user_id,peer.revision,now-PRESENCE_TTL_MS).run();
+  if(result.meta.changes!==1)throw conflict("小镇或等待旅人的位置已变化，请重新同步。");
+  return publicResponse(env,uid,{receipt:"已按等待旅人最新位置规划步行路线，抵达后请单独确认共同观景。",path});
+ }
  if(op==="cancel"){
   if(!v.waitingMine||body.token!==v.token)throw conflict("当前没有你的等待登记。");
   delete w.scenicPairRecord;receipt="已取消同行等待。";
@@ -104,7 +141,7 @@ async function scenicPairAction(env,uid,body){
   }else{
    if(v.count!==1||body.token!==v.token||v.waitingMine)throw conflict("需要另一位旅人的有效同行登记，请重新同步。");
    const waitingId=w.scenicPairRecord.waitingId;
-   peer=await db.prepare("SELECT user_id,revision,active_at_ms,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y FROM public_players WHERE user_id<>? AND json_extract(state_json,'$.player.publicId')=? AND active_at_ms>=? LIMIT 1").bind(uid,waitingId,now-PRESENCE_TTL_MS).first();
+   peer=await scenicWaitingPeer(db,uid,waitingId,now);
    if(!peer||!scenicPairNear(peer,v.placeId))throw conflict("等待旅人已离开现场或不再在线，请等待登记过期或取消。");
    const path=Math.abs(peer.x-me.x)+Math.abs(peer.y-me.y)<=3?mapRoute(me,peer):null;
    if(!path||path.length>3)throw Error("请实际走近等待旅人，双方相距不超过3个可通行格。");
@@ -183,6 +220,7 @@ async function publicSocial(env,uid,body){
 async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
+ world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
 async function savePublicPlayer(db,uid,rev,p,worldRevision){
