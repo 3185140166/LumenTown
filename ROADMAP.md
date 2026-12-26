@@ -465,3 +465,6 @@
 
 
 - **v0.220.0 双田实时农事提醒**：参考 [Stardew Mods Data Layers 的成熟作物显示](https://github.com/Pathoschild/StardewMods/blob/develop/DataLayers/docs/README.md) 及 [Lookup Anything 的实际成熟信息](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创两块田的独立真实状态、合法返田、显式浇水/收获和容量守卫；不更改经济或API。下一轮优先新的居民生活或多人合作。
+
+
+- **v0.221.0 农事实习浇水时机提示**：基于实际双田回归发现普通收获与实习有效凭证的区别，参考 [Bloomrise 的真实农事教程](https://github.com/Ellemire/Bloomrise) 及 [Lookup Anything 作物水分状态](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/release-notes.md)，原创真实播种、浇水截止与凭证判定提示、第一块田7星币指南；不改服务端成长、费用或奖励。下一轮优先居民自主生活或多人玩法。

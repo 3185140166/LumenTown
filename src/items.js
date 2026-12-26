@@ -54,19 +54,34 @@ function farmMapStatus(w){
  return Object.entries(FARM_PLOTS).flatMap(([plot,p])=>{
   const crop=cropView(w,plot);if(crop.stage==="empty")return [];
   const item=ITEMS[crop.kind],spec=CROPS[crop.kind],path=mapLegalRadiusRoute(w.player,p,3),near=path?.length===0,held=w.player.inventory?.[crop.kind]||0,full=held+spec.yield>item.max;
-  return [{plot,name:p.name,...crop,item:crop.kind,itemName:item.name,icon:item.icon,yield:spec.yield,held,limit:item.max,full,path,steps:path?.length??null,near,canHarvest:crop.stage==="ready"&&near&&!full,canWater:crop.canWater&&near,waterAvailable:crop.canWater}];
+  return [{plot,name:p.name,...crop,item:crop.kind,itemName:item.name,icon:item.icon,yield:spec.yield,held,limit:item.max,full,path,steps:path?.length??null,near,canHarvest:crop.stage==="ready"&&near&&!full,canWater:crop.canWater&&near,waterAvailable:crop.canWater,study:farmStudyCropStatus(w,plot,crop)}];
  }).sort((a,b)=>(a.stage==="ready"?0:1)-(b.stage==="ready"?0:1)||a.remaining-b.remaining||a.plot.localeCompare(b.plot));
 }
 // First verified, watered harvest of each species, retained in the personal save.
 const FARM_STUDY_REQUIRED=Object.freeze(["sunroot","starberry"]);
+function farmStudyRecords(w){
+ const p=w?.player||{};return Object.keys(CROPS).flatMap(id=>{const r=p.farmStudy?.[id];return r?.itemId===id&&Object.hasOwn(FARM_PLOTS,r.plotId)&&Number.isSafeInteger(r.harvestEventId)&&Number.isSafeInteger(r.plantEventId)&&Number.isSafeInteger(r.waterEventId)&&r.plantEventId<r.waterEventId&&r.waterEventId<r.harvestEventId&&Number.isSafeInteger(r.plantedAt)&&Number.isSafeInteger(r.wateredAt)&&Number.isSafeInteger(r.harvestedAt)&&r.plantedAt<=r.wateredAt&&r.wateredAt<r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt>=r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt<=w.minute?[r]:[]});
+}
 function farmStudyView(w){
- const p=w.player||{},records=Object.keys(CROPS).flatMap(id=>{const r=p.farmStudy?.[id];return r?.itemId===id&&Object.hasOwn(FARM_PLOTS,r.plotId)&&Number.isSafeInteger(r.harvestEventId)&&Number.isSafeInteger(r.plantEventId)&&Number.isSafeInteger(r.waterEventId)&&r.plantEventId<r.waterEventId&&r.waterEventId<r.harvestEventId&&Number.isSafeInteger(r.plantedAt)&&Number.isSafeInteger(r.wateredAt)&&Number.isSafeInteger(r.harvestedAt)&&r.plantedAt<=r.wateredAt&&r.wateredAt<r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt>=r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt<=w.minute?[r]:[]});
+ const p=w.player||{},records=farmStudyRecords(w);
  const count=FARM_STUDY_REQUIRED.filter(id=>records.some(r=>r.itemId===id)).length,qing=w.npcs?.find(n=>n.id==="qing"),certificate=p.farmStudyCertificate;
  const done=count===2&&Number.isSafeInteger(certificate?.eventId)&&certificate.eventId>0&&certificate.at<=w.minute&&FARM_STUDY_REQUIRED.every(id=>certificate.evidenceIds?.includes(records.find(r=>r.itemId===id).harvestEventId));
  const path=qing&&mapPassable(p.x,p.y)?mapLegalRadiusRoute(p,qing,3):null;
  return {records,count,done,certificate:done?certificate:null,path,canReview:!done&&count===2&&path?.length===0};
 }
 
+// Explain only missing compulsory study evidence for an actual personal crop.
+// No action, clock, inventory or prerequisite is changed by the projection.
+function farmStudyCropStatus(w,plot="first",crop=cropView(w,plot)){
+ if(!w?.player||!farmPlotUnlocked(w,plot)||!FARM_STUDY_REQUIRED.includes(crop.kind)||farmStudyRecords(w).some(r=>r.itemId===crop.kind))return null;
+ const planted=w.player[FARM_PLOTS[plot].key],plant=planted.plantEventId,water=planted.waterEventId;
+ const validPlant=Number.isSafeInteger(plant)&&plant>0&&(!Number.isSafeInteger(w.seq)||plant<=w.seq);
+ const validWater=Number.isSafeInteger(water)&&water>plant&&(!Number.isSafeInteger(w.seq)||water<=w.seq);
+ if(!validPlant||crop.watered&&!validWater)return {state:"legacy",text:"缺少有效播种或浇水凭证；仍可正常收获，本轮不计实习。"};
+ if(crop.watered&&validWater)return {state:"watered",text:"实习浇水凭证已齐：成熟后实际收获可计入实习。"};
+ if(crop.canWater)return crop.remaining<=60?{state:"urgent",text:"实习需浇水：请在下一生活节拍前浇水。"}:{state:"pending",text:"实习需浇水：请在剩余生长时间超过30游戏分钟时浇水。"};
+ return {state:"missed",text:crop.remaining<=30?"已错过实习浇水窗口；仍可正常收获，本轮不计实习。":"本轮无有效实习浇水凭证；仍可正常收获，不计实习。"};
+}
 // Recipes are immutable metadata; crafting and gifting are authorized by the engine.
 const RECIPES=Object.freeze({
  starberryTart:Object.freeze({name:"星莓挞",place:"bakery",station:"面包房",label:"烘焙制作",verb:"烘焙",story:"收获星莓，再购买蜜果面包，制作成更特别的礼物。制作仅消耗原料，不另收星币。",inputs:Object.freeze({starberry:1,honeyBread:1}),output:"starberryTart",quantity:1}),
