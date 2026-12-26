@@ -314,6 +314,8 @@ function residentAquariumHistory(w,n){
 // participant IDs. Daily action history lives in the individual player save.
 const BASKET_SEASONAL_INGREDIENTS=Object.freeze(["pineMint","rainMushroom"]);
 // Small collectible gifts; quest-bound goods, currency and furniture are never transferable.
+// Fixed original in-game notes, never arbitrary text or external messages.
+const PARCEL_THANKS=Object.freeze({warm:"谢谢你的心意，愿你今天也暖暖的！",journey:"收到旅途小礼，祝你在小镇旅途愉快！",neighbors:"很高兴与你成为星灯小镇的邻居！"});
 const PARCEL_ITEMS=Object.freeze(["honeyBread","starberry","sunroot","moonflower","starberryTart","starberryTea","pineMintTea","windflower","silverfish","moonbass","tideShell"]);
 const TRAVELER_BASKET=Object.freeze({x:14,y:10,cap:2,items:Object.freeze(["starberry","sunroot","honeyBread",...BASKET_SEASONAL_INGREDIENTS,...Object.keys(FISH_SPECIES)])});
 function travelerBasketStock(w){

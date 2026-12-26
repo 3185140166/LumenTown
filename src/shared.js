@@ -346,7 +346,8 @@ function parcelRecords(shared){
   if(!r||!parcelId(r.id)||seen.has(r.id)||!parcelId(r.senderId)||!parcelId(r.receiverId)||r.senderId===r.receiverId||!PARCEL_ITEMS.includes(r.item)||!["pending","declined","claimed","recalled"].includes(r.status)||
    !Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute||typeof r.senderName!=="string"||!r.senderName.trim()||typeof r.receiverName!=="string"||!r.receiverName.trim())continue;
   if(r.status!=="pending"&&(!Number.isSafeInteger(r.updatedAt)||r.updatedAt<r.at||r.updatedAt>shared.minute))continue;
-  seen.add(r.id);out.push({id:r.id,senderId:r.senderId,receiverId:r.receiverId,senderName:sText(r.senderName,12),receiverName:sText(r.receiverName,12),item:r.item,at:r.at,status:r.status,...(r.status!=="pending"?{updatedAt:r.updatedAt}:{})});
+  const thanks=r.status==="claimed"&&Object.hasOwn(PARCEL_THANKS,r.thanks?.kind)&&Number.isSafeInteger(r.thanks?.at)&&r.thanks.at>=r.updatedAt&&r.thanks.at<=shared.minute?{kind:r.thanks.kind,at:r.thanks.at}:null;
+  seen.add(r.id);out.push({id:r.id,senderId:r.senderId,receiverId:r.receiverId,senderName:sText(r.senderName,12),receiverName:sText(r.receiverName,12),item:r.item,at:r.at,status:r.status,...(r.status!=="pending"?{updatedAt:r.updatedAt}:{}),...(thanks?{thanks}:{})});
  }
  return out;
 }
@@ -357,7 +358,7 @@ function parcelView(shared,player){
   incoming:mine.filter(r=>r.receiverId===player.publicId&&r.status==="pending").length,
   records:mine.slice().sort((a,b)=>Number(parcelEscrow(b))-Number(parcelEscrow(a))||(b.updatedAt??b.at)-(a.updatedAt??a.at)).map(r=>{
    const outgoing=r.senderId===player.publicId;
-   return {id:r.id,direction:outgoing?"out":"in",other:outgoing?r.receiverName:r.senderName,otherTag:(outgoing?r.receiverId:r.senderId).slice(-4).toUpperCase(),item:r.item,at:r.at,status:r.status,...(r.updatedAt!==undefined?{updatedAt:r.updatedAt}:{})};
+   return {id:r.id,direction:outgoing?"out":"in",other:outgoing?r.receiverName:r.senderName,otherTag:(outgoing?r.receiverId:r.senderId).slice(-4).toUpperCase(),item:r.item,at:r.at,status:r.status,...(r.updatedAt!==undefined?{updatedAt:r.updatedAt}:{}),...(r.thanks?{thanks:{...r.thanks}}:{})};
   })};
 }
 function parcelAction(w,data,shared,target=null){
@@ -366,6 +367,18 @@ function parcelAction(w,data,shared,target=null){
  const p=w.player,bag={...p.inventory},rows=parcelRecords(shared),op=data.operation,day=Math.floor(shared.minute/1440);
  if(data.quantity!==undefined&&data.quantity!==1)throw Error("每件包裹只能寄一份物品。");
  let item,receipt,row;
+ if(op==="thank"){
+  row=rows.find(r=>r.id===data.id);
+  if(!row||row.status!=="claimed"||row.receiverId!==p.publicId||row.thanks)throw Error("只有已签收的收件人可寄一次感谢卡。");
+  if(typeof data.note!=="string"||!Object.hasOwn(PARCEL_THANKS,data.note))throw Error("请选择一张固定感谢卡。");
+  row.thanks={kind:data.note,at:shared.minute};
+  // No inventory or public event mutations; this is a private reply on the
+  // exact delivered parcel, not a second gift. Keep the original claim time.
+  shared.parcelRecords=[...rows.filter(parcelEscrow),...rows.filter(r=>!parcelEscrow(r)).sort((a,b)=>(b.thanks?.at??b.updatedAt)-(a.thanks?.at??a.updatedAt)).slice(0,PARCEL_HISTORY_CAP)];
+  receipt="已回寄感谢卡给 "+row.senderName+"："+PARCEL_THANKS[data.note];
+  const own=event(w,"mail",receipt);Object.assign(own,{eventType:"travelerParcelThanks",note:data.note,placeId:"postoffice"});
+  return receipt;
+ }
  if(op==="send"){
   if(data.day!==day||p.lastParcelDay===day||rows.some(r=>r.senderId===p.publicId&&parcelEscrow(r)))throw Error("今日已寄出一件包裹，或上一件仍待处理。");
   if(!PARCEL_ITEMS.includes(data.item)||!target||!parcelId(target.id?.slice(7))||target.id!=="remote-"+target.id.slice(7)||target.id==="remote-"+p.publicId)throw Error("请选择在线的另一位旅人和可寄物品。");

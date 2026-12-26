@@ -504,3 +504,6 @@
 
 
 - **v0.233.0 青禾果园气象分享**：参考 [Generative Agents 现场感知与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town 真实状态与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创既有实际气象笔记→自然双向会话→有出处的听闻记录，不伪造亲历、无额外路径、报酬与模型调用。后续优先多人可玩活动。
+
+
+- **v0.234.0 双旅人包裹感谢卡**：参考 [Colyseus 权威房间与私有状态](https://github.com/colyseus/colyseus) 和 [Luanti personal_log 共享书信笔记](https://github.com/minetest-mods/personal_log)，原创依附真实签收记录的固定三选一回执，原收件人一次、邮局位置、双存档CAS、双方投影与私人事件隔离。无需额外物品或API调用。下一轮优先新的居民生活或地图活动。
