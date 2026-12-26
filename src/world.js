@@ -1422,6 +1422,25 @@ function recordRepairedToolUse(w,n,e){
  e.repairedToolUse={npcId:n.id,handoffEventId:r.handoff.eventId,workEventId:r.work.eventId};
  r.use={eventId:e.id,at:e.at,placeId:e.placeId};w.workshopRepairs=history;
 }
+function artistFeedbackCandidate(w,session,a,b){
+ const viewer=a.id==="hui"?b:b.id==="hui"?a:null;
+ if(!viewer||!w.artistExhibits?.length||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
+ const history=artistFeedbackHistory(w),visit=residentArtVisits(w,viewer).find(v=>v.at<=session.openedAt&&session.openedAt-v.at<=7*1440&&!history.some(r=>r.visitId===v.eventId));
+ if(!visit)return null;
+ const snapshot=viewer.memory.find(m=>m.eventId===visit.eventId&&m.type==="residentArtViewed")?.sourceSnapshot;
+ return snapshot?{npcId:viewer.id,place:visit.place,visitId:visit.eventId,exhibitId:visit.exhibitId,snapshot,lines:artistFeedbackLines(visit)}:null;
+}
+function recordArtistFeedback(w,session,e){
+ const r=session.artFeedback;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
+ const viewer=w.npcs.find(n=>n.id===r.npcId),artist=w.npcs.find(n=>n.id==="hui");
+ if(!viewer||!artist||session.participants.length!==2||!session.participants.some(p=>p.id===viewer.id)||!session.participants.some(p=>p.id==="hui"))return;
+ const fact=artistFeedbackCandidate(w,session,viewer,artist);
+ if(!fact||fact.visitId!==r.visitId||fact.exhibitId!==r.exhibitId||fact.place!==r.place||fact.snapshot.eventId!==r.snapshot?.eventId||!fact.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i].text===l.text&&session.dialogue[i].at===session.openedAt&&session.dialogue[i].source==="rule")||e.at-session.openedAt>60)return;
+ const {npcId,place,visitId,exhibitId}=fact,history=artistFeedbackHistory(w);
+ e.artFeedback={npcId,place,visitId,exhibitId,snapshot:fact.snapshot};
+ // Keep other existing work/reunion evidence intact; feedback has its own receipt.
+ w.artistFeedback=[...history.map(({lines,...row})=>row),{npcId,place,visitId,exhibitId,eventId:e.id,openedAt:session.openedAt,at:e.at,location:e.location}];
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -1529,7 +1548,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -1575,6 +1594,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange){
   const repair=workshopRepairCandidate(w,session,a,b);
   if(repair){session.repairExchange=repair;session.topic={...topic,label:topic.weather?topic.label:topic.label+" · 工坊修理"};lines=repair.lines;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange){
+  const review=artistFeedbackCandidate(w,session,a,b);
+  if(review){session.artFeedback=review;session.topic={...session.topic,label:session.topic.label+" · 画展感想"};lines=review.lines;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -2762,6 +2785,10 @@ function ruleReply(w,n,q){
   return {reply:rows.map(r=>clockDisplay(r.handoff.at)+"，"+(n.id==="shi"?"我把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了"+w.npcs.find(x=>x.id===r.npcId)?.name:"砾石把修好的"+WORKSHOP_REPAIRS[r.npcId].tool+"交给了我")+"。"+(r.use?clockDisplay(r.use.at)+"，"+(n.id==="shi"?"对方":"我")+"已在实际职业工作中使用。":"尚未记录交接后的职业工作。")).join(" "),evidenceIds:rows.flatMap(r=>[r.handoff.eventId,...(r.use?[r.use.eventId]:[])])};
  }
 
+ if(/画展感想|画作反馈|艺术交流|对.*画.*感想|谁.*画.*建议/.test(q)){
+  const rows=artistFeedbackHistory(w).filter(r=>n.id==="hui"||r.npcId===n.id);
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="hui"?w.npcs.find(v=>v.id===r.npcId)?.name+"告诉我："+r.lines[0].text:"我对绘溪说："+r.lines[0].text)).join(" "):"我们还没有实际发生的画展感想交流记录。",evidenceIds:rows.map(r=>r.eventId)};
+ }
  if(/看过.*画|观画经历|居民观画|画廊访客/.test(q)){
   const exhibits=artistExhibitHistory(w),visits=n.id==="hui"?(w.npcs||[]).flatMap(v=>residentArtVisits(w,v,exhibits)):residentArtVisits(w,n,exhibits);
   if(!visits.length)return {reply:n.id==="hui"?"画廊目前还没有居民实际观画的记录。":"我还没有实际到集市观看展画的记录。",evidenceIds:[]};

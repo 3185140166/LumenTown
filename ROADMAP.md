@@ -390,3 +390,5 @@
 - **v0.188.0 居民自主观画**：实地休闲完整半小时，实际展画证据、每居民每画一次、访客名册与真实记忆问答；维持原日程和独立私人纪念。参考 [AI Town 的 Agent 活动与会话分离](https://github.com/a16z-infra/ai-town/blob/main/convex/aiTown/agentOperations.ts)，不复制素材。
 
 - **v0.189.0 特殊鱼出没时刻表**：参考 [Minetest Fishing](https://github.com/MinetestForFun/fishing) 的差异鱼种与钓鱼规则，原创按现有小镇固定天气、季节及潮汐边界合并连续开放区间，显示游戏时间剩余与下一窗口，不改真实抛竿权限及鱼获。496项测试、实际浏览器跨午夜雨天抛竿收竿及刷新。下一轮优先实质多人或居民生活。
+
+- **v0.190.0 居民自主艺术交流**：参考 [AI Town 会话与记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Generative Agents 关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创真实居民观画→自然会话→画师实际回复→画廊回顾及当事人记忆，无额外会面或奖励；498项测试、实测自然会话与刷新，API0次。下一轮优先不同的可玩内容或多人合作。

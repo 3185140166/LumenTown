@@ -416,6 +416,23 @@ function residentArtVisits(w,n,exhibits=artistExhibitHistory(w)){
  }
  return rows.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
 }
+// A review is feedback to the artist during an actual two-person rule
+// conversation, not a second viewing, a new encounter or a private player chat.
+function artistFeedbackLines(v){
+ const detail={mi:"画里的暖色让我想起烤面包的炉火。",post:"这些颜色让我想起走邮路时见到的小镇。",bai:"画里的光影像故事书的一页。",xi:"画里的水岸让我想起河边散步。"};
+ return [{id:v.npcId,text:"我在集市看过你的《"+ARTIST_LANDSCAPES[v.place].title+"》，"+(detail[v.npcId]||"很喜欢画里的风景。")},{id:"hui",text:"谢谢你亲自来看！听到邻居的观画感受，我很开心。"}];
+}
+function artistFeedbackHistory(w,exhibits=artistExhibitHistory(w)){
+ const rows=[],seen=new Set(),ids=new Set(),visits=(w.npcs||[]).flatMap(n=>residentArtVisits(w,n,exhibits));
+ for(const r of Array.isArray(w.artistFeedback)?w.artistFeedback:[]){
+  const v=visits.find(v=>v.npcId===r?.npcId&&v.place===r.place&&v.eventId===r.visitId&&v.exhibitId===r.exhibitId);
+  if(!v||seen.has(v.eventId)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<=v.eventId||r.eventId>=1000000000||!Number.isSafeInteger(r.openedAt)||r.openedAt<v.at||r.openedAt-v.at>7*1440||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at>w.minute||r.at-r.openedAt>60||r.location!==null&&!Object.hasOwn(MAP_CONFIG.places,r.location))continue;
+  const lines=artistFeedbackLines(v),e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.openedAt!==r.openedAt||e.at!==r.at||e.location!==r.location||e.artFeedback?.npcId!==v.npcId||e.artFeedback?.place!==v.place||e.artFeedback?.visitId!==v.eventId||e.artFeedback?.exhibitId!==v.exhibitId||!lines.every((l,i)=>e.dialogue?.[i]?.id===l.id&&e.dialogue[i].text===l.text&&e.dialogue[i].source==="rule"&&e.dialogue[i].at===r.openedAt)))continue;
+  rows.push({npcId:v.npcId,place:v.place,exhibitId:v.exhibitId,visitId:v.eventId,eventId:r.eventId,openedAt:r.openedAt,at:r.at,location:r.location,lines});seen.add(v.eventId);ids.add(r.eventId);
+ }
+ return rows.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
+}
 function artistExhibitView(w){
  const exhibits=artistExhibitHistory(w),ids=new Set(),visited=new Set(),history=[],p=w.player,near=!!p&&landmarkNear(p,"market");
  for(const r of Array.isArray(p?.artExhibitVisits)?p.artExhibitVisits:[]){
@@ -425,8 +442,8 @@ function artistExhibitView(w){
   if(e&&(e.eventType!=="artistExhibitViewed"||e.placeId!=="market"||e.landscapePlace!==r.place||e.at!==r.at||e.evidenceIds?.[0]!==ex.eventId))continue;
   history.push({place:r.place,exhibitId:r.exhibitId,eventId:r.eventId,at:r.at});visited.add(r.place);ids.add(r.eventId);
  }
- const visitors=exhibits.length?(w.npcs||[]).flatMap(n=>residentArtVisits(w,n,exhibits)).sort((a,b)=>a.at-b.at||a.eventId-b.eventId):[];
- return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,visitors:visitors.filter(v=>v.place===e.place),viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
+ const visitors=exhibits.length?(w.npcs||[]).flatMap(n=>residentArtVisits(w,n,exhibits)).sort((a,b)=>a.at-b.at||a.eventId-b.eventId):[],feedback=exhibits.length?artistFeedbackHistory(w,exhibits):[];
+ return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,visitors:visitors.filter(v=>v.place===e.place),feedback:feedback.filter(r=>r.place===e.place),viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
 }
 // Durable, validated NPC records can locate historical landmarks even
 // after the public event feed rotates. They are not current actor positions.

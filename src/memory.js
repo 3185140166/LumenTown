@@ -297,6 +297,11 @@ function todayRecallContext(w,n,q){
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ if(/画展感想|画作反馈|艺术交流|对.*画.*感想|谁.*画.*建议/.test(q)){
+  const candidates=artistFeedbackHistory(w).filter(r=>n.id==="hui"||r.npcId===n.id).slice(-8).map(r=>({eventId:r.eventId,at:r.at,type:"artFeedback",text:(w.npcs.find(v=>v.id===r.npcId)?.name||"居民")+"向绘溪实际分享："+r.lines[0].text+"（观画 #"+r.visitId+"、展出 #"+r.exhibitId+"）"}));
+  return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
+
  if(/看过.*画|观画经历|居民观画|画廊访客/.test(q)){
   const exhibits=artistExhibitHistory(w),visits=n.id==="hui"?(w.npcs||[]).flatMap(v=>residentArtVisits(w,v,exhibits)):residentArtVisits(w,n,exhibits);
   const candidates=visits.sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,8).map(v=>({eventId:v.eventId,at:v.at,type:"residentArtViewed",text:(w.npcs.find(n=>n.id===v.npcId)?.name||"居民")+"实际在晨曦集市观赏《"+ARTIST_LANDSCAPES[v.place].title+"》（展画 #"+v.exhibitId+"）"}));
