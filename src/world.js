@@ -583,6 +583,25 @@ function professionWitnessAction(w,data){
  return "已收录"+n.name+"的职业见闻 · "+(v.count+1)+"/"+v.total+(v.count+1===v.total?" · 星灯生活观察家！":"。");
 }
 // Record a real in-game position, weather and clock; no synthetic historical entries.
+// Accurate low/high-tide practice rewards only the first complete pair.
+function tideLessonAction(w,data){
+ const v=tideLessonView(w),n=w.npcs.find(n=>n.id==="xi");
+ if(data.phase!==v.phase||data.at!==w.minute)throw Error("潮汐或时间已变化，请重新查看实践课。");
+ if(v.reason)throw Error(v.reason);
+ if(!["shell","fish"].includes(data.answer))throw Error("请选择一个有效答案。");
+ if(data.answer!==TIDE_LESSON_ANSWERS[v.phase])throw Error("汐舟：再看看今日退潮时段吧。答错不扣分，也不记录进度。");
+ const e=event(w,"explore","汐舟与旅行者核对了"+TIDE_LESSON_LABELS[v.phase]+"时可进行的南境活动。");
+ Object.assign(e,{eventType:"tideLessonStep",npcId:n.id,placeId:n.location,tidePhase:v.phase});
+ const records=[...v.records,{phase:v.phase,at:w.minute,eventId:e.id,placeId:n.location}];
+ w.player.tideLesson={records};
+ if(records.length<2)return "汐舟："+TIDE_LESSON_REPLY[v.phase]+" 1/2 次实践，另一潮相再来。";
+ const before=n.relationships.player||0;changeRelationship(n,"player",4);const gain=n.relationships.player-before;
+ const done=event(w,"explore","汐舟与旅行者完成了两次不同潮相的实践课，获得潮岸学徒纪念。");
+ Object.assign(done,{eventType:"tideLessonCompleted",npcId:n.id,placeId:n.location,evidenceIds:records.map(r=>r.eventId),affinityGained:gain});
+ w.player.tideLesson.complete={at:w.minute,eventId:done.id,gain,evidenceIds:done.evidenceIds.slice()};
+ remember(n,done,"我和旅行者在两种实际潮相中一起核对了潮岸活动：退潮拾贝、涨潮抛竿。我们完成了潮汐实践课！");
+ return "汐舟："+TIDE_LESSON_REPLY[v.phase]+" 潮岸学徒纪念 · 好感 +"+gain+"！";
+}
 function natureAction(w,data){
  const v=natureView(w),s=v.entries.find(s=>s.id===data.id);
  if(!s)throw Error("未知自然观察记录。");
@@ -2472,6 +2491,12 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/潮汐实践课|潮岸学徒/.test(q)){
+  if(n.id!=="xi")return {reply:"汐舟在小镇教旅人辨识游戏内的潮汐，可以去找他。",evidenceIds:[]};
+  const v=tideLessonView(w);
+  return v.complete?{reply:"记得！我们实际核对了退潮拾贝和涨潮抛竿，"+clockDisplay(v.complete.at)+"完成潮汐实践课。",evidenceIds:[v.complete.eventId]}:{reply:"我们已完成 "+v.count+"/2 次潮汐实践。等我在码头工作或停下休闲时，来一起核对两种潮相吧。",evidenceIds:[]};
+ }
+
  if(/职业访学|访学报告/.test(q)){
   if(n.id!=="cheng")return {reply:"橙璃会和旅人整理真实职业见闻，可以去找她。",evidenceIds:[]};
   const v=professionReportView(w);

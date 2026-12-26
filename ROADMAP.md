@@ -354,3 +354,5 @@
 - **v0.170.0 小邮实时邮路巡行**：参考 [AI Town 权威世界与异步行动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 事件记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创四处候选站点状态卡、实际路线观察和镇报发行凭证，明确抵达不等于工作完成，保留原日程和存档。455项测试、28日NPC指标不变，浏览器自然邮路抵达→工作→发行→刷新验收，API0次。下一轮优先原创探索或多旅人互动。
 
 - **v0.171.0 月影潮镜**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的地方性自然景观及 [Tide](https://github.com/Lightning-64/Tide-2/blob/main/README.md) 的探索图鉴理念，原创退潮晴云天气的三处动态潮镜、真实时钟与站位校验、旧十项里程碑及明信片连接；不改变潮汐通行或鱼获。457项测试、28日NPC统计一致，真实浏览器步行→观察→涨潮→刷新，API0次。下一轮优先其他角色生活互动或多人共玩。
+
+- **v0.172.0 汐舟潮汐实践课**：参考 [NPC Adventures](https://github.com/rikai/NpcAdventures) 的角色活动互动及 [AI Town 权威状态输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创涨退潮两次辨识、真实靠近与时间版本验证、独立证据及一次性好感，免费记忆回忆；不改鱼获、采集或居民日程。459项测试、28日事件指标不变，浏览器错误→退潮→涨潮→刷新及聊天验收，API0次。下一轮优先多人协作或实际NPC自主生活。

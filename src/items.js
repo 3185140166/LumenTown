@@ -763,6 +763,23 @@ function coastTide(minute){
  const today=span(day),tomorrow=span(day+1),low=time>=today.from&&time<today.to;
  return {low,today:today.label,tomorrow:tomorrow.label,next:time<today.from?day*1440+today.from:time<today.to?day*1440+today.to:(day+1)*1440+tomorrow.from};
 }
+// Two distinct tide phases must be answered in person. The lesson uses the
+// fictional town tide and actual resident state; it is not real boating advice.
+const TIDE_LESSON_ANSWERS=Object.freeze({low:"shell",high:"fish"});
+const TIDE_LESSON_LABELS=Object.freeze({low:"退潮",high:"涨潮"});
+const TIDE_LESSON_REPLY=Object.freeze({low:"答对啦！退潮时芦苇滩会露出空贝壳；晴天或多云还能欣赏潮镜。",high:"答对啦！涨潮时潮音贝暂时看不到，芦苇滩可以抛竿钓月湾鲈鱼。"});
+function tideLessonView(w){
+ const n=w?.npcs?.find(n=>n.id==="xi"),raw=w?.player?.tideLesson,records=[],seen=new Set(),phase=coastTide(w.minute).low?"low":"high";
+ for(const r of Array.isArray(raw?.records)?raw.records:[]){
+  if(!r||!Object.hasOwn(TIDE_LESSON_ANSWERS,r.phase)||seen.has(r.phase)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<=0||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||r.phase!==(coastTide(r.at).low?"low":"high")||records.length&&(r.at<=records.at(-1).at||r.eventId<=records.at(-1).eventId))continue;
+  seen.add(r.phase);records.push({phase:r.phase,at:r.at,eventId:r.eventId,placeId:r.placeId});
+ }
+ const c=raw?.complete,complete=records.length===2&&c?.at===records[1].at&&Number.isSafeInteger(c.eventId)&&c.eventId>records[1].eventId&&Number.isInteger(c.gain)&&c.gain>=0&&c.gain<=4&&Array.isArray(c.evidenceIds)&&c.evidenceIds.length===2&&c.evidenceIds.every((id,i)=>id===records[i].eventId)?{at:c.at,eventId:c.eventId,gain:c.gain,evidenceIds:c.evidenceIds.slice()}:null;
+ const p=n&&MAP_CONFIG.places[n.location],available=!!n&&!!p&&!n.destination&&!n.recovery&&n.x===p.x&&n.y===p.y&&n.energy>=25&&(n.location==="harbor"&&n.action==="work"||["socialize","wander"].includes(n.action))&&!w.conversation?.participants?.some(x=>x.id===n.id)&&!w.friendMeeting?.ids?.includes(n.id);
+ const path=available?mapLegalRadiusRoute(w.player,n,3):null,near=path!==null&&path.length===0;
+ const reason=complete?"已完成潮汐实践课。":seen.has(phase)?"这一潮相已通过，等待另一潮相。":!available?"汐舟正在移动、休息或忙于其他活动，请等他停下。":!near?"先沿合法路线走到汐舟3格内。":"";
+ return {phase,records,count:records.length,total:2,complete,available,near,reason,canAnswer:!reason,approach:path?.length?path.at(-1):null,tide:coastTide(w.minute)};
+}
 function gatherAvailability(id,minute){
  if(!Object.hasOwn(GATHER_NODES,id))return {available:false,reason:"未知采集点"};
  if(!GATHER_NODES[id].seasonal)return {available:true,reason:""};
