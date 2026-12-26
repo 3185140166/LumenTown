@@ -332,3 +332,5 @@
 - **v0.159.0 镇报跨日见闻**：参考 [AI Town 权威世界历史](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 时间戳记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)，原创上一期的发行截止凭证、跨午夜真实公开事实的单条补录及实际日期，保留其余当天两条和原7期历史。434项测试，28日NPC指标不变，实际浏览器自然发行和刷新，API0次。下一轮优先其他居民行为或互动。
 
 - **v0.160.0 居民爱好交流**：参考 [AI Town 的共享权威交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [StardewValleyAIDialogueMod](https://github.com/phenyisole/StardewValleyAIDialogueMod) 的角色当前活动、友谊和接近交流理念，原创按真实爱好到访、近距个性化话题、一人一居民一次、私人证据记忆与共享状态版本检查，普通休闲/职业不被强制打断。436项测试、28日NPC统计一致及实际浏览器对话与刷新通过，API0次。下一轮优先不同类型的探索或合作。
+
+- **v0.161.0 南境潮汐钓点**：参考 [TehPers.FishingOverhaul](https://github.com/TehPers/StardewValleyMods/blob/master/src/TehPers.FishingOverhaul/README.md) 的钓点/条件动态鱼种及 [Tide](https://github.com/Lightning-64/Tide-2) 的钓鱼发现体验，原创月影芦苇滩涨潮与夜间规则、锁定抛竿凭证、两种已有鱼、地图标记及共享时钟CAS，不改变价格/背包/图鉴容量。438项测试、28日NPC指标不变；实际浏览器步行、跨潮收竿与刷新通过，API0次。下一轮优先其他类型生活反馈或多人互动。

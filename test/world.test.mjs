@@ -5573,3 +5573,39 @@ test("public hobby companion uses shared arrival evidence with atomic revisions,
  const actual=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.deepEqual(actual,shared);
  const privateState=(await call("/api/state","owner")).j;assert.equal(hobbyCompanionRecord(privateState.world,resident(privateState)),null);
 });
+
+test("southern tide bank offers existing bass and eel only at high tide and honors the original cast across tide reversal",()=>{
+ const w=initialWorld(),spot="reedbank",op=(operation,item="moonbass",extra={})=>fishAction(w,{operation,spot,item,...extra});
+ assert.deepEqual(fishOfferView(w,spot).map(o=>o.id),["moonbass","stareel"]);
+ assert.equal(fishAvailableAt("moonbass",480),true);assert.equal(fishAvailableAt("moonbass",480,spot),false);
+ assert.equal(fishAvailableAt("silverfish",600,spot),false);assert.equal(fishAvailableAt("stareel",1140,spot),true);assert.equal(fishAvailableAt("stareel",600,spot),false);
+ movePlayer(w,{x:46,y:39});assert.throws(()=>op("cast"),/涨潮/);
+ w.minute=1440+870;assert.equal(coastTide(w.minute).low,false);
+ movePlayer(w,{x:19,y:7});assert.throws(()=>op("cast"),/附近/);
+ movePlayer(w,{x:46,y:39});assert.throws(()=>op("cast","silverfish"),/鱼种/);
+ assert.throws(()=>op("cast","stareel"),/夜晚/);
+ op("cast");assert.equal(fishingView(w).spot,spot);assert.equal(fishingView(w).remaining,60);
+ w.minute+=30;assert.equal(coastTide(w.minute).low,true);assert.equal(fishingView(w).stage,"waiting");assert.throws(()=>op("reel"),/等待/);
+ w.minute+=30;assert.equal(fishingView(w).stage,"ready");movePlayer(w,{x:17,y:25});assert.throws(()=>fishAction(w,{operation:"reel",spot:"harbor"}),/没有/);
+ movePlayer(w,{x:46,y:39});op("reel");assert.equal(w.player.inventory.moonbass,1);
+ const e=w.events.find(e=>e.eventType==="fishCaught");assert.equal(e.placeId,"reedbank");assert.equal(e.itemId,"moonbass");assert.equal(navigationFixture().lifeEventSite(e).placeId,"reedbank");assert.throws(()=>op("reel"),/没有/);assert.throws(()=>op("cast"),/涨潮/);
+ assert.equal(aquariumView(w).total,5);assert.equal(travelerBasketView(w).fishCapacity,10);
+ w.minute=1440+1200;w.player.inventory.starberry=1;op("cast","stareel",{bait:"starberry"});assert.equal(fishingView(w).remaining,60);assert.equal(w.player.inventory.starberry,undefined);
+});
+test("shared tide bank uses current shared revisions and keeps private hooked lines across clock changes",async()=>{
+ const {db,call}=cadenceFixture(),state=async id=>(await call("/api/state?world=public",id)).j;
+ await state("owner");await state("guest");
+ const w=initialWorld();for(let i=0;i<61;i++)advanceLife(w,1000+i*7000);assert.equal(w.minute,2310);delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(w)).run();
+ const request=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra}),act=async(id,s,type,extra={})=>{const r=await call("/api/action",id,request(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("owner"),b=await state("guest");a=await act("owner",a,"move",{x:46,y:39});b=await act("guest",b,"move",{x:46,y:39});
+ const cast={operation:"cast",spot:"reedbank",item:"moonbass"},reel={operation:"reel",spot:"reedbank",item:"moonbass"};
+ a=await act("owner",a,"fish",cast);assert.equal(fishingView(a.world).remaining,60);assert.equal(fishingView(b.world).stage,"idle");
+ const oldB=b;b=await act("guest",b,"ruleStep");assert.equal(b.world.minute,2340);
+ assert.equal((await call("/api/action","guest",request(oldB,"fish",cast))).status,409);
+ assert.equal((await call("/api/action","guest",request(b,"fish",cast))).status,400);
+ assert.equal((await call("/api/action","owner",request(a,"fish",reel))).status,409);
+ await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep");a=await state("owner");
+ assert.equal(fishingView(a.world).stage,"ready");a=await act("owner",a,"fish",reel);assert.equal(a.world.player.inventory.moonbass,1);
+ b=await state("guest");assert.equal(b.world.player.inventory.moonbass,undefined);assert.equal(fishingView(b.world).stage,"idle");assert.ok(!b.world.events.some(e=>e.eventType==="fishCaught"));assert.equal(b.model.globalUsed,0);
+});

@@ -318,12 +318,12 @@ function fishAction(w,data){
   if(op==="cast"&&line.stage!=="idle")throw Error("已有鱼线，请先收竿或取消。");
   if(op==="reel"&&(line.spot!==data.spot||line.stage!=="ready"))throw Error("此处没有已咬钩的鱼，请等待。");
   const id=op==="cast"?(data.item===undefined?spot.item:data.item):line.item;
-  if(typeof id!=="string"||!Object.hasOwn(FISH_SPECIES,id)||FISH_SPECIES[id].spot!==data.spot||op==="reel"&&data.item!==undefined&&data.item!==id)throw Error("鱼种无效或与本次鱼线不符。");
-  const spec=FISH_SPECIES[id],item=ITEMS[id],count=bag[id]||0;
-  if(id==="summerGlow"&&(mapRoute(p,spot)?.length??Infinity)>3)throw Error("请沿可通行路线走到钓点3格内。");
+  if(typeof id!=="string"||!fishSpotSpec(id,data.spot)||op==="reel"&&data.item!==undefined&&data.item!==id)throw Error("鱼种无效或与本次鱼线不符。");
+  const spec=fishSpotSpec(id,data.spot),item=ITEMS[id],count=bag[id]||0;
+  if((id==="summerGlow"||data.spot==="reedbank")&&(mapRoute(p,spot)?.length??Infinity)>3)throw Error("请沿可通行路线走到钓点3格内。");
   if(count>=item.max)throw Error(item.name+"已达背包上限，请先出售。");
   if(op==="cast"){
-   if(!fishAvailableAt(id,w.minute))throw Error(item.name+"的出现条件尚未满足："+spec.hint+"。");
+   if(!fishAvailableAt(id,w.minute,data.spot))throw Error(item.name+"的出现条件尚未满足："+spec.hint+"。");
    const duration=fishWaitMinutes(id,data.bait);
    if(duration===null)throw Error("这种鱼无需星莓鱼饵。");
    if(data.bait){

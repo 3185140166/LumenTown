@@ -91,7 +91,8 @@ function giftPoints(resident,itemId){
 // Fishing is an individual saved activity, using the authoritative town clock.
 const FISHING=Object.freeze({
  pond:Object.freeze({x:12,y:17,name:"星海池塘",item:"silverfish",minutes:30}),
- harbor:Object.freeze({x:17,y:25,name:"月湾码头",item:"moonbass",minutes:60})
+ harbor:Object.freeze({x:17,y:25,name:"月湾码头",item:"moonbass",minutes:60}),
+ reedbank:Object.freeze({x:46,y:39,name:"月影芦苇滩",item:"moonbass",minutes:60})
 });
 // The two ordinary catches never change with the calendar. Special catches
 // are selected explicitly and lock to cast-time conditions, not reel-time.
@@ -102,9 +103,20 @@ const FISH_SPECIES=Object.freeze({
  stareel:Object.freeze({spot:"harbor",minutes:90,window:"night",hint:"19:00–次日06:00前可抛竿"}),
  summerGlow:Object.freeze({spot:"pond",minutes:60,window:"summerGlow",hint:"夏季晴天或多云19:00–22:00前可抛竿"})
 });
-function fishAvailableAt(id,minute){
- if(!Object.hasOwn(FISH_SPECIES,id)||!Number.isSafeInteger(minute)||minute<0)return false;
- const condition=FISH_SPECIES[id].window,c=climateAt(minute);
+// The southern bank offers two existing species during high tide. No new
+// fish species, item prices, collection milestones or aquarium slots.
+function fishSpotSpec(id,spot=FISH_SPECIES[id]?.spot){
+ const spec=Object.hasOwn(FISH_SPECIES,id)?FISH_SPECIES[id]:null;
+ if(!spec||!Object.hasOwn(FISHING,spot))return null;
+ if(spec.spot===spot)return spec;
+ if(spot==="reedbank"&&["moonbass","stareel"].includes(id))return {...spec,spot,window:id==="stareel"?"tideNight":"tide",hint:id==="stareel"?"涨潮且夜晚19:00–06:00前可抛竿":"涨潮时可抛竿"};
+ return null;
+}
+function fishAvailableAt(id,minute,spot=FISH_SPECIES[id]?.spot){
+ const spec=fishSpotSpec(id,spot);
+ if(!spec||!Number.isSafeInteger(minute)||minute<0)return false;
+ const condition=spec.window,c=climateAt(minute);
+ if(condition==="tide"||condition==="tideNight")return !coastTide(minute).low&&(condition!=="tideNight"||c.night);
  return condition==="all"||condition==="rain"&&c.weather==="rain"||condition==="night"&&c.night||condition==="summerGlow"&&c.season==="summer"&&["clear","cloud"].includes(c.weather)&&minute%1440>=1140&&minute%1440<1320;
 }
 // One actual starberry shortens a long wait by one engine step. It does not
@@ -117,13 +129,13 @@ function fishWaitMinutes(id,bait){
 }
 function fishOfferView(w,spot){
  const held=w?.player?.inventory?.starberry,count=Number.isSafeInteger(held)&&held>=1&&held<=ITEMS.starberry.max?held:0;
- return Object.entries(FISH_SPECIES).filter(([,s])=>s.spot===spot).map(([id,s])=>({id,...s,available:fishAvailableAt(id,w?.minute),baitMinutes:fishWaitMinutes(id,"starberry"),baitHeld:count}));
+ return Object.keys(FISH_SPECIES).flatMap(id=>{const s=fishSpotSpec(id,spot);return s?[{id,...s,available:fishAvailableAt(id,w?.minute,spot),baitMinutes:fishWaitMinutes(id,"starberry"),baitHeld:count}]:[]});
 }
 function fishingView(w){
  const line=w?.player?.fishing,id=line?.item??FISHING[line?.spot]?.item;
  if(!line||!Object.hasOwn(FISHING,line.spot)||!Object.hasOwn(FISH_SPECIES,id)||!Number.isSafeInteger(line.startedAt)||!Number.isSafeInteger(line.readyAt))return {stage:"idle",remaining:0,progress:0};
- const spec=FISH_SPECIES[id],duration=fishWaitMinutes(id,line.bait);
- if(spec.spot!==line.spot||duration===null||line.readyAt!==line.startedAt+duration||!fishAvailableAt(id,line.startedAt))return {stage:"idle",remaining:0,progress:0};
+ const spec=fishSpotSpec(id,line.spot),duration=fishWaitMinutes(id,line.bait);
+ if(!spec||duration===null||line.readyAt!==line.startedAt+duration||!fishAvailableAt(id,line.startedAt,line.spot))return {stage:"idle",remaining:0,progress:0};
  const remaining=Math.max(0,line.readyAt-w.minute);
  return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,...(line.bait?{bait:line.bait}:{}),progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/duration*100)))};
 }
