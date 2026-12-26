@@ -468,3 +468,6 @@
 
 
 - **v0.221.0 农事实习浇水时机提示**：基于实际双田回归发现普通收获与实习有效凭证的区别，参考 [Bloomrise 的真实农事教程](https://github.com/Ellemire/Bloomrise) 及 [Lookup Anything 作物水分状态](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/release-notes.md)，原创真实播种、浇水截止与凭证判定提示、第一块田7星币指南；不改服务端成长、费用或奖励。下一轮优先居民自主生活或多人玩法。
+
+
+- **v0.222.0 居民真实用餐动态**：参考 [AI Town 的世界状态与客户端渲染](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [StanfordHCI Generative Agents 的经历记忆](https://github.com/StanfordHCI/genagents/blob/main/README.md)，原创仅当前真实餐食凭证的地图标记与需求卡、只读观察入口；保留会话、职业、经济规则和私人赠餐边界。下一轮优先新的可玩居民生活或多人协作。

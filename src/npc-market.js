@@ -117,6 +117,29 @@ function residentNeedView(n){
 }
 
 
+// A current meal receipt, not a new meal or a planned action. Only
+// anonymous autonomous/market/pantry events can appear in the shared scene.
+// A direct traveler gift is intentionally excluded even in a private world.
+function residentMealVisual(w,n,visual=null,tile=32){
+ const m=n?.lastMeal;
+ if(!m||!w?.npcs?.some(r=>r.id===n.id)||m.at!==w.minute||
+  !Number.isSafeInteger(m.eventId)||m.eventId<=0||!Number.isSafeInteger(m.gained)||m.gained<=0||m.gained>100||n.destination)return null;
+ if(visual&&(visual.pose?.moving||!Number.isFinite(visual.x)||!Number.isFinite(visual.y)||
+  Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1))return null;
+ const p=MAP_CONFIG.places[n.location];
+ if(!p||n.x!==p.x||n.y!==p.y)return null;
+ const e=w.events?.findLast(e=>e.id===m.eventId&&e.at===m.at&&e.placeId===n.location&&e.satietyGained===m.gained);
+ if(!e)return null;
+ let label,icon,item;
+ if(m.source==="home"&&e.eventType==="homeMeal"&&e.npcId===n.id&&n.location===n.home){label="家中简餐";icon="🍲";}
+ else if(["bread","cafeBread"].includes(m.source)&&e.eventType==="npcTrade"&&e.buyerId===n.id&&e.itemId==="honeyBread"&&n.location===(m.source==="bread"?"bakery":"cafe")){label="自主购买蜜果面包";item="honeyBread";}
+ else if(m.source==="bakerySelf"&&e.eventType==="bakerySelfMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="自制蜜果面包";item="honeyBread";}
+ else if(m.source==="neighborBread"&&e.eventType==="neighborMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="面包坊公益餐";item="honeyBread";}
+ else if(m.source==="travelMeal"&&m.pantry===true&&e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"&&e.npcId===n.id&&n.location==="cafe"&&e.itemId===m.itemId&&Object.hasOwn(TRAVELER_MEALS,e.itemId)){label="爱心餐架 · "+ITEMS[e.itemId].name;item=e.itemId;}
+ else return null;
+ return {npcId:n.id,placeId:n.location,eventId:e.id,at:e.at,gain:e.satietyGained,label,icon:icon||ITEMS[item].icon,item:item||null};
+}
+
 // A real player-owned meal may address actual hunger, at most once per day
 // per resident per world. Player money, resident market stock and wages stay independent.
 const TRAVELER_MEALS=Object.freeze({honeyBread:SATIETY_BREAD_MEAL,riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80});
