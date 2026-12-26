@@ -348,6 +348,18 @@ function localHobbyInviteChoices(w,n){
 }
 
 
+// A context-only projection for the existing nearby interaction. It never
+// starts a trip or implies that a currently available suggestion will finish.
+function quickHobbyOpportunity(w,id){
+ const n=w?.npcs?.find(a=>a.id===id),h=hobbySpec(n);
+ if(!h||!nearbyResidentView(w).some(a=>a.id===id))return null;
+ const v=hobbyCompanionView(w,n);
+ if(v?.ready)return {kind:"exchange",label:h.label,place:v.active.place,arrivalId:v.active.arrivalId,question:v.question};
+ const choices=[...localHobbyInviteChoices(w,n).filter(c=>c.ready).map(c=>({kind:"local",place:c.place,steps:c.steps})),
+  ...forestInviteChoices(w,n).filter(c=>c.ready).map(c=>({kind:"forest",place:c.place,steps:c.steps}))];
+ return choices.length?{kind:"suggestion",label:h.label,choices}:null;
+}
+
 // Actual coastal leisure evidence, independent of the schedule or player stamps.
 const coastLeisurePlace=id=>id==="lighthouse"||id==="reedbank";
 function coastLeisureWeather(minute){const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather)}

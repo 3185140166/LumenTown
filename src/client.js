@@ -497,7 +497,7 @@ function updateNearbyHUD(){
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
  const greeting=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).find(r=>candidates.some(n=>n.id===r.npcId)):null;
  const greetingMarkup=greeting?'<span class="pill" role="status">👋 '+esc(W.npcs.find(n=>n.id===greeting.npcId).name)+'：'+esc(greeting.line)+'</span>':"";
- const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>'<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'">'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span></button>').join("")+greetingMarkup;
+ const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>{const h=!locked&&quickHobbyOpportunity(W,n.id),cue=h?(h.kind==="exchange"?"✧ 可聊爱好":"✧ 可建议休闲"):"";return '<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'"'+(cue?' aria-description="'+esc(cue)+'" title="'+esc(cue)+'"':'')+'>'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span>'+(cue?' <span class="pill">'+esc(cue)+'</span>':"")+'</button>'}).join("")+greetingMarkup;
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc))}
  if($("quickDialog").open)renderQuickResident();
 }
@@ -525,22 +525,29 @@ function renderQuickResident(){
  renderQuickContext(n,can);
 }
 function renderQuickContext(n,can){
- const host=$("quickContext"),v=quickResidentActions(W,n?.id),d=v.daily,c=v.courier;
- const markup=(d?'<section class="quick-context-card"><b>📋 今日委托 · '+esc(d.name)+'</b><p>奖励 '+d.reward+' 星币 · 需要 '+esc(d.item)+' ×1 · 背包 '+d.held+'</p><button class="primary" data-quick-daily="'+(d.status==="available"?"accept":"deliver")+'" '+(!can||d.status==="accepted"&&d.held<1?"disabled":"")+'>'+(d.status==="available"?"接取今日委托":"交付"+esc(d.item)+" ×1")+'</button></section>':'')+
+ const host=$("quickContext"),v=quickResidentActions(W,n?.id),d=v.daily,c=v.courier,h=quickHobbyOpportunity(W,n?.id);
+ const hobby=h?'<section class="quick-context-card" aria-label="附近居民爱好"><b>✧ '+(h.kind==="exchange"?"正在体验 · ":"可以尝试建议 · ")+esc(h.label)+'</b>'+(h.kind==="exchange"?'<p>'+esc(sites[h.place].name)+' · 真实抵达 #'+h.arrivalId+'；近距离交流，私人好感最多 +3。</p><button class="primary" data-quick-hobby="exchange:'+h.arrivalId+'" '+(!can?"disabled":"")+'>'+esc(h.question)+'</button>':'<p>只在当前附近、空闲且条件合适时显示。建议后居民按生活节拍步行，也可能因日程或需求取消。</p><div class="actions">'+h.choices.map(o=>'<button data-quick-hobby="'+o.kind+':'+esc(o.place)+'" '+(!can?"disabled":"")+' aria-label="建议休闲：'+esc(sites[o.place].name)+'">建议去'+esc(sites[o.place].name)+' · '+o.steps+'格</button>').join("")+'</div>')+'</section>':"";
+ const markup=hobby+(d?'<section class="quick-context-card"><b>📋 今日委托 · '+esc(d.name)+'</b><p>奖励 '+d.reward+' 星币 · 需要 '+esc(d.item)+' ×1 · 背包 '+d.held+'</p><button class="primary" data-quick-daily="'+(d.status==="available"?"accept":"deliver")+'" '+(!can||d.status==="accepted"&&d.held<1?"disabled":"")+'>'+(d.status==="available"?"接取今日委托":"交付"+esc(d.item)+" ×1")+'</button></section>':'')+
  (c?'<section class="quick-context-card"><b>✉ 携带信件 · '+esc(c.title)+'</b><p>'+esc(c.ready?"收件居民已停下，可以亲手交接。":c.wait)+'</p><button class="primary" data-quick-courier '+(!can||!c.ready?"disabled":"")+'>交付密封信</button></section>':'')+
  (v.gifts.length?'<details class="quick-context-card" id="quickGiftDetails"><summary>🎁 赠送礼物 · '+v.gifts.length+' 种背包物品</summary><p>每次明确选择一份，实际消耗背包物品并记录好感与记忆。</p><div class="quick-gift-list">'+v.gifts.map(g=>'<button data-quick-gift="'+esc(g.id)+'" '+(!can||g.gain===0?"disabled":"")+'>'+esc(g.icon)+' 赠送'+esc(g.name)+' ×1 · '+(g.favorite?"♥ 喜欢 · ":"")+'+'+g.gain+' 好感 · 余 '+g.held+'</button>').join("")+'</div></details>':'');
  if(host.renderedHTML===markup)return;
- const opened=$("quickGiftDetails")?.open,prior=document.activeElement?.dataset?.quickGift;
+ const opened=$("quickGiftDetails")?.open,prior=document.activeElement?.dataset?.quickGift,priorHobby=document.activeElement?.dataset?.quickHobby;
  host.renderedHTML=markup;host.innerHTML=markup;
  if(opened&&$("quickGiftDetails"))$("quickGiftDetails").open=true;
  if(prior)[...host.querySelectorAll('[data-quick-gift]')].find(b=>b.dataset.quickGift===prior&&!b.disabled)?.focus({preventScroll:true});
- host.querySelectorAll('[data-quick-gift],[data-quick-daily],[data-quick-courier]').forEach(b=>b.onclick=()=>quickContextAction(b));
+ if(priorHobby)[...host.querySelectorAll('[data-quick-hobby]')].find(b=>b.dataset.quickHobby===priorHobby&&!b.disabled)?.focus({preventScroll:true});
+ host.querySelectorAll('[data-quick-hobby],[data-quick-gift],[data-quick-daily],[data-quick-courier]').forEach(b=>b.onclick=()=>quickContextAction(b));
 }
 async function quickContextAction(b){
  const id=quickNPC,v=quickResidentActions(W,id);
  if(nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||b.disabled)return;
  let type,data,success;
- if(b.dataset.quickGift!==undefined){
+ if(b.dataset.quickHobby!==undefined){
+  const h=quickHobbyOpportunity(W,id),[kind,key]=b.dataset.quickHobby.split(":");
+  if(kind==="exchange"&&h?.kind==="exchange"&&String(h.arrivalId)===key){type="hobbyCompanion";data={npc:id,arrivalId:h.arrivalId};success="爱好交流已纪念，私人好感和记忆已更新。"}
+  else if(h?.kind==="suggestion"&&h.choices.some(o=>o.kind===kind&&o.place===key)){type=kind==="forest"?"forestInvite":"localHobbyInvite";data={npc:id,place:key};success="居民已接受建议。关闭快捷窗口，继续小镇生活；等实际抵达后再走近交流。"}
+  else{$("quickStatus").textContent="居民的爱好机会已变化，请查看当前状态。";renderQuickResident();return}
+ }else if(b.dataset.quickGift!==undefined){
   const g=v.gifts.find(g=>g.id===b.dataset.quickGift&&g.gain>0);if(!g)return;
   type="economy";data={operation:"gift",npc:id,item:g.id};success="礼物已送达，背包和好感已更新。";
  }else if(b.dataset.quickDaily!==undefined){
