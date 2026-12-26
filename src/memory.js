@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:6,artistExhibited:6,residentArtViewed:6,residentStarObserved:4,residentLibraryNews:1,valleySketch:1};
+const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentLibraryNews:1,valleySketch:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);

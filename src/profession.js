@@ -394,7 +394,8 @@ const ARTIST_LANDSCAPES=Object.freeze({
  orchard:{title:"果园午光",sky:"#e7d4a9",land:"#72985e",accent:"#e99878"},
  garden:{title:"花园小径",sky:"#c7d5ec",land:"#80ad81",accent:"#e8a7c4"},
  spring:{title:"松泉树影",sky:"#bedfcf",land:"#61967e",accent:"#8bc9d5"},
- forest:{title:"风铃林深处",sky:"#bac9d9",land:"#527d70",accent:"#f0d696"}
+ forest:{title:"风铃林深处",sky:"#bac9d9",land:"#527d70",accent:"#f0d696"},
+ flowerSlope:{title:"晴岚花坡的午光",sky:"#e7d8ec",land:"#6e9b77",accent:"#e59bb5"}
 });
 function artistGallery(w,n){
  if(n?.id!=="hui")return [];
@@ -402,7 +403,10 @@ function artistGallery(w,n){
  const valid=(m,type)=>m?.type===type&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<1000000000&&Number.isSafeInteger(m.at)&&m.at>=0&&m.at<=w.minute&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId);
  const rows=[];
  for(const place of Object.keys(ARTIST_LANDSCAPES)){
-  const study=memories.find(m=>valid(m,"artistStudy")&&m.placeId===place&&m.at>=30&&forestHobbyWeather(m.at-30)&&forestHobbyWeather(m.at));
+  // The valley sketch is a previously verified personal experience. Reuse
+  // its original receipt; do not invent a second historical sketch event.
+  const valley=place==="flowerSlope"?residentValleyVisit(w,n):null;
+  const study=place==="flowerSlope"?valley&&memories.find(m=>valid(m,"valleySketch")&&m.eventId===valley.eventId):memories.find(m=>valid(m,"artistStudy")&&m.placeId===place&&m.at>=30&&forestHobbyWeather(m.at-30)&&forestHobbyWeather(m.at));
   if(!study)continue;
   const painting=memories.find(m=>valid(m,"artistPainting")&&m.placeId===place&&m.at>study.at&&m.eventId>study.eventId&&m.evidenceIds?.length===2&&m.evidenceIds[0]===study.eventId&&Number.isSafeInteger(m.evidenceIds[1])&&m.evidenceIds[1]>study.eventId&&m.evidenceIds[1]<m.eventId&&m.evidenceSnapshots?.length===2&&m.evidenceSnapshots[0]?.eventId===study.eventId&&m.evidenceSnapshots[0]?.at===study.at&&m.evidenceSnapshots[1]?.eventId===m.evidenceIds[1]&&m.evidenceSnapshots[1]?.at===m.at);
   rows.push({place,title:ARTIST_LANDSCAPES[place].title,study:{at:study.at,eventId:study.eventId},painting:painting?{at:painting.at,eventId:painting.eventId,workEventId:painting.evidenceIds[1]}:null});
@@ -410,7 +414,7 @@ function artistGallery(w,n){
  return rows;
 }
 // Artwork is exhibited only after its author physically brings it to the
-// market during a real settled half-hour. Six original landscapes, no fabricated historical entries.
+// market during a real settled half-hour. Original landscapes, no fabricated historical entries.
 function artistExhibitHistory(w){
  const gallery=artistGallery(w,w.npcs?.find(n=>n.id==="hui")),seen=new Set(),ids=new Set(),out=[];
  for(const r of Array.isArray(w.artistExhibits)?w.artistExhibits:[]){
@@ -464,7 +468,7 @@ function artistExhibitView(w){
   history.push({place:r.place,exhibitId:r.exhibitId,eventId:r.eventId,at:r.at});visited.add(r.place);ids.add(r.eventId);
  }
  const visitors=exhibits.length?(w.npcs||[]).flatMap(n=>residentArtVisits(w,n,exhibits)).sort((a,b)=>a.at-b.at||a.eventId-b.eventId):[],feedback=exhibits.length?artistFeedbackHistory(w,exhibits):[];
- return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,visitors:visitors.filter(v=>v.place===e.place),feedback:feedback.filter(r=>r.place===e.place),viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
+ return {near,count:history.length,total:Object.keys(ARTIST_LANDSCAPES).length,classicCount:history.filter(r=>r.place!=="flowerSlope").length,classicComplete:Object.keys(ARTIST_LANDSCAPES).filter(k=>k!=="flowerSlope").every(k=>visited.has(k)),history,entries:exhibits.map(e=>({...e,title:ARTIST_LANDSCAPES[e.place].title,visitors:visitors.filter(v=>v.place===e.place),feedback:feedback.filter(r=>r.place===e.place),viewed:history.find(r=>r.place===e.place)||null,canView:near&&!visited.has(e.place)}))};
 }
 // Durable, validated NPC records can locate historical landmarks even
 // after the public event feed rotates. They are not current actor positions.
@@ -484,7 +488,7 @@ function residentHistorySite(w,kind,key,stage){
   else if(stage==="painting"&&r.painting){receipt=r.painting;placeId="atelier";precision="独立画作完成 · 历史地标中心";}
   else return null;
   const e=w.events?.find(e=>e.id===receipt.eventId);
-  if(e&&(e.npcId!=="hui"||e.at!==receipt.at||(stage==="study"?e.eventType!=="artistStudy"||e.placeId!==key||e.minutes!==30:e.eventType!=="artistPainting"||e.placeId!=="atelier"||e.landscapePlace!==key||e.evidenceIds?.[0]!==r.study.eventId||e.evidenceIds?.[1]!==r.painting.workEventId)))return null;
+  if(e&&(e.npcId!=="hui"||e.at!==receipt.at||(stage==="study"?(key==="flowerSlope"?(e.eventType!=="hobbyCompleted"||!e.valleySketch):e.eventType!=="artistStudy")||e.placeId!==key||e.minutes!==30:e.eventType!=="artistPainting"||e.placeId!=="atelier"||e.landscapePlace!==key||e.evidenceIds?.[0]!==r.study.eventId||e.evidenceIds?.[1]!==r.painting.workEventId)))return null;
  }else return null;
  const p=Object.hasOwn(MAP_CONFIG.places,placeId)?MAP_CONFIG.places[placeId]:null;
  if(!p||!mapPassable(p.x,p.y)||!Number.isSafeInteger(receipt?.eventId)||receipt.eventId<=0||receipt.eventId>=1000000000||!Number.isSafeInteger(receipt.at)||receipt.at<0||receipt.at>w.minute)return null;

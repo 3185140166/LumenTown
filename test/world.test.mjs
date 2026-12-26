@@ -6326,7 +6326,7 @@ test("Hui naturally exhibits a completed artwork at the market only after actual
  assert.deepEqual(retrieve(n,"集市画廊").map(m=>m.eventId),[ex.eventId]);assert.equal(retrieve(w.npcs[0],"集市画廊").length,0);
  assert.throws(()=>artistExhibitAction(w,{place:"market",exhibitId:ex.eventId}),/集市/);movePlayer(w,{x:29,y:8});
  assert.throws(()=>artistExhibitAction(w,{place:"market",exhibitId:paint.eventId}),/尚无/);
- assert.match(artistExhibitAction(w,{place:"market",exhibitId:ex.eventId}),/1\/6/);const v=artistExhibitView(w);assert.equal(v.count,1);assert.equal(v.history[0].exhibitId,ex.eventId);assert.equal(w.player.coins,30);assert.equal(ex.paintingId,paint.eventId);assert.throws(()=>artistExhibitAction(w,{place:"market",exhibitId:ex.eventId}),/已经/);
+ assert.match(artistExhibitAction(w,{place:"market",exhibitId:ex.eventId}),/1\/7/);const v=artistExhibitView(w);assert.equal(v.count,1);assert.equal(v.history[0].exhibitId,ex.eventId);assert.equal(w.player.coins,30);assert.equal(ex.paintingId,paint.eventId);assert.throws(()=>artistExhibitAction(w,{place:"market",exhibitId:ex.eventId}),/已经/);
  assert.deepEqual(ruleReply(w,n,"集市画展").evidenceIds,[ex.eventId,v.history[0].eventId]);assert.equal(navigationFixture().lifeEventSite(e).placeId,"market");
  for(let i=145;i<48*12;i++)advanceLife(w,1000+i*7000);assert.equal(w.events.some(e=>e.id===ex.eventId),false);assert.deepEqual(artistExhibitHistory(w),[ex]);assert.equal(artistExhibitView(JSON.parse(JSON.stringify(w))).count,1);
  const bad=structuredClone(w);bad.artistExhibits[0].paintingId=paint.eventId+1;assert.equal(artistExhibitHistory(bad).length,0);assert.equal(artistExhibitView(bad).count,0);
@@ -6898,4 +6898,38 @@ test("public valley opens through actual online position without exposing privat
  let r=await call("/api/action","guest",req(b,"move",{x:63,y:10}));assert.equal(r.status,200);b=await state("guest");
  assert.equal(valleyExplorationOpen(b.world),false);a=await state("owner");r=await call("/api/action","owner",req(a,"ruleStep"));assert.equal(r.status,200);a=await state("owner");b=await state("guest");
  assert.equal(valleyExplorationOpen(a.world),true);assert.equal(a.world.valleyOpenedAt,b.world.valleyOpenedAt);assert.equal(explorationView(a.world).count,0);assert.equal(explorationView(b.world).count,0);assert.equal(valleyExplorationOpen((await call("/api/state","owner")).j.world),false);assert.equal(a.model.globalUsed,0);
+});
+
+test("valley sketch evidence becomes the seventh landscape only after real studio work and market exhibit",()=>{
+ let w=initialWorld(),hui=()=>w.npcs.find(n=>n.id==="hui"),row=()=>artistGallery(w,hui()).find(r=>r.place==="flowerSlope"),ex=()=>artistExhibitHistory(w).find(r=>r.place==="flowerSlope");
+ // A mere location or unexecuted outing doesn't create a landscape.
+ const fake=initialWorld(),n=fake.npcs.find(n=>n.id==="hui");fake.minute=720;Object.assign(n,{x:63,y:10,action:"wander",location:"flowerSlope"});
+ artistStudyTick(fake,"flowerSlope",690);assert.ok(!artistGallery(fake,n).some(r=>r.place==="flowerSlope"));
+ for(let i=0;i<152;i++)advanceLife(w,1000+i*7000);movePlayer(w,{x:63,y:10});assert.equal(row(),undefined);
+ for(let i=152;i<157;i++)advanceLife(w,1000+i*7000);assert.equal(row(),undefined);
+ advanceLife(w,1000+157*7000);const sketch=residentValleyVisit(w,hui()),draft=row();assert.equal(sketch.eventId,482);assert.equal(draft.study.eventId,sketch.eventId);assert.equal(draft.painting,null);
+ assert.equal(residentHistorySite(w,"art","flowerSlope","study").eventId,sketch.eventId);
+ const bad=structuredClone(w);bad.npcs.find(n=>n.id==="hui").memory.find(m=>m.eventId===sketch.eventId).evidenceIds=[454,999];assert.ok(!artistGallery(bad,bad.npcs.find(n=>n.id==="hui")).some(r=>r.place==="flowerSlope"));
+ for(let i=158;i<196;i++)advanceLife(w,1000+i*7000);assert.equal(row().painting,null);assert.equal(ex(),undefined);
+ advanceLife(w,1000+196*7000);const paint=row().painting;assert.equal(paint.eventId,583);assert.equal(paint.workEventId,582);assert.equal(w.events.find(e=>e.id===paint.workEventId).eventType,"professionComplete");assert.equal(w.events.find(e=>e.id===paint.eventId).evidenceIds[0],sketch.eventId);
+ assert.equal(ex(),undefined);assert.throws(()=>artistExhibitAction(w,{place:"flowerSlope",exhibitId:paint.eventId}),/尚无/);
+ for(let i=197;i<240;i++)advanceLife(w,1000+i*7000);assert.equal(ex(),undefined);
+ advanceLife(w,1000+240*7000);const exhibit=ex();assert.equal(exhibit.eventId,683);assert.equal(exhibit.paintingId,paint.eventId);assert.equal(w.events.find(e=>e.id===exhibit.eventId).minutes,30);
+ assert.equal(artistExhibitView(w).total,7);assert.throws(()=>artistExhibitAction(w,{place:"flowerSlope",exhibitId:exhibit.eventId}),/集市/);
+ movePlayer(w,{x:29,y:8});assert.match(artistExhibitAction(w,{place:"flowerSlope",exhibitId:exhibit.eventId}),/1\/7/);assert.equal(artistExhibitView(w).classicCount,0);assert.equal(w.player.coins,30);
+ assert.throws(()=>artistExhibitAction(w,{place:"flowerSlope",exhibitId:exhibit.eventId}),/已经/);
+ assert.ok(ruleReply(w,hui(),"你的写生画册有哪些作品？").evidenceIds.includes(paint.eventId));
+ for(let i=241;i<48*12;i++)advanceLife(w,1000+i*7000);
+ assert.equal(w.events.some(e=>e.id===sketch.eventId),false);assert.deepEqual(row().painting,paint);assert.deepEqual(ex(),exhibit);assert.equal(artistExhibitView(JSON.parse(JSON.stringify(w))).entries.find(r=>r.place==="flowerSlope").viewed.exhibitId,exhibit.eventId);
+});
+test("shared seventh landscape artwork and NPC viewing evidence stay public, traveler observation independent",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ await state("owner");await state("guest");let w=initialWorld();openValleyExploration(w,[{x:63,y:10}]);for(let i=0;i<250;i++)advanceLife(w,1000+i*7000);
+ delete w.player;delete w.quest;for(const n of w.npcs){delete n.relationships.player;n.chat=[]}
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1").bind(JSON.stringify(w)).run();
+ let a=await state("owner"),b=await state("guest"),entry=s=>artistExhibitView(s.world).entries.find(r=>r.place==="flowerSlope");
+ assert.equal(entry(a).eventId,683);assert.deepEqual(entry(a),entry(b));assert.ok(entry(a).visitors.some(r=>r.npcId==="mi"&&r.eventId===731));
+ let r=await call("/api/action","owner",req(a,"move",{x:29,y:8}));assert.equal(r.status,200);a=await state("owner");
+ r=await call("/api/action","owner",req(a,"artistExhibit",{place:"flowerSlope",exhibitId:683}));assert.equal(r.status,200);a=await state("owner");b=await state("guest");
+ assert.equal(entry(a).viewed.exhibitId,683);assert.equal(entry(b).viewed,null);assert.equal(artistExhibitView((await call("/api/state","owner")).j.world).count,0);assert.equal(a.model.globalUsed,0);
 });

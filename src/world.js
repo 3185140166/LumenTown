@@ -2288,7 +2288,7 @@ function artistRestingPlace(w,n){
 }
 function artistStudyTick(w,before,previousMinute){
  const n=w.npcs.find(n=>n.id==="hui"),place=artistRestingPlace(w,n);
- if(!place||place!==before||w.minute-previousMinute!==30||!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute)||artistGallery(w,n).some(r=>r.place===place))return;
+ if(!place||place==="flowerSlope"||place!==before||w.minute-previousMinute!==30||!forestHobbyWeather(previousMinute)||!forestHobbyWeather(w.minute)||artistGallery(w,n).some(r=>r.place===place))return;
  const e=event(w,"hobby",n.name+" 在"+PLACES[place].name+"真正停留半小时，画下写生草图《"+ARTIST_LANDSCAPES[place].title+"》。");
  Object.assign(e,{eventType:"artistStudy",npcId:n.id,placeId:place,minutes:30});remember(n,e);
 }
@@ -2296,7 +2296,7 @@ function artistPaint(w,n,work){
  if(n.id!=="hui"||work.eventType!=="professionComplete"||work.placeId!=="atelier"||work.npcId!==n.id||work.at!==w.minute||work.minutes!==60)return;
  const row=artistGallery(w,n).filter(r=>!r.painting&&r.study.at<work.at).sort((a,b)=>a.study.at-b.study.at||a.study.eventId-b.study.eventId)[0];
  if(!row)return;
- const source=n.memory.find(m=>m.eventId===row.study.eventId&&m.type==="artistStudy");
+ const source=n.memory.find(m=>m.eventId===row.study.eventId&&m.type===(row.place==="flowerSlope"?"valleySketch":"artistStudy"));if(!source)return;
  const e=event(w,"hobby",n.name+" 在彩云画室完成一小时创作，将"+PLACES[row.place].name+"实地写生绘成《"+row.title+"》。");
  Object.assign(e,{eventType:"artistPainting",npcId:n.id,placeId:"atelier",landscapePlace:row.place,evidenceIds:[source.eventId,work.id],evidenceSnapshots:[source.sourceSnapshot,eventSnapshot(work)]});
  // The memory identifies the subject, while the event's position is the real studio.
