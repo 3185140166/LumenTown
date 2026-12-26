@@ -498,3 +498,6 @@
 
 
 - **v0.231.0 居民真实步行足迹**：参考 [Godot AStarGrid2D 的合法格子路径](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml) 与 [AI Town 的模拟引擎路径](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，但原创新增权威引擎已实际走过的轨迹，不从未来目标倒推。6节拍连续合法校验、观察镜头区分金色实际与青色规划、公共NPC与私人角色数据分隔。下一轮优先新的自由生活或多人活动。
+
+
+- **v0.232.0 自选地标印章路线**：参考 [Godot 的合法网格寻路](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml) 及 [Route Explorer 多站路线优化](https://github.com/kimutaiwycliff/isochrone-map)，原创4站以内格子×景点掩码精确搜索，逐站主动盖章，世界分离的浏览会话选择与真实剩余路径。复用星羽雀路线不改原行为。下一轮优先真实居民自主生活或多人活动。

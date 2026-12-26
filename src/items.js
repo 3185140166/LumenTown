@@ -1199,9 +1199,15 @@ function travelPetAlbumView(w){
 // Exact unweighted grid search over (legal tile, visited scenic mask).
 // The mask is only a route-planning projection; registration stays explicit.
 function travelPetRoutePlan(w,returnHome=true){
- const a=travelPetAlbumView(w),p=w?.player;
- if(!a.following||!mapPassable(p?.x,p?.y))return null;
- const missing=a.entries.filter(e=>!e.record).map(e=>e.place),width=MAP_CONFIG.width,height=MAP_CONFIG.height,n=width*height,full=(1<<missing.length)-1,pass=new Uint8Array(n),masks=new Uint8Array(n),home=new Uint8Array(n);
+ const a=travelPetAlbumView(w);
+ if(!a.following)return null;
+ return multiLandmarkRoute(w?.player,a.entries.filter(e=>!e.record).map(e=>e.place),returnHome);
+}
+// Reused by the personal passport. Four destinations bound search memory
+// to 16 * map cells. No simulated stamp, resource, or player mutation.
+function multiLandmarkRoute(p,missing,returnHome=false){
+ if(!mapPassable(p?.x,p?.y)||!Array.isArray(missing)||missing.length>4||new Set(missing).size!==missing.length||missing.some(id=>typeof id!=="string"||!Object.hasOwn(MAP_CONFIG.places,id)))return null;
+ const width=MAP_CONFIG.width,height=MAP_CONFIG.height,n=width*height,full=(1<<missing.length)-1,pass=new Uint8Array(n),masks=new Uint8Array(n),home=new Uint8Array(n);
  const tile=(x,y)=>y*width+x,point=i=>({x:i%width,y:Math.floor(i/width)});
  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(mapPassable(x,y))pass[tile(x,y)]=1;
  const neighbors=i=>[i%width<width-1?i+1:-1,i%width>0?i-1:-1,i+width<n?i+width:-1,i-width>=0?i-width:-1].filter(j=>j>=0&&pass[j]);
@@ -1224,6 +1230,11 @@ function travelPetRoutePlan(w,returnHome=true){
  });
  if(returnHome)visits.push({place:"cottage",point:point(end%n),steps:states.length-1});
  return {steps:states.length-1,visits,path:states.slice(1).map(state=>point(state%n)),next:visits[0]||null};
+}
+function passportRoutePlan(w,places){
+ if(!Array.isArray(places)||places.length>4||new Set(places).size!==places.length||places.some(id=>typeof id!=="string"||!Object.hasOwn(MAP_CONFIG.places,id)))return null;
+ const visited=new Set(explorationHistory(w?.player).map(r=>r.id)),missing=places.filter(id=>!visited.has(id));
+ const route=multiLandmarkRoute(w?.player,missing,false);return route?{...route,total:places.length,completed:places.length-missing.length,remaining:missing.length}:null;
 }
 function travelPetVisual(w){const v=w?.player?.travelPet;return v?.id==="starfinch"&&v.mode==="following"&&Number.isSafeInteger(v.adoptEventId)&&v.adoptEventId>0?{id:"starfinch",name:"星羽雀"}:null}
 function houseView(w){
