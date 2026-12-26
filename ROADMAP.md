@@ -400,3 +400,5 @@
 - **v0.193.0 夜铃自主四季星谱**：参考 [AI Town 活动与记忆解耦](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创真实晴夜观星台半小时研读→四季公开星谱→夜铃真实问答，保留个人星图谜题与日程，不凭空补旧档。自然28日4幅、原指标一致，504项测试和浏览器实际观测与刷新、API0。下一轮优先地图或可玩任务，避免连续重复星谱。
 
 - **v0.194.0 可见星灯棋桌与棋友会合**：参考 [boardgame.io 服务端权威棋局同步](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/multiplayer.md)，原创地图实体像素棋盘、清晰实时入口、匿名合法步行会合且需另外同意入座/落子；共享及个人版本守卫，不暴露棋友身份。506项测试、实际双模拟旅人9格会合落子与刷新。下一轮优先原创地图探索或不同居民生活。
+
+- **v0.195.0 地图鱼线提醒与快速回程**：参考 [AI Town 真实位置与交互分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Solarus 地图实体](https://docs.solarus-games.org/tutorials/getting-started/map-editor/)，原创个人真实鱼线的状态、地图可点击标牌与合法返回路线，近距主动收竿、跨世界隔离。508项测试、实际抛竿→离开→咬钩→切换世界→9格返回并收竿刷新，真实API0。下一轮优先不同居民生活或全新可玩探索。

@@ -201,6 +201,16 @@ function fishingView(w){
  return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,...(line.bait?{bait:line.bait}:{}),progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/duration*100)))};
 }
 
+// Map/HUD is a private projection of the authoritative cast, never a new catch.
+function fishingMapStatus(w){
+ const f=fishingView(w);if(f.stage==="idle")return null;
+ const spot=FISHING[f.spot],item=ITEMS[f.item],path=mapLegalRadiusRoute(w.player,spot,3),full=(w.player.inventory?.[f.item]||0)>=item.max;
+ const ready=f.stage==="ready",near=path?.length===0;
+ return {...f,x:spot.x,y:spot.y,placeName:spot.name,itemName:item.name,full,near,steps:path?.length??null,
+  label:ready?"🎣 已咬钩 · "+item.name:"🎣 "+item.name+" · 余"+f.remaining+"分",
+  canReel:ready&&near&&!full};
+}
+
 // A personal fishing challenge tracks actual catches, not inventory.
 const FISH_TOUR=Object.freeze({reward:10,affinity:5,spots:Object.freeze(["pond","harbor","reedbank"])});
 function fishTourView(w){
