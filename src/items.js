@@ -397,6 +397,15 @@ const LIBRARY_TRAILS=Object.freeze([
  Object.freeze({id:"post-pages",title:"星光邮路手记",place:"postoffice",icon:"✉️",excerpt:"信封很轻，信里的心意却能越过长长的街道。邮差把一座座小屋连起来，让每一个等待都有了方向。"}),
  Object.freeze({id:"forest-pages",title:"风铃林间小册",place:"forest",icon:"🎐",excerpt:"风在枝叶间留下轻响，像有人轻轻翻书。林间的小径不急着抵达终点，愿每个旅人都留一点时间给偶然。"})
 ]);
+const LIBRARY_DISCUSSIONS=Object.freeze({
+ "water-pages":Object.freeze({question:"读完《池畔的慢时光》，我想聊聊池塘的水声。",reply:"水面像一页摊开的书呢。能在池边慢下来，也是很珍贵的阅读体验。"}),
+ "post-pages":Object.freeze({question:"读完《星光邮路手记》，我想聊聊信件的旅程。",reply:"把想念写进信封，是把自己的时间送给远方的人。下次遇见小邮，不妨告诉她这份心意。"}),
+ "forest-pages":Object.freeze({question:"读完《风铃林间小册》，我想聊聊林间风铃。",reply:"书页和风铃都有自己的节奏。走到林地亲自读过，一定比我只在书架旁介绍它更鲜活。"})
+});
+function libraryDiscussionRecord(w,record){
+ const r=w?.player?.libraryDiscussions?.[record?.id];
+ return r&&Object.hasOwn(LIBRARY_DISCUSSIONS,record.id)&&Number.isSafeInteger(r.eventId)&&r.eventId>record.returnEventId&&r.returnEventId===record.returnEventId&&Number.isSafeInteger(r.at)&&r.at>=record.returnAt&&r.at<=w.minute&&Number.isInteger(r.gain)&&r.gain>=0&&r.gain<=2?{eventId:r.eventId,returnEventId:r.returnEventId,at:r.at,gain:r.gain}:null;
+}
 function libraryTrailView(w){
  const max=w?.minute??-1,raw=w?.player?.libraryTrail||{},seen=new Set(),records=[];
  const valid=(r,phase)=>r&&LIBRARY_TRAILS.some(b=>b.id===r.id)&&Number.isSafeInteger(r.borrowAt)&&r.borrowAt>=0&&r.borrowAt<=max&&Number.isSafeInteger(r.borrowEventId)&&r.borrowEventId>0&&
@@ -409,8 +418,11 @@ function libraryTrailView(w){
   seen.add(r.id);records.push({...read(r),returnAt:r.returnAt,returnEventId:r.returnEventId});
  }
  const a=raw.active,active=valid(a,"borrowed")&&!seen.has(a.id)&&!(records.at(-1)?.returnEventId>=a.borrowEventId)?(valid(a,"read")?{...read(a),phase:"read"}:{...base(a),phase:"borrowed"}):null;
- return {records,active,count:records.length,total:LIBRARY_TRAILS.length,nearLibrary:landmarkNear(w?.player,"library"),
-  books:LIBRARY_TRAILS.map(b=>({...b,record:records.find(r=>r.id===b.id)||null,active:active?.id===b.id?active:null,near:landmarkNear(w?.player,b.place),placeName:MAP_CONFIG.places[b.place].name}))};
+ const bai=(w?.npcs||[]).find(n=>n.id==="bai"),clock=max%1440;
+ const librarianHere=!!bai&&bai.location==="library"&&!bai.destination&&!bai.recovery&&bai.action!=="rest"&&clock>=480&&clock<1200&&landmarkNear(bai,"library")&&!w.conversation?.participants?.some(p=>p.id==="bai");
+ const nearLibrarian=librarianHere&&landmarkNear(w?.player,"library")&&(mapRoute(w.player,bai)?.length??Infinity)<=3;
+ return {records,active,count:records.length,total:LIBRARY_TRAILS.length,nearLibrary:landmarkNear(w?.player,"library"),librarianHere,nearLibrarian,
+  books:LIBRARY_TRAILS.map(b=>{const record=records.find(r=>r.id===b.id)||null,discussion=record?libraryDiscussionRecord(w,record):null;return {...b,record,discussion,canDiscuss:!!record&&!discussion&&nearLibrarian,discussionTopic:LIBRARY_DISCUSSIONS[b.id],active:active?.id===b.id?active:null,near:landmarkNear(w?.player,b.place),placeName:MAP_CONFIG.places[b.place].name}})};
 }
 
 // A field guide of original, weather/time-gated scenic observations.

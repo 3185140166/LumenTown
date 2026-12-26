@@ -338,3 +338,5 @@
 - **v0.162.0 公共花圃共种纪念**：参考 [AllOne Garden](https://github.com/nickvd7/allone_garden) 的多人共种与 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的权威事务记录，原创7轮真实已采收纪念、匿名事件凭证和个人参与角色、旧存档保守迁移，不改变原作物与互助篮经济。440项测试、28日NPC指标一致、双模拟账号浏览器实际第二轮播种/浇水/成熟/采收与刷新验收通过，API0次。下一轮优先近距互动发现。
 
 - **v0.163.0 附近爱好快捷入口**：参考 [Lookup Anything 的上下文发现](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [AI Town 的主动交互与活动状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创真实附近状态提示和E对话内当前建议/交流、逐次校验与旧成员隔离。未扩大自动安排时间或修改NPC日程；441项测试、28日原事件指标不变；真实浏览器初始位置→咖啡馆→建议→广场实际交流→刷新。API0次。下一轮优先不同类型探索、生活经济或协作。
+
+- **v0.164.0 白曦的阅读交流**：参考 [AI Town 的角色与状态交互](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的经历记忆](https://github.com/joonspk-research/generative_agents)，原创三册实际归还凭证、白曦在馆状态与合法近距验证，独立阅读话题、私人一次好感与长期记忆；443项测试、28日NPC统计不变、浏览器实地借阅归还交流刷新通过。API0次。下一轮优先不同角色或其他类型互动。

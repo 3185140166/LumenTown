@@ -5672,3 +5672,35 @@ test("nearby hobby quick opportunity shows only current legal suggestions and ac
  hobbyCompanionAction(w,{npc:n.id,arrivalId:h.arrivalId});assert.equal(quickHobbyOpportunity(w,n.id),null);
  advanceLife(w,1000+10*7000);assert.equal(quickHobbyOpportunity(w,n.id),null);assert.ok(hobbyCompanionRecord(w,n));
 });
+
+test("returned field books unlock only real in-library reading discussions with Bai, durable private evidence and bounded affinity",()=>{
+ const w=initialWorld(),bai=w.npcs.find(n=>n.id==="bai"),id="water-pages",act=(operation,extra={})=>libraryTrailAction(w,{id,operation,...extra}),v=()=>libraryTrailView(w).books.find(b=>b.id===id);
+ assert.throws(()=>act("discuss"),/归还/);movePlayer(w,{x:5,y:7});act("borrow");movePlayer(w,{x:12,y:16});act("read");movePlayer(w,{x:5,y:7});act("return");
+ let proof=v().record.returnEventId;assert.equal(v().canDiscuss,false);assert.throws(()=>act("discuss",{returnEventId:proof}),/白曦/);
+ for(let i=0;i<4;i++)advanceLife(w,1000+i*7000);
+ assert.equal(w.minute,600);assert.equal(v().canDiscuss,true);
+ assert.throws(()=>act("discuss",{returnEventId:proof+1}),/凭证/);
+ movePlayer(w,{x:12,y:16});assert.equal(v().canDiscuss,false);movePlayer(w,bai);
+ const state=structuredClone(w);act("discuss",{returnEventId:proof});const r=v().discussion;
+ assert.equal(r.gain,2);assert.equal(r.returnEventId,proof);assert.equal(bai.relationships.player,2);assert.equal(w.player.coins,state.player.coins);
+ assert.equal(bai.action,state.npcs[0].action);assert.equal(bai.energy,state.npcs[0].energy);assert.equal(bai.socialLevel,state.npcs[0].socialLevel);
+ assert.throws(()=>act("discuss",{returnEventId:proof}),/已经/);assert.equal(navigationFixture().lifeEventSite(w.events.at(-1)).placeId,"library");assert.equal(navigationFixture().classifyLifeEvent(w.events.at(-1),false).scope,"mine");
+ for(let i=0;i<80;i++)remember(bai,{id:10000+i,at:w.minute,kind:"rule",text:"日常杂项"});
+ assert.equal(retrieve(bai,"记得阅读交流吗")[0].eventId,r.eventId);assert.deepEqual(ruleReply(w,bai,"阅读交流").evidenceIds,[r.eventId]);
+ assert.deepEqual(ruleReply(w,w.npcs[1],"阅读交流").evidenceIds,[]);
+ const saved=JSON.parse(JSON.stringify(w));assert.deepEqual(libraryTrailView(saved).books[0].discussion,r);
+ saved.player.libraryDiscussions[id].returnEventId++;assert.equal(libraryTrailView(saved).books[0].discussion,null);
+});
+
+test("public librarian reading discussion uses current shared version, exactly once and never shares private receipts or memories",async()=>{
+ const {db,call}=cadenceFixture(),state=async id=>(await call("/api/state?world=public",id)).j;
+ const request=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra}),act=async(id,s,type,extra={})=>{const r=await call("/api/action",id,request(s,type,extra));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("owner"),b=await state("guest");
+ const book={id:"water-pages"};
+ a=await act("owner",a,"move",{x:5,y:7});a=await act("owner",a,"libraryTrail",{...book,operation:"borrow"});a=await act("owner",a,"move",{x:12,y:16});a=await act("owner",a,"libraryTrail",{...book,operation:"read"});a=await act("owner",a,"move",{x:5,y:7});a=await act("owner",a,"libraryTrail",{...book,operation:"return"});
+ for(let i=0;i<4;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=? WHERE id=1").bind(Date.now()-8000).run();b=await act("guest",b,"ruleStep");}
+ const now=await state("owner"),v=libraryTrailView(now.world).books[0];assert.equal(v.canDiscuss,true);
+ const discuss={...book,operation:"discuss",returnEventId:v.record.returnEventId};assert.equal((await call("/api/action","owner",request(a,"libraryTrail",discuss))).status,409);
+ const req=request(now,"libraryTrail",discuss),both=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);a=both.find(r=>r.status===200).j;
+ assert.ok(libraryTrailView(a.world).books[0].discussion);assert.equal(a.world.npcs[0].relationships.player,2);b=await state("guest");assert.equal(libraryTrailView(b.world).books[0].record,null);assert.equal(b.world.npcs[0].relationships.player,0);assert.ok(!b.world.events.some(e=>e.eventType==="libraryBookDiscussed"));assert.ok(!b.world.npcs[0].memory.some(m=>m.type==="libraryDiscussion"));assert.equal(a.model.globalUsed,0);
+});

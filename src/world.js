@@ -513,7 +513,20 @@ function starRiddleAction(w,data){
 // Borrow at the library, deliberately read at the named landmark, and return.
 function libraryTrailAction(w,data){
  const p=w.player,v=libraryTrailView(w),b=v.books.find(b=>b.id===data.id),op=data.operation;
- if(!b||!["borrow","read","return","cancel"].includes(op))throw Error("未知借阅操作。");
+ if(!b||!["borrow","read","return","cancel","discuss"].includes(op))throw Error("未知借阅操作。");
+ if(op==="discuss"){
+  if(!b.record)throw Error("请先实地阅读并归还这册书。");
+  if(b.discussion)throw Error("这册书的阅读交流已经记录。");
+  if(data.returnEventId!==b.record.returnEventId)throw Error("归还凭证已变化，请重新同步。");
+  if(!b.canDiscuss)throw Error("请等白曦在图书馆且没有休息或交谈，再走到她3个可通行格内。");
+  const n=w.npcs.find(n=>n.id==="bai"),before=n.relationships.player||0;changeRelationship(n,"player",2);
+  const gain=n.relationships.player-before,e=event(w,"explore","白曦与旅行者在月影图书馆进行阅读交流：《"+b.title+"》。");
+  Object.assign(e,{eventType:"libraryBookDiscussed",bookId:b.id,npcId:"bai",placeId:"library",evidenceIds:[b.record.returnEventId],affinityGained:gain});
+  p.libraryDiscussions={...Object.fromEntries(v.books.filter(a=>a.discussion).map(a=>[a.id,a.discussion])),[b.id]:{eventId:e.id,returnEventId:b.record.returnEventId,at:w.minute,gain}};
+  const {question,reply}=b.discussionTopic;remember(n,e,"我和旅行者进行阅读交流：《"+b.title+"》。"+reply);
+  n.chat.push({at:w.minute,from:"player",text:question},{at:w.minute,from:n.id,text:reply,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
+  return "白曦："+reply+"（阅读交流已纪念，好感 +"+gain+"）";
+ }
  if(b.record)throw Error("这册书已完成阅读护照，不再重复登记。");
  if(op==="borrow"){
   if(!v.nearLibrary)throw Error("请先到月影图书馆3个可通行格内借阅。");
@@ -2443,6 +2456,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/阅读交流|一起聊过.*书/.test(q)){
+  if(n.id!=="bai")return {reply:"白曦在月影图书馆负责阅读交流，可以去找她。",evidenceIds:[]};
+  const books=libraryTrailView(w).books.filter(b=>b.discussion);
+  return {reply:books.length?books.map(b=>clockDisplay(b.discussion.at)+"，我们聊过《"+b.title+"》。"+b.discussionTopic.reply).join(" "):"我们还没有实地阅读后的交流记录。归还阅读护照的书后，等我在图书馆时来聊吧。",evidenceIds:books.map(b=>b.discussion.eventId)};
+ }
  if(/爱好交流|一起聊过爱好/.test(q)){
   const v=hobbyCompanionView(w,n),r=v?.record;
   return {reply:r?"记得！"+clockDisplay(r.at)+"，我们在"+PLACES[r.place].name+"聊起我的爱好。你问："+v.question+" 我回答："+v.reply:"我们还没有记录过实际爱好交流。等我真正抵达休闲地点后，可以走近我聊聊。",evidenceIds:r?[r.eventId]:[]};
