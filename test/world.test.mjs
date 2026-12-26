@@ -3135,7 +3135,7 @@ test("postcard guide uses eligible actual observations, waits without fake marke
  const options=[{id:"pond",x:12,y:16},{id:"meadow",x:43,y:31},{id:"spring",x:54,y:10},{id:"forest",x:54,y:29}].map(p=>({id:p.id,size:nav.mapLegalRadiusRoute(w.player,p,3).length})).sort((a,b)=>a.size-b.size||a.id.localeCompare(b.id));
  assert.equal(target().id,options[0].id);
  movePlayer(w,{x:12,y:16});natureAction(w,{id:"pond-light"});assert.equal(target().id,"meadow");
- w.minute=21*1440+1140;assert.equal(target(),null);assert.equal(nav.questRoute(w,"postcard"),null);assert.match(guide().wait.detail,/1\/2/);assert.equal(guide().wait.tab,"nature");
+ w.minute=21*1440+1140;assert.equal(target().id,"plaza");assert.match(target().label,/星灯雪夜/);w.minute=21*1440+1320;assert.equal(target(),null);assert.equal(nav.questRoute(w,"postcard"),null);assert.match(guide().wait.detail,/1\/2/);assert.equal(guide().wait.tab,"nature");
  w.minute=28*1440+1140;assert.equal(target().id,"garden");assert.equal(target().tab,"nature");
  // After the new evening observation window closes, the legacy starry-sky route remains.
  w.minute=28*1440+1320;assert.equal(target().id,"observatory");movePlayer(w,nav.questRoute(w,"postcard").destination);natureAction(w,{id:"observatory-stars"});
@@ -5050,7 +5050,7 @@ test("scenic album retains the expanded history panel during ordinary world rere
 test("garden fireflies share exact seasonal weather and night window with the ninth observation, with reduced-motion still art",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nthis.field=gardenFireflies",ctx);
  const w=initialWorld(),field=ctx.field,entry=()=>natureView(w).entries.find(s=>s.id==="garden-fireflies");
- assert.equal(natureView(w).total,9);
+ assert.equal(natureView(w).total,10);
  for(let day=0;day<28;day++)for(let min of [0,1139,1140,1200,1319,1320,1439]){
   w.minute=day*1440+min;
   const c=climateAt(w.minute),expected=["spring","summer"].includes(c.season)&&["clear","cloud"].includes(c.weather)&&min>=1140&&min<1320;
@@ -5381,4 +5381,33 @@ test("unmatched pantry proof, wrong recipe, and mere stocking cannot advance sou
  // Isolated fixture for next day; unrelated actual meal proof from another shelf.
  w.minute+=1440;delete w.cafePantry;w.soupPantryProofs=[{item:"riverSoup",stockId:2,stockedAt:480,mealId:3,mealAt:510,recipient:"lan",gain:50}];
  cafePantryDonate(w,{item:"riverSoup",day:1});assert.equal(soupStoryView(w).status,"cooked");assert.equal(soupStoryView(w).pantryState,"waiting");bai.satiety=20;movePlayer(w,bai);shareMealAction(w,{npc:bai.id,item:"riverSoup"});assert.equal(soupStoryView(w).delivery,"direct");assert.equal(soupStoryView(w).status,"shared");assert.equal(w.player.soupStory.pendingPantry,undefined);
+});
+
+test("winter snowy plaza lights and observation share exact window, are visual-only and preserve nine earlier notes",()=>{
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nthis.field=plazaSnowLights",ctx);
+ const w=initialWorld(),field=ctx.field,entry=()=>natureView(w).entries.find(s=>s.id==="plaza-snowlight");
+ assert.equal(natureView(w).total,10);
+ for(let day=0;day<28;day++)for(const min of [0,1139,1140,1200,1319,1320,1439]){
+  w.minute=day*1440+min;const c=climateAt(w.minute),expected=c.season==="winter"&&c.weather==="snow"&&min>=1140&&min<1320;
+  assert.equal(entry().available,expected);assert.equal(field(w.minute,0).length,expected?4:0);
+ }
+ const at=21*1440+1140,lights=field(at,0);assert.equal(lights.length,4);assert.ok(lights.every(l=>l.flakes.length===7&&[9+15/32,14+15/32].includes(l.x)&&[6+12.5/32,13+12.5/32].includes(l.y)));assert.notDeepEqual(lights,field(at,70));assert.deepEqual(field(at,0,true),field(at,70,true));
+ w.minute=at;movePlayer(w,{x:54,y:29});assert.throws(()=>natureAction(w,{id:"plaza-snowlight"}),/3 格内/);
+ movePlayer(w,{x:12,y:10});w.minute=at-1;assert.throws(()=>natureAction(w,{id:"plaza-snowlight"}),/条件/);
+ w.minute=22*1440+1140;assert.throws(()=>natureAction(w,{id:"plaza-snowlight"}),/条件/);
+ w.minute=at;const existing=[["pond-light",480],["park-rain",1440+480],["park-snow",21*1440+480],["meadow-morning",480],["observatory-stars",1140],["spring-mist",480],["forest-chimes",480],["coast-dusk",1050],["garden-fireflies",1140]];
+ w.player.natureNotes=existing.map(([id,at],i)=>({id,at,eventId:i+2}));w.seq=20;assert.ok(natureView(w).fireflyComplete);assert.equal(natureView(w).complete,false);
+ natureAction(w,{id:"plaza-snowlight"});assert.equal(natureView(w).count,10);assert.equal(natureView(w).complete,true);assert.equal(w.events.at(-1).placeId,"plaza");assert.equal(w.player.coins,30);assert.equal(w.lanternContributors,undefined);
+ w.minute=at+180;natureAction(w,{id:"plaza-snowlight"});assert.equal(natureView(w).count,10);assert.equal(field(w.minute,0).length,0);assert.ok(postcardView(w).records.some(r=>r.id==="plaza-snowlight"));assert.ok(natureView(JSON.parse(JSON.stringify(w))).fireflyComplete);
+});
+test("winter snowlight public observations use server clock and independent private collection without altering shared lantern progress",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,req=(s,type,extra={})=>({world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=await state("owner");await state("guest");const at=21*1440+1110;
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',?) WHERE id=1").bind(at).run();
+ a=await state("owner");a=(await call("/api/action","owner",req(a,"move",{x:12,y:10}))).j;
+ assert.equal((await call("/api/action","owner",req(a,"nature",{id:"plaza-snowlight",minute:at+30,weather:"snow"}))).status,400);
+ await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=json_set(state_json,'$.minute',?) WHERE id=1").bind(at+30).run();a=await state("owner");
+ const observe=req(a,"nature",{id:"plaza-snowlight"}),r=await Promise.all([call("/api/action","owner",observe),call("/api/action","owner",observe)]);
+ assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);a=await state("owner");const b=await state("guest");assert.equal(natureView(a.world).count,1);assert.equal(natureView(b.world).count,0);assert.equal(a.world.lantern.count,0);assert.equal(b.world.lantern.count,0);
+ assert.ok(!b.world.events.some(e=>e.observationId==="plaza-snowlight"));assert.equal(natureView((await call("/api/state","owner")).j.world).count,0);assert.equal(a.model.globalUsed,0);
 });

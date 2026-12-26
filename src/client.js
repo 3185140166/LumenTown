@@ -307,7 +307,7 @@ function setTab(name){
 }
 function renderClimate(){
  const c=climateAt(W.minute),forecast=climateForecast(W.minute),fair=fairView(W);
- $("season").textContent=c.weatherIcon+" "+c.weatherName+" · "+c.seasonName+" · "+townLightProfile(W.minute).label+(natureCondition(GARDEN_FIREFLY_NOTE,W.minute)?" · ✨ 萤火时刻":"");
+ $("season").textContent=c.weatherIcon+" "+c.weatherName+" · "+c.seasonName+" · "+townLightProfile(W.minute).label+(natureCondition(GARDEN_FIREFLY_NOTE,W.minute)?" · ✨ 萤火时刻":natureCondition(PLAZA_SNOW_NOTE,W.minute)?" · ❄ 星灯雪夜":"");
  const host=$("climateForecast"),markup='<div class="calendar-heading"><b>'+c.seasonIcon+' 第 '+c.year+' 年 · '+c.seasonName+' '+c.seasonDay+'/'+c.seasonDays+' 日</b><span>下次换季还有 '+(c.seasonDays-c.seasonDay+1)+' 游戏日</span></div><div class="weather-grid">'+forecast.map((d,i)=>'<div class="weather-tile '+(i===0?"current":"")+'"><small>'+["今日","明日","后日"][i]+' · 第 '+(d.day+1)+' 天</small><b>'+d.weatherIcon+' '+d.weatherName+'</b><small>'+d.seasonName+' '+d.seasonDay+' 日</small></div>').join("")+'</div>'+(c.weather==="rain"||c.weather==="snow"?'<p class="weather-note">居民的规则日程会将部分户外休闲改为室内活动，工作与原有行程照常。</p>':'');
  const withFair=markup+'<div class="row"><small>'+fair.current.icon+' '+esc(fair.current.name)+' · '+(fair.current.record?"已收录":fair.current.open?"风物登记开放":"还有 "+fair.daysUntil+" 游戏日开放")+'</small><button id="calendarFair">四季风物册 '+fair.count+'/'+fair.total+'</button></div>';
  if(host.renderedHTML!==withFair){host.renderedHTML=withFair;host.innerHTML=withFair;$("calendarFair").onclick=()=>setTab("fair")}
@@ -667,12 +667,12 @@ function fairHTML(){
 function natureCard(s,guide=false){
  const disabled=busy||playerTraveling(),state=s.record?"✓ 已收录":s.available?(s.near?"可立即观察":"条件满足 · 尚未抵达"):"等待天气或时段";
  const detail=s.record?'<p>'+esc(s.note)+'</p><small>'+esc(dt(s.record.at))+' · '+esc(climateAt(s.record.at).weatherName)+' · #'+s.record.eventId+'</small>':('<small>'+esc(s.hint)+'</small>');
- return '<article class="passport-stamp '+(s.record?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+s.icon+'</span><div><b>'+esc(s.title)+' · '+esc(s.name)+'</b><p>'+esc(state)+'</p>'+detail+'</div><div class="actions">'+(!guide?'<button data-place-guide="'+s.place+'">地点详情</button>':'')+(!s.record?'<button class="primary" data-nature-observe="'+s.id+'" '+(disabled||!s.available||!s.near?"disabled":"")+' aria-label="记录'+esc(s.title)+'">记录观察</button>':'')+'</div></article>';
+ return '<article class="passport-stamp '+(s.record?"visited":"")+'"><span class="stamp-icon" aria-hidden="true">'+s.icon+'</span><div><b>'+esc(s.title)+' · '+esc(s.name)+'</b><p>'+esc(state)+'</p>'+detail+'</div><div class="actions">'+(!guide?'<button data-place-guide="'+s.place+'">地点详情</button>':'')+(!guide&&!s.record&&s.available&&!s.near?'<button data-guide-go="'+s.place+'" '+(disabled?"disabled":"")+'>前往观察 · '+esc(s.name)+'</button>':'')+(!s.record?'<button class="primary" data-nature-observe="'+s.id+'" '+(disabled||!s.available||!s.near?"disabled":"")+' aria-label="记录'+esc(s.title)+'">记录观察</button>':'')+'</div></article>';
 }
 function natureHTML(place=null){
  const v=natureView(W),entries=place?v.entries.filter(s=>s.place===place):v.entries;if(!entries.length)return "";
  const c=climateAt(W.minute);
- return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 全部景象已集齐！":v.coastComplete?"🏅 已集齐原8项景象！新增萤火夜舞可继续收录。":v.classicComplete?"🏅 自然观察家 · 已达成！扩展景象可继续收录。":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。收录经典5项获得徽章。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
+ return '<section class="collection-overview"><span class="eyebrow">个人自然档案</span><h3>🌿 自然观察手册</h3><p>已收录 '+v.count+'/'+v.total+' · '+esc(c.weatherName)+' · '+esc(dt(W.minute))+'</p><div class="farm-progress" role="progressbar" aria-label="自然观察进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(v.count/v.total*100)+'%"></i></div><small>'+(v.complete?"🏅 自然观察家 · 全部景象已集齐！":v.fireflyComplete?"🏅 已集齐原9项景象！可继续收录星灯雪夜。":v.coastComplete?"🏅 已集齐原8项景象！新增季节景象可继续收录。":v.classicComplete?"🏅 自然观察家 · 已达成！扩展景象可继续收录。":"在正确天气及时段实际抵达地标3格内，记录小镇自然景象。收录经典5项获得徽章。")+'</small></section><div class="passport-list">'+entries.map(s=>natureCard(s,!!place)).join("")+'</div><div class="actions"><button data-collection-tab="'+(place?"nature":"explore")+'">'+(place?"打开完整观察手册":"返回旅行图鉴")+'</button></div><p class="tiny">观察为游戏内景象记录，每种只收录一次，个人独立保存，无星币或API消耗。</p>';
 }
 function cafeChronicleHTML(v,reading){
  const delivery=r=>{
@@ -2033,6 +2033,22 @@ function drawGardenFireflies(){
   ctx.globalAlpha=p.light;rect(ctx,x-1,y-1,3,3,"#fff2a8");
  }ctx.restore();
 }
+function drawPlazaSnowLights(){
+ const lamps=plazaSnowLights(W.minute,tick,reducedMotion.matches);if(!lamps.length)return;
+ ctx.save();
+ for(const p of lamps){
+  const x=Math.round(p.x*T),y=Math.round(p.y*T);
+  // Bright snow cap and a warm pool that reads clearly at pixel-map scale.
+  ctx.globalAlpha=.15;rect(ctx,x-23,y+2,46,27,"#f8d18a");
+  ctx.globalAlpha=.32;rect(ctx,x-16,y+5,32,17,"#ffe6a8");
+  ctx.globalAlpha=.95;rect(ctx,x-7,y-9,14,3,"#eaf8ff");rect(ctx,x-5,y-11,10,2,"#ffffff");
+  for(const f of p.flakes){
+   const fx=Math.round(f.x*T),fy=Math.round(f.y*T);ctx.globalAlpha=f.light*.38;rect(ctx,fx-3,fy-3,7,7,"#ffdc91");
+   ctx.globalAlpha=f.light;rect(ctx,fx-1,fy-1,3,3,"#fff6d2");rect(ctx,fx-2,fy,5,1,"#f7fbff");
+  }
+ }
+ ctx.restore();
+}
 function drawWeather(c){
  if(c.weather==="clear")return;
  rect(ctx,0,0,ground.width,ground.height,c.weather==="cloud"?"rgba(79,93,111,.10)":c.weather==="rain"?"rgba(48,77,106,.16)":"rgba(221,240,245,.10)");
@@ -2047,7 +2063,7 @@ function drawWeather(c){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);
-if(!W){farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();
+if(!W){farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawFarmPlot();drawSharedBasket();drawCommunityGarden();drawCoastMosaic();drawTravelBookmarks();drawFishingSpots();drawGatherNodes();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawGardenFireflies();drawPlazaSnowLights();
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();updateVisitorMarker();if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:"你 · "+W.player.name}];

@@ -320,3 +320,5 @@
 - **v0.153.0 爱心餐架暖食记忆**：参考 [AI Town 的会话记忆检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents](https://github.com/joonspk-research/generative_agents) 的实际经历和后续交流机制，原创真实匿名用餐证据独立保留、自然会话一次分享、听者与亲历者区分、规则回忆和档案；423项测试与自然回放浏览器真实相遇及刷新，API0次。
 
 - **v0.154.0 暖汤故事自主取食路线**：参考 [QuestFramework](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的实际任务触发与 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 的共享权威事务，原创本人真实制作与餐架存放原子凭证、匿名实际用餐证据、待取用/完成状态和直接路线并存；426项测试、浏览器自然取用与奖励刷新验收，真实API0次。
+
+- **v0.155.0 星灯雪夜**：参考 [Climate API](https://github.com/t-affeldt/climate_api) 的地方性气候与视觉效果设计，原创冬季雪天初夜广场常驻街灯雪帽/暖金雪点/地面灯影，第10项个人自然观察、新增可用观察直达步行按钮、原9项里程碑保留、明信片导航识别。428项测试，真实浏览器19:00到场收录、22:00自然结束与刷新通过，真实API0次。

@@ -375,6 +375,7 @@ function libraryTrailView(w){
 // A field guide of original, weather/time-gated scenic observations.
 // These are simulated scenery notes, not sightings of real animals.
 const GARDEN_FIREFLY_NOTE=Object.freeze({id:"garden-fireflies",place:"garden",icon:"✨",title:"萤火夜舞",weather:Object.freeze(["clear","cloud"]),seasons:Object.freeze(["spring","summer"]),from:1140,to:1320,hint:"春夏晴天或多云 19:00–22:00",note:"金绿微光在花丛间轻轻浮动，夜风穿过石径。静静欣赏小镇的萤火时光，不捕捉任何昆虫。"});
+const PLAZA_SNOW_NOTE=Object.freeze({id:"plaza-snowlight",place:"plaza",icon:"❄",title:"星灯雪夜",weather:"snow",seasons:Object.freeze(["winter"]),from:1140,to:1320,hint:"冬季雪天 19:00–22:00",note:"广场的暖色街灯照亮飘落的雪花，薄雪在石板与灯影之间闪着柔和的金白光。这里的灯是常驻街灯，与多人协作点亮星灯的进度无关。"});
 const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"pond-light",place:"pond",icon:"☀",title:"晴日水波",weather:"clear",from:360,to:1140,hint:"晴天 06:00–19:00",note:"日光映在池塘水面，水波与绿岸形成明亮的画面。"}),
  Object.freeze({id:"park-rain",place:"park",icon:"🌧",title:"雨中银杏",weather:"rain",from:360,to:1140,hint:"雨天 06:00–19:00",note:"雨幕落在银杏小径，树叶与石径显得格外湿润。"}),
@@ -384,7 +385,7 @@ const NATURE_NOTES=Object.freeze([
  Object.freeze({id:"spring-mist",place:"spring",icon:"💧",title:"松泉晨光",weather:["clear","cloud"],from:360,to:660,hint:"晴天或多云 06:00–11:00",note:"清泉从松林石壁间涌出，清晨的光映在泉水上。"}),
  Object.freeze({id:"forest-chimes",place:"forest",icon:"🎐",title:"林间风铃",weather:["clear","cloud"],from:360,to:1140,hint:"晴天或多云 06:00–19:00",note:"林间木架上的风铃与花草相映，树影随风摇曳。"}),
  Object.freeze({id:"coast-dusk",place:"lighthouse",icon:"🌅",title:"潮岸暮色",weather:["clear","cloud"],from:1050,to:1140,hint:"晴天或多云 17:30–19:00",note:"赤白灯塔渐渐点亮，暮色映在潮岸水面。沿木栈道看着海风吹过芦苇。"}),
- GARDEN_FIREFLY_NOTE
+ GARDEN_FIREFLY_NOTE,PLAZA_SNOW_NOTE
 ]);
 function natureCondition(spec,minute){
  if(!spec||!Number.isSafeInteger(minute)||minute<0)return false;
@@ -398,6 +399,16 @@ function gardenFireflies(minute,frame=0,reduced=false){
  const p=MAP_CONFIG.places.garden,t=reduced||!Number.isFinite(frame)?0:frame/70;
  const anchors=[[-1.7,-.6],[-1.4,.8],[-.9,1.4],[-.5,-1.2],[.3,1.6],[.7,-1.3],[1.1,.7],[1.7,-.6],[2.1,.8],[.7,2]];
  return anchors.map(([dx,dy],i)=>({x:p.x+.5+dx+.24*Math.sin(t+i*1.23),y:p.y+.5+dy+.18*Math.cos(t*.74+i*1.91),light:.55+.4*(.5+.5*Math.sin(t*1.7+i*2.1))}));
+}
+// Snow illuminated by the four permanent plaza street lamps, not the
+// multiplayer lantern objective. This field changes only cosmetic pixels.
+function plazaSnowLights(minute,frame=0,reduced=false){
+ if(!natureCondition(PLAZA_SNOW_NOTE,minute))return [];
+ const t=reduced||!Number.isFinite(frame)?0:frame/12;
+ return MAP_LAMPS.filter(([x,y])=>[9,14].includes(x)&&[6,13].includes(y)).map(([x,y],i)=>({
+  x:x+15/32,y:y+12.5/32,
+  flakes:Array.from({length:7},(_,j)=>({x:x+.5+Math.sin(j*2.19+i)*.74+.09*Math.sin(t+j),y:y+.5+((j*.31+t*.055+i*.43)%1.4+1.4)%1.4-.7,light:.65+.25*Math.sin(j*1.37+i+t*.45)}))
+ }));
 }
 function natureHistory(player){
  const rows=Array.isArray(player?.natureNotes)?player.natureNotes:[],seen=new Set(),history=[];
@@ -418,7 +429,7 @@ function summerFishingOuting(w){
 }
 function natureView(w){
  const history=natureHistory(w?.player),seen=new Map(history.map(r=>[r.id,r]));
- return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),coastComplete:NATURE_NOTES.slice(0,8).every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
+ return {count:history.length,total:NATURE_NOTES.length,classicComplete:NATURE_NOTES.slice(0,5).every(s=>seen.has(s.id)),forestComplete:NATURE_NOTES.slice(0,7).every(s=>seen.has(s.id)),coastComplete:NATURE_NOTES.slice(0,8).every(s=>seen.has(s.id)),fireflyComplete:NATURE_NOTES.slice(0,9).every(s=>seen.has(s.id)),complete:history.length===NATURE_NOTES.length,history,
   entries:NATURE_NOTES.map(s=>({...s,name:MAP_CONFIG.places[s.place].name,record:seen.get(s.id)||null,available:natureCondition(s,w?.minute),near:landmarkNear(w?.player,s.place)}))};
 }
 
