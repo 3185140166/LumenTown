@@ -975,6 +975,36 @@ function lampPatrolView(w){
  return {night,reports,complete,checks,count:checks.length,reportRoute,reportReady:night!==null&&reportRoute?.length===0,entries:LAMP_PATROL.map(p=>{const record=checks.find(r=>r.id===p.id),route=night!==null&&!complete&&!record&&w.player?mapLegalRadiusRoute(w.player,p,1):null;return {...p,record,route,ready:route?.length===0}})};
 }
 function bridgeWalkLane(p){return p&&Number.isInteger(p.x)&&[20,21,22,23].includes(p.y)?MAP_CONFIG.bridges.findIndex(x=>p.x>=x&&p.x<x+3):-1}
+// The east-valley route is scored by real legal grid steps, not elapsed
+// real time. Checkpoints can be visited in any order; the start is exact.
+const EAST_RUN_START="spring",EAST_RUN_POINTS=Object.freeze(["flowerSlope","waveDeck","forest"]);
+let eastRunMinimumCache;
+function eastRunMinimum(){
+ if(eastRunMinimumCache!==undefined)return eastRunMinimumCache;
+ const points=MAP_CONFIG.places,legs=new Map(),ids=[EAST_RUN_START,...EAST_RUN_POINTS];
+ for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const a=ids[i],b=ids[j],d=mapRoute(points[a],points[b])?.length??Infinity;legs.set(a+":"+b,d);legs.set(b+":"+a,d)}
+ let best=Infinity;
+ for(const a of EAST_RUN_POINTS)for(const b of EAST_RUN_POINTS.filter(x=>x!==a)){const c=EAST_RUN_POINTS.find(x=>x!==a&&x!==b);best=Math.min(best,legs.get(EAST_RUN_START+":"+a)+legs.get(a+":"+b)+legs.get(b+":"+c)+legs.get(c+":"+EAST_RUN_START))}
+ return eastRunMinimumCache=best;
+}
+function eastRunStepsValid(r){
+ return r&&Number.isSafeInteger(r.steps)&&r.steps>=0&&r.steps<=1000000&&Array.isArray(r.checks)&&r.checks.length<=3&&r.checks.every((c,i)=>EAST_RUN_POINTS.includes(c.id)&&Number.isSafeInteger(c.step)&&c.step> (r.checks[i-1]?.step||0)&&c.step<=r.steps)&&new Set(r.checks.map(c=>c.id)).size===r.checks.length;
+}
+function eastRunActive(w){
+ const r=w?.player?.eastRun;
+ return eastRunStepsValid(r)&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=0&&r.startedAt<=w.minute&&Number.isSafeInteger(r.startId)&&r.startId>0?r:null;
+}
+function eastRunResult(w,key){
+ const r=w?.player?.[key];
+ if(!eastRunStepsValid(r)||r.checks.length!==3||r.steps<eastRunMinimum()||r.steps<=r.checks[2].step||!Number.isSafeInteger(r.startedAt)||r.startedAt<0||!Number.isSafeInteger(r.at)||r.at<r.startedAt||r.at>w.minute||!Number.isSafeInteger(r.startId)||r.startId<=0||!Number.isSafeInteger(r.eventId)||r.eventId<=r.startId)return null;
+ const e=w.events?.find(e=>e.id===r.eventId);
+ if(e&&(e.eventType!=="eastRunCompleted"||e.at!==r.at||e.steps!==r.steps||e.evidenceIds?.[0]!==r.startId||JSON.stringify(e.checks)!==JSON.stringify(r.checks)))return null;
+ return r;
+}
+function eastRunView(w){
+ const a=eastRunActive(w),start=MAP_CONFIG.places[EAST_RUN_START],p=w?.player;
+ return {active:a,atStart:p?.x===start.x&&p?.y===start.y,minimum:eastRunMinimum(),last:eastRunResult(w,"eastRunLast"),best:eastRunResult(w,"eastRunBest"),points:EAST_RUN_POINTS.map(id=>({id,point:MAP_CONFIG.places[id],check:a?.checks.find(c=>c.id===id)||null}))};
+}
 function bridgeWalkOpen(w){return Number.isSafeInteger(w?.player?.bridgeWalkOpenedAt)&&w.player.bridgeWalkOpenedAt>=0&&w.player.bridgeWalkOpenedAt<=w.minute}
 function bridgeWalkHistory(w){
  if(!bridgeWalkOpen(w))return [];

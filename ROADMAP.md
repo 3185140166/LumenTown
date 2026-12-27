@@ -594,3 +594,5 @@
 - **v0.269.0 野餐时机与天气预报**：参考 [Lookup Anything 游戏状态就绪时间](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创使用小镇真实日历和最早完成判断坐下前/后的夜晚边界；不扩大行为资格，独立风景和同坐不受影响。下一轮优先实际NPC自主活动或不同联机玩法。
 
 - **v0.270.0 面包坊居民共同研方**：参考 [AI Town 权威模拟与独立 Agent 行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 亲历和记忆](https://github.com/joonspk-research/generative_agents)，原创结合原有雨雪避雨日程、职业实际进度与连续驻留，居民真实共同研究半小时。可观察开始、取消、完成及独立证据，原日程与经济不改。下一轮优先不同地图活动或真实联机合作。
+
+- **v0.271.0 东溪定向漫跑**：参考 [Godot 官方网格 A* 导航示例](https://github.com/godotengine/godot-demo-projects/tree/master/2d/navigation_astar) 与 [AStarGrid2D](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml)，原创基于现有合法步行引擎的自由顺序三点回环、最短步数对照及可重复私人最佳；现场路线和绕路实际计入，不增加地图障碍或API。下一轮优先不同多人合作或居民真实生活。

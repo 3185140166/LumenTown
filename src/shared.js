@@ -109,6 +109,12 @@ async function scenicMeetupStatus(db,uid,shared,me,v,now){
  const peer=await scenicWaitingPeer(db,uid,shared.scenicPairRecord.waitingId,now),path=scenicMeetupPath(me,peer,v.placeId);
  return path===null?{state:"unavailable"}:{state:path.length?"approach":"ready",steps:path.length};
 }
+function moveApproachPersonal(p,w,end){
+ const projection={...p.personal,minute:w.minute};
+ const path=movePlayer(projection,end);
+ p.personal.seq=projection.seq;p.personal.events=projection.events;
+ return path;
+}
 async function scenicPairAction(env,uid,body){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=scenicPairView(w,me.publicId,now),op=body.operation;
  const conflict=message=>Object.assign(Error(message),{status:409});
@@ -122,11 +128,11 @@ async function scenicPairAction(env,uid,body){
   const path=scenicMeetupPath(me,peer,v.placeId);
   if(path===null)throw conflict("等待旅人已离开现场或不再在线，请重新同步。");
   if(!path.length)return publicResponse(env,uid,{receipt:"已走到符合双人观景条件的位置，请另外点击确认。",path:[]});
-  const end=path.at(-1);movePlayer({player:me},end);
+  const end=path.at(-1),actualPath=moveApproachPersonal(p,w,end);
   if(v.expiresAt<=Date.now())throw conflict("当前登记已过期，请重新同步。");
   const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,peer.user_id,peer.revision,now-PRESENCE_TTL_MS).run();
   if(result.meta.changes!==1)throw conflict("小镇或等待旅人的位置已变化，请重新同步。");
-  return publicResponse(env,uid,{receipt:"已按等待旅人最新位置规划步行路线，抵达后请单独确认共同观景。",path});
+  return publicResponse(env,uid,{receipt:"已按等待旅人最新位置规划步行路线，抵达后请单独确认共同观景。",path:actualPath});
  }
  if(op==="cancel"){
   if(!v.waitingMine||body.token!==v.token)throw conflict("当前没有你的等待登记。");
@@ -271,12 +277,12 @@ async function butterflyPairAction(env,uid,body){
    if(path===null)throw conflict("登记者已离开蝴蝶附近或离线，请同步后重试。");
    if(v.pending.expiresAt<=Date.now())throw conflict("观蝶登记已到期。");
    if(!path.length)return publicResponse(env,uid,{receipt:"已在双方共同观蝶范围内，请另行确认。",path:[]});
-   movePlayer({player:me},path.at(-1));
+   const actualPath=moveApproachPersonal(p,w,path.at(-1));
    // Commit only the joiner's movement if the world revision, peer position,
    // and own save revision still agree. Shared waiting token remains intact.
    const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,partner.user_id,partner.revision,now-PRESENCE_TTL_MS).run();
    if(result.meta.changes!==1)throw conflict("蝴蝶或登记者位置刚刚变化，请重新同步。");
-   return publicResponse(env,uid,{receipt:"已按当前蝴蝶与登记者的位置规划会合路线，抵达后请单独确认。",path});
+   return publicResponse(env,uid,{receipt:"已按当前蝴蝶与登记者的位置规划会合路线，抵达后请单独确认。",path:actualPath});
   }
   if(!butterflyPairNear(me,point))throw Error("请实际走到当前蝴蝶2个可通行格内。");
   if(op==="start"){
@@ -353,10 +359,10 @@ async function travelerBoardAction(env,uid,body){
   const path=scenicMeetupPath(me,peer,"plaza");
   if(path===null||r.expiresAt<=Date.now())throw conflict("对方已离开广场、离线或棋局到期，请重新同步。");
   if(!path.length)return publicResponse(env,uid,{receipt:"已在对方3个可通行格内，请另行确认入座或落子。",path:[]});
-  movePlayer({player:me},path.at(-1));
+  const actualPath=moveApproachPersonal(p,w,path.at(-1));
   const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,peer.user_id,peer.revision,now-PRESENCE_TTL_MS).run();
   if(result.meta.changes!==1)throw conflict("棋局或旅人位置刚变化，请重新同步。");
-  return publicResponse(env,uid,{receipt:"已规划实际会合路线。抵达后仍需你亲自确认入座或落子。",path});
+  return publicResponse(env,uid,{receipt:"已规划实际会合路线。抵达后仍需你亲自确认入座或落子。",path:actualPath});
  }
  if(op==="start"){
   if(r&&r.phase!=="finished")throw conflict("棋桌已有活动，请同步后操作。");
@@ -739,6 +745,7 @@ async function publicAction(env,uid,body){
   w.player.name=name;w.player.style=body.style;
  }
  else if(type==="lampPatrol"){if(body.revision!==row.revision)throw Object.assign(Error("夜巡时段已变化，请同步。"),{status:409});extra.receipt=lampPatrolAction(w,body);}
+ else if(type==="eastRun")extra.receipt=eastRunAction(w,body);
  else if(type==="bridgeWalkOpen")extra.receipt=bridgeWalkOpenAction(w,body);
  else if(type==="travelBookmark")extra.receipt=travelBookmarkAction(w,body);
  else if(type==="quest")questAction(w,body.npc);
