@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -1911,7 +1911,7 @@ function touchFixture(coarse=false){
  const controls={hidden:true,querySelectorAll:()=>buttons},toggle={classList:{toggle(){}},setAttribute(){}},doc={hidden:false,handlers:{},addEventListener(k,f){this.handlers[k]=f}},win={handlers:{},matchMedia:q=>({matches:coarse&&q.includes("coarse")}),addEventListener(k,f){this.handlers[k]=f}};
  const context=vm.createContext({document:doc,window:win,$:id=>id==="touchControls"?controls:id==="touchToggle"?toggle:{open:false},setInterval(){},console});
  const text=readFileSync("src/client.js","utf8"),start=text.indexOf("const DIRECTIONS="),end=text.indexOf("applyDesktopLayout(desktopFlow);",start);
- vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0;function setView(v){mapView=v};function updateNearbyHUD(){};function revealMapForMove(){};function nearbyLocked(){return heldKeys.size>0||mapView==="resident"};function nearbyResidentView(){return [{id:"bai"}]};let quickOpened=[];function openQuickResident(id){quickOpened.push(id)};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes,quickOpened:[...quickOpened]});`,context);
+ vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0;function setView(v){mapView=v};function updateNearbyHUD(){};function revealMapForMove(){};function nearbyLocked(){return heldKeys.size>0||mapView==="resident"};function nearbyResidentView(){return [{id:"bai"}]};let quickOpened=[],landmarkOpened=[];function openQuickResident(id){quickOpened.push(id)};function nearbyLandmarkView(){return [{id:"plaza"}]};function openNearbyLandmark(id){landmarkOpened.push(id)};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes,quickOpened:[...quickOpened],landmarkOpened:[...landmarkOpened]});`,context);
  const send=(i,type,id=5,extra={})=>buttons[i].handlers[type]({pointerId:id,button:0,detail:1,preventDefault(){},...extra});
  return {buttons,controls,toggle,doc,win,send,state:context.state};
 }
@@ -8403,4 +8403,23 @@ test("park notebook opens once only after an actual visit and stays world scoped
  b=await state("guest");assert.equal(parkSeasonOpen(b.world),true);assert.equal(parkSeasonHistory(b.world).length,0);
  assert.equal(parkSeasonOpen((await state("owner","private")).world),false);assert.equal(b.model.globalUsed,0);
  const closed=initialWorld();for(let i=0;i<12;i++)advanceLife(closed,1000+i*7000);assert.deepEqual(parkSeasonHistory(closed),[]);assert.ok(!closed.events.some(e=>e.eventType==="residentParkSeason"));
+});
+
+test("nearby landmark shortcut uses actual legal radius, current position and personal stamp only",()=>{
+ const nav=navigationFixture(),w=initialWorld(),rows=()=>JSON.parse(JSON.stringify(nav.nearbyLandmarkView(w)));
+ const before=JSON.stringify(w);assert.deepEqual(rows(),[{id:"plaza",name:"星灯广场",icon:"✦",distance:2,stamped:false}]);assert.equal(JSON.stringify(w),before);
+ movePlayer(w,{x:12,y:13});assert.ok(nav.mapPassable(12,13));assert.equal(nav.mapRoute(w.player,{x:12,y:16}).length,9);assert.ok(!rows().some(r=>r.id==="pond"));
+ movePlayer(w,{x:12,y:16});const pond=rows().find(r=>r.id==="pond");assert.equal(pond.distance,0);assert.equal(pond.stamped,false);
+ explorationAction(w,{place:"pond"});assert.equal(rows().find(r=>r.id==="pond").stamped,true);
+ const other=initialWorld();movePlayer(other,{x:12,y:16});assert.equal(nav.nearbyLandmarkView(other).find(r=>r.id==="pond").stamped,false);
+ movePlayer(w,{x:6,y:25});assert.equal(rows()[0].id,"park");assert.equal(rows()[0].distance,0);
+ assert.deepEqual(JSON.parse(JSON.stringify(nav.nearbyLandmarkView(null))),[]);
+});
+
+test("F opens nearby map detail only in player view while stationary, without hijacking chat or repeat",()=>{
+ const a=touchFixture(),send=(key,extra={})=>a.doc.handlers.keydown({key,target:{tagName:"BODY"},preventDefault(){},...extra});
+ send("f");assert.equal(a.state().landmarkOpened.length,0);
+ send("w");send("f");assert.equal(a.state().landmarkOpened.length,0);a.doc.handlers.keyup({key:"w"});
+ send("f",{target:{tagName:"INPUT"}});send("f",{target:{tagName:"TEXTAREA"}});send("f",{target:{tagName:"DIV",isContentEditable:true}});send("f",{repeat:true});send("f",{ctrlKey:true});assert.equal(a.state().landmarkOpened.length,0);
+ send("f");assert.deepEqual([...a.state().landmarkOpened],["plaza"]);assert.equal(a.state().quickOpened.length,0);
 });

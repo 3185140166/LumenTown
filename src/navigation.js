@@ -473,6 +473,17 @@ function placeBuildingAt(x,y){
  if(!Number.isInteger(x)||!Number.isInteger(y)||mapPassable(x,y))return null;
  return MAP_CONFIG.buildings.find(b=>x>=b[0]&&x<b[0]+b[2]&&y>=b[1]&&y<b[1]+b[3])?.[7]||null;
 }
+// Fast contextual landmark lookup. Manhattan is only a candidate filter;
+ // the legal 3-tile route is the actual interaction boundary.
+function nearbyLandmarkView(w){
+ const p=w?.player;if(!p||!mapPassable(p.x,p.y))return [];
+ const visited=new Set(explorationHistory(p).map(r=>r.id));
+ return Object.entries(MAP_CONFIG.places).flatMap(([id,point])=>{
+  if(!Object.hasOwn(PLACE_GUIDES,id)||Math.abs(p.x-point.x)+Math.abs(p.y-point.y)>3)return [];
+  const path=mapRoute(p,point);if(!path||path.length>3)return [];
+  return [{id,name:point.name,icon:PLACE_GUIDES[id].icon,distance:path.length,stamped:visited.has(id)}];
+ }).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
+}
 function placeGuide(w,id){
  if(!w?.player||!Object.hasOwn(MAP_CONFIG.places,id)||!Object.hasOwn(PLACE_GUIDES,id))return null;
  const p=MAP_CONFIG.places[id],path=mapRoute(w.player,p),meta=PLACE_GUIDES[id];

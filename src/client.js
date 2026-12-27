@@ -708,8 +708,19 @@ function updateNearbyTravelerHUD(){
  const html=rows.map(v=>'<button type="button" data-nearby-wave="'+esc(v.id)+'" '+(locked?"disabled":"")+' aria-label="向附近旅人 '+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+' 挥手">👋 '+esc(v.name)+' <span>· '+v.distance+'格 · #'+esc(v.id.slice(-4).toUpperCase())+'</span></button>').join("")+'<button type="button" data-nearby-players>玩家列表</button>';
  if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players")}
 }
+function openNearbyLandmark(id){
+ if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyLandmarkView(W).some(r=>r.id===id))return false;
+ openPlaceGuide(id);return true;
+}
+function updateNearbyLandmarkHUD(){
+ const bar=$("nearbyLandmarkBar"),host=$("nearbyLandmarkChips");if(!bar||!host)return;
+ const rows=nearbyLandmarkView(W),locked=nearbyLocked();
+ bar.hidden=mapView==="resident"||!rows.length;
+ const markup=bar.hidden?"":rows.map((r,i)=>'<button type="button" data-nearby-landmark="'+esc(r.id)+'" '+(locked?"disabled":"")+' aria-label="查看附近地标 '+esc(r.name)+'">'+esc(r.icon)+' '+esc(r.name)+' <span>'+r.distance+'格'+(i===0?" · F":"")+(r.stamped?" · ✓ 已盖章":" · 未盖章")+'</span></button>').join("");
+ if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-nearby-landmark]").forEach(b=>b.onclick=()=>openNearbyLandmark(b.dataset.nearbyLandmark))}
+}
 function updateNearbyHUD(){
- updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();
+ updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();updateNearbyLandmarkHUD();
  const host=$("nearbyChips");if(!host)return;
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
  const greeting=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).find(r=>candidates.some(n=>n.id===r.npcId)):null;
@@ -3257,6 +3268,7 @@ document.addEventListener("keydown",e=>{
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();
  if(key==="e"){if(!nearbyLocked()){const first=nearbyResidentView(W)[0];if(first){e.preventDefault();if(!e.repeat)openQuickResident(first.id)}}return;}
+ if(key==="f"){if(!nearbyLocked()){const first=nearbyLandmarkView(W)[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id)}}return;}
  const d=DIRECTIONS[key];if(!d)return;
  e.preventDefault();if(e.repeat)return;startDirection(key,d);
 });
