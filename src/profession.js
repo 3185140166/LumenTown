@@ -324,6 +324,39 @@ function residentRecentTrail(w,n){
  }
  return {rows,steps:rows.reduce((sum,r)=>sum+r.points.length-1,0),minutes:rows.length*30};
 }
+// The same three legal walking steps as landmark interaction, not a
+// rectangular distance estimate. Count only transitions in validated traces;
+// the timestamp is the containing half-hour, not a fabricated exact minute.
+function landmarkResidentFlow(w,id){
+ if(!Object.hasOwn(MAP_CONFIG.places,id)||!Number.isSafeInteger(w?.minute)||w.minute<0)return null;
+ const center=MAP_CONFIG.places[id],key=p=>p.x+","+p.y,inside=new Set([key(center)]),queue=[{x:center.x,y:center.y,d:0}];
+ for(let i=0;i<queue.length;i++){
+  const p=queue[i];if(p.d===3)continue;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const q={x:p.x+dx,y:p.y+dy,d:p.d+1},k=key(q);
+   if(mapPassable(q.x,q.y)&&!inside.has(k)){inside.add(k);queue.push(q)}
+  }
+ }
+ const contains=p=>inside.has(key(p)),local=[],crossings=[],seen=new Set();
+ let observedResidents=0,observedMinutes=0;
+ for(const n of w.npcs||[]){
+  if(!n||typeof n.id!=="string"||seen.has(n.id)||!mapPassable(n.x,n.y))continue;
+  seen.add(n.id);
+  const rows=residentRecentTrail(w,n).rows;
+  if(rows.length){observedResidents++;observedMinutes=Math.max(observedMinutes,rows.length*30)}
+  for(const r of rows)for(let i=1;i<r.points.length;i++){
+   const a=r.points[i-1],b=r.points[i],before=contains(a),after=contains(b);
+   if(before!==after)crossings.push({id:n.id,kind:after?"enter":"leave",at:r.at,step:i,point:{x:b.x,y:b.y}});
+  }
+  if(contains(n)){
+   let minutes=0;
+   for(const r of rows.slice().reverse()){if(!r.points.every(contains))break;minutes+=30}
+   local.push({id:n.id,minutes,observed:rows.length>0});
+  }
+ }
+ crossings.sort((a,b)=>b.at-a.at||b.id.localeCompare(a.id)||b.step-a.step);
+ return {local,observedResidents,observedMinutes,crossings};
+}
 // Seven game days including today, one bounded slot per actual half-hour.
 // The slot belongs to its starting day, including 23:30 -> midnight.
 // "." means unobserved, "0" means observed without a change of grid.
