@@ -348,6 +348,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="cafeReturn")return make("market","未送达货物归回",true);
  if(type==="bakeryRetailSale")return make("market","面包实际直售",true);
  if(type==="orchardRetailSale")return make("market","果园实际直售",true);
+ if(type==="residentFruitMeal")return make("market","居民果园简食",true);
  if(type==="npcTrade")return make("market","实际成交",true);
  if(type==="npcSupply")return make("market","实际供货",true);
  if(type==="bakeryIngredientDonation")return make("market","匿名旅人原料援助",true);
@@ -380,7 +381,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 
 // Only recorded, actual locations are navigable. Never derive historical
 // positions from a resident's current coordinates or a planned destination.
-const EVENT_ACTUAL_PLACES=new Set(["portableRationPacked","homeRested","artistStudy","artistPainting","artistExhibited","residentArtViewed","residentStarObserved","residentLibraryNews","artistExhibitViewed","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","npcSupply","orchardRetailSale","orchardRetailReceipt","bakeryRetailSale","bakeryRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","starChartObserved","fishTourAccepted","fishTourCompleted","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","medalShelfDisplayed","medalShelfCleared","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
+const EVENT_ACTUAL_PLACES=new Set(["portableRationPacked","homeRested","artistStudy","artistPainting","artistExhibited","residentArtViewed","residentStarObserved","residentLibraryNews","artistExhibitViewed","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","residentFruitMeal","npcSupply","orchardRetailSale","orchardRetailReceipt","bakeryRetailSale","bakeryRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","starChartObserved","fishTourAccepted","fishTourCompleted","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","medalShelfDisplayed","medalShelfCleared","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
  if(e.eventType==="streetCareCollected"){const s=STREET_CARE_SITES.find(s=>s.id===e.siteId);if(s&&e.x===s.x&&e.y===s.y&&e.placeId===s.place&&mapPassable(s.x,s.y)&&(e.actor==="resident"&&typeof e.npcId==="string"&&Number.isInteger(e.traceStep)&&e.traceStep>=1&&e.traceStep<=5&&mapPassable(e.traceFrom?.x,e.traceFrom?.y)&&Math.abs(e.traceFrom.x-s.x)+Math.abs(e.traceFrom.y-s.y)===1||e.actor==="traveler"&&e.npcId===null&&e.traceStep===null&&e.traceFrom===null))return {eventId:e.id,at:e.at,x:s.x,y:s.y,placeId:s.place,name:s.name,precision:"真实清洁格",step:e.traceStep};return null;}
@@ -432,8 +433,8 @@ function residentTodayTimeline(w,id,publicWorld=false){
   if(type==="streetCareCollected"&&e.npcId===id&&STREET_CARE_SITES.some(s=>s.id===e.siteId&&s.x===e.x&&s.y===e.y)){label="街角实际清洁";detail=STREET_CARE_SITES.find(s=>s.id===e.siteId).name+" · 实际脚步 "+e.traceStep;}
   if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label=e.mealOrigin==="cafePantry"?(e.pantryVisitEventId?"主动寻找爱心餐后用餐":"爱心餐架自主用餐"):"旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}
   if(type==="neighborMeal"&&(e.npcId===id||e.donorId===id)&&names.has(e.npcId)&&names.has(e.donorId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label="邻里餐食互助";detail=names.get(e.donorId)+" → "+names.get(e.npcId)+" · 饱腹 +"+e.satietyGained}
-  if(["npcTrade","npcSupply"].includes(type)&&(e.buyerId===id||e.sellerId===id)&&names.has(e.buyerId)&&names.has(e.sellerId)&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.price)&&e.price>=0){
-   label=type==="npcTrade"?"实际成交":"实际原料供货";detail=(e.buyerId===id?"向 "+names.get(e.sellerId)+" 购买":"向 "+names.get(e.buyerId)+" 出售")+ITEMS[e.itemId].name+" · "+e.price+" 星币";
+  if(["npcTrade","npcSupply","residentFruitMeal"].includes(type)&&(e.buyerId===id||e.sellerId===id)&&names.has(e.buyerId)&&names.has(e.sellerId)&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.price)&&e.price>=0){
+   label=type==="residentFruitMeal"?"居民果园简食":type==="npcTrade"?"实际成交":"实际原料供货";detail=(e.buyerId===id?"向 "+names.get(e.sellerId)+" 购买":"向 "+names.get(e.buyerId)+" 出售")+ITEMS[e.itemId].name+" · "+e.price+" 星币";
   }
   const meeting=type==="neighborGreeting"||e.kind==="social"&&typeof e.sessionId==="string"&&e.sessionId.startsWith("social-");
   if(meeting&&Array.isArray(e.dialogue)){
@@ -614,6 +615,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["gather","自然采集","经营 · 小屋","house","#gatherPanel","采集 银杏枝 薄荷 雨露菇 圆石 贝壳"],
  ["kitchen","暖炉料理台","经营 · 小屋","house","#homeKitchen","小屋 做饭 泡茶 烹饪"],
  ["pantry","咖啡馆爱心餐架","经营 · 经济","market",'[aria-label="咖啡馆爱心餐架"]',"饥饿 食物 餐食 分享 面包"],
+ ["residentFruit","居民果园星莓简食","经营 · 经济","market","#residentFruitPanel","果园 青禾 绘溪 星莓 饥饿 自主 交易 简食"],
  ["market","居民经济与交易","经营 · 经济","market","","职业 交易 钱包 面包"],
  ["people","居民档案与对话","人物 · 居民","people","","NPC 角色 聊天 送礼 故事"],
  ["schedule","居民日程","人物 · 日程","schedule","","NPC 职业 活动 行程"],

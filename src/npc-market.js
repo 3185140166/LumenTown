@@ -14,7 +14,7 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
 function npcMarketTotals(w){
  const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
 }
@@ -23,7 +23,7 @@ function npcLedgerView(w){
  const days=ledger.filter(d=>d&&Number.isSafeInteger(d.day)&&d.day>=0&&d.day<=currentDay&&Number.isSafeInteger(d.from)&&d.from>=d.day*1440&&d.from<(d.day+1)*1440&&d.start&&d.end&&d.stats&&Array.isArray(d.records)).sort((a,b)=>b.day-a.day).slice(0,NPC_LEDGER_LIMIT).map(d=>{
   const stats=Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,Number.isSafeInteger(d.stats[k])&&d.stats[k]>=0?d.stats[k]:0])),end=d.day===currentDay?now:d.end;
   const cookedStart=d.cookedStart??0,cookedEnd=d.day===currentDay?cafePantryCookedStock(w):d.cookedEnd??0;
-  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue+stats.bakeryRetailRevenue&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed-stats.berriesRetailSold&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten-stats.breadRetailSold&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
+  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue+stats.bakeryRetailRevenue&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed-stats.berriesRetailSold-stats.berriesEaten&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten-stats.breadRetailSold&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
  });
  return {now,days,currentDay};
 }
@@ -31,6 +31,33 @@ function npcLedgerView(w){
 
 // The fruit stall is backed by actual resident stock, not the unlimited
 // personal shop. Reserve two berries and the future bakery payment capacity.
+// An opt-in, resident-only orchard snack, backed by actual surplus harvest.
+// The paid meal shares the existing daily autonomous purchase limit.
+const NPC_FRUIT_PRICE=2,NPC_FRUIT_SATIETY=30;
+function residentFruitOpen(w){return Number.isSafeInteger(w?.residentFruitOpenedAt)&&w.residentFruitOpenedAt>=0&&w.residentFruitOpenedAt<=w.minute;}
+function residentFruitHistory(w){
+ if(!residentFruitOpen(w))return [];
+ const day=Math.floor(w.minute/1440),seen=new Set(),out=[];
+ for(const r of Array.isArray(w.residentFruitRecords)?w.residentFruitRecords:[]){
+  if(!r||!Number.isSafeInteger(r.at)||r.at<=w.residentFruitOpenedAt||r.at>w.minute||r.day!==Math.floor(r.at/1440)||r.day<day-6||seen.has(r.day)||r.at%1440<480||r.at%1440>=1080||
+   r.sellerId!=="qing"||r.buyerId==="qing"||!w.npcs?.some(n=>n.id===r.buyerId)||r.x!==36||r.y!==18||r.itemId!=="starberry"||r.quantity!==1||r.price!==NPC_FRUIT_PRICE||
+   !Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||r.eventId>w.seq||!Number.isSafeInteger(r.workId)||r.workId<=0||r.workId>=r.eventId||
+   !Number.isInteger(r.stockBefore)||r.stockBefore<=NPC_SUPPLY_QTY||r.stockBefore>NPC_BERRY_CAP||r.stockAfter!==r.stockBefore-1||
+   !Number.isInteger(r.buyerCoinsBefore)||r.buyerCoinsBefore<NPC_FRUIT_PRICE||r.buyerCoinsBefore>NPC_WALLET_MAX||r.buyerCoinsAfter!==r.buyerCoinsBefore-NPC_FRUIT_PRICE||
+   !Number.isInteger(r.sellerCoinsBefore)||r.sellerCoinsBefore<0||r.sellerCoinsBefore>NPC_WALLET_MAX-NPC_FRUIT_PRICE-NPC_SUPPLY_PRICE||r.sellerCoinsAfter!==r.sellerCoinsBefore+NPC_FRUIT_PRICE||
+   !Number.isInteger(r.satietyBefore)||r.satietyBefore<0||r.satietyBefore>SATIETY_HUNGRY||r.satietyAfter!==r.satietyBefore+NPC_FRUIT_SATIETY)continue;
+  const e=w.events?.find(e=>e.id===r.eventId),work=w.events?.find(e=>e.id===r.workId);
+  if(e&&(e.eventType!=="residentFruitMeal"||e.at!==r.at||e.buyerId!==r.buyerId||e.sellerId!=="qing"||e.placeId!=="orchard"||e.itemId!=="starberry"||e.price!==r.price||e.satietyGained!==NPC_FRUIT_SATIETY||e.evidenceIds?.[0]!==r.workId||e.stockBefore!==r.stockBefore||e.stockAfter!==r.stockAfter)||
+   work&&(work.eventType!=="professionComplete"||work.npcId!=="qing"||work.placeId!=="orchard"||work.professionDay!==r.day||work.at>r.at))continue;
+  seen.add(r.day);out.push({...r});
+ }
+ return out.sort((a,b)=>b.at-a.at).slice(0,7);
+}
+function residentFruitView(w){
+ const opened=residentFruitOpen(w),day=Math.floor(w.minute/1440),seller=w.npcs?.find(n=>n.id==="qing"),m=residentMarketView(seller),history=residentFruitHistory(w);
+ return {opened,day,near:landmarkNear(w.player,"orchard"),stock:m.berries,reserve:NPC_SUPPLY_QTY,price:NPC_FRUIT_PRICE,gain:NPC_FRUIT_SATIETY,today:history.find(r=>r.day===day)||null,history};
+}
+
 function orchardRetailRecord(w){
  const r=w?.orchardRetail;
  return r&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute&&Math.floor(r.at/1440)===r.day&&Number.isSafeInteger(r.eventId)&&r.eventId>0&&r.eventId<1000000000?{day:r.day,at:r.at,eventId:r.eventId}:null;
@@ -134,7 +161,7 @@ function portableRationView(w){
 }
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
- return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread"].includes(m.source)?m:null};
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread","orchardFruit"].includes(m.source)?m:null};
 }
 
 
@@ -155,6 +182,7 @@ function residentMealVisual(w,n,visual=null,tile=32){
  if(m.source==="home"&&m.portable===true&&e.eventType==="homeMeal"&&e.mealOrigin==="portableRation"&&e.npcId===n.id&&portableRationMeal(w,n)?.eventId===e.id){label="随身简餐";icon="🍱";}
  else if(m.source==="home"&&e.eventType==="homeMeal"&&e.npcId===n.id&&n.location===n.home){label="家中简餐";icon="🍲";}
  else if(["bread","cafeBread"].includes(m.source)&&e.eventType==="npcTrade"&&e.buyerId===n.id&&e.itemId==="honeyBread"&&n.location===(m.source==="bread"?"bakery":"cafe")){label="自主购买蜜果面包";item="honeyBread";}
+ else if(m.source==="orchardFruit"&&e.eventType==="residentFruitMeal"&&e.buyerId===n.id&&e.sellerId==="qing"&&e.itemId==="starberry"&&n.location==="orchard"){label="果园自主星莓简食";item="starberry";}
  else if(m.source==="bakerySelf"&&e.eventType==="bakerySelfMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="自制蜜果面包";item="honeyBread";}
  else if(m.source==="neighborBread"&&e.eventType==="neighborMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="面包坊公益餐";item="honeyBread";}
  else if(m.source==="travelMeal"&&m.pantry===true&&e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"&&e.npcId===n.id&&n.location==="cafe"&&e.itemId===m.itemId&&Object.hasOwn(TRAVELER_MEALS,e.itemId)){label="爱心餐架 · "+ITEMS[e.itemId].name;item=e.itemId;}

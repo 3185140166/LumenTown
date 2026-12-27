@@ -2634,6 +2634,8 @@ function recordNPCMarket(w,e){
   s.wages+=e.npcWage||0;s.berriesHarvested+=e.npcBerriesProduced||0;s.breadBaked+=e.npcBreadProduced||0;
  }else if(e.eventType==="bakeryRetailSale"){
   s.breadRetailSold=(s.breadRetailSold||0)+e.quantity;s.bakeryRetailRevenue=(s.bakeryRetailRevenue||0)+e.price;
+ }else if(e.eventType==="residentFruitMeal"){
+  s.berriesEaten=(s.berriesEaten||0)+e.quantity;s.fruitSnackRevenue=(s.fruitSnackRevenue||0)+e.price;
  }else if(e.eventType==="orchardRetailSale"){
   s.berriesRetailSold=(s.berriesRetailSold||0)+e.quantity;s.orchardRetailRevenue=(s.orchardRetailRevenue||0)+e.price;
  }else if(e.eventType==="bakeryIngredientDonation"){
@@ -2816,6 +2818,38 @@ function cafeSupplyTick(w){
  Object.assign(e,{eventType:"cafeDispatch",npcId:carrier.id,placeId:"bakery",itemId:"honeyBread"});
  w.cafeParcel={day,loadedAt:w.minute,loadEventId:e.id,phase:"transit",departed:false};w.lastCafeDispatchDay=day;recordNPCMarket(w,e);remember(carrier,e);remember(seller,e);
 }
+function residentFruitOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||residentFruitOpen(shared))throw Error("居民星莓简食已经开放或操作无效。");
+ if(!landmarkNear(w.player,"orchard"))throw Error("请实际走到晨露果园3个合法通行格内。");
+ shared.residentFruitOpenedAt=shared.minute;return "已开放居民星莓简食。饥饿居民自然抵达果园时可用自己的星币购买一份富余星莓。";
+}
+function residentFruitMealTick(w){
+ if(!residentFruitOpen(w)||w.minute<=w.residentFruitOpenedAt||w.minute%1440<480||w.minute%1440>=1080)return null;
+ const day=Math.floor(w.minute/1440);
+ if(residentFruitHistory(w).some(r=>r.day===day))return null;
+ const q=w.npcs.find(n=>n.id==="qing"),p=PLACES.orchard,at=n=>n&&!n.destination&&n.location==="orchard"&&n.x===p.x&&n.y===p.y&&!n.recovery;
+ if(!at(q)||q.action!=="work"||q.energy<25||w.conversation?.participants.some(n=>n.id==="qing"))return null;
+ const work=professionView(w,q),m=residentMarketView(q);
+ if(!work.complete||m.lastWageDay!==day||!Number.isSafeInteger(work.eventId)||work.eventId<=0||work.eventId>=1000000000||m.berries<=NPC_SUPPLY_QTY||m.coins>NPC_WALLET_MAX-NPC_FRUIT_PRICE-NPC_SUPPLY_PRICE)return null;
+ const proof=w.events?.find(e=>e.id===work.eventId&&e.eventType==="professionComplete"&&e.npcId==="qing"&&e.placeId==="orchard"&&e.professionDay===day);
+ if(!proof)return null;
+ const buyer=w.npcs.filter(n=>n!==q&&at(n)&&freePlan(n)&&n.energy>=25&&residentHungry(n)&&n.lastMeal?.at!==w.minute&&!shoppingBlocked(w,n)&&w.shoppingTrip?.id!==n.id&&residentMarketView(n).lastPurchaseDay!==day&&residentMarketView(n).coins>=NPC_FRUIT_PRICE)
+ .sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];
+ if(!buyer)return null;
+ const purse=residentMarketView(buyer),before=residentSatiety(buyer),ledger=npcLedgerDay(w),after=before+NPC_FRUIT_SATIETY;
+ const e=event(w,"npcMarket",buyer.name+" 在晨露果园亲自购买并食用青禾的星莓 ×1：支付 "+NPC_FRUIT_PRICE+" 星币，饱腹 "+before+" → "+after+"。保留面包坊供货。");
+ Object.assign(e,{eventType:"residentFruitMeal",npcId:buyer.id,buyerId:buyer.id,sellerId:"qing",placeId:"orchard",itemId:"starberry",quantity:1,price:NPC_FRUIT_PRICE,satietyGained:NPC_FRUIT_SATIETY,stockBefore:m.berries,stockAfter:m.berries-1,evidenceIds:[work.eventId],evidenceSnapshots:[eventSnapshot(proof)]});
+ buyer.satiety=after;buyer.lastMeal={source:"orchardFruit",at:w.minute,eventId:e.id,gained:NPC_FRUIT_SATIETY};
+ buyer.residentMarket={...purse,coins:purse.coins-NPC_FRUIT_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};
+ q.residentMarket={...m,berries:m.berries-1,coins:m.coins+NPC_FRUIT_PRICE,lastTradeEventId:e.id};
+ const row={day,at:e.at,eventId:e.id,workId:work.eventId,buyerId:buyer.id,sellerId:"qing",x:p.x,y:p.y,itemId:"starberry",quantity:1,price:NPC_FRUIT_PRICE,stockBefore:m.berries,stockAfter:m.berries-1,buyerCoinsBefore:purse.coins,buyerCoinsAfter:purse.coins-NPC_FRUIT_PRICE,sellerCoinsBefore:m.coins,sellerCoinsAfter:m.coins+NPC_FRUIT_PRICE,satietyBefore:before,satietyAfter:after};
+ w.residentFruitRecords=[row,...residentFruitHistory(w)].slice(0,7);
+ recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);
+ remember(buyer,e,"我实际到晨露果园，用自己的2枚星币向青禾购买并吃掉1份星莓，饱腹"+before+"→"+after+"。");
+ remember(q,e,buyer.name+" 在果园购买并实际食用1份星莓，我收到2星币，仍预留面包坊原料。");
+ return row;
+}
+
 function residentMarketTick(w){
  const bakery=PLACES.bakery,day=Math.floor(w.minute/1440),seller=w.npcs.find(n=>n.id==="mi");
  const atBakery=n=>n&&!n.destination&&n.location==="bakery"&&n.x===bakery.x&&n.y===bakery.y;
@@ -3471,7 +3505,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  if(benchPlan?.mode==="cancel")residentBenchCancel(w,benchPlan);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,benchPlan?.npcId===n.id&&benchPlan.mode!=="cancel"?residentBenchMove(w,n,benchPlan):moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  trackResidentFootsteps(w,traces,previousMinute);streetCareTick(w,traces,previousMinute);
- residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
+ residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
@@ -3662,6 +3696,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(/星莓简食|果园简食/.test(q)){
+  const rows=residentFruitHistory(w).filter(r=>n.id==="qing"||r.buyerId===n.id).slice(0,3);
+  return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="qing"?"我在果园向"+(w.npcs.find(x=>x.id===r.buyerId)?.name||"居民")+"售出1份星莓，收到2星币，保留了面包坊供货。":"我在果园用自己的2星币向青禾购买并吃掉1份星莓，饱腹从"+r.satietyBefore+"恢复到"+r.satietyAfter+"。")).join(" "):"我近7个游戏日没有实际参与过果园星莓简食交易。",evidenceIds:rows.map(r=>r.eventId)};
+ }
+
  const friendshipArchive=friendshipArchiveChatContext(w,n,q);if(friendshipArchive)return friendshipArchiveReply(friendshipArchive);
  const bakeryLab=bakeryLabChatContext(w,n,q);
  if(bakeryLab){

@@ -112,7 +112,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"commission",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[]});
  }else if(e.eventType==="aiAgendaMilestone"){
   Object.assign(m,{type:"agenda",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
- }else if((e.eventType==="npcTrade"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType))){
+ }else if((e.eventType==="npcTrade"||e.eventType==="residentFruitMeal"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType))){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(e.eventType==="portableRationPacked"){
   Object.assign(m,{type:"rationPack",placeId:e.placeId,sourceSnapshot:eventSnapshot(e)});
@@ -397,6 +397,10 @@ function friendshipArchiveReply(ctx){
  return {reply:ctx.records.map(desc).join(" ")+(ctx.matchedCount>ctx.records.length?" 其余匹配可在友情纪事查看。":"")+delta(r),evidenceIds:ctx.records.map(r=>r.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ if(/星莓简食|果园简食/.test(q)){
+  const candidates=residentFruitHistory(w).filter(r=>n.id==="qing"||r.buyerId===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"residentFruitMeal",text:(w.npcs.find(x=>x.id===r.buyerId)?.name||"居民")+"在晨露果园实际向青禾支付2星币，购买并食用1份星莓，饱腹"+r.satietyBefore+"→"+r.satietyAfter+"；青禾库存"+r.stockBefore+"→"+r.stockAfter+"。"}));
+  return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
  const friendshipArchive=friendshipArchiveChatContext(w,n,q);
  if(friendshipArchive){const candidates=friendshipArchive.records.map(r=>({eventId:r.eventId,at:r.at,type:"friendshipArchive",text:"我和"+r.otherName+"在"+r.place+"实际交流："+r.topic+"。"+r.dialogue.map(l=>l.name+"："+l.text).join("；")}));return {candidates,relevantMemories:candidates,todayActivity:null,friendshipArchive}}
  const bakeryLab=bakeryLabChatContext(w,n,q);
