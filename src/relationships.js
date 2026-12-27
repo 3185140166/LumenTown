@@ -90,6 +90,32 @@ function ownAffinityView(w){return (w?.npcs||[]).map(n=>({id:n.id,name:n.name,sc
 // Independent social satisfaction, not relationship strength or mood.
 // Legacy residents receive a prospective default; no invented past chats.
 const SOCIAL_NEED_INITIAL=90,SOCIAL_NEED_LOW=35;
+// Game-only mood is a slow readout of real needs after an authoritative
+// half-hour. It neither invents experiences nor changes rule-plan selection.
+const MOOD_SAMPLE_LIMIT=8;
+function moodMeter(v,fallback=75){return Number.isSafeInteger(v)?Math.max(0,Math.min(100,v)):fallback}
+function residentMoodNeeds(n){return {energy:moodMeter(n?.energy,85),satiety:residentSatiety(n),social:residentSocialLevel(n)}}
+function residentMoodTarget({energy,satiety,social}){
+ return Math.max(10,Math.min(100,Math.round(26+.25*energy+.27*satiety+.22*social)-(energy<=25?8:0)-(satiety<=20?10:0)-(social<=15?5:0)));
+}
+function residentMoodNext(before,target){return before+Math.max(-6,Math.min(8,target-before))}
+function residentMoodHistory(w,n){
+ const good=v=>Number.isSafeInteger(v)&&v>=0&&v<=100,seen=new Set();
+ return (Array.isArray(n?.moodHistory)?n.moodHistory:[]).filter(r=>r&&Number.isSafeInteger(r.at)&&r.at>=0&&r.at<=w.minute&&[r.before,r.after,r.target,r.energy,r.satiety,r.social].every(good)&&r.target===residentMoodTarget(r)&&r.after===residentMoodNext(r.before,r.target)).sort((a,b)=>b.at-a.at).filter(r=>{if(seen.has(r.at))return false;seen.add(r.at);return true}).slice(0,MOOD_SAMPLE_LIMIT);
+}
+function residentMoodView(w,n){
+ const mood=moodMeter(n?.mood),needs=residentMoodNeeds(n),target=residentMoodTarget(needs),history=residentMoodHistory(w,n),last=history[0]||null,factors=[];
+ if(needs.energy<=35)factors.push("体力偏低");if(needs.satiety<=45)factors.push("饱腹偏低");if(needs.social<=35)factors.push("社交满足偏低");
+ return {mood,target,needs,history,last,factors,label:mood>=80?"愉快":mood>=55?"平稳":mood>=35?"有些低落":"需要关照"};
+}
+function residentMoodTick(w,previousMinute){
+ if(!Number.isSafeInteger(previousMinute)||w.minute!==previousMinute+30)return;
+ for(const n of w.npcs||[]){
+  const history=residentMoodHistory(w,n);if(history[0]?.at===w.minute)continue;
+  const before=moodMeter(n.mood),needs=residentMoodNeeds(n),target=residentMoodTarget(needs),after=residentMoodNext(before,target);
+  n.mood=after;n.moodHistory=[{at:w.minute,before,after,target,...needs},...history].slice(0,MOOD_SAMPLE_LIMIT);
+ }
+}
 function residentSocialLevel(n){return Number.isSafeInteger(n?.socialLevel)?Math.max(0,Math.min(100,n.socialLevel)):SOCIAL_NEED_INITIAL}
 function residentSocialNeed(n){return residentSocialLevel(n)<=SOCIAL_NEED_LOW}
 function residentSocialView(n){

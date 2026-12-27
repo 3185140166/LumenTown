@@ -642,3 +642,6 @@
 
 
 - **v0.291**：参考 [Luanti Petz 的旅伴跟随与停留指令](https://github.com/toddllm/petz) 和 [Minetest Emote 的明确位置姿态](https://github.com/minetest-mods/emote)，原创星羽雀两个固定停栖点与独立召回点、确认动作和证据、真实像素呈现与个人纪念。实测完整两处、共享与个人隔离，0 API。
+
+
+- **v0.292**：参考 [FSM-CitySim 需求状态与持续行为](https://github.com/NicolasCalafiore/FSM-CitySim) 和 [Crittermoor 的居民需求/状态检查](https://github.com/cskwork/crittermoor)，原创将旧持续上涨心情改为现有需求的缓慢游戏内读数、滚动8次权威结算与规则聊天解释；自然14日逐节拍除心情字段外状态完全一致，实测真实用餐后心情恢复及两世界隔离。

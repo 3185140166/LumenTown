@@ -2426,14 +2426,14 @@ function residentBenchMove(w,n,plan){
  const b=REST_BENCHES.pond,trace=[{x:n.x,y:n.y}];
  if(plan.mode==="start"){
   trace.push(...plan.path);n.x=b.x;n.y=b.y;n.location="pond";n.action="rest";n.goal="池畔长椅 · 开始小憩";
-  n.energy=bound(n.energy-3,0,100);n.satiety=bound(residentSatiety(n)-2,0,100);n.socialLevel=bound(residentSocialLevel(n)-(["lan","mi","post","hui"].includes(n.id)?2:1),0,100);n.mood=bound(n.mood+1,0,100);
+  n.energy=bound(n.energy-3,0,100);n.satiety=bound(residentSatiety(n)-2,0,100);n.socialLevel=bound(residentSocialLevel(n)-(["lan","mi","post","hui"].includes(n.id)?2:1),0,100);
   const e=event(w,"hobby",n.name+" 从萤火花园实际步行"+plan.path.length+"格到池畔长椅，坐下开始休息（尚未恢复体力）。");
   Object.assign(e,{eventType:"residentBenchStarted",npcId:n.id,placeId:"pond",benchId:"pond",x:b.x,y:b.y,steps:plan.path.length,energyBefore:n.energy});
   w.residentBenchSession={npcId:n.id,benchId:"pond",day:Math.floor(w.minute/1440),startedAt:w.minute,startId:e.id,x:b.x,y:b.y,originX:trace[0].x,originY:trace[0].y,steps:plan.path.length,energyBefore:n.energy};
   w.residentBenchAttemptDay=w.residentBenchSession.day;return trace;
  }
  const r=plan.session;n.action="rest";n.goal="池畔长椅 · 小憩完成";
- n.energy=bound(n.energy+14,0,100);n.satiety=bound(residentSatiety(n)-1,0,100);n.socialLevel=bound(residentSocialLevel(n)-1,0,100);n.mood=bound(n.mood+1,0,100);
+ n.energy=bound(n.energy+14,0,100);n.satiety=bound(residentSatiety(n)-1,0,100);n.socialLevel=bound(residentSocialLevel(n)-1,0,100);
  const e=event(w,"hobby",n.name+" 在池畔长椅真正静坐30分钟，体力 "+r.energyBefore+" → "+n.energy+"，准备继续原有生活。");
  Object.assign(e,{eventType:"residentBenchCompleted",npcId:n.id,placeId:"pond",benchId:"pond",x:b.x,y:b.y,minutes:30,energyBefore:r.energyBefore,energyAfter:n.energy,evidenceIds:[r.startId]});
  const row={...r,at:w.minute,eventId:e.id,energyAfter:n.energy};w.residentBenchRecords=[row,...residentBenchHistory(w)].slice(0,7);delete w.residentBenchSession;
@@ -2490,7 +2490,6 @@ function moveNPC(w,n,d,source,homeLunch=false,pantryVisit=false){
  }
  n.satiety=bound(residentSatiety(n)-(n.action==="rest"?1:2),0,100);
  n.socialLevel=bound(residentSocialLevel(n)-residentSocialDecay(n),0,100);
- n.mood=bound(n.mood+(n.action==="socialize"?4:1),0,100);
  if(d.say){const e=event(w,source,n.name+"：“"+d.say+"”");remember(n,e)}
  return trace;
 }
@@ -3551,7 +3550,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  trackResidentFootsteps(w,traces,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -3998,6 +3997,10 @@ function ruleReply(w,n,q){
  }
  const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
  if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
+ if(/^(?:你)?(?:现在|目前|今天)?(?:的)?(?:心情(?:怎么样|如何|多少|好吗|不好吗)|开心吗|心情不好|为什么(?:心情不好|低落)|心情变化)[？?。!！]*$/.test(q)){
+  const v=residentMoodView(w,n),r=v.last;
+  return {reply:"我现在的小镇心情是 "+v.mood+"/100（"+v.label+"）。"+(v.factors.length?"目前"+v.factors.join("、")+"。":"目前体力、饱腹和社交需求比较平稳。")+(r?" 最近一次实际结算在"+clockDisplay(r.at)+"，心情 "+r.before+"→"+r.after+"，当时体力 "+r.energy+"、饱腹 "+r.satiety+"、社交 "+r.social+"。":" 还没有新的半小时心情结算记录。")+" 心情会在实际生活节拍中随需求逐渐改变。"};
+ }
  if(/^(?:你)?(?:现在|目前)?(?:体力(?:怎么样|如何|多少)|累不累|累吗|在休整吗)[？?。!！]*$/.test(q))return {reply:"我现在的体力是 "+n.energy+"/100。"+(n.recovery?(n.destination?"正在前往":"正在")+" "+PLACES[n.recovery.place].name+" 休整，恢复到 "+RECOVERY_END+" 才继续今天的安排。":n.energy<RECOVERY_START?"有些累，接下来需要休息。":"目前没有紧急休整安排。")};
  if(/^(?:你)?(?:今天|今日)(?:的)?(?:工作(?:完成了吗|做完了吗|进展如何|怎么样)|职业活动(?:完成了吗|进展如何|怎么样))[？?。!！]*$/.test(q)){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
