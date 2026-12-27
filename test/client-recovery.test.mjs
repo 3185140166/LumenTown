@@ -239,3 +239,44 @@ test("category navigation remembers each last panel and follows cross-category s
  run('setTab("witness")');check("witness","discover");
  const count=renders;run('setTab("no-such-panel");setCategory("no-such-category")');check("witness","discover");assert.equal(renders,count);
 });
+
+test("gameplay finder indexes actual panels, keyword rank and world-specific availability without exposing puzzle answers",()=>{
+ const ctx=vm.createContext({}),nav=readFileSync("src/navigation.js","utf8"),html=readFileSync("src/index.html","utf8");
+ vm.runInContext(nav.slice(nav.indexOf("const GAMEPLAY_INDEX="))+"\nthis.index=GAMEPLAY_INDEX;this.search=gameplaySearch",ctx);
+ const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,47);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
+ const titles=rows=>JSON.parse(JSON.stringify(rows)).map(r=>r.id);
+ assert.equal(titles(ctx.search("东溪定向漫跑","public"))[0],"east");
+ assert.equal(titles(ctx.search("野餐","private"))[0],"picnic");
+ assert.ok(titles(ctx.search("图书馆 读书","public")).includes("shelf"));
+ assert.ok(titles(ctx.search("ＮＰＣ 需求","private")).includes("needs"));
+ assert.equal(ctx.search("不存在的玩法","public").length,0);
+ assert.equal(ctx.search("月影旅人荐书架","private")[0].available,false);
+ assert.equal(ctx.search("月湾灯道","private")[0].available,true);
+ assert.ok(all.every(r=>html.includes('data-tab="'+r.tab+'"')));
+ for(const r of all.filter(r=>r.selector)){
+  const sel=r.selector;if(sel.startsWith("#"))assert.ok(client.includes('id="'+sel.slice(1)+'"'),r.name);
+  else if(sel.startsWith('[aria-label='))assert.ok(client.includes(sel.slice(1,-1)),r.name);
+  else if(sel.startsWith("."))assert.ok(client.includes(sel.slice(1)),r.name);
+  else assert.ok(client.includes(sel.slice(1,-1)),r.name);
+ }
+ assert.equal((html.match(/id="gameplayFinder"/g)||[]).length,1);
+ assert.match(html,/id="gameplayQuery" type="search"/);
+ assert.match(html,/\.world-pending \.gameplay-finder/);
+});
+
+test("gameplay finder actual controller opens existing target only, preserves player and rejects disabled private entries",()=>{
+ const calls=[],handlers={},markup=readFileSync("src/navigation.js","utf8"),player={x:12,y:12,coins:30},target={setAttribute:(...x)=>calls.push(["attribute",...x]),focus:x=>calls.push(["focus",x]),scrollIntoView:x=>calls.push(["scroll",x])};
+ const node=(id,extra={})=>({id,open:false,hidden:false,value:"",textContent:"",innerHTML:"",addEventListener:(n,f)=>handlers[id+":"+n]=f,...extra});
+ const content={scrollTop:100,querySelector:s=>s==="#restBenchPanel"?target:null,focus:x=>calls.push(["contentFocus",x]),scrollIntoView:x=>calls.push(["contentScroll",x])};
+ const box=node("gameplayFinder",{querySelector:()=>({focus:()=>calls.push(["summaryFocus"])})}),input=node("gameplayQuery"),host=node("gameplayResults",{querySelectorAll:()=>[]}),status=node("gameplayStatus");
+ const c=vm.createContext({W:{player},worldMode:"private",$:id=>({gameplayFinder:box,gameplayQuery:input,gameplayResults:host,gameplayStatus:status,content})[id],esc:x=>x,setTab:t=>calls.push(["tab",t]),show:s=>calls.push(["show",s])});
+ vm.runInContext(markup.slice(markup.indexOf("const GAMEPLAY_INDEX="))+piece("let gameplayFinderWorld=null;","function renderUI()"),c);
+ const run=s=>vm.runInContext(s,c);
+ run("updateGameplayFinder()");box.open=true;input.value="野餐";run("updateGameplayFinder()");assert.match(host.innerHTML,/三处静坐与野餐手册/);
+ const old=host.innerHTML;run("updateGameplayFinder()");assert.equal(host.innerHTML,old);
+ assert.equal(run('openGameplayEntry("picnic")'),true);assert.deepEqual(calls.map(x=>x[0]),["tab","attribute","attribute","focus","scroll"]);assert.equal(box.open,false);assert.deepEqual(player,{x:12,y:12,coins:30});
+ assert.equal(run('openGameplayEntry("shelf")'),false);assert.equal(calls.length,5);
+ c.worldMode="public";box.open=true;input.value="野餐";run("updateGameplayFinder()");assert.equal(box.open,false);assert.equal(input.value,"");
+ assert.equal(run('openGameplayEntry("fish")'),true);assert.equal(content.scrollTop,0);
+ c.W=null;run("updateGameplayFinder()");assert.equal(box.hidden,true);assert.equal(run('openGameplayEntry("fish")'),false);
+});

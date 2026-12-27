@@ -561,3 +561,66 @@ function currentLightPuzzleMap(snapshot,now){
  const phase=v.phase==="empty"?"空闲":v.phase==="waiting"?"等候合作":v.phase==="playing"?"合作中":v.result==="solved"?"合阵成功":"可重试";
  return {cells:v.cells.slice(),label:"合阵 · "+phase+" "+lit+"/9"};
 }
+
+
+// Read-only gameplay finder. Curated locations point at existing panels;
+// never generate a route, dispatch a world action, or reveal puzzle answers.
+const GAMEPLAY_INDEX=Object.freeze([
+ ["east","东溪定向漫跑","发现 · 探索","explore",'[aria-label="东溪定向漫跑"]',"跑步 越野 步数 路线 挑战"],
+ ["night","星灯夜巡","发现 · 探索","explore",'[aria-label="星灯夜巡"]',"巡灯 夜间 街灯 工坊"],
+ ["bridges","五桥漫游","发现 · 探索","explore",'[aria-label="五桥漫游"]',"桥 跨河 步行"],
+ ["portraits","居民旅途合影册","发现 · 探索","explore","#residentPortraitAlbum","照片 摄影 合影 NPC"],
+ ["route","自选地标印章路线","发现 · 探索","explore",'[aria-label="自选地标印章路线"]',"导航 路线 盖章 4站"],
+ ["picnic","三处静坐与野餐手册","发现 · 探索","explore","#restBenchPanel","长椅 坐下 小憩 野餐 餐点 风景"],
+ ["riddle","星轨寻谜","发现 · 探索","explore",'[aria-label="星轨寻谜"]',"解谜 符文 证书 谜语"],
+ ["tour","水岸漫游","发现 · 探索","explore","#waterTourCard","水边 三站 风景"],
+ ["reading","月影阅读护照","发现 · 探索","explore","#libraryTrail","图书馆 借书 读书 还书 原创 书籍"],
+ ["stamps","星灯旅行图鉴","发现 · 探索","explore","#travelPassportGuide","印章 盖章 地标 收藏"],
+ ["nature","自然观察手册","发现 · 自然观察","nature","#natureGuide","天气 景象 季节 观察"],
+ ["stars","四季星图观测","发现 · 自然观察","nature","#starChartPanel","观星 星座 天文 望远镜"],
+ ["bottle","潮岸漂流札记","发现 · 自然观察","nature","#driftBottlePanel","漂流瓶 退潮 芦苇滩"],
+ ["fair","四季风物册","发现 · 四季风物","fair","","节日 集市 季节 特产"],
+ ["witness","职业见闻册","发现 · 职业见闻","witness","","工作 职业 NPC 见闻"],
+ ["collection","生活图鉴与成就","发现 · 图鉴","collection","","收藏 徽章 成就"],
+ ["aquarium","水族展柜","发现 · 水族","aquarium","","鱼类 捐赠 水族馆"],
+ ["shelf","月影旅人荐书架","联机 · 协作","coop","#readerShelf","读书 阅读 推荐 书架 图书馆 多人 合作",true],
+ ["lights","双旅人星灯合阵","联机 · 协作","coop","#coop-light-puzzle","九灯 翻灯 谜题 多人 合作",true],
+ ["chess","双旅人星灯棋","联机 · 协作","coop","#coop-board","井字棋 三连 多人 对战",true],
+ ["scenic","双人同行观景","联机 · 协作","coop","#coop-scenic","约会 观景 同行 多人 合作",true],
+ ["bench","双旅人同坐纪念","联机 · 协作","coop","#coop-bench","长椅 小憩 多人 合作",true],
+ ["butterfly","双旅人共同观蝶","联机 · 协作","coop","#coop-butterfly","蝴蝶 自然 多人 合作",true],
+ ["soup","双旅人共煮暖湾鱼汤","联机 · 协作","coop",'[aria-label="双旅人共煮暖湾鱼汤"]',"料理 食材 鱼汤 多人 合作",true],
+ ["mosaic","潮岸贝壳画","联机 · 协作","coop",'[aria-label="潮岸贝壳画"]',"贝壳 采集 绘画 多人 合作",true],
+ ["garden","公共星莓花圃","联机 · 协作","coop",'[aria-label="公共星莓花圃"]',"种植 浇水 采收 多人 合作",true],
+ ["basket","旅人互助篮","联机 · 协作","coop","#travelerBasket","交换 领取 存入 食材 鱼获 多人 合作",true],
+ ["trail","月湾灯道建设","联机 · 协作","coop",".trail-card","星灯步道 拾光灯 永久 建设"],
+ ["lantern","广场一起点灯","联机 · 协作","coop",".lantern-card","公共 星灯 多人 合作",true],
+ ["players","在线旅人和公共聊天","联机 · 玩家","players","","朋友 会合 位置 消息 多人",true],
+ ["daily","居民日常委托","旅程 · 任务","quests","#dailySupplyQuest","任务 交付 寻物 奖励"],
+ ["quests","主线与居民故事","旅程 · 任务","quests","","剧情 支线 任务"],
+ ["mail","星光邮局与游戏信箱","旅程 · 邮局","mail","","来信 包裹 信件 邮差"],
+ ["farm","个人农田","经营 · 农田","farm","","种植 种子 浇水 收获 作物"],
+ ["fish","休闲钓鱼","经营 · 钓鱼","fish","","鱼 饵 鱼竿 钓点 渔获"],
+ ["recipes","背包与料理配方","经营 · 背包","bag","[data-recipe-card]","做饭 烹饪 食材 菜谱 商店 购买"],
+ ["house","小屋家具","经营 · 小屋","house","","家园 装修 布置 家具 储藏箱"],
+ ["gather","自然采集","经营 · 小屋","house","#gatherPanel","采集 银杏枝 薄荷 雨露菇 圆石 贝壳"],
+ ["kitchen","暖炉料理台","经营 · 小屋","house","#homeKitchen","小屋 做饭 泡茶 烹饪"],
+ ["pantry","咖啡馆爱心餐架","经营 · 经济","market",'[aria-label="咖啡馆爱心餐架"]',"饥饿 食物 餐食 分享 面包"],
+ ["market","居民经济与交易","经营 · 经济","market","","职业 交易 钱包 面包"],
+ ["people","居民档案与对话","人物 · 居民","people","","NPC 角色 聊天 送礼 故事"],
+ ["schedule","居民日程","人物 · 日程","schedule","","NPC 职业 活动 行程"],
+ ["needs","居民需求","人物 · 需求","needs","","饥饿 社交 体力 NPC 帮助"],
+ ["relations","关系网络","人物 · 关系","relations","","好感 友谊 NPC 社交"],
+ ["memory","居民长期记忆","人物 · 记忆","memory","","NPC 记忆 对话 经历"],
+ ["journal","生活事件日志","旅程 · 日志","journal","","历史 事件 生活 实况"]
+].map(([id,name,section,tab,selector,terms,publicOnly=false])=>Object.freeze({id,name,section,tab,selector,terms,publicOnly})));
+function gameplaySearch(query,world){
+ const clean=v=>String(v??"").normalize("NFKC").toLowerCase().trim(),q=clean(query).slice(0,80),tokens=q.split(/\s+/).filter(Boolean),rows=[];
+ for(const r of GAMEPLAY_INDEX){
+  const name=clean(r.name),terms=clean(r.terms),all=clean(r.section+" "+r.name+" "+r.terms+" "+r.id);
+  if(!tokens.every(t=>all.includes(t)))continue;
+  const score=q&&name===q?100:q&&name.includes(q)?80:q&&terms.includes(q)?60:tokens.length?tokens.reduce((n,t)=>n+(name.includes(t)?8:2),0):0;
+  rows.push({...r,available:!r.publicOnly||world==="public",score});
+ }
+ return rows.sort((a,b)=>b.score-a.score||Number(b.available)-Number(a.available)).map(({score,...r})=>r);
+}

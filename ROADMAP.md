@@ -598,3 +598,5 @@
 - **v0.271.0 东溪定向漫跑**：参考 [Godot 官方网格 A* 导航示例](https://github.com/godotengine/godot-demo-projects/tree/master/2d/navigation_astar) 与 [AStarGrid2D](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml)，原创基于现有合法步行引擎的自由顺序三点回环、最短步数对照及可重复私人最佳；现场路线和绕路实际计入，不增加地图障碍或API。下一轮优先不同多人合作或居民真实生活。
 
 - **v0.272.0 月影旅人荐书架**：参考 [BookWyrm 社交阅读与书架](https://github.com/bookwyrm-social/documentation/blob/main/content/using_bookwyrm/main-menu.md) 及 [Colyseus 权威多人同步](https://github.com/colyseus/colyseus)，原创基于已有真实阅读护照的匿名固定主题合作、每册双身份、双存档CAS、六格实际公共显示和个人凭证独立。下一轮优先NPC自主生活或具体体验摩擦。
+
+- **v0.273.0 全局玩法导航**：参考 [Lookup Anything 名称检索](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Godot 键盘/控制器焦点](https://docs.godotengine.org/en/4.4/tutorials/ui/gui_navigation.html)，原创47项玩法索引、关键词/多词查询与原卡定位、共享/个人可用性、周期同步焦点恢复，不引入依赖或改变游戏行为。下一轮优先居民自主真实生活或不同地图互动。
