@@ -156,6 +156,62 @@ async function scenicPairAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("小镇或参与旅人的位置刚刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
+// One consent-based shared seat memory per town-day. Raw participant IDs,
+// waiting seat ID and first sitter's private receipt stay server-only.
+const BENCH_PAIR_TTL=60000,BENCH_PAIR_CAP=28;
+function benchPairHistory(w){
+ const out=[],days=new Set(),ids=new Set();
+ for(const r of (Array.isArray(w.benchPairRecords)?w.benchPairRecords:[]).slice().sort((a,b)=>b?.day-a?.day||b?.eventId-a?.eventId)){
+  if(!r||!Object.hasOwn(REST_BENCHES,r.bench)||!Number.isSafeInteger(r.day)||r.day<0||r.day>Math.floor(w.minute/1440)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>w.seq||r.eventId>=PERSONAL_EVENT_BASE||!Array.isArray(r.completedIds)||r.completedIds.length!==2||new Set(r.completedIds).size!==2||r.completedIds.some(id=>typeof id!=="string"||!id.trim())||days.has(r.day)||ids.has(r.eventId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="benchPairCompleted"||e.benchId!==r.bench||e.day!==r.day||e.at!==r.at||e.participantsCount!==2))continue;
+  days.add(r.day);ids.add(r.eventId);out.push({bench:r.bench,day:r.day,at:r.at,eventId:r.eventId,completedIds:r.completedIds.slice()});if(out.length===BENCH_PAIR_CAP)break;
+ }
+ return out;
+}
+function benchPairView(w,publicId,now=Date.now()){
+ const day=Math.floor(w.minute/1440),rows=benchPairHistory(w),done=rows.find(r=>r.day===day),r=w.benchPairPending;
+ const pending=!done&&r?.day===day&&Object.hasOwn(REST_BENCHES,r.bench)&&typeof r.waitingId==="string"&&typeof r.token==="string"&&Number.isSafeInteger(r.startId)&&r.startId>0&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now;
+ return {day,complete:!!done,joined:!!done&&done.completedIds.includes(publicId),bench:done?.bench||(pending?r.bench:null),count:done?2:pending?1:0,history:rows.filter(r=>r.completedIds.includes(publicId)).map(({bench,day,at,eventId})=>({bench,day,at,eventId})),cap:BENCH_PAIR_CAP,...(done?{eventId:done.eventId}:{}),...(pending?{waitingMine:r.waitingId===publicId,token:r.token,remainingMs:r.expiresAt-now}:{}),ready:false};
+}
+function benchPairSeat(w,personal){
+ return restBenchCurrent({player:personal.player,events:personal.events,minute:w.minute});
+}
+async function benchPairPeer(db,uid,w,now){
+ const r=w.benchPairPending;if(!r)return null;
+ const peer=await db.prepare("SELECT user_id,revision,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y,json_extract(state_json,'$.player.restBench.id') AS benchId,json_extract(state_json,'$.player.restBench.startId') AS benchStartId,json_extract(state_json,'$.player.restBench.startedAt') AS benchStartedAt FROM public_players WHERE user_id<>? AND json_extract(state_json,'$.player.publicId')=? AND active_at_ms>=? LIMIT 1").bind(uid,r.waitingId,now-PRESENCE_TTL_MS).first();
+ return peer&&peer.benchId===r.bench&&peer.benchStartId===r.startId&&publicBenchPose({...peer,worldMinute:w.minute})?peer:null;
+}
+async function benchPairAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=benchPairView(w,me.publicId,now),op=body.operation;
+ const conflict=message=>Object.assign(Error(message),{status:409});
+ if(body.day!==v.day||body.revision!==row.revision||body.playerRevision!==p.revision)throw conflict("世界或角色状态已变化，请同步后重试。");
+ if(!["start","confirm","cancel"].includes(op))throw Error("未知同坐操作。");
+ if(v.complete)throw Error("今日同坐纪念已完成。");
+ const seat=benchPairSeat(w,p.personal);let receipt,peer=null;
+ if(op==="cancel"){
+  if(!v.waitingMine||body.token!==v.token)throw conflict("当前没有你的同坐登记。");
+  delete w.benchPairPending;receipt="已取消同坐登记。";
+ }else{
+  if(!seat)throw Error("请实际在一张长椅坐下。");
+  if(op==="start"){
+   if(v.count)throw conflict("已有旅人登记，请先同步。");
+   w.benchPairPending={day:v.day,bench:seat.id,waitingId:me.publicId,startId:seat.startId,token:crypto.randomUUID(),expiresAt:now+BENCH_PAIR_TTL};
+   receipt="已登记同坐意愿，等待另一位旅人在同一长椅坐下并确认（60秒）。";
+  }else{
+   if(v.count!==1||v.waitingMine||body.token!==v.token||v.bench!==seat.id)throw conflict("需不同旅人在同一长椅坐下并确认有效登记。");
+   peer=await benchPairPeer(db,uid,w,now);
+   if(!peer||w.benchPairPending.expiresAt<=Date.now())throw conflict("等待者已起身、重新入座或离线，请取消并重新登记。");
+   const e=event(w,"festival","两位旅人共同坐在"+REST_BENCHES[seat.id].name+"，留下同坐纪念。");
+   Object.assign(e,{eventType:"benchPairCompleted",benchId:seat.id,placeId:seat.id,day:v.day,participantsCount:2});
+   w.benchPairRecords=[{bench:seat.id,day:v.day,at:e.at,eventId:e.id,completedIds:[w.benchPairPending.waitingId,me.publicId]},...benchPairHistory(w)].slice(0,BENCH_PAIR_CAP);
+   delete w.benchPairPending;receipt="双旅人同坐纪念完成！双方都可查看自己的纪念。";
+  }
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra).bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,Date.now()-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("世界或参与旅人的状态已变化，请同步。");
+ return publicResponse(env,uid,{receipt});
+}
 // A shared mobile target, distinct from the fixed landmark scenic outing.
 // Server-only participant identifiers never leave the world row.
 const BUTTERFLY_PAIR_TTL=60000;
@@ -473,6 +529,7 @@ function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
+ w.benchPair=benchPairView(shared,p.player.publicId);delete w.benchPairPending;delete w.benchPairRecords;
  w.butterflyPair=butterflyPairView(shared,p.player.publicId);delete w.butterflyPairPending;delete w.butterflyPairRecords;
  w.travelerBoard=travelerBoardView(shared,p.player);delete w.travelerBoardRecord;
  w.lightPuzzle=lightPuzzleView(shared,p.player);delete w.lightPuzzleRecord;
@@ -587,6 +644,7 @@ async function publicResponse(env,uid,extra={}){
  world.butterflyPair.ready=path?.length===0;world.butterflyPair.approachSteps=path?.length??null;
  }
  world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
+ if(world.benchPair.count===1&&!world.benchPair.waitingMine&&benchPairSeat(row.world,p.personal)?.id===world.benchPair.bench)world.benchPair.ready=!!(await benchPairPeer(db,uid,row.world,Date.now()));
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
 }
 async function savePublicPlayer(db,uid,rev,p,worldRevision){
@@ -618,6 +676,7 @@ async function publicAction(env,uid,body){
  if(type==="homeRest")throw Error("共享小镇不允许单人跳过夜晚。请切换个人小镇。");
  if(type==="lantern")return lightLantern(env,uid,body);
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
+ if(type==="benchPair")return benchPairAction(env,uid,body);
  if(type==="butterflyPair")return butterflyPairAction(env,uid,body);
  if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
  if(type==="lightPuzzle")return lightPuzzleAction(env,uid,body);

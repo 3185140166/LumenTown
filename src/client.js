@@ -1056,6 +1056,14 @@ async function goProfessionWitness(id){
  const path=mapLegalRadiusRoute(W.player,sites[r.placeId],3);if(path===null)return show("暂无可通行路线",true);if(!path.length)return show("已在工位附近，可以记录。");
  setView("follow");await act("move",path.at(-1));
 }
+function benchPairHTML(){
+ if(worldMode!=="public"||!W.benchPair)return "";
+ const v=W.benchPair,active=restBenchCurrent(W),locked=busy||playerTraveling()||heldKeys.size>0,bench=REST_BENCHES[v.bench],remaining=Math.max(0,Math.ceil((v.remainingMs||0)/1000));
+ const status=v.complete?(v.joined?"✓ 今日我的同坐纪念":"今日已有旅人完成"):v.count===1?(v.waitingMine?"你正在等候":"另一位旅人已登记"):"尚未登记";
+ const op=v.waitingMine?"cancel":v.count===1?"confirm":"start",label=op==="cancel"?"取消同坐登记":op==="confirm"?"同意共同小憩":"登记同坐意愿";
+ const allow=op==="cancel"||op==="start"&&!!active||op==="confirm"&&!!active&&active.id===v.bench&&v.ready&&remaining>0;
+ return '<section class="quest story-card" aria-label="双旅人同坐纪念"><div class="row"><h3>🪑 双旅人同坐纪念</h3><span class="pill">'+esc(status)+'</span></div><p>两位在线旅人实际在同一张长椅坐下，分别确认，留下共同小憩纪念。每镇每游戏日最多一组，首次静坐或自由小憩皆可。</p><p>'+ (bench?esc(bench.name)+" · ":"")+(v.eventId?'#'+v.eventId:v.count===1?"登记约 "+remaining+" 秒":"选一张长椅坐下")+'</p><small>'+ (v.count===1&&!v.waitingMine&&!v.ready?"需在同一长椅实际坐下；等待者必须仍保持原坐姿、在线。":active?"你正在"+esc(REST_BENCHES[active.id].name)+"静坐。":"请实际走到长椅所在格并坐下。")+'</small><div class="actions">'+(bench&&!v.complete&&!active?'<button data-bench-go="'+v.bench+'" '+(locked?"disabled":"")+'>前往'+esc(bench.name)+'</button>':"")+'<button data-bench-pair-sync '+(locked?"disabled":"")+'>同步同坐纪念</button><button class="primary" data-bench-pair-op="'+op+'" '+(locked||v.complete||!allow?"disabled":"")+'>'+label+'</button></div><small>起身或重新坐下、离线、登记到期后不能确认；取消后可重新登记。不公开参与者名单、不增加星币、好感或API。</small><div class="chest-item"><b>我的同坐纪念 · '+v.history.length+' 份</b>'+(v.history.length?v.history.slice(0,7).map(r=>'<p>'+esc(REST_BENCHES[r.bench].name)+' · '+esc(dt(r.at))+' · #'+r.eventId+'</p>').join(""):"<p>暂无</p>")+'<small>保留最近28场公共纪念中的本人记录。</small></div></section>';
+}
 function restBenchHTML(){
  const v=restBenchView(W),locked=busy||playerTraveling()||heldKeys.size>0,companion=!!travelPetVisual(W);
  const cards=v.benches.map(b=>{
@@ -1064,7 +1072,7 @@ function restBenchHTML(){
   const actions=active?(relax?"":'<button class="primary" data-bench-op="finish" data-bench="'+b.id+'" '+(locked||!v.active.ready?"disabled":"")+'>记录'+esc(b.short)+'风景</button>')+'<button data-bench-op="cancel" data-bench="'+b.id+'" '+(locked?"disabled":"")+'>'+ (relax?"起身离开":"结束静坐")+'</button>':'<button data-bench-go="'+b.id+'" '+(locked||b.near?"disabled":"")+'>前往'+esc(b.name)+'</button><button class="primary" data-bench-op="'+(record?"relax":"start")+'" data-bench="'+b.id+'" '+(locked||!b.near||v.active?"disabled":"")+'>'+ (record?"在"+esc(b.name)+"自由小憩":"在"+esc(b.name)+"坐下")+'</button>';
   return '<article id="restBench-'+b.id+'" class="bench-card"><div class="row"><b>🪑 '+esc(b.name)+'</b><span class="pill">'+esc(status)+'</span></div>'+(worldMode==="public"?'<small data-bench-peers="'+b.id+'">'+esc(benchPeerText(b.id))+'</small>':"")+note+(active&&companion?'<p class="tiny" aria-label="星羽雀正在一起小憩">🐦 星羽雀落在身旁，和你一起休息。</p>':"")+'<div class="actions">'+actions+'</div>'+(record&&!active?'<small>已收录风景仍可自由小憩，不会重复获得纪念。</small>':"")+'</article>';
  }).join("");
- return '<section id="restBenchPanel" class="quest story-card" aria-label="三处静坐手册"><div class="row"><h3>🪑 三处静坐手册</h3><span class="pill">'+(v.complete?"🏅 风景已收齐":v.count+"/3 处")+'</span></div><p>沿地图找到三张实体木椅，在各自坐标连续停驻30游戏分钟，再明确记录一次风景。已记录的长椅可随时再次自由小憩，任何实际移动都会中断。无额外星币、奖励或API。'+(worldMode==="public"?"共享小镇的其他旅人能看到你的当前坐姿；风景笔记、计时和历史仍仅自己可见。":"")+'</p>'+cards+'</section>';
+ return '<section id="restBenchPanel" class="quest story-card" aria-label="三处静坐手册"><div class="row"><h3>🪑 三处静坐手册</h3><span class="pill">'+(v.complete?"🏅 风景已收齐":v.count+"/3 处")+'</span></div><p>沿地图找到三张实体木椅，在各自坐标连续停驻30游戏分钟，再明确记录一次风景。已记录的长椅可随时再次自由小憩，任何实际移动都会中断。无额外星币、奖励或API。'+(worldMode==="public"?"共享小镇的其他旅人能看到你的当前坐姿；风景笔记、计时和历史仍仅自己可见。":"")+'</p>'+cards+'</section>'+benchPairHTML();
 }
 const passportPlanMemory={private:[],public:[]},passportPlanCandidate={private:"",public:""};
 let passportPlanCacheKey="",passportPlanCache=null;
@@ -1791,7 +1799,7 @@ for(const [id,item] of Object.entries(ITEMS).filter(([id,item])=>item.gift&&(W.p
 }
 html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+friendshipMomentHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
-html=recipeSourceReturnHTML()+lightPuzzleHTML()+travelerBoardHTML()+scenicPairHTML()+butterflyPairHTML()+communitySoupHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
+html=recipeSourceReturnHTML()+lightPuzzleHTML()+travelerBoardHTML()+scenicPairHTML()+benchPairHTML()+butterflyPairHTML()+communitySoupHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
 }else if(tab==="quests"){
 let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+starRiddleHTML()+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+forestStoryQuestHTML()+soupStoryQuestHTML()+fishTourQuestLink(W)+fruitQuestHTML()+dailyQuestHTML();
 }else if(tab==="schedule"){
@@ -1873,6 +1881,8 @@ document.querySelectorAll("[data-starlink-cancel]").forEach(b=>b.onclick=()=>act
 document.querySelectorAll("[data-starlink-select]").forEach(b=>b.onclick=()=>{selected=b.dataset.starlinkSelect;draft="";setTab("people")});
 document.querySelectorAll("[data-bench-go]").forEach(b=>b.onclick=()=>{const p=REST_BENCHES[b.dataset.benchGo];if(p&&W&&!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",{x:p.x,y:p.y})}});
 document.querySelectorAll("[data-bench-op]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;act("restBench",{operation:b.dataset.benchOp,bench:b.dataset.bench,startId:restBenchCurrent(W)?.startId})});
+document.querySelectorAll("[data-bench-pair-sync]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling()&&!heldKeys.size)getState()});
+document.querySelectorAll("[data-bench-pair-op]").forEach(b=>b.onclick=()=>{const v=W?.benchPair;if(!v||busy||playerTraveling()||heldKeys.size)return;act("benchPair",{operation:b.dataset.benchPairOp,day:v.day,token:v.token})});
 document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour",{place:b.dataset.tourStop}));
 if($("bookmarkName"))$("bookmarkName").oninput=e=>{bookmarkDraft=e.target.value};
 document.querySelectorAll("[data-bookmark-save]").forEach(b=>b.onclick=async()=>{if(!W||busy||playerTraveling())return;if(await act("travelBookmark",{operation:"save",name:bookmarkDraft})){bookmarkDraft="";renderPanel()}});
