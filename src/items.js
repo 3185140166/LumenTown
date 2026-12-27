@@ -920,6 +920,28 @@ function nextStarChartTime(minute,missing){
  }
  return null;
 }
+// Each public constellation needs two independent travelers who already
+// hold their own actual seasonal observation: first dots, then connecting lines.
+function starAtlasRecords(shared){
+ const rows=[],keys=new Set(),events=new Set();
+ for(const r of Array.isArray(shared?.starAtlasRecord)?shared.starAtlasRecord:[]){
+  if(!r||!STAR_CHARTS.some(s=>s.id===r.id)||typeof r.contributor!=="string"||!r.contributor||!Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||events.has(r.eventId)||keys.has(r.id+":"+r.contributor))continue;
+  const old=rows.filter(x=>x.id===r.id),part=old.length===0?"points":old.length===1?"lines":null;
+  if(part!==r.part||!part||old.length&&r.eventId<=old[0].eventId)continue;
+  const e=shared.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!==(part==="points"?"starAtlasPoints":"starAtlasCompleted")||e.chartId!==r.id||e.part!==part||e.at!==r.at||e.placeId!=="observatory"||part==="lines"&&e.evidenceIds?.[0]!==old[0].eventId))continue;
+  rows.push({id:r.id,part,contributor:r.contributor,at:r.at,eventId:r.eventId});events.add(r.eventId);keys.add(r.id+":"+r.contributor);
+  if(rows.length>=8)break;
+ }
+ return rows;
+}
+function starAtlasView(shared,p){
+ const rows=starAtlasRecords(shared),history=starChartHistory({minute:shared.minute,player:p}),near=landmarkNear(p,"observatory");
+ const charts=STAR_CHARTS.map(s=>{const records=rows.filter(r=>r.id===s.id),mine=records.find(r=>r.contributor===p?.publicId),obs=history.find(r=>r.id===s.id),note=p?.starAtlasNotes?.[s.id],own=mine&&obs&&note?.part===mine.part&&note.worldEventId===mine.eventId&&note.observationEventId===obs.eventId&&Number.isSafeInteger(note.eventId)&&note.eventId>obs.eventId?{part:mine.part,eventId:note.eventId,observationEventId:obs.eventId}:null;
+  return {id:s.id,count:records.length,mine:!!mine,observed:!!obs,observationEventId:obs?.eventId??null,own,canContribute:!!p?.publicId&&near&&!!obs&&!mine&&records.length<2,lastAt:records.at(-1)?.at??null,worldEventId:records.at(-1)?.eventId??null};
+ });
+ return {count:rows.length,total:8,complete:rows.length===8,near,charts};
+}
 function starChartView(w){
  const c=climateAt(w?.minute),history=starChartHistory(w),spec=STAR_CHARTS.find(s=>s.season===c.season),record=history.find(r=>r.id===spec.id)||null;
  const available=starChartCondition(w?.minute),near=landmarkNear(w?.player,"observatory");

@@ -867,6 +867,21 @@ function tideLessonAction(w,data){
  remember(n,done,"我和旅行者在两种实际潮相中一起核对了潮岸活动：退潮拾贝、涨潮抛竿。我们完成了潮汐实践课！");
  return "汐舟："+TIDE_LESSON_REPLY[v.phase]+" 潮岸学徒纪念 · 好感 +"+gain+"！";
 }
+function starAtlasAction(w,data,shared){
+ const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("星图共绘仅在共享小镇开放。");
+ const v=starAtlasView(shared,p),row=v.charts.find(s=>s.id===data.id),spec=STAR_CHARTS.find(s=>s.id===data.id),obs=starChartHistory(w).find(s=>s.id===data.id);
+ if(data.operation!=="contribute"||!row||!spec)throw Error("请选择已实际观测的季节星图。");
+ if(!v.near)throw Error("请实际走到观星台3个合法通行格内。");
+ if(!obs||obs.eventId<PERSONAL_EVENT_BASE||data.observationEventId!==obs.eventId)throw Error("请先完成自己的晴夜星图实际观测。");
+ if(row.mine||row.count===2)throw Error(row.mine?"你已经为这幅星图共绘过一次。":"这幅星图已经由两位旅人共绘完成。");
+ const rows=starAtlasRecords(shared),part=row.count===0?"points":"lines",e=event(shared,"festival",part==="points"?"一位旅人在观星台为公共「"+spec.title+"」点亮星点。":"两位不同旅人已在观星台共同完成公共「"+spec.title+"」星图。");
+ Object.assign(e,{eventType:part==="points"?"starAtlasPoints":"starAtlasCompleted",chartId:spec.id,part,placeId:"observatory",evidenceIds:rows.filter(r=>r.id===spec.id).map(r=>r.eventId)});
+ shared.starAtlasRecord=[...rows,{id:spec.id,part,contributor:p.publicId,at:shared.minute,eventId:e.id}];
+ const own=event(w,"nature","你凭自己的实地星图观测，为公共「"+spec.title+"」"+(part==="points"?"点亮星点。":"连接星线。"));
+ Object.assign(own,{eventType:"starAtlasReceipt",chartId:spec.id,part,placeId:"observatory",evidenceIds:[obs.eventId,e.id]});
+ p.starAtlasNotes={...(p.starAtlasNotes||{}),[spec.id]:{part,observationEventId:obs.eventId,eventId:own.id,worldEventId:e.id}};
+ return part==="points"?"已匿名点亮星点，等待另一位真实观测旅人连线。":"两位旅人的星图共绘完成！";
+}
 function starChartAction(w,data){
  const v=starChartView(w);
  if(data.minute!==w.minute)throw Error("天空时段刚刚变化，请同步后重新辨认。");
