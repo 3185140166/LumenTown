@@ -596,3 +596,5 @@
 - **v0.270.0 面包坊居民共同研方**：参考 [AI Town 权威模拟与独立 Agent 行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 亲历和记忆](https://github.com/joonspk-research/generative_agents)，原创结合原有雨雪避雨日程、职业实际进度与连续驻留，居民真实共同研究半小时。可观察开始、取消、完成及独立证据，原日程与经济不改。下一轮优先不同地图活动或真实联机合作。
 
 - **v0.271.0 东溪定向漫跑**：参考 [Godot 官方网格 A* 导航示例](https://github.com/godotengine/godot-demo-projects/tree/master/2d/navigation_astar) 与 [AStarGrid2D](https://github.com/godotengine/godot/blob/master/doc/classes/AStarGrid2D.xml)，原创基于现有合法步行引擎的自由顺序三点回环、最短步数对照及可重复私人最佳；现场路线和绕路实际计入，不增加地图障碍或API。下一轮优先不同多人合作或居民真实生活。
+
+- **v0.272.0 月影旅人荐书架**：参考 [BookWyrm 社交阅读与书架](https://github.com/bookwyrm-social/documentation/blob/main/content/using_bookwyrm/main-menu.md) 及 [Colyseus 权威多人同步](https://github.com/colyseus/colyseus)，原创基于已有真实阅读护照的匿名固定主题合作、每册双身份、双存档CAS、六格实际公共显示和个人凭证独立。下一轮优先NPC自主生活或具体体验摩擦。

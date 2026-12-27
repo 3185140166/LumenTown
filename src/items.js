@@ -703,6 +703,32 @@ function libraryTrailView(w){
   books:LIBRARY_TRAILS.map(b=>{const record=records.find(r=>r.id===b.id)||null,discussion=record?libraryDiscussionRecord(w,record):null;return {...b,record,discussion,canDiscuss:!!record&&!discussion&&nearLibrarian,discussionTopic:LIBRARY_DISCUSSIONS[b.id],active:active?.id===b.id?active:null,near:landmarkNear(w?.player,b.place),placeName:MAP_CONFIG.places[b.place].name}})};
 }
 
+// A deliberately anonymous, bounded public book recommendation shelf.
+const READER_SHELF_THEMES=Object.freeze({
+ "water-pages":Object.freeze({ripples:"池塘的水声",slow:"慢下来的时光"}),
+ "post-pages":Object.freeze({letters:"信中的心意",roads:"邮路与邻里"}),
+ "forest-pages":Object.freeze({wind:"林间风铃",chance:"旅途中的偶然"})
+});
+function readerShelfRecords(shared){
+ const out=[],keys=new Set(),events=new Set();
+ for(const r of Array.isArray(shared?.readerShelfRecord)?shared.readerShelfRecord:[]){
+  if(!r||!Object.hasOwn(READER_SHELF_THEMES,r.book)||!Object.hasOwn(READER_SHELF_THEMES[r.book],r.theme)||typeof r.reader!=="string"||!r.reader||!Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||events.has(r.eventId)||keys.has(r.book+":"+r.reader)||out.filter(x=>x.book===r.book).length>=2)continue;
+  const e=shared.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="readerShelfRecommended"&&e.eventType!=="readerShelfCompleted"||e.bookId!==r.book||e.theme!==r.theme||e.at!==r.at))continue;
+  out.push({book:r.book,theme:r.theme,reader:r.reader,at:r.at,eventId:r.eventId});keys.add(r.book+":"+r.reader);events.add(r.eventId);
+  if(out.length>=6)break;
+ }
+ return out;
+}
+function readerShelfView(shared,p){
+ const rows=readerShelfRecords(shared),trail=libraryTrailView({minute:shared.minute,player:p}),near=landmarkNear(p,"library");
+ const books=LIBRARY_TRAILS.map(b=>{
+  const records=rows.filter(r=>r.book===b.id),mine=records.find(r=>r.reader===p?.publicId),read=trail.records.find(r=>r.id===b.id),notes=p?.readerShelfNotes?.[b.id];
+  const own=mine&&notes?.worldEventId===mine.eventId&&notes.theme===mine.theme&&notes.returnEventId===read?.returnEventId&&Number.isSafeInteger(notes.eventId)&&notes.eventId>notes.returnEventId?{theme:mine.theme,eventId:notes.eventId,returnEventId:notes.returnEventId}:null;
+  return {id:b.id,count:records.length,complete:records.length===2,mine:!!mine,read:!!read,returnEventId:read?.returnEventId??null,own,canRecommend:!!p?.publicId&&near&&!!read&&!mine&&records.length<2,themes:Object.entries(READER_SHELF_THEMES[b.id]).map(([id,label])=>({id,label,count:records.filter(r=>r.theme===id).length}))};
+ });
+ return {count:rows.length,total:6,complete:rows.length===6,near,books};
+}
 // A field guide of original, weather/time-gated scenic observations.
 // These are simulated scenery notes, not sightings of real animals.
 const GARDEN_FIREFLY_NOTE=Object.freeze({id:"garden-fireflies",place:"garden",icon:"✨",title:"萤火夜舞",weather:Object.freeze(["clear","cloud"]),seasons:Object.freeze(["spring","summer"]),from:1140,to:1320,hint:"春夏晴天或多云 19:00–22:00",note:"金绿微光在花丛间轻轻浮动，夜风穿过石径。静静欣赏小镇的萤火时光，不捕捉任何昆虫。"});

@@ -552,6 +552,25 @@ function travelerBasketAction(w,data,shared){
  p.basketActivity={day:view.day,...(view.deposit?{deposit:view.deposit}:{}),...(view.take?{take:view.take}:{}),[op]:{item:id,at:shared.minute,eventId:own.id,worldEventId:e.id}};
  return own.text;
 }
+// Atomic anonymous book recommendation + private reading receipt.
+function readerShelfAction(w,data,shared){
+ const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("旅人荐书架仅在共享小镇开放。");
+ const v=readerShelfView(shared,p),row=v.books.find(b=>b.id===data.book),book=LIBRARY_TRAILS.find(b=>b.id===data.book);
+ if(data.operation!=="recommend"||!row||!Object.hasOwn(READER_SHELF_THEMES[book.id],data.theme))throw Error("请选择这册书的固定阅读主题。");
+ if(!v.near)throw Error("请实际走到月影图书馆3个可通行格内。");
+ if(!row.read||data.returnEventId!==row.returnEventId)throw Error("请先完成这册书的借阅、实地阅读与归还。");
+ if(row.mine||row.complete)throw Error(row.mine?"你已经推荐过这一册。":"这一册已经由两位不同旅人推荐完成。");
+ const rec=libraryTrailView(w).records.find(r=>r.id===book.id),proof=w.events?.find(e=>e.id===rec.returnEventId);
+ if(proof&&(proof.eventType!=="libraryBookReturned"||proof.bookId!==rec.id||proof.at!==rec.returnAt||proof.evidenceIds?.[0]!==rec.borrowEventId||proof.evidenceIds?.[1]!==rec.readEventId))throw Error("归还凭证不符，请同步。");
+ const rows=readerShelfRecords(shared),count=row.count+1,theme=READER_SHELF_THEMES[book.id][data.theme];
+ const e=event(shared,"festival",count===2?"两位不同旅人已经在月影图书馆完成《"+book.title+"》荐书页。":"一位旅人在月影图书馆为《"+book.title+"》留下匿名阅读推荐。");
+ Object.assign(e,{eventType:count===2?"readerShelfCompleted":"readerShelfRecommended",bookId:book.id,theme:data.theme,placeId:"library",count,evidenceIds:rows.filter(r=>r.book===book.id).map(r=>r.eventId)});
+ shared.readerShelfRecord=[...rows,{book:book.id,theme:data.theme,reader:p.publicId,at:shared.minute,eventId:e.id}];
+ const own=event(w,"explore","你在月影图书馆为《"+book.title+"》选择阅读主题「"+theme+"」。");
+ Object.assign(own,{eventType:"readerShelfReceipt",bookId:book.id,theme:data.theme,placeId:"library",evidenceIds:[rec.returnEventId,e.id]});
+ p.readerShelfNotes={...(p.readerShelfNotes||{}),[book.id]:{theme:data.theme,returnEventId:rec.returnEventId,eventId:own.id,worldEventId:e.id}};
+ return count===2?"荐书页已由两位旅人共同完成！":"匿名荐书已登记，等另一位读者完成。";
+}
 // Atomic anonymous permanent mosaic + personal shell debit/receipt.
 function coastMosaicAction(w,data,shared){
  const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("潮岸贝壳画仅在共享小镇开放。");
