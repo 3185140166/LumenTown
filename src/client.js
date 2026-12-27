@@ -100,16 +100,27 @@ function remoteRoute(old,n){
 }
 function updateCoopSignalHUD(){
  const panel=$("coopSignals"),host=$("coopSignalRows"),rows=W&&worldMode==="public"&&!document.hidden?currentCoopSignals(presenceData,Date.now()):[];
- panel.hidden=!rows.length;if(!rows.length){if(host.innerHTML)host.innerHTML="";return;}
+ panel.hidden=!rows.length;
+ if(!rows.length){if(host.renderedSignalKey||host.innerHTML)host.innerHTML="";host.renderedSignalKey="";return;}
  const locked=busy||playerTraveling()||heldKeys.size>0;
- const html=rows.map(r=>'<div class="coop-signal-row"><div><b>'+esc(r.label)+'</b><small> · '+esc(r.kind==="bench"?REST_BENCHES[r.placeId].name:sites[r.placeId].name)+' · '+r.remaining+' 秒</small></div><button data-coop-signal="'+r.kind+'" '+(locked?"disabled":"")+' aria-label="打开'+esc(r.label)+'活动">打开活动</button></div>').join("");
- if(host.innerHTML!==html){host.innerHTML=html;host.querySelectorAll("[data-coop-signal]").forEach(b=>b.onclick=()=>openCoopSignal(b.dataset.coopSignal));}
+ // Countdown/lock changes must not destroy the user's focused or pressed
+ // button. Only rebuild when the actual advertised activity list changes.
+ const key=rows.map(r=>r.kind+":"+r.placeId+":"+r.label).join("|");
+ if(host.renderedSignalKey!==key){
+  host.renderedSignalKey=key;host.innerHTML=rows.map(r=>'<div class="coop-signal-row"><div><b>'+esc(r.label)+'</b><small data-coop-remaining="'+r.kind+'"></small></div><button data-coop-signal="'+r.kind+'" aria-label="打开'+esc(r.label)+'活动">打开活动</button></div>').join("");
+  host.querySelectorAll("[data-coop-signal]").forEach(b=>b.onclick=()=>openCoopSignal(b.dataset.coopSignal));
+ }
+ for(const r of rows){
+  const remaining=host.querySelector('[data-coop-remaining="'+r.kind+'"]'),button=host.querySelector('[data-coop-signal="'+r.kind+'"]'),label=" · "+(r.kind==="bench"?REST_BENCHES[r.placeId].name:sites[r.placeId].name)+" · "+r.remaining+" 秒";
+  if(remaining&&remaining.textContent!==label)remaining.textContent=label;
+  if(button&&button.disabled!==locked)button.disabled=locked;
+ }
 }
 async function openCoopSignal(kind){
  if(!W||worldMode!=="public"||busy||playerTraveling()||heldKeys.size||!currentCoopSignals(presenceData,Date.now()).some(r=>r.kind===kind))return;
  const epoch=worldEpoch;if(!await getState()||worldMode!=="public"||worldEpoch!==epoch)return;
- const active=kind==="tower-signal"?W.towerSignal?.count===1&&!W.towerSignal.waitingMine&&!W.towerSignal.complete:kind==="bench"?W.benchPair?.count===1&&!W.benchPair.waitingMine&&!W.benchPair.complete:kind==="scenic"?W.scenicPair?.count===1&&!W.scenicPair.waitingMine&&!W.scenicPair.complete:kind==="board"?W.travelerBoard?.phase==="waiting"&&!W.travelerBoard.role:kind==="light-puzzle"?W.lightPuzzle?.phase==="waiting"&&!W.lightPuzzle.role:W.butterflyPair?.pending&&!W.butterflyPair.pending.mine;
- setTab("coop");$("coop-"+kind)?.scrollIntoView({block:"start"});
+ const active=kind==="post-relay"?W.postRelay?.phase==="offer"&&!W.postRelay.role&&Number.isInteger(W.postRelay.approachSteps):kind==="tower-signal"?W.towerSignal?.count===1&&!W.towerSignal.waitingMine&&!W.towerSignal.complete:kind==="bench"?W.benchPair?.count===1&&!W.benchPair.waitingMine&&!W.benchPair.complete:kind==="scenic"?W.scenicPair?.count===1&&!W.scenicPair.waitingMine&&!W.scenicPair.complete:kind==="board"?W.travelerBoard?.phase==="waiting"&&!W.travelerBoard.role:kind==="light-puzzle"?W.lightPuzzle?.phase==="waiting"&&!W.lightPuzzle.role:W.butterflyPair?.pending&&!W.butterflyPair.pending.mine;
+ setTab("coop");const target=$("coop-"+kind);if(kind==="post-relay"&&target){target.setAttribute("tabindex","-1");target.focus({preventScroll:true});}target?.scrollIntoView({block:"start"});
  if(!active)show("协作登记已变化，请查看当前活动状态。");
 }
 function freshVisitorSeat(v){

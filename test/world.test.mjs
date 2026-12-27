@@ -9184,3 +9184,32 @@ test("resident pond bench open requires real proximity and shared CAS without to
  a=(await act("owner",a,"move",{x:12,y:16})).j;const rs=await Promise.all([act("owner",a,"residentBenchOpen",{operation:"open"}),act("owner",a,"residentBenchOpen",{operation:"open"})]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
  const b=await state("guest");assert.equal(residentBenchView(b.world).opened,true);assert.equal(residentBenchView((await state("owner","private")).world).opened,false);assert.equal(b.model.globalUsed,0);assert.equal(b.world.player.coins,30);
 });
+
+test("postal relay publishes only anonymous live explicit plaza handoff, removes it when bearer leaves, expires or transfers",async()=>{
+ const {db,call}=cadenceFixture(),state=async(id)=>(await call("/api/state?world=public",id)).j,
+ act=(id,s,type,extra={})=>call("/api/action",id,{world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra}),
+ relay=(id,s,operation,extra={})=>act(id,s,"postRelay",{operation,day:s.world.postRelay.day,token:s.world.postRelay.token,...extra}),
+ presence=async id=>{const r=await call("/api/presence",id);assert.equal(r.status,200);return r.j.coopSignals.filter(s=>s.kind==="post-relay")};
+ let a=await state("owner"),b=await state("guest");assert.deepEqual(await presence("guest"),[]);
+ a=(await act("owner",a,"move",{x:43,y:16})).j;a=(await relay("owner",a,"start")).j;
+ assert.equal(a.world.postRelay.phase,"carry");assert.deepEqual(await presence("guest"),[]);
+ a=(await act("owner",a,"move",{x:12,y:10})).j;assert.deepEqual(await presence("guest"),[]);
+ a=(await relay("owner",a,"offer")).j;let signals=await presence("guest");
+ assert.equal(signals.length,1);assert.deepEqual(Object.keys(signals[0]).sort(),["kind","placeId","remainingMs"]);assert.equal(signals[0].placeId,"plaza");assert.ok(signals[0].remainingMs>80000&&signals[0].remainingMs<=90000);
+ assert.ok(!JSON.stringify(signals).includes(a.world.player.publicId));assert.ok(!JSON.stringify(signals).includes(a.world.postRelay.token));assert.deepEqual(await presence("owner"),[]);
+ const nav=navigationFixture(),now=Date.now(),snap={coopSignals:signals,sentAt:now-200,receivedAt:now};assert.equal(nav.currentCoopSignals(snap,now)[0].label,"星灯邮袋交接");assert.equal(nav.currentCoopSignals(snap,now+5001).length,0);
+ assert.equal(nav.currentCoopSignals({...snap,coopSignals:[{...signals[0],placeId:"postoffice"}]},now).length,0);assert.equal(nav.currentCoopSignals({...snap,coopSignals:[{...signals[0],remainingMs:90001}]},now).length,0);assert.equal(nav.currentCoopSignals({...snap,coopSignals:[{...signals[0],remainingMs:200}]},now).length,0);
+ a=(await act("owner",a,"move",{x:43,y:16})).j;assert.deepEqual(await presence("guest"),[]);
+ a=(await act("owner",a,"move",{x:12,y:10})).j;assert.equal((await presence("guest")).length,1);
+ await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id=?").bind(Date.now()-31000,"owner").run();assert.deepEqual(await presence("guest"),[]);a=await state("owner");assert.equal((await presence("guest")).length,1);
+ let raw=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json),visitors=[{id:"remote-"+a.world.player.publicId,x:12,y:10}];
+ assert.deepEqual(publicCoopSignals({...raw,postRelayRecord:{...raw.postRelayRecord,expiresAt:Date.now()-1}},visitors,Date.now()),[]);
+ assert.deepEqual(publicCoopSignals({...raw,minute:1440},visitors,Date.now()),[]);
+ assert.deepEqual(publicCoopSignals({...raw,postRelayRecord:{...raw.postRelayRecord,offer:{...raw.postRelayRecord.offer,x:43}}},visitors,Date.now()),[]);
+ assert.deepEqual(publicCoopSignals({...raw,postRelayDoneDay:0},visitors,Date.now()),[]);
+ a=(await relay("owner",a,"cancel")).j;assert.deepEqual(await presence("guest"),[]);
+ a=(await act("owner",a,"move",{x:43,y:16})).j;a=(await relay("owner",a,"start")).j;a=(await act("owner",a,"move",{x:12,y:10})).j;a=(await relay("owner",a,"offer")).j;
+ b=(await act("guest",await state("guest"),"move",{x:12,y:10})).j;assert.equal((await presence("guest")).length,1);
+ b=(await relay("guest",b,"accept")).j;assert.equal(b.world.postRelay.phase,"deliver");assert.deepEqual(await presence("guest"),[]);assert.deepEqual(await presence("owner"),[]);
+ assert.equal(b.model.globalUsed,0);
+});

@@ -739,6 +739,11 @@ function publicCoopSignals(w,visitors,now=Date.now(),benchVerified=false){
  const bench=w.benchPairPending,sitter=peer(bench?.waitingId);
  if(benchVerified&&valid(bench)&&bench.day===day&&Object.hasOwn(REST_BENCHES,bench.bench)&&visitorSeatedBench(sitter)?.id===bench.bench&&w.benchDoneDay!==day)
   out.push({kind:"bench",placeId:bench.bench,remainingMs:bench.expiresAt-now});
+ // Relay offers are visible only after the bearer has really arrived at
+ // the plaza, explicitly offered the bag, and remains live at the plaza.
+ const relay=postRelayPending(w,now),bearer=relay?.phase==="offer"?peer(relay.firstId):null;
+ if(relay?.phase==="offer"&&(w.postRelayDoneDay??w.postRelayRecords?.[0]?.day)!==day&&bearer&&landmarkNear(bearer,"plaza"))
+  out.push({kind:"post-relay",placeId:"plaza",remainingMs:relay.expiresAt-now});
  const tower=w.towerSignalPending,sender=peer(tower?.waitingId);
  if(tower?.day===day&&w.towerSignalDoneDay!==day&&typeof tower.token==="string"&&Number.isSafeInteger(tower.expiresAt)&&tower.expiresAt>now&&tower.expiresAt-now<=TOWER_SIGNAL_TTL&&Number.isInteger(tower.pattern)&&TOWER_SIGNAL_PATTERNS[tower.pattern]&&sender&&landmarkNear(sender,"lighthouse"))
   out.push({kind:"tower-signal",placeId:"observatory",remainingMs:tower.expiresAt-now});
@@ -755,10 +760,10 @@ function lightPuzzleMapSnapshot(w,now){
 async function presenceCoopSignals(db,uid,visitors,now){
  // Project only the small waiting records from the shared JSON, not a full
  // world read/migration or a second expensive path search on every heartbeat.
- const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp,json_extract(state_json,'$.benchPairPending') AS bench,json_extract(state_json,'$.benchPairRecords[0].day') AS benchDoneDay,json_extract(state_json,'$.towerSignalPending') AS towerSignal,json_extract(state_json,'$.towerSignalRecords[0].day') AS towerSignalDoneDay FROM public_worlds WHERE id=?").bind(1).first();
+ const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp,json_extract(state_json,'$.benchPairPending') AS bench,json_extract(state_json,'$.benchPairRecords[0].day') AS benchDoneDay,json_extract(state_json,'$.towerSignalPending') AS towerSignal,json_extract(state_json,'$.towerSignalRecords[0].day') AS towerSignalDoneDay,json_extract(state_json,'$.postRelayRecord') AS postRelay,json_extract(state_json,'$.postRelayRecords[0].day') AS postRelayDoneDay FROM public_worlds WHERE id=?").bind(1).first();
  if(!r)return {signals:[],lightPuzzleMap:null,residentLampLive:null,worldMinute:null};
  const parse=x=>{try{return JSON.parse(x)}catch{return null}};
- const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle),benchPairPending:parse(r.bench),benchDoneDay:r.benchDoneDay,towerSignalPending:parse(r.towerSignal),towerSignalDoneDay:r.towerSignalDoneDay};
+ const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle),benchPairPending:parse(r.bench),benchDoneDay:r.benchDoneDay,towerSignalPending:parse(r.towerSignal),towerSignalDoneDay:r.towerSignalDoneDay,postRelayRecord:parse(r.postRelay),postRelayDoneDay:r.postRelayDoneDay};
  // Verify the ORIGINAL registered seat, not merely a current seated boolean.
  // This extra minimal read is used only for another live matching sitter.
  const bench=w.benchPairPending,day=Math.floor(w.minute/1440),sitter=visitors.find(v=>v.id==="remote-"+bench?.waitingId);

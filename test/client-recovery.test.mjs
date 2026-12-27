@@ -260,10 +260,15 @@ test("category navigation remembers each last panel and follows cross-category s
 test("gameplay finder indexes actual panels, keyword rank and world-specific availability without exposing puzzle answers",()=>{
  const ctx=vm.createContext({}),nav=readFileSync("src/navigation.js","utf8"),html=readFileSync("src/index.html","utf8");
  vm.runInContext(nav.slice(nav.indexOf("const GAMEPLAY_INDEX="))+"\nthis.index=GAMEPLAY_INDEX;this.search=gameplaySearch",ctx);
- const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,52);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
+ const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,54);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
  const titles=rows=>JSON.parse(JSON.stringify(rows)).map(r=>r.id);
  assert.equal(titles(ctx.search("东溪定向漫跑","public"))[0],"east");
  assert.equal(titles(ctx.search("野餐","private"))[0],"picnic");
+ for(const term of ["星灯邮袋接力","邮袋","接力"]){assert.equal(titles(ctx.search(term,"public"))[0],"postRelay");assert.equal(ctx.search(term,"private")[0].available,false);}
+ assert.equal(titles(ctx.search("邮局","public"))[0],"mail");
+ assert.equal(titles(ctx.search("居民池畔小憩","public"))[0],"residentBench");
+ assert.equal(ctx.search("居民池畔小憩","private")[0].available,true);
+
  assert.ok(titles(ctx.search("图书馆 读书","public")).includes("shelf"));
  assert.ok(titles(ctx.search("ＮＰＣ 需求","private")).includes("needs"));
  assert.equal(ctx.search("不存在的玩法","public").length,0);
@@ -284,7 +289,7 @@ test("gameplay finder indexes actual panels, keyword rank and world-specific ava
 test("gameplay finder actual controller opens existing target only, preserves player and rejects disabled private entries",()=>{
  const calls=[],handlers={},markup=readFileSync("src/navigation.js","utf8"),player={x:12,y:12,coins:30},target={setAttribute:(...x)=>calls.push(["attribute",...x]),focus:x=>calls.push(["focus",x]),scrollIntoView:x=>calls.push(["scroll",x])};
  const node=(id,extra={})=>({id,open:false,hidden:false,value:"",textContent:"",innerHTML:"",addEventListener:(n,f)=>handlers[id+":"+n]=f,...extra});
- const content={scrollTop:100,querySelector:s=>s==="#restBenchPanel"?target:null,focus:x=>calls.push(["contentFocus",x]),scrollIntoView:x=>calls.push(["contentScroll",x])};
+ const content={scrollTop:100,querySelector:s=>["#restBenchPanel","#coop-post-relay","#residentBenchPanel"].includes(s)?target:null,focus:x=>calls.push(["contentFocus",x]),scrollIntoView:x=>calls.push(["contentScroll",x])};
  const box=node("gameplayFinder",{querySelector:()=>({focus:()=>calls.push(["summaryFocus"])})}),input=node("gameplayQuery"),host=node("gameplayResults",{querySelectorAll:()=>[]}),status=node("gameplayStatus");
  const c=vm.createContext({W:{player},worldMode:"private",$:id=>({gameplayFinder:box,gameplayQuery:input,gameplayResults:host,gameplayStatus:status,content})[id],esc:x=>x,setTab:t=>calls.push(["tab",t]),show:s=>calls.push(["show",s])});
  vm.runInContext(markup.slice(markup.indexOf("const GAMEPLAY_INDEX="))+piece("let gameplayFinderWorld=null;","function renderUI()"),c);
@@ -292,8 +297,10 @@ test("gameplay finder actual controller opens existing target only, preserves pl
  run("updateGameplayFinder()");box.open=true;input.value="野餐";run("updateGameplayFinder()");assert.match(host.innerHTML,/三处静坐与野餐手册/);
  const old=host.innerHTML;run("updateGameplayFinder()");assert.equal(host.innerHTML,old);
  assert.equal(run('openGameplayEntry("picnic")'),true);assert.deepEqual(calls.map(x=>x[0]),["tab","attribute","attribute","focus","scroll"]);assert.equal(box.open,false);assert.deepEqual(player,{x:12,y:12,coins:30});
- assert.equal(run('openGameplayEntry("shelf")'),false);assert.equal(calls.length,5);
+ assert.equal(run('openGameplayEntry("shelf")'),false);assert.equal(run('openGameplayEntry("postRelay")'),false);assert.equal(calls.length,5);
+ assert.equal(run('openGameplayEntry("residentBench")'),true);assert.deepEqual(calls.slice(5).map(x=>x[0]),["tab","attribute","attribute","focus","scroll"]);
  c.worldMode="public";box.open=true;input.value="野餐";run("updateGameplayFinder()");assert.equal(box.open,false);assert.equal(input.value,"");
+ const prior=calls.length;assert.equal(run('openGameplayEntry("postRelay")'),true);assert.deepEqual(calls.slice(prior).map(x=>x[0]),["tab","attribute","attribute","focus","scroll"]);assert.deepEqual(player,{x:12,y:12,coins:30});
  assert.equal(run('openGameplayEntry("fish")'),true);assert.equal(content.scrollTop,0);
  c.W=null;run("updateGameplayFinder()");assert.equal(box.hidden,true);assert.equal(run('openGameplayEntry("fish")'),false);
 });
@@ -339,4 +346,28 @@ test("private room move controller selects locally, sends exact verified source 
  await ctx.selectHouseCell(1,1,"chest");await ctx.selectHouseCell(1,1,"chest");assert.equal(run("houseMoveSelection"),null);assert.equal(requests.length,1);await ctx.selectHouseCell(1,1,"chest");ctx.worldMode="private";assert.equal(ctx.houseMoveSource({placements}),null);
  await ctx.selectHouseCell(1,1,"chest");ctx.W.player.x=6;assert.equal(ctx.houseMoveSource({placements}),null);await ctx.selectHouseCell(2,1,"homeAquarium");placements["2,1"]="lamp";assert.equal(ctx.houseMoveSource({placements}),null);await ctx.selectHouseCell(2,1,"homeAquarium");assert.equal(run("houseMoveSelection"),null);
  await ctx.selectHouseCell(1,1,"chest");ctx.clearHouseMove();assert.equal(run("houseTool"),null);assert.equal(run("houseMoveSelection"),null);assert.equal(requests.length,1);assert.ok(focus.length>=5);assert.match(piece("function apply(j)","async function getState()"),/old\.player\.x!==j\.world\.player\.x\|\|old\.player\.y!==j\.world\.player\.y\)\)clearHouseMove\(\)/);
+});
+
+test("postal relay cooperative HUD opens a refreshed card without moving, joining or switching world",async()=>{
+ const calls=[],target={setAttribute:(...x)=>calls.push(["attribute",...x]),focus:x=>calls.push(["focus",x]),scrollIntoView:x=>calls.push(["scroll",x])};
+ const context=vm.createContext({W:{postRelay:{phase:"offer",role:null,approachSteps:4}},worldMode:"public",worldEpoch:4,busy:false,heldKeys:new Set(),playerTraveling:()=>false,presenceData:{},currentCoopSignals:()=>[{kind:"post-relay"}],
+  getState:async()=>{calls.push(["sync"]);return true},setTab:t=>calls.push(["tab",t]),$:id=>id==="coop-post-relay"?target:null,show:s=>calls.push(["show",s])});
+ vm.runInContext(piece("async function openCoopSignal(kind){","function freshVisitorSeat"),context);
+ await vm.runInContext('openCoopSignal("post-relay")',context);
+ assert.deepEqual(calls.map(x=>x[0]),["sync","tab","attribute","focus","scroll"]);assert.equal(context.W.postRelay.phase,"offer");
+ context.W.postRelay.approachSteps=null;calls.length=0;await vm.runInContext('openCoopSignal("post-relay")',context);assert.deepEqual(calls.map(x=>x[0]),["sync","tab","attribute","focus","scroll","show"]);
+ context.worldMode="private";calls.length=0;await vm.runInContext('openCoopSignal("post-relay")',context);assert.deepEqual(calls,[]);
+});
+
+test("cooperative HUD countdown and busy changes keep the same actionable button and click binding",()=>{
+ let rebuilds=0,button,remaining,markup="",opened=[],rows=[{kind:"post-relay",placeId:"plaza",label:"星灯邮袋交接",remaining:90}];
+ const host={get innerHTML(){return markup},set innerHTML(v){markup=v;rebuilds++;button=v?{dataset:{coopSignal:"post-relay"},disabled:false}:null;remaining=v?{textContent:""}:null},
+  querySelectorAll:()=>button?[button]:[],querySelector:s=>s.includes("data-coop-remaining")?remaining:button};
+ const panel={hidden:false},ctx=vm.createContext({$:id=>id==="coopSignals"?panel:host,W:{},worldMode:"public",document:{hidden:false},presenceData:{},currentCoopSignals:()=>rows,busy:false,playerTraveling:()=>false,heldKeys:new Set(),sites:{plaza:{name:"星灯广场"}},esc:x=>x,openCoopSignal:k=>opened.push(k)});
+ vm.runInContext(piece("function updateCoopSignalHUD(){","async function openCoopSignal(kind){"),ctx);
+ const run=()=>vm.runInContext("updateCoopSignalHUD()",ctx);run();const first=button;
+ assert.equal(rebuilds,1);assert.match(remaining.textContent,/90 秒/);
+ rows[0].remaining=89;run();assert.equal(button,first);assert.equal(rebuilds,1);assert.match(remaining.textContent,/89 秒/);
+ ctx.busy=true;run();assert.equal(button,first);assert.equal(button.disabled,true);ctx.busy=false;run();assert.equal(button.disabled,false);button.onclick();assert.deepEqual(opened,["post-relay"]);
+ rows=[];run();assert.equal(rebuilds,2);assert.equal(panel.hidden,true);assert.equal(button,null);
 });

@@ -630,3 +630,6 @@
 
 
 - **v0.287.0 居民池畔小憩**：参考 [Generative Agents 的空间物体与行动执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 及 [Agora 实际休息与能量需求](https://github.com/nicolagheza/Agora)，原创已有花园→实体长椅五格自主短路、严格生活优先与实际连续坐下后的体力恢复。14日对照两次自然小憩、133次职业及低体力/饱腹/社交指标保持。浏览器真看到蓝团走到长椅、坐姿、61→75和回归花园。后续优先其他真实自主生活或长期可游玩任务，不重复长椅。
+
+
+- **v0.288.0 邮袋实时召集与玩法发现**：参考 [Colyseus 实时大厅可用性](https://docs.colyseus.io/matchmaker/lobby) 与 [AI Town 真实位置/事务](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创利用既有轻量心跳匿名提示真实在场的交袋请求、保守过期与只打开卡片。真实浏览器发现旧DOM按钮因每次刷新重建导致无法稳定打开，原位更新后复验成功；离开、返回、接袋和送达均正确。补齐邮袋与居民小憩两个玩法导航入口（54项），保护既有邮局排序和个人档隔离。后续优先不同真实玩法或居民自主生活，避免再重复导航。

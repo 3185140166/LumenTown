@@ -544,11 +544,11 @@ function currentCoopSignals(snapshot,now){
  if(!snapshot||!Number.isFinite(now)||!Number.isFinite(snapshot.receivedAt)||now<snapshot.receivedAt||now-snapshot.receivedAt>5000||!Array.isArray(snapshot.coopSignals))return [];
  const anchor=Number.isFinite(snapshot.sentAt)?Math.min(snapshot.sentAt,snapshot.receivedAt):snapshot.receivedAt,seen=new Set(),out=[];
  for(const r of snapshot.coopSignals){
-  if(!r||!["scenic","board","butterfly","light-puzzle","bench","tower-signal"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>(r.kind==="tower-signal"?120000:60000))continue;
+  if(!r||!["scenic","board","butterfly","light-puzzle","bench","tower-signal","post-relay"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>(r.kind==="tower-signal"?120000:r.kind==="post-relay"?90000:60000))continue;
   const spec=r.kind==="butterfly"?BUTTERFLY_SPECIES.find(s=>s.id===r.speciesId&&s.place===r.placeId):null;
-  if(["board","light-puzzle"].includes(r.kind)&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec||r.kind==="bench"&&!Object.hasOwn(REST_BENCHES,r.placeId)||r.kind==="tower-signal"&&r.placeId!=="observatory")continue;
+  if(["board","light-puzzle","post-relay"].includes(r.kind)&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec||r.kind==="bench"&&!Object.hasOwn(REST_BENCHES,r.placeId)||r.kind==="tower-signal"&&r.placeId!=="observatory")continue;
   const remainingMs=r.remainingMs-(now-anchor);if(remainingMs<=0)continue;seen.add(r.kind);
-  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="tower-signal"?"双站灯语":r.kind==="bench"?"双旅人同坐纪念":r.kind==="light-puzzle"?"星灯合阵":r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
+  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="post-relay"?"星灯邮袋交接":r.kind==="tower-signal"?"双站灯语":r.kind==="bench"?"双旅人同坐纪念":r.kind==="light-puzzle"?"星灯合阵":r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
  }
  return out.sort((a,b)=>a.remaining-b.remaining||a.kind.localeCompare(b.kind));
 }
@@ -577,6 +577,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["portraits","居民旅途合影册","发现 · 探索","explore","#residentPortraitAlbum","照片 摄影 合影 NPC"],
  ["route","自选地标印章路线","发现 · 探索","explore",'[aria-label="自选地标印章路线"]',"导航 路线 盖章 4站"],
  ["picnic","三处静坐与野餐手册","发现 · 探索","explore","#restBenchPanel","长椅 坐下 小憩 野餐 餐点 风景"],
+ ["residentBench","居民池畔小憩","发现 · 探索","explore","#residentBenchPanel","长椅 休息 体力 蓝团 居民 自主 池塘"],
  ["riddle","星轨寻谜","发现 · 探索","explore",'[aria-label="星轨寻谜"]',"解谜 符文 证书 谜语"],
  ["tour","水岸漫游","发现 · 探索","explore","#waterTourCard","水边 三站 风景"],
  ["reading","月影阅读护照","发现 · 探索","explore","#libraryTrail","图书馆 借书 读书 还书 原创 书籍"],
@@ -588,6 +589,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["witness","职业见闻册","发现 · 职业见闻","witness","","工作 职业 NPC 见闻"],
  ["collection","生活图鉴与成就","发现 · 图鉴","collection","","收藏 徽章 成就"],
  ["aquarium","水族展柜","发现 · 水族","aquarium","","鱼类 捐赠 水族馆"],
+ ["postRelay","星灯邮袋接力","联机 · 协作","coop","#coop-post-relay","邮袋 接力 送信 邮局 广场 灯塔 交接 多人 合作",true],
  ["towerSignal","双站灯语","联机 · 协作","coop","#coop-tower-signal","灯塔 观星台 信号 远程 联络 多人 合作",true],
  ["shelf","月影旅人荐书架","联机 · 协作","coop","#readerShelf","读书 阅读 推荐 书架 图书馆 多人 合作",true],
  ["lights","双旅人星灯合阵","联机 · 协作","coop","#coop-light-puzzle","九灯 翻灯 谜题 多人 合作",true],
