@@ -562,3 +562,5 @@
 - **v0.253.0 私人垂钓日志**：参考 [Tide 2 钓鱼日志](https://github.com/Lightning-64/Tide-2) 与 [Fishing Logbook](https://www.curseforge.com/stardewvalley/mods/fishing-logbook)，原创真实抛竿和收竿双凭证、气候/潮汐/鱼饵/等待详情、最近12份私人记录与三钓点统计。另按 [GitHub Issue Forms](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms) 新增中文安全反馈表单与贡献指南。后续优先新的居民自主活动或多人合作。
 
 - **v0.254.0 双旅人同坐纪念**：参考 [Colyseus 权威状态同步](https://docs.colyseus.io/state) 和 [Colyseus 预留座位过期语义](https://github.com/colyseus/docs/blob/master/pages/sdk.mdx)，原创双身份实际同椅坐姿、双方各自同意、原始坐姿有效期、双角色和世界版本校验、单日公共事件和私人参与记录。后续优先新的居民生活或地图探索。
+
+- **v0.255.0 同坐邀约实时地图提示**：参考 [Colyseus 增量权威同步](https://docs.colyseus.io/state) 与 [NPC Map Locations 实际地图标记](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md)，原创复用公共心跳的匿名同坐提醒、原始坐姿验证、自动失效及长椅标记快捷入口，不新增网络轮询、自动加入或私人字段。下一轮优先不同居民自主生活或地图探索。

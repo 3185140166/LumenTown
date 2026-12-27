@@ -567,7 +567,7 @@ async function recentPublicEmotes(db,publicId,visitors,now){
 // Lightweight anonymous lobby signals. Only a live waiting player at the
 // actual activity location qualifies. No participant id, token or position
 // is ever returned by the presence summary; joining still uses the CAS route.
-function publicCoopSignals(w,visitors,now=Date.now()){
+function publicCoopSignals(w,visitors,now=Date.now(),benchVerified=false){
  if(!Number.isSafeInteger(w?.minute)||w.minute<0||!Array.isArray(visitors))return [];
  const day=Math.floor(w.minute/1440),out=[],peer=id=>visitors.find(v=>v.id==="remote-"+id),valid=r=>r&&typeof r.token==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now&&r.expiresAt-now<=60000;
  const scenic=w.scenicPairRecord;
@@ -579,6 +579,9 @@ function publicCoopSignals(w,visitors,now=Date.now()){
  const board=travelerBoardRecord(w,now),opponent=peer(board?.starId);
  if(board?.phase==="waiting"&&valid(board)&&opponent&&landmarkNear(opponent,"plaza"))
   out.push({kind:"board",placeId:"plaza",remainingMs:board.expiresAt-now});
+ const bench=w.benchPairPending,sitter=peer(bench?.waitingId);
+ if(benchVerified&&valid(bench)&&bench.day===day&&Object.hasOwn(REST_BENCHES,bench.bench)&&visitorSeatedBench(sitter)?.id===bench.bench&&w.benchDoneDay!==day)
+  out.push({kind:"bench",placeId:bench.bench,remainingMs:bench.expiresAt-now});
  const puzzle=lightPuzzleRecord(w,now),host=peer(puzzle?.starId);
  if(puzzle?.phase==="waiting"&&valid(puzzle)&&host&&landmarkNear(host,"plaza"))
   out.push({kind:"light-puzzle",placeId:"plaza",remainingMs:puzzle.expiresAt-now});
@@ -589,25 +592,29 @@ function lightPuzzleMapSnapshot(w,now){
  if(!r)return {phase:"empty",cells:lightPuzzleReplay(Math.floor(w.minute/1440),[]).cells};
  return {phase:r.phase,cells:r.board.cells,result:r.board.result,ply:r.moves.length,...(r.phase!=="finished"?{remainingMs:r.expiresAt-now}:{})};
 }
-async function presenceCoopSignals(db,visitors,now){
+async function presenceCoopSignals(db,uid,visitors,now){
  // Project only the small waiting records from the shared JSON, not a full
  // world read/migration or a second expensive path search on every heartbeat.
- const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp FROM public_worlds WHERE id=?").bind(1).first();
+ const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp,json_extract(state_json,'$.benchPairPending') AS bench,json_extract(state_json,'$.benchPairRecords[0].day') AS benchDoneDay FROM public_worlds WHERE id=?").bind(1).first();
  if(!r)return {signals:[],lightPuzzleMap:null,residentLampLive:null,worldMinute:null};
  const parse=x=>{try{return JSON.parse(x)}catch{return null}};
- const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle)};
+ const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle),benchPairPending:parse(r.bench),benchDoneDay:r.benchDoneDay};
+ // Verify the ORIGINAL registered seat, not merely a current seated boolean.
+ // This extra minimal read is used only for another live matching sitter.
+ const bench=w.benchPairPending,day=Math.floor(w.minute/1440),sitter=visitors.find(v=>v.id==="remote-"+bench?.waitingId);
+ const benchVerified=!!(bench&&bench.day===day&&w.benchDoneDay!==day&&typeof bench.token==="string"&&Number.isSafeInteger(bench.expiresAt)&&bench.expiresAt>now&&bench.expiresAt-now<=BENCH_PAIR_TTL&&Object.hasOwn(REST_BENCHES,bench.bench)&&visitorSeatedBench(sitter)?.id===bench.bench&&await benchPairPeer(db,uid,w,now));
  // Only during the short active scene read authoritative resident state; no
  // private player save or additional client poll is needed. If the tick raced,
  // use the newer confirmed minute and never keep a stale live marker.
  const candidate=parse(r.residentLamp);let residentLampLive=null,worldMinute=r.minute;
  if(candidate&&candidate.startedAt===r.minute){const current=await getShared(db);worldMinute=current.world.minute;residentLampLive=residentLampLiveView(current.world)}
- return {signals:publicCoopSignals(w,visitors,now),lightPuzzleMap:lightPuzzleMapSnapshot(w,now),residentLampLive,worldMinute};
+ return {signals:publicCoopSignals(w,visitors,now,benchVerified),lightPuzzleMap:lightPuzzleMapSnapshot(w,now),residentLampLive,worldMinute};
 }
 async function presence(env,uid){
  const db=env.DB,p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
  const now=Date.now(),visitors=await otherVisitors(db,uid,now);
  const count=await db.prepare("SELECT COUNT(*) AS n FROM public_players WHERE active_at_ms>=?").bind(now-PRESENCE_TTL_MS).first();
- const [emotes,coop]=await Promise.all([recentPublicEmotes(db,p.personal.player.publicId,visitors,now),presenceCoopSignals(db,visitors,now)]);
+ const [emotes,coop]=await Promise.all([recentPublicEmotes(db,p.personal.player.publicId,visitors,now),presenceCoopSignals(db,uid,visitors,now)]);
  return {visitors,online:Number(count?.n||0),at:now,emotes,coopSignals:coop.signals,lightPuzzleMap:coop.lightPuzzleMap,residentLampLive:coop.residentLampLive,worldMinute:coop.worldMinute};
 }
 async function publicMessages(db){

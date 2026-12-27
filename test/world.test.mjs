@@ -8196,3 +8196,33 @@ test("bench pair expiry, offline first sitter and raw public history validation"
  b=await act("guest",b,"benchPair",{operation:"start",day:b.world.benchPair.day});assert.equal(b.world.benchPair.waitingMine,true);
  assert.equal((await call("/api/action","guest",cmd(b,"benchPair",{operation:"confirm",day:b.world.benchPair.day,token:b.world.benchPair.token}))).status,409);
 });
+
+test("anonymous bench invitation projection requires verified original seat, fresh TTL and a legal bench",()=>{
+ const w=initialWorld(),now=1000000,id="test-waiter",token="private-token",visitor={id:"remote-"+id,x:15,y:17,seated:true};
+ w.benchPairPending={day:0,bench:"pond",waitingId:id,token,startId:1000000001,expiresAt:now+60000};
+ const rows=publicCoopSignals(w,[visitor],now,true);
+ assert.deepEqual(rows,[{kind:"bench",placeId:"pond",remainingMs:60000}]);assert.ok(!JSON.stringify(rows).includes(id)&&!JSON.stringify(rows).includes(token));
+ assert.deepEqual(publicCoopSignals(w,[visitor],now,false),[]);assert.deepEqual(publicCoopSignals(w,[{...visitor,seated:false}],now,true),[]);
+ assert.deepEqual(publicCoopSignals(w,[],now,true),[]);assert.deepEqual(publicCoopSignals(w,[visitor],now+60000,true),[]);
+ const nav=navigationFixture(),snapshot={coopSignals:rows,sentAt:now,receivedAt:now+100};
+ assert.deepEqual(JSON.parse(JSON.stringify(nav.currentCoopSignals(snapshot,now+1100))),[{kind:"bench",placeId:"pond",label:"双旅人同坐纪念",remaining:59}]);
+ assert.equal(nav.currentCoopSignals(snapshot,now+6000).length,0);
+ assert.equal(nav.currentCoopSignals({...snapshot,coopSignals:[{kind:"bench",placeId:"plaza",remainingMs:60000}]},now+100).length,0);
+ w.benchDoneDay=0;assert.deepEqual(publicCoopSignals(w,[visitor],now,true),[]);
+});
+test("bench invitation heartbeat hides original seat departure/reseat, cancellation, offline and completed pair; no private identifiers",async()=>{
+ const {call,db}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,presence=async uid=>(await call("/api/presence",uid)).j.coopSignals;
+ const cmd=(s,type,x)=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...x});
+ const act=async(uid,s,type,x)=>{const r=await call("/api/action",uid,cmd(s,type,x));assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+ let a=await state("owner"),b=await state("guest");a=await act("owner",a,"move",{x:15,y:17});a=await act("owner",a,"restBench",{operation:"start",bench:"pond"});
+ a=await act("owner",a,"benchPair",{operation:"start",day:a.world.benchPair.day});
+ const rows=await presence("guest");assert.equal(rows[0].kind,"bench");assert.deepEqual(Object.keys(rows[0]).sort(),["kind","placeId","remainingMs"]);assert.deepEqual(await presence("owner"),[]);assert.ok(!JSON.stringify(rows).includes(a.world.benchPair.token));
+ a=await act("owner",a,"restBench",{operation:"cancel",bench:"pond",startId:restBenchCurrent(a.world).startId});assert.deepEqual(await presence("guest"),[]);
+ a=await act("owner",a,"restBench",{operation:"start",bench:"pond"});assert.deepEqual(await presence("guest"),[]);
+ a=await act("owner",a,"benchPair",{operation:"cancel",day:a.world.benchPair.day,token:a.world.benchPair.token});assert.deepEqual(await presence("guest"),[]);
+ a=await act("owner",a,"benchPair",{operation:"start",day:a.world.benchPair.day});assert.equal((await presence("guest"))[0].kind,"bench");
+ await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id=?").bind(Date.now()-31000,"owner").run();assert.deepEqual(await presence("guest"),[]);
+ a=await state("owner");assert.equal((await presence("guest"))[0].kind,"bench");
+ b=await state("guest");b=await act("guest",b,"move",{x:15,y:17});b=await act("guest",b,"restBench",{operation:"start",bench:"pond"});b=await act("guest",b,"benchPair",{operation:"confirm",day:b.world.benchPair.day,token:b.world.benchPair.token});
+ assert.equal(b.world.benchPair.joined,true);assert.deepEqual(await presence("owner"),[]);assert.deepEqual(await presence("guest"),[]);assert.equal(b.model.globalUsed,0);
+});
