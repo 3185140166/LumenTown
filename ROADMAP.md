@@ -658,3 +658,5 @@
 - **v0.296**：参考 [Archipelago 的 Stardew Valley 博物馆收藏设计](https://github.com/ArchipelagoMW/Archipelago/blob/main/worlds/stardew_valley/docs/en_Stardew%20Valley.md) 与 [Colyseus 权威多人状态](https://github.com/colyseus/colyseus)，原创两位旅人凭独立实地观测依次共绘四季星图。8个公共槽位、SVG展板、私密凭证及原子提交；双模拟身份浏览器实地完成春铃，个人档隔离，API0。
 
 - **v0.297**：参考 [AI Town 的实际位置更新及引擎存档](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的历史模拟回放](https://github.com/joonspk-research/generative_agents)，原创七日NPC真实路径格数与半小时色带。旧档缺失不补写、午夜边界、实况与免费问答一致，历史展开不因节拍更新消失，API0。
+
+- **v0.298**：参考 [Sorting Office 的按准确率分拣玩法](https://github.com/rvenning/sorting-office) 和 [Archipelago 的 Stardew Valley 每日委托设计](https://github.com/ArchipelagoMW/Archipelago/blob/main/worlds/stardew_valley/docs/en_Stardew%20Valley.md)，原创星光邮局四封虚构练习信、六个地标投递格、无计时可重试、每日个人4/6星币与原子奖励。浏览器实地完成并核对私档，API0。

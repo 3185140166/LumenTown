@@ -1407,6 +1407,42 @@ function letterEvidence(w,id){
  }
  return {eligible:false};
 }
+// Original fictional training envelopes; no private mail is read or sent.
+const POST_SORT_SIZE=4,POST_SORT_KEEP=7;
+const POST_SORT_BINS=Object.freeze([
+ ["library","📚",["这里需要一批故事书的书签，送给负责整理书架的居民。","寄给星光龙娘白曦收藏阅读护照的地方。"]],
+ ["bakery","🥖",["今天的面团烘焙计时表，送到有蜜果面包炉的工位。","寄给面包师蜜芽，回执要盖烤炉印记。"]],
+ ["orchard","🌱",["把这张新的种植便笺交给青禾的养护工位。","一份星莓苗的生长记录，要送到果树和留种台所在处。"]],
+ ["atelier","🎨",["这是一张画稿的装裱说明，送往绘溪完成画作的工作室。","新配色练习纸，送给小镇画师的调色盘旁。"]],
+ ["workshop","⚙️",["一张待修齿轮的尺寸图，送给砾石工作的地方。","寄送给工坊匠人的工具检验练习单。"]],
+ ["observatory","✦",["一份虚构星图的望远镜校准单，送到夜铃的观测工位。","这张晴夜星座练习纸需要交给观星员的星谱台。"]]
+].map(([id,icon,clues])=>Object.freeze({id,icon,clues:Object.freeze(clues)})));
+function postSortQueue(day){
+ if(!Number.isSafeInteger(day)||day<0)return [];
+ return [0,3,1,4].map((offset,index)=>{const bin=POST_SORT_BINS[(day%6+offset)%6];return {index,place:bin.id,clue:bin.clues[(day+index+Math.floor(day/6))%2],seal:["✦","◇","○","✧"][index]}});
+}
+function postSortReward(errors){return errors===0?6:4;}
+function postSortRecords(w){
+ const today=Math.floor(w.minute/1440),raw=Array.isArray(w.player?.postSortRecords)?w.player.postSortRecords:[],counts=new Map(),out=[];
+ for(const r of raw)if(Number.isSafeInteger(r?.day))counts.set(r.day,(counts.get(r.day)||0)+1);
+ for(const r of raw){
+  if(!Number.isSafeInteger(r?.day)||r.day<Math.max(0,today-POST_SORT_KEEP+1)||r.day>today||counts.get(r.day)!==1||!Number.isSafeInteger(r.startedAt)||Math.floor(r.startedAt/1440)!==r.day||r.startedAt>w.minute||!Number.isInteger(r.progress)||r.progress<0||r.progress>POST_SORT_SIZE||!Number.isInteger(r.errors)||r.errors<0||r.errors>99)continue;
+  if(r.lastWrong!==undefined&&(!r.errors||r.progress===POST_SORT_SIZE||!POST_SORT_BINS.some(b=>b.id===r.lastWrong)||postSortQueue(r.day)[r.progress]?.place===r.lastWrong))continue;
+  if(r.progress===POST_SORT_SIZE){
+   if(r.reward!==postSortReward(r.errors)||!Number.isSafeInteger(r.at)||r.at<r.startedAt||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>w.seq)continue;
+   const e=w.events?.find(e=>e.id===r.eventId);
+   if(e&&(e.eventType!=="postSortCompleted"||e.at!==r.at||e.sortDay!==r.day||e.errors!==r.errors||e.reward!==r.reward||e.correct!==POST_SORT_SIZE||e.placeId!=="postoffice"))continue;
+  }else if(r.reward!==undefined||r.at!==undefined||r.eventId!==undefined)continue;
+  out.push({day:r.day,startedAt:r.startedAt,progress:r.progress,errors:r.errors,...(r.lastWrong!==undefined?{lastWrong:r.lastWrong}:{}),...(r.progress===POST_SORT_SIZE?{at:r.at,eventId:r.eventId,reward:r.reward}:{})});
+ }
+ return out.sort((a,b)=>b.day-a.day).slice(0,POST_SORT_KEEP);
+}
+function postSortView(w){
+ const day=Math.floor(w.minute/1440),records=postSortRecords(w),record=records.find(r=>r.day===day)||null,raw=w.player?.postSortRecords,
+ damaged=(!Array.isArray(raw)&&raw!==undefined)||(Array.isArray(raw)&&raw.some(r=>r?.day===day)&&!record),
+ queue=postSortQueue(day),progress=record?.progress||0,next=record&&progress<POST_SORT_SIZE?queue[progress]:null;
+ return {day,record,progress,damaged,near:landmarkNear(w.player,"postoffice"),done:progress===POST_SORT_SIZE,letter:next?{index:next.index,clue:next.clue,seal:next.seal}:null,bins:POST_SORT_BINS.map(b=>({id:b.id,icon:b.icon,count:queue.slice(0,progress).filter(l=>l.place===b.id).length})),history:records.filter(r=>r.progress===POST_SORT_SIZE)};
+}
 function mailView(w){
  const history=mailHistory(w?.player),received=new Map(history.map(r=>[r.id,r]));
  const letters=TOWN_LETTERS.map(l=>{

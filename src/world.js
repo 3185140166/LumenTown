@@ -1005,6 +1005,28 @@ function townMailAction(w,data){
 }
 // Pick up one sealed in-game letter; deliver only to the actual stationary
 // recipient within a legal interaction radius. The receipt is personal.
+function postSortAction(w,data){
+ const v=postSortView(w),p=w.player;
+ if(!v.near)throw Error("请沿合法道路到星光邮局3格内再操作分拣桌。");
+ if(data.day!==v.day)throw Error("已到新的一天，请重新查看今日练习。");
+ if(v.damaged)throw Error("今日分拣记录不完整，无法重复开始或领取奖励。");
+ const save=r=>{p.postSortRecords=[r,...postSortRecords(w).filter(x=>x.day!==v.day)].slice(0,POST_SORT_KEEP)};
+ if(data.operation==="start"){
+  if(v.record)throw Error("今天已开始或完成练习，请继续原来的信封。");
+  save({day:v.day,startedAt:w.minute,progress:0,errors:0});return "今日四封虚构练习信已准备，读线索后选择投递格。";
+ }
+ if(data.operation!=="sort")throw Error("未知分拣操作。");
+ const r=v.record;if(!r||v.done||!v.letter)throw Error("请先开始今日练习，已完成不会重复发奖。");
+ if(data.index!==r.progress||data.errors!==r.errors)throw Error("信封状态已变化，请重新同步。");
+ if(!POST_SORT_BINS.some(b=>b.id===data.destination))throw Error("请选择有效的邮局投递格。");
+ const letter=postSortQueue(v.day)[r.progress];
+ if(letter.place!==data.destination){save({...r,errors:Math.min(99,r.errors+1),lastWrong:data.destination});return "这个练习信封与该投递格不匹配；再读一遍线索。";}
+ const next={day:r.day,startedAt:r.startedAt,progress:r.progress+1,errors:r.errors};
+ if(next.progress!==POST_SORT_SIZE){save(next);return "正确！已分入"+PLACES[data.destination].name+"，下一封练习信已准备。";}
+ const reward=postSortReward(r.errors),e=event(w,"daily","完成星光邮局4封虚构练习信的分拣，获得"+reward+"星币。");
+ Object.assign(e,{eventType:"postSortCompleted",placeId:"postoffice",sortDay:v.day,correct:POST_SORT_SIZE,errors:r.errors,reward});
+ p.coins+=reward;save({...next,reward,at:w.minute,eventId:e.id});return e.text;
+}
 function postalReviewAction(w,data){
  const p=w.player,v=postalReviewView(w),op=data.operation;
  if(op==="accept"){
