@@ -1456,6 +1456,29 @@ function coastTide(minute){
 }
 // Two distinct tide phases must be answered in person. The lesson uses the
 // fictional town tide and actual resident state; it is not real boating advice.
+// An actual two-phase comparative survey at one safe tile. Unlike the
+// resident's tide quiz, this records the player's physical field observations.
+const TIDE_SURVEY_POINT=Object.freeze({x:45,y:38,placeId:"reedbank"}),TIDE_SURVEY_REWARD=8;
+const TIDE_SURVEY_NOTES=Object.freeze({low:"浅滩露出，潮音贝可在安全岸边采集。",high:"潮水覆盖浅滩，芦苇滩钓点开放。"});
+function tideSurveyView(w){
+ const p=w?.player,raw=p?.tideSurvey,day=Math.floor(w.minute/1440),phase=coastTide(w.minute).low?"low":"high",point=TIDE_SURVEY_POINT,records=[],seen=new Set();
+ for(const r of Array.isArray(raw?.records)?raw.records.slice(0,2):[]){
+  if(!r||!Object.hasOwn(TIDE_SURVEY_NOTES,r.phase)||seen.has(r.phase)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||
+   r.day!==Math.floor(r.at/1440)||r.phase!==(coastTide(r.at).low?"low":"high")||r.weather!==climateAt(r.at).weather||r.x!==point.x||r.y!==point.y||
+   !Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>w.seq||records.length&&(r.day!==records[0].day||r.at<=records[0].at||r.eventId<=records[0].eventId))break;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="tideSurveyObserved"||e.at!==r.at||e.day!==r.day||e.phase!==r.phase||e.weather!==r.weather||e.placeId!==point.placeId||e.x!==point.x||e.y!==point.y))break;
+  seen.add(r.phase);records.push({at:r.at,day:r.day,phase:r.phase,weather:r.weather,x:r.x,y:r.y,eventId:r.eventId});
+ }
+ const c=raw?.complete;let completed=null;
+ if(c&&records.length===2&&Number.isSafeInteger(c.at)&&c.at>=records[1].at&&c.at<=w.minute&&Number.isSafeInteger(c.eventId)&&c.eventId>records[1].eventId&&c.eventId<=w.seq&&c.surveyDay===records[0].day&&c.reward===TIDE_SURVEY_REWARD&&c.placeId==="harbor"&&landmarkNear(c,"harbor")&&Array.isArray(c.evidenceIds)&&c.evidenceIds.length===2&&c.evidenceIds.every((id,i)=>id===records[i].eventId)){
+  const e=w.events?.find(e=>e.id===c.eventId);
+  if(!e||e.eventType==="tideSurveyCompleted"&&e.at===c.at&&e.placeId==="harbor"&&e.surveyDay===c.surveyDay&&e.reward===c.reward&&e.x===c.x&&e.y===c.y&&e.evidenceIds?.length===2&&e.evidenceIds.every((id,i)=>id===c.evidenceIds[i]))completed={...c,evidenceIds:c.evidenceIds.slice()};
+ }
+ const invalid=!!c&&!completed,expired=!invalid&&!completed&&records.length===1&&records[0].day<day?records[0]:null,current=expired?[]:records;
+ const path=mapRoute(p,point),near=!!p&&p.x===point.x&&p.y===point.y&&mapPassable(p.x,p.y),nearHarbor=landmarkNear(p,"harbor"),harborPath=mapLegalRadiusRoute(p,MAP_CONFIG.places.harbor,3),tide=coastTide(w.minute),ready=current.length===2;
+ return {day,phase,tide,records:current,expired,completed,invalid,ready,point,steps:path?.length??null,near,nearHarbor,harborSteps:harborPath?.length??null,canRecord:!invalid&&!completed&&!ready&&near&&!current.some(r=>r.phase===phase),canSubmit:!invalid&&!completed&&ready&&nearHarbor,reward:TIDE_SURVEY_REWARD};
+}
+
 const TIDE_LESSON_ANSWERS=Object.freeze({low:"shell",high:"fish"});
 const TIDE_LESSON_LABELS=Object.freeze({low:"退潮",high:"涨潮"});
 const TIDE_LESSON_REPLY=Object.freeze({low:"答对啦！退潮时芦苇滩会露出空贝壳；晴天或多云还能欣赏潮镜。",high:"答对啦！涨潮时潮音贝暂时看不到，芦苇滩可以抛竿钓月湾鲈鱼。"});

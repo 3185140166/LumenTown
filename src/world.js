@@ -820,6 +820,32 @@ function professionWitnessAction(w,data){
 }
 // Record a real in-game position, weather and clock; no synthetic historical entries.
 // Accurate low/high-tide practice rewards only the first complete pair.
+function tideSurveyAction(w,data){
+ const p=w.player,v=tideSurveyView(w);
+ if(v.invalid)throw Error("旧潮尺报告凭证异常，暂不能继续或重复领奖。");
+ if(v.completed)throw Error("潮尺报告已经完成，不会重复领取奖励。");
+ if(data.operation==="record"){
+  if(data.minute!==w.minute||data.day!==v.day||data.phase!==v.phase)throw Error("潮相或游戏时间已变化，请重新同步。");
+  if(!v.near)throw Error("请实际走到潮尺测点(45,38)，不能在远处记录。");
+  if(!v.canRecord)throw Error("当前潮相已经记录，或两项已收齐。");
+  const c=climateAt(w.minute),e=event(w,"nature","旅行者在月影芦苇滩潮尺实测"+TIDE_LESSON_LABELS[v.phase]+"："+TIDE_SURVEY_NOTES[v.phase]+"（同日潮相对照）");
+  Object.assign(e,{eventType:"tideSurveyObserved",placeId:"reedbank",day:v.day,phase:v.phase,weather:c.weather,x:v.point.x,y:v.point.y});
+  p.tideSurvey={records:[...v.records,{at:e.at,day:v.day,phase:v.phase,weather:c.weather,x:v.point.x,y:v.point.y,eventId:e.id}]};
+  return v.records.length===1?"两种潮相已实地记录！可在任意日期返回月湾码头提交报告。":"已记录"+TIDE_LESSON_LABELS[v.phase]+"，请在同一游戏日等待另一潮相并实地记录。";
+ }
+ if(data.operation==="submit"){
+  if(!v.ready)throw Error("需要同一游戏日两种潮相的实际测点记录。");
+  if(!v.nearHarbor)throw Error("请实际走到月湾码头3个合法通行格内提交。");
+  const evidenceIds=v.records.map(r=>r.eventId),surveyDay=v.records[0].day;
+  if(data.surveyDay!==surveyDay||!Array.isArray(data.evidenceIds)||data.evidenceIds.length!==2||!data.evidenceIds.every((id,i)=>id===evidenceIds[i]))throw Error("潮尺报告凭证已变化，请重新同步。");
+  const e=event(w,"explore","旅行者在月湾码头提交同日两种潮相实测报告，获得潮岸测绘员纪念及"+TIDE_SURVEY_REWARD+"星币。");
+  Object.assign(e,{eventType:"tideSurveyCompleted",placeId:"harbor",surveyDay,reward:TIDE_SURVEY_REWARD,evidenceIds,x:p.x,y:p.y});
+  p.tideSurvey={records:v.records,complete:{at:e.at,eventId:e.id,placeId:"harbor",x:p.x,y:p.y,surveyDay,reward:TIDE_SURVEY_REWARD,evidenceIds}};
+  p.coins+=TIDE_SURVEY_REWARD;return "已提交潮尺报告！潮岸测绘员纪念 · "+TIDE_SURVEY_REWARD+"星币。";
+ }
+ throw Error("未知潮尺测绘操作。");
+}
+
 function tideLessonAction(w,data){
  const v=tideLessonView(w),n=w.npcs.find(n=>n.id==="xi");
  if(data.phase!==v.phase||data.at!==w.minute)throw Error("潮汐或时间已变化，请重新查看实践课。");

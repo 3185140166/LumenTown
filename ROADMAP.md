@@ -636,3 +636,6 @@
 
 
 - **v0.289.0 居民果园星莓简食**：参考 [Agora 自主需求与实际交易](https://github.com/nicolagheza/Agora) 及 [popsim 守恒账本](https://github.com/morriartie/population_simulator)，原创共享既有果园库存与自主购买每日限额、保证面包坊原料、饥饿居民实际到访后消耗食品和内部转移资金。14日对照绘溪3次，饱腹归零209→154，职业133、面包成交57及供货14保持；真实浏览器交易、用餐视觉、账本和规则记忆同一凭证。下一轮优先不同玩家可玩内容或其他居民真实活动，不反复叠加餐食。
+
+
+- **v0.290**：同日实地双潮相测绘，安全岸道潮尺固定坐标、权威潮汐切换，收齐后在码头实际提交，独立纪念和一次8星币；实际浏览器完成低潮→高潮→码头、私人档隔离与共享档持久化。借鉴 [jdungeon 任务链与日志](https://github.com/jonathaneeckhout/jdungeon/blob/main/docs/gameplay/quests.md) 和 [Firelight 权威时钟与地图任务记录](https://github.com/MoonlightByte/firelight/blob/main/docs/LIVE_STATE.md) 的组织思路，原生实现。

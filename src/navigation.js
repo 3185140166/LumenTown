@@ -348,6 +348,8 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="cafeReturn")return make("market","未送达货物归回",true);
  if(type==="bakeryRetailSale")return make("market","面包实际直售",true);
  if(type==="orchardRetailSale")return make("market","果园实际直售",true);
+ if(type==="tideSurveyObserved")return make("activity","潮尺实地观测",true);
+ if(type==="tideSurveyCompleted")return make("activity","潮岸测绘报告",true);
  if(type==="residentFruitMeal")return make("market","居民果园简食",true);
  if(type==="npcTrade")return make("market","实际成交",true);
  if(type==="npcSupply")return make("market","实际供货",true);
@@ -384,6 +386,8 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 const EVENT_ACTUAL_PLACES=new Set(["portableRationPacked","homeRested","artistStudy","artistPainting","artistExhibited","residentArtViewed","residentStarObserved","residentLibraryNews","artistExhibitViewed","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","residentFruitMeal","npcSupply","orchardRetailSale","orchardRetailReceipt","bakeryRetailSale","bakeryRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","starChartObserved","fishTourAccepted","fishTourCompleted","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","medalShelfDisplayed","medalShelfCleared","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
+ if(e.eventType==="tideSurveyObserved"){const p=TIDE_SURVEY_POINT;if(e.placeId==="reedbank"&&e.x===p.x&&e.y===p.y&&e.day===Math.floor(e.at/1440)&&e.phase===(coastTide(e.at).low?"low":"high"))return {eventId:e.id,at:e.at,x:p.x,y:p.y,placeId:"reedbank",name:"芦苇滩潮尺测点",precision:"真实测绘格"};return null;}
+ if(e.eventType==="tideSurveyCompleted"){if(e.placeId==="harbor"&&landmarkNear(e,"harbor")&&e.reward===TIDE_SURVEY_REWARD&&e.evidenceIds?.length===2)return {eventId:e.id,at:e.at,x:e.x,y:e.y,placeId:"harbor",name:"月湾码头测绘报告",precision:"真实提交格"};return null;}
  if(e.eventType==="streetCareCollected"){const s=STREET_CARE_SITES.find(s=>s.id===e.siteId);if(s&&e.x===s.x&&e.y===s.y&&e.placeId===s.place&&mapPassable(s.x,s.y)&&(e.actor==="resident"&&typeof e.npcId==="string"&&Number.isInteger(e.traceStep)&&e.traceStep>=1&&e.traceStep<=5&&mapPassable(e.traceFrom?.x,e.traceFrom?.y)&&Math.abs(e.traceFrom.x-s.x)+Math.abs(e.traceFrom.y-s.y)===1||e.actor==="traveler"&&e.npcId===null&&e.traceStep===null&&e.traceFrom===null))return {eventId:e.id,at:e.at,x:s.x,y:s.y,placeId:s.place,name:s.name,precision:"真实清洁格",step:e.traceStep};return null;}
  if(e.eventType==="residentGardenSighted"&&e.placeId==="plaza"&&gardenSightDistance({x:e.observedX,y:e.observedY})!==null)return {eventId:e.id,at:e.at,x:e.observedX,y:e.observedY,placeId:"plaza",name:"公共星莓花圃附近",precision:"居民实际观察坐标",step:e.traceStep};
  if(["communityGardenPlanted","communityGardenWatered","communityGardenHarvested","communityGardenCancelled","communityGardenReceipt"].includes(e.eventType)&&e.placeId==="plaza")return {eventId:e.id,at:e.at,x:COMMUNITY_GARDEN.x,y:COMMUNITY_GARDEN.y,placeId:"plaza",name:"公共星莓花圃",precision:"实际花圃坐标"};
@@ -585,6 +589,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["stamps","星灯旅行图鉴","发现 · 探索","explore","#travelPassportGuide","印章 盖章 地标 收藏"],
  ["nature","自然观察手册","发现 · 自然观察","nature","#natureGuide","天气 景象 季节 观察"],
  ["stars","四季星图观测","发现 · 自然观察","nature","#starChartPanel","观星 星座 天文 望远镜"],
+ ["tideSurvey","潮岸双潮相测绘","发现 · 自然观察","nature","#tideSurveyPanel","潮汐 潮尺 涨潮 退潮 芦苇滩 测绘 报告 码头"],
  ["bottle","潮岸漂流札记","发现 · 自然观察","nature","#driftBottlePanel","漂流瓶 退潮 芦苇滩"],
  ["fair","四季风物册","发现 · 四季风物","fair","","节日 集市 季节 特产"],
  ["witness","职业见闻册","发现 · 职业见闻","witness","","工作 职业 NPC 见闻"],
