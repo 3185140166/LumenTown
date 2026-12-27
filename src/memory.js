@@ -330,10 +330,28 @@ function todayRecallContext(w,n,q){
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
 function isValleySketchQuery(q){return /晴岚花坡|远东溪谷|溪谷写生/.test(q)&&/去过|到过|见过|写生|见闻|记得|游览|观察/.test(q)}
+// The explicit season or page title narrows this notebook query. An absent
+// page is an authoritative absence, not a reason to substitute another season.
+function parkSeasonIntent(q){
+ const text=typeof q==="string"?q:"",aliases={spring:/春天|春季|春日|春芽/,summer:/夏天|夏季|夏日|绿荫/,autumn:/秋天|秋季|秋日|金叶/,winter:/冬天|冬季|冬日|冬枝/};
+ const seasons=Object.keys(aliases).filter(id=>aliases[id].test(text));
+ const notebook=/银杏/.test(text)&&(/手记|四季/.test(text)||seasons.length>0||/(?:现在|目前|此刻|当前|正在).*(?:观察|记录|写).*银杏|银杏.*(?:现在|目前|正在).*(?:观察|记录|写)/.test(text))||/春芽|绿荫|金叶|冬枝/.test(text)&&/手记|那(?:一)?页|哪(?:一)?页/.test(text)&&!/春芽花会/.test(text);
+ if(!notebook)return null;
+ const live=/(?:现在|目前|此刻|当前|正在).*(?:观察|记录|写|在做|在忙|在哪)|正在.*银杏/.test(text)&&!/记得|看到了|看过|见过|写过|记录过|(?:现在|目前).*(?:有几|收录了|已收录)/.test(text);
+ return {mode:live?"current":seasons.length?"specific":"overview",seasons:live?[]:seasons};
+}
+function parkSeasonChatContext(w,n,q){
+ const intent=parkSeasonIntent(q);if(!intent)return null;
+ const participant=n.id==="xi",history=participant?parkSeasonHistory(w,n):[],requested=intent.seasons.map(season=>({season,title:PARK_SEASONS[season].title}));
+ const selected=intent.mode==="current"?[]:intent.mode==="specific"?history.filter(r=>intent.seasons.includes(r.season)):history;
+ const current=participant&&parkSeasonAt(w,n)?"observing":participant&&parkSeasonOpen(w)&&n.destination==="park"&&n.arrivalGoal===MAP_CONFIG.places.park.name+" · "+parkSeasonGoal(climateAt(w.minute).season)?"walking":"inactive";
+ return {mode:intent.mode,participant,requested,observedCount:history.length,missing:participant?requested.filter(r=>!selected.some(s=>s.season===r.season)):[],...(intent.mode==="current"?{current,currentSeason:current==="inactive"?null:{season:climateAt(w.minute).season,title:PARK_SEASONS[climateAt(w.minute).season].title}}:{}),records:selected.map(r=>({...r,title:PARK_SEASONS[r.season].title,text:parkSeasonText(n,r.season,r.weather)}))};
+}
 function chatMemorySelection(w,n,q){
- if(/银杏.*(?:手记|四季)|四季.*银杏/.test(q)){
-  const candidates=parkSeasonHistory(w,n).map(r=>({eventId:r.eventId,at:r.at,type:"parkSeason",text:parkSeasonText(n,r.season,r.weather)}));
-  return {candidates,relevantMemories:candidates,todayActivity:null};
+ const parkSeason=parkSeasonChatContext(w,n,q);
+ if(parkSeason){
+  const candidates=parkSeason.records.map(r=>({eventId:r.eventId,at:r.at,type:"parkSeason",text:r.text}));
+  return {candidates,relevantMemories:candidates,todayActivity:null,parkSeason};
  }
 
  const harbor=harborSamplingChatContext(w,n,q);

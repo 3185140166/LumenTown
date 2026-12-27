@@ -580,3 +580,5 @@
 - **v0.262.0 汐舟银杏四季手记**：参考 [Generative Agents 亲身观察与记忆流](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/reverie.py)，原创实地开放公园观察牌后按小镇季节与现有实际散步选择记录目标，必须从真实抵达继续实际停驻半小时才写入一季；四季独立亲历记忆、双向入口和问答。原生活节拍不变，后续优先其他NPC社交或共同事件。
 
 - **v0.263.0 附近地标 F 键交互**：参考 [Lookup Anything 的上下文快捷查看](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创依据权威玩家位置与合法三格范围自动出现快捷卡，键盘或触控均只查看地点、不自动交易或移动。下一轮优先不同地图活动或NPC生活。
+
+- **v0.264.0 银杏手记精准季节召回**：参考 [AI Town 的状态与记忆检索分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创将指定季节、缺失事实、当前观察和总览分开，规则和真实模型采用同一可核验记录；在第23天准确找回第1天原始亲历。下一轮优先不同NPC互动或地图活动。

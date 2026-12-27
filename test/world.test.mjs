@@ -8423,3 +8423,61 @@ test("F opens nearby map detail only in player view while stationary, without hi
  send("f",{target:{tagName:"INPUT"}});send("f",{target:{tagName:"TEXTAREA"}});send("f",{target:{tagName:"DIV",isContentEditable:true}});send("f",{repeat:true});send("f",{ctrlKey:true});assert.equal(a.state().landmarkOpened.length,0);
  send("f");assert.deepEqual([...a.state().landmarkOpened],["plaza"]);assert.equal(a.state().quickOpened.length,0);
 });
+
+// Natural replay, including rotated original logs, is shared by the rule
+// and mock-provider tests. No fabricated event, observation or API call.
+let seasonRecallSeed;
+function seasonRecallFixture(){
+ if(seasonRecallSeed)return seasonRecallSeed;
+ const w=initialWorld();movePlayer(w,{x:6,y:25});parkSeasonOpenAction(w,{operation:"open"});
+ let early,walking,observing;
+ for(let i=0;i<1068;i++){
+  advanceLife(w,1000+i*7000);
+  if(w.minute===750)walking=structuredClone(w);
+  if(w.minute===810)observing=structuredClone(w);
+  if(w.minute===840)early=structuredClone(w);
+ }
+ assert.deepEqual(parkSeasonHistory(w).map(r=>r.eventId),[58,1026,1979,3023]);
+ assert.ok(!w.events.some(e=>e.id===58));
+ return seasonRecallSeed={early,late:w,walking,observing};
+}
+
+test("ginkgo notebook targets the requested season after rotation, and never substitutes for an unobserved season",()=>{
+ const {early,late,walking,observing}=seasonRecallFixture(),xi=w=>w.npcs.find(n=>n.id==="xi"),ask=(w,q)=>ruleReply(w,xi(w),q);
+ const spring="你的银杏四季手记里春天看到了什么？",winter="银杏四季手记里冬天看到了什么？";
+ const r=ask(late,spring);assert.deepEqual(r.evidenceIds,[58]);assert.match(r.reply,/春芽/);assert.doesNotMatch(r.reply,/绿荫|金叶|冬枝/);
+ assert.deepEqual(ask(late,"金叶那一页手记写了什么？").evidenceIds,[1979]);assert.deepEqual(ask(late,winter).evidenceIds,[3023]);
+ const missing=ask(early,winter);assert.deepEqual(missing.evidenceIds,[]);assert.match(missing.reply,/没有亲自记录冬季/);assert.doesNotMatch(missing.reply,/春芽/);
+ const mixed=ask(early,"银杏四季手记里的春季和冬季");assert.deepEqual(mixed.evidenceIds,[58]);assert.match(mixed.reply,/没有亲自记录冬季/);
+ const all=ask(late,"银杏四季手记全部记录");assert.match(all.reply,/4\/4 季：春芽、绿荫、金叶、冬枝/);assert.equal(all.evidenceIds.length,3);
+ assert.deepEqual(ruleReply(late,late.npcs[0],spring).evidenceIds,[]);assert.match(ruleReply(late,late.npcs[0],spring).reply,/问他本人/);
+ assert.match(ask(walking,"你现在正在记录银杏四季手记吗？").reply,/正在前往/);
+ const live=ask(observing,"你现在正在记录银杏四季手记吗？");assert.match(live.reply,/停留观察春芽/);assert.deepEqual(live.evidenceIds,[]);assert.equal(chatMemorySelection(observing,xi(observing),"你现在正在记录银杏四季手记吗？").parkSeason.currentSeason.title,"春芽");
+ const selection=chatMemorySelection(late,xi(late),spring);assert.deepEqual(selection.candidates.map(m=>m.eventId),[58]);assert.deepEqual(selection.parkSeason.records.map(m=>m.season),["spring"]);
+ assert.deepEqual(chatMemorySelection(early,xi(early),winter).parkSeason.missing,[{season:"winter",title:"冬枝"}]);assert.deepEqual(chatMemorySelection(early,xi(early),winter).candidates,[]);
+ assert.equal(chatMemorySelection(late,xi(late),"你今天在银杏公园看到了什么？").parkSeason,undefined);
+ assert.equal(chatMemorySelection(late,xi(late),"春芽花会的记录").parkSeason,undefined);
+});
+
+test("ginkgo model prompt scopes named and unseen season evidence in both worlds (mock only)",async()=>{
+ const {early,late}=seasonRecallFixture(),{call,db}=cadenceFixture(),original=globalThis.fetch,seen=[];
+ globalThis.fetch=async(_url,opt)=>{const req=JSON.parse(opt.body),p=JSON.parse(req.messages[1].content);seen.push(p);assert.match(req.messages[0].content,/parkSeason.*missing/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"模拟回复：按手记真实季节回答。"})}}],usage:{total_tokens:30}}),{status:200})};
+ try{
+  for(const world of ["private","public"]){
+   const seed=structuredClone(world==="private"?early:late),n=seed.npcs.find(n=>n.id==="xi");
+   let s=(await call("/api/state?world="+world,"owner")).j;
+   if(world==="private")await db.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(seed),"owner").run();
+   else{delete seed.player;delete seed.quest;for(const resident of seed.npcs){delete resident.relationships.player;resident.chat=[]}await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(seed)).run()}
+   s=(await call("/api/state?world="+world,"owner")).j;
+   const body=(type,extra)=>({type,world,revision:s.revision,playerRevision:s.playerRevision,...extra});
+   let r=await call("/api/action","owner",body("move",{x:n.x,y:n.y}));assert.equal(r.status,200);s=r.j;
+   r=await call("/api/action","owner",body("chat",{npc:"xi",message:"银杏四季手记里冬天看到了什么？",mode:"ai"}));assert.equal(r.status,200,JSON.stringify(r.j));s=r.j;
+   r=await call("/api/action","owner",body("chat",{npc:"xi",message:"你的银杏四季手记里春天看到了什么？",mode:"ai"}));assert.equal(r.status,200,JSON.stringify(r.j));s=r.j;
+  }
+  assert.equal(seen.length,4);for(const p of seen){assert.deepEqual(p.previousChat,[]);assert.deepEqual(p.world,[]);assert.deepEqual(p.resident.recentMemories,[]);assert.equal(p.parkSeason.mode,"specific")}
+  assert.deepEqual(seen[0].parkSeason.missing,[{season:"winter",title:"冬枝"}]);assert.deepEqual(seen[0].relevantMemories,[]);
+  assert.deepEqual(seen[1].relevantMemories.map(m=>m.eventId),[58]);
+  assert.deepEqual(seen[2].relevantMemories.map(m=>m.eventId),[3023]);assert.deepEqual(seen[2].parkSeason.missing,[]);
+  assert.deepEqual(seen[3].relevantMemories.map(m=>m.eventId),[58]);
+ }finally{globalThis.fetch=original}
+});

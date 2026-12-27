@@ -3363,9 +3363,16 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
- if(/银杏.*(?:手记|四季)|四季.*银杏/.test(q)){
-  const rows=parkSeasonHistory(w,n);
-  return {reply:n.id!=="xi"?"银杏四季手记由汐舟记录，请问他本人。":rows.length?"已收录 "+rows.length+"/4 季。"+rows.slice(-3).map(r=>clockDisplay(r.at)+"，我在银杏公园亲自记录"+PARK_SEASONS[r.season].title+"："+PARK_SEASONS[r.season].note).join(" "):"我还未实际记录四季银杏；开放公园观察牌后，晴天或多云的午间散步才可能留下见闻。",evidenceIds:rows.slice(-3).map(r=>r.eventId)};
+ const parkSeason=parkSeasonChatContext(w,n,q);
+ if(parkSeason){
+  if(!parkSeason.participant)return {reply:"银杏四季手记由汐舟记录，请问他本人。",evidenceIds:[]};
+  if(parkSeason.mode==="current")return {reply:parkSeason.current==="observing"?"我正在银杏公园停留观察"+parkSeason.currentSeason.title+"，尚未完成这次记录。":parkSeason.current==="walking"?"我正在前往银杏公园，计划观察"+parkSeason.currentSeason.title+"，尚未完成这次记录。":"我现在没有在进行新的银杏手记观察。",evidenceIds:[]};
+  const rows=parkSeason.records,describe=r=>clockDisplay(r.at)+"，我在银杏公园亲自记录"+PARK_SEASONS[r.season].title+"："+PARK_SEASONS[r.season].note;
+  if(parkSeason.mode==="specific"){
+   const missing=parkSeason.missing.map(r=>CLIMATES.find(c=>c.id===r.season).name+"（"+r.title+"）");
+   return {reply:[...rows.slice(0,3).map(describe),...(missing.length?["我还没有亲自记录"+missing.join("、")+"。"]:[]),...(rows.length>3?["完整四季记录可在公园手记查看。"]:[])].join(" "),evidenceIds:rows.slice(0,3).map(r=>r.eventId)};
+  }
+  return {reply:rows.length?"已收录 "+rows.length+"/4 季："+rows.map(r=>r.title).join("、")+"。完整记录可在银杏公园手记查看。"+rows.slice(-3).map(describe).join(" "):"我还未实际记录四季银杏；开放公园观察牌后，晴天或多云的午间散步才可能留下见闻。",evidenceIds:rows.slice(-3).map(r=>r.eventId)};
  }
 
  if(/居民合阵|合作九灯|居民九灯/.test(q)){
