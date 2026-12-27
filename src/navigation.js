@@ -1,3 +1,10 @@
+// Project every gathering point onto the player's current legal 3-grid interaction
+// range. No movement, harvesting, reservation or climate changes are implied.
+function gatherTravelView(w){
+ if(!w?.player)return [];
+ const field=destinationDistanceField(w.player);
+ return gatherView(w).map(v=>{const path=destinationFieldPath(field,{x:v.x,y:v.y,radius:3});return {...v,steps:path?.length??null,window:gatherOpenWindow(w,v.id)}});
+}
 // Read-only guidance for joining another traveller's existing bench invitation.
 // A route never seats or confirms on behalf of the traveller.
 function benchPairJourney(w){

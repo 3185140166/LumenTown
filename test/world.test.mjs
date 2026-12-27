@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3217,12 +3217,14 @@ test("public gathering is per traveler, revision-safe and private, and crafting 
 });
 test("actual gather panel renders state-specific controls for arrival, daily depletion and material-ready crafting",()=>{
  const client=readFileSync("src/client.js","utf8"),furniture=client.slice(client.indexOf("function furnitureArt("),client.indexOf("\n",client.indexOf("function furnitureArt("))),gather=client.slice(client.indexOf("function gatheringHTML(){"),client.indexOf("async function goGather("));
- const w=initialWorld(),ctx=vm.createContext({W:w,busy:false,playerTraveling:()=>false});
- vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\nconst sites=MAP_CONFIG.places;\n"+furniture+"\n"+gather+"\nthis.render=gatheringHTML;",ctx);
+ const w=initialWorld(),ctx=vm.createContext({W:w,busy:false,playerTraveling:()=>false,heldKeys:new Set()});
+ const textHelpers=client.slice(client.indexOf("const esc=s=>"),client.indexOf("\n",client.indexOf("const dt=t=>")));
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nconst sites=MAP_CONFIG.places;\n"+textHelpers+"\n"+furniture+"\n"+gather+"\nthis.render=gatheringHTML;",ctx);
  assert.match(ctx.render(),/data-gather="wood" disabled/);assert.match(ctx.render(),/data-house-craft="riverLantern" disabled/);
  assert.match(ctx.render(),/退潮，可拾贝/);assert.match(ctx.render(),/今日退潮 06:00–10:00 · 明日 15:00–19:00/);
  movePlayer(w,{x:44,y:39});assert.match(ctx.render(),/data-gather="shell" >/);w.minute=600;
- assert.match(ctx.render(),/涨潮，等待退潮/);assert.match(ctx.render(),/data-gather="shell" disabled/);assert.match(ctx.render(),/data-gather-go="shell" >/);w.minute=480;
+ assert.match(ctx.render(),/涨潮，等待退潮/);assert.match(ctx.render(),/data-gather="shell" disabled/);assert.match(ctx.render(),/data-gather-go="shell" disabled/);assert.match(ctx.render(),/下一开放 第2天 15:00–第2天 19:00/);
+ movePlayer(w,{x:12,y:12});assert.match(ctx.render(),/data-gather-go="shell" >/);assert.match(ctx.render(),/下一开放 第2天 06:00–第2天 19:00/);w.minute=480;
  movePlayer(w,{x:6,y:27});assert.match(ctx.render(),/data-gather="wood" >/);gatherAction(w,{node:"wood"});assert.match(ctx.render(),/今日已采集/);assert.match(ctx.render(),/data-gather="wood" disabled/);
  movePlayer(w,{x:19,y:27});assert.match(ctx.render(),/data-gather="stone" >/);gatherAction(w,{node:"stone"});assert.match(ctx.render(),/材料齐全，前往工坊/);
  movePlayer(w,{x:36,y:8});assert.match(ctx.render(),/data-house-craft="riverLantern" >/);houseAction(w,{operation:"craft",item:"riverLantern"});assert.match(ctx.render(),/data-house-craft="riverLantern" disabled/);assert.match(ctx.render(),/储物 1 · 已拥有 1\/3/);
@@ -8264,4 +8266,24 @@ test("landmark leisure history rejects plans, private conversations, heard exper
  w.events=[];n.memory=n.memory.filter(m=>m.eventId!==93);
  n.memory.push({...m,type:"hobbyCompanion"},{...m,eventId:1000000001,sourceSnapshot:{...m.sourceSnapshot,eventId:1000000001}},{...m,at:w.minute+30,sourceSnapshot:{...m.sourceSnapshot,at:w.minute+30}},{...m,sourceSnapshot:{...m.sourceSnapshot,text:"听蓝团讲过"}});
  assert.deepEqual(landmarkHobbyVisits(w,"pond"),[]);assert.deepEqual(landmarkHobbyVisits(w,"not-a-place"),[]);
+});
+
+test("gather windows follow authoritative season weather tide and personal daily depletion",()=>{
+ const nav=navigationFixture(),w=initialWorld(),get=id=>nav.gatherOpenWindow(w,id),normal=r=>JSON.parse(JSON.stringify(r));
+ assert.deepEqual(normal(get("mint")),{from:360,to:1140,open:true});
+ assert.deepEqual(normal(get("mushroom")),{from:1800,to:2580,open:false});
+ assert.deepEqual(normal(get("shell")),{from:360,to:600,open:true});
+ movePlayer(w,{x:6,y:27});gatherAction(w,{node:"wood"});
+ assert.deepEqual(normal(get("wood")),{from:1440,to:2880,open:false});
+ w.minute=600;assert.deepEqual(normal(get("shell")),{from:2340,to:2580,open:false});
+ w.minute=1440+360;assert.deepEqual(normal(get("mint")),{from:3240,to:4020,open:false});
+ w.minute=21*1440;assert.equal(get("mint").from,28*1440+360);assert.equal(get("mushroom").from,29*1440+360);
+});
+test("gather route overview reports exact legal interaction distance, independent of availability and never moves or collects",()=>{
+ const w=initialWorld(),nav=navigationFixture(),snap=JSON.stringify(w),rows=nav.gatherTravelView(w);
+ assert.equal(rows.length,6);
+ for(const r of rows){const path=nav.mapLegalRadiusRoute(w.player,{x:r.x,y:r.y},3);assert.equal(r.steps,path?.length??null)}
+ assert.equal(JSON.stringify(w),snap);
+ const m=rows.find(r=>r.id==="mushroom");assert.equal(m.available,false);assert.ok(m.steps>0);
+ const path=nav.mapLegalRadiusRoute(w.player,m,3);movePlayer(w,path.at(-1));const after=nav.gatherTravelView(w).find(r=>r.id==="mushroom");assert.equal(after.steps,0);assert.equal(after.available,false);assert.throws(()=>gatherAction(w,{node:"mushroom"}),/雨天/);assert.equal(w.player.inventory.rainMushroom,undefined);
 });

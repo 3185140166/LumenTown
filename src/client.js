@@ -1281,20 +1281,21 @@ function kitchenHTML(h){
  return '<section class="house-card kitchen-card" id="homeKitchen"><div class="row"><h3>'+furnitureArt("stove")+' 暖炉料理台</h3><span class="pill">'+(h.stovePlaced?"已摆放":"未摆放")+'</span></div><p>'+(!h.stovePlaced?(h.owned.stove?"请先在小屋摆放料理台。":"在齿轮工坊花12星币购买并摆放。"):walk?"正在行走，抵达后可制作。":!near?"请回到小屋附近。":"在家即可制作，原料齐全时直接操作。")+'</p>'+rows+'<p class="tiny">原有面包坊、茶亭和咖啡馆仍免费开放；在家制作消耗完全相同的背包原料，无额外星币或API。箱内原料需先取出。</p></section>';
 }
 function gatheringHTML(){
- const allow=!busy&&!playerTraveling(),h=houseView(W),bag=W.player.inventory||{},atShop=landmarkNear(W.player,HOUSE.shop);
+ const allow=!busy&&!playerTraveling()&&!heldKeys.size,h=houseView(W),bag=W.player.inventory||{},atShop=landmarkNear(W.player,HOUSE.shop);
  const craft=Object.entries(FURNITURE).filter(([,item])=>item.inputs).map(([id,item])=>{
   const hasMaterials=Object.entries(item.inputs).every(([id,n])=>(bag[id]||0)>=n);
   const ingredientText=Object.entries(item.inputs).map(([material,n])=>ITEMS[material].icon+" "+ITEMS[material].name+" "+(bag[material]||0)+"/"+n).join(" · ");
   return '<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>'+ingredientText+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+' · 无星币费用</p></div><button class="primary" data-house-craft="'+id+'" '+(allow&&atShop&&hasMaterials&&h.owned[id]<item.max?"":"disabled")+'>制作'+item.name+'</button></div><p class="tiny">'+(h.owned[id]>=item.max?"已经拥有最多"+item.max+"件"+item.name+"。":!hasMaterials?"请先收齐材料。":atShop?"材料齐全，已到工坊附近。":"材料齐全，前往工坊3格内即可制作。")+'</p>';
  }).join("")+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊制作</button></div>';
- return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝、松泉薄荷和雨露菇。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱；松泉薄荷仅春夏晴天或多云白天可采，可到茶亭制作松泉清茶，也能与钓到的月湾鲈鱼在咖啡馆熬制香草鱼煲；雨露菇在春秋雨天的白天长出，可制作暖汤。南境潮音贝只在退潮时出现，汐舟与绘溪尤其喜爱。</p><div class="collection-overview"><b>🌊 南境潮汐 · '+(coastTide(W.minute).low?"退潮，可拾贝":"涨潮，等待退潮")+'</b><p>今日退潮 '+coastTide(W.minute).today+' · 明日 '+coastTide(W.minute).tomorrow+'。游戏潮汐不会改变安全步行路线。</p></div>'+gatherView(W).map(v=>{
+ return '<section class="house-card gathering-card" id="gatherPanel"><div class="row"><h3>🌿 自然采集</h3><span class="pill">免费 · 每日刷新</span></div><p>在地图上寻找银杏落枝、月湾圆石、东境风铃藤丝、松泉薄荷和雨露菇。每个采集点每个角色每天可拾取1份，不影响其他旅人。材料可存入储藏箱；松泉薄荷仅春夏晴天或多云白天可采，可到茶亭制作松泉清茶，也能与钓到的月湾鲈鱼在咖啡馆熬制香草鱼煲；雨露菇在春秋雨天的白天长出，可制作暖汤。南境潮音贝只在退潮时出现，汐舟与绘溪尤其喜爱。</p><div class="collection-overview"><b>🌊 南境潮汐 · '+(coastTide(W.minute).low?"退潮，可拾贝":"涨潮，等待退潮")+'</b><p>今日退潮 '+coastTide(W.minute).today+' · 明日 '+coastTide(W.minute).tomorrow+'。游戏潮汐不会改变安全步行路线。</p><small>点击地图采集标记可打开对应材料卡；查看开放时段，再明确前往和采集。</small></div>'+gatherTravelView(W).map(v=>{
   const item=ITEMS[v.item],status=v.record?"今日已采集 · 下次开放日恢复":!v.available?v.reason:v.full?"背包已满":v.near?"已到采集点":"可以采集 · 需前往";
-  return '<div class="inventory-item"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow&&(v.available||v.id==="shell")?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.available&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
+  const window=v.window,range=window?(window.open?"当前开放至 "+dt(window.to):"下一开放 "+dt(window.from)+"–"+dt(window.to)):"未来28游戏日无可核验开放时段";
+  return '<div class="inventory-item" id="gatherNode-'+v.id+'" aria-label="'+esc(item.name+'采集点')+'"><span class="item-icon">'+item.icon+'</span><div><b>'+item.name+' · '+sites[v.place].name+'</b><p>'+status+'<br>背包 '+v.held+'/'+item.max+' · '+(v.steps===null?"暂无合法路线":v.steps===0?"已在3格范围":"合法步行 "+v.steps+" 格")+'<br>'+esc(range)+(v.full?" · 先腾出背包空间":"")+'</p><div class="actions"><button data-gather-go="'+v.id+'" '+(allow&&v.steps>0?"":"disabled")+'>前往'+item.name+'采集点</button><button class="primary" data-gather="'+v.id+'" '+(allow&&v.available&&v.near&&!v.record&&!v.full?"":"disabled")+'>采集'+item.name+'</button></div></div></div>';
  }).join("")+'<h4>齿轮工坊 · 手工家具</h4>'+craft+'<div class="actions"><button data-collection-tab="coop">查看月湾灯道共建</button></div></section>';
 }
 async function goGather(id){
- if(!W||busy||playerTraveling()||!Object.hasOwn(GATHER_NODES,id))return;
- const v=GATHER_NODES[id],availability=gatherAvailability(id,W.minute);if(!availability.available&&id!=="shell"){show(availability.reason);return}const path=mapLegalRadiusRoute(W.player,v,3);
+ if(!W||busy||playerTraveling()||heldKeys.size||!Object.hasOwn(GATHER_NODES,id))return;
+ const v=GATHER_NODES[id],path=mapLegalRadiusRoute(W.player,v,3);
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已到采集点附近");return}
  const d=path.at(-1);setView("follow");await act("move",d);
 }
@@ -2941,13 +2942,15 @@ function drawFarmPlot(){
  if(visible){const t=plot.name+" · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+(stage==="ready"?"成熟":"生长"));if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
  }
 }
-const gatherLabels=Object.fromEntries(Object.keys(GATHER_NODES).map(id=>{const el=document.createElement("span");el.className="farm-map-label";el.hidden=true;$("mapLabels").append(el);return [id,el]}));
+let gatherMapMode=false;
+$("gatherMapToggle").onclick=()=>{gatherMapMode=!gatherMapMode;$("gatherMapToggle").setAttribute("aria-pressed",String(gatherMapMode));$("gatherMapToggle").textContent=gatherMapMode?"采集图层 · 开":"采集图层";lastLabelLayout=-Infinity};
+const gatherLabels=Object.fromEntries(Object.keys(GATHER_NODES).map(id=>{const el=document.createElement("button");el.type="button";el.className="farm-map-label board-map-pin gather-map-pin";el.hidden=true;el.title="查看对应采集点；不会自动移动或采集";el.onclick=e=>{e.stopPropagation();if(!W)return;setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})};$("mapLabels").append(el);return [id,el]}));
 function drawGatherNodes(){
  for(const [id,node] of Object.entries(GATHER_NODES)){
   const x=node.x*T,y=node.y*T,collected=!!gatherRecord(W.player,id,W.minute),available=gatherAvailability(id,W.minute).available,empty=collected||!available;
   const el=gatherLabels[id],sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
-  el.hidden=tab!=="house"||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
-  if(!el.hidden){el.style.left="clamp(80px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 80px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%";const name=ITEMS[node.item].name+" · "+(collected?"今日已采集":!available?"暂未开放":"可采集");if(el.textContent!==name)el.textContent=name}
+  el.hidden=(!gatherMapMode&&tab!=="house")||sx<10||sx>canvas.width-10||sy<8||sy>canvas.height-20;
+  if(!el.hidden){el.style.left="clamp(80px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 80px))";const offset=id==="wood"?-19:id==="mushroom"?10:0;el.style.top="clamp(2px, calc("+(sy/canvas.height*100).toFixed(2)+"% + "+offset+"px), calc(100% - 24px))";const name=ITEMS[node.item].name+" · "+(collected?"今日已采集":!available?"暂未开放":collectionCount(W.player.inventory?.[node.item])>=ITEMS[node.item].max?"背包已满":"可采集");if(el.textContent!==name){el.textContent=name;el.setAttribute("aria-label","查看"+ITEMS[node.item].name+"采集点："+name.split(" · ")[1])}el.classList.toggle("ready",!empty&&collectionCount(W.player.inventory?.[node.item])<ITEMS[node.item].max)}
   if(id==="shell"){
    // The foam line stays in the blocked sea row: only visuals change.
    const low=coastTide(W.minute).low;

@@ -1275,6 +1275,22 @@ function gatherRecord(p,id,minute){
  const day=Math.floor(minute/1440),raw=p.gathered?.[id];
  return raw?.day===day&&Number.isSafeInteger(raw.at)&&raw.at>=day*1440&&raw.at<=minute&&Number.isSafeInteger(raw.eventId)&&raw.eventId>0?raw:null;
 }
+// Earliest personal collection window, derived from the same climate/tide
+// predicate as gatherAction. A previously gathered day cannot reopen.
+function gatherOpenWindow(w,id){
+ if(!w?.player||!Object.hasOwn(GATHER_NODES,id)||!Number.isSafeInteger(w.minute)||w.minute<0||w.minute>Number.MAX_SAFE_INTEGER-30*1440)return null;
+ const startDay=Math.floor(w.minute/1440),cut=[0,360,600,900,1140,1440];
+ for(let d=startDay;d<=startDay+28;d++){
+  const dayStart=d*1440;if(d===startDay&&gatherRecord(w.player,id,w.minute))continue;
+  let from=null;
+  for(let i=0;i<cut.length;i++){
+   const at=dayStart+cut[i],on=i<cut.length-1&&gatherAvailability(id,at).available;
+   if(on&&from===null)from=at;
+   if(!on&&from!==null){if(at>w.minute)return {from,to:at,open:from<=w.minute};from=null}
+  }
+ }
+ return null;
+}
 function gatherView(w){
  const p=w.player;
  return Object.entries(GATHER_NODES).map(([id,node])=>{
