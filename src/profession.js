@@ -754,6 +754,29 @@ function hobbyView(w,n){
  return {...spec,active:t&&spec.places.includes(t.place)?{place:t.place,phase:t.phase,eventId:t.eventId}:null,last:done};
 }
 
+// Landmark leisure history is a bounded read-only projection of public
+// completion evidence, not future plans, arrival events or private chats.
+// Retained exact resident memories keep real visits visible after log rotation.
+function landmarkHobbyVisits(w,place){
+ if(!w||!Object.hasOwn(MAP_CONFIG.places,place))return [];
+ const events=new Map((w.events||[]).map(e=>[e.id,e])),rows=new Map();
+ const publicId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
+ for(const n of w.npcs||[]){
+  const spec=hobbySpec(n);if(!spec?.places.includes(place))continue;
+  const expected=n.name+" 在"+MAP_CONFIG.places[place].name+"连续休闲半小时，完成了「"+spec.label+"」。";
+  const match=(e,id,at,ids)=>e.kind==="hobby"&&e.eventType==="hobbyCompleted"&&e.npcId===n.id&&e.placeId===place&&e.at===at&&e.minutes===30&&e.text===expected&&Array.isArray(e.evidenceIds)&&e.evidenceIds.join("|")===ids.join("|");
+  const add=(id,at,ids,source)=>{
+   if(!publicId(id)||!Number.isSafeInteger(at)||at<30||at>w.minute||w.minute-at>7*1440||!Array.isArray(ids)||ids.length!==2||!ids.every(publicId)||!(ids[0]<ids[1]&&ids[1]<id))return;
+   const e=events.get(id),intent=events.get(ids[0]),arrival=events.get(ids[1]);
+   if(e&&!match(e,id,at,ids)||intent&&(intent.eventType!=="hobbyIntent"||intent.npcId!==n.id||intent.placeId!==place||intent.at>=at-30)||arrival&&(arrival.eventType!=="hobbyArrived"||arrival.npcId!==n.id||arrival.placeId!==place||arrival.at!==at-30||arrival.evidenceIds?.[0]!==ids[0]))return;
+   if(!rows.has(id)||source==="event")rows.set(id,{npcId:n.id,name:n.name,place,label:spec.label,icon:spec.icon,at,eventId:id,minutes:30,source});
+  };
+  for(const e of events.values())if(e.eventType==="hobbyCompleted"&&e.npcId===n.id&&e.placeId===place&&Array.isArray(e.evidenceIds)&&match(e,e.id,e.at,e.evidenceIds))add(e.id,e.at,e.evidenceIds,"event");
+  for(const m of n.memory||[])if((m.type==="hobby"||m.type==="valleySketch"&&n.id==="hui"&&place==="flowerSlope")&&m.placeId===place&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at&&m.sourceSnapshot?.text===expected)add(m.eventId,m.at,m.evidenceIds,"memory");
+ }
+ return [...rows.values()].sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,6);
+}
+
 // A bounded public receipt of an actual resident-to-resident exchange.
 // The listener's role is hearsay, never another completed hobby.
 function hobbyShareView(w,n){
