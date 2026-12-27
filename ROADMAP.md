@@ -667,3 +667,6 @@
 
 
 - **v0.301**：参考 [AI Town 真实位置更新与历史回放](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的附近空间感知](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py)，原创地标合法3格范围的真实微步出入和连续停留时长下界；历史与当前观察分离、不写入存档，实际广场与咖啡馆浏览器验证、两世界隔离、API0。
+
+
+- **v0.302**：参考 [AI Town 的明确交谈邀请与距离状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [近处交谈及冷却](https://github.com/a16z-infra/ai-town/blob/main/convex/constants.ts)，原创近期真实居民问候的单次私人挥手回应与可核验双向简短聊天，不强制改变日程、好感或需求；本地实际步行和交互、共享与个人隔离验证，API0。

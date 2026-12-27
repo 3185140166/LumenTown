@@ -158,7 +158,7 @@ function travelerArrivalGreeting(w,from,path){
  if(!path?.length||!from||climateAt(w.minute).night)return null;
  const history=travelerGreetingHistory(w);if(history.length>=3)return null;
  const heard=new Set(history.map(r=>r.npcId)),p=w.player;
- const candidates=w.npcs.filter(n=>!heard.has(n.id)&&!n.destination&&!n.recovery&&["wander","socialize","read"].includes(n.action)&&!professionAt(n,professionSpec(n))&&n.energy>=25&&residentSatiety(n)>=30&&!w.conversation?.participants?.some(a=>a.id===n.id)&&distance(p,n)<=2&&(mapRoute(p,n)?.length??Infinity)<=2&&(mapRoute(from,n)?.length??Infinity)>2);
+ const candidates=w.npcs.filter(n=>!heard.has(n.id)&&travelerGreetingFree(w,n)&&distance(p,n)<=2&&(mapRoute(p,n)?.length??Infinity)<=2&&(mapRoute(from,n)?.length??Infinity)>2);
  candidates.sort((a,b)=>distance(p,a)-distance(p,b)||a.id.localeCompare(b.id));const n=candidates[0];if(!n)return null;
  const line=TRAVELER_GREETING_LINES[n.id]||"你好，旅人！祝你今天愉快。";
  const e=event(w,"encounter",n.name+" 主动向走近的你打招呼："+line);
@@ -167,6 +167,19 @@ function travelerArrivalGreeting(w,from,path){
  p.travelerGreetings=[receipt,...history];remember(n,e,"我遇见实际走近的旅行者，主动问候："+line);
  n.chat.push({at:w.minute,from:n.id,text:line,source:"rule",evidenceIds:[e.id]});n.chat=n.chat.slice(-40);
  return receipt;
+}
+// Acknowledge only a recent, genuine, still-near walk-up greeting once.
+// No affinity, needs, coins, world schedule or provider call are changed.
+function travelerGreetingAnswerAction(w,data){
+ const r=travelerGreetingAnswerView(w,data.npc),n=w.npcs.find(n=>n.id===data.npc);
+ if(!r||r.eventId!==data.eventId||!r.eligible)throw Error("需在问候后30游戏分钟内，走到仍空闲的居民2个合法通行格内回应；每次只回应一次。");
+ const reply=TRAVELER_GREETING_ACK[n.id]||"谢谢你的问候，祝你一路愉快。";
+ const original=w.events.find(e=>e.id===r.eventId),e=event(w,"encounter","你向"+n.name+"挥手回应："+TRAVELER_GREETING_ANSWER+" "+n.name+"："+reply);
+ Object.assign(e,{eventType:"travelerGreetingAnswer",npcId:n.id,evidenceIds:[r.eventId],evidenceSnapshots:[eventSnapshot(original)],playerX:w.player.x,playerY:w.player.y,residentX:n.x,residentY:n.y});
+ w.player.travelerGreetings=travelerGreetingHistory(w).map(x=>x.npcId===n.id?{...x,answeredAt:w.minute,answerEventId:e.id}:x);
+ remember(n,e,"旅行者实际走近后回应了我的问候："+TRAVELER_GREETING_ANSWER);
+ n.chat.push({at:w.minute,from:"player",text:TRAVELER_GREETING_ANSWER,source:"rule",evidenceIds:[e.id,r.eventId]},{at:w.minute,from:n.id,text:reply,source:"rule",evidenceIds:[e.id,r.eventId]});n.chat=n.chat.slice(-40);
+ return "已向"+n.name+"挥手回应。"+reply;
 }
 function travelBookmarkAction(w,data){
  const p=w.player,v=travelBookmarkView(w),records=travelBookmarkHistory(w);

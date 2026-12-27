@@ -2159,15 +2159,36 @@ function soloStarLinkChoices(w){
 const TRAVELER_GREETING_LINES=Object.freeze({
  bai:"见到你真好，愿今天有一本好故事陪伴你。",cheng:"你好，旅途顺利。慢慢看，不用急。",lan:"嗨！今天也要记得好好吃饭呀！",mi:"你好呀，祝你今天过得甜甜的。",shi:"你好！沿小镇走走，注意脚下。",qing:"欢迎你，愿今天遇见喜欢的风景。",xi:"嘿，旅人！一路顺风，岸边的风景值得慢慢看。",ye:"你好，愿今天的天空给你带来一点好心情。",hui:"你好呀！希望今天能遇见喜欢的色彩。",post:"嗨，旅人！祝你今天的路途有惊喜。"
 });
+const TRAVELER_GREETING_ANSWER= "你好！也祝你今天愉快。";
+const TRAVELER_GREETING_ACK=Object.freeze({
+ bai:"谢谢你，愿我们下次再见时都有新故事。",cheng:"谢谢你的问候，祝你一路顺利。",lan:"收到你的好意啦！今天也要好好照顾自己。",mi:"谢谢你的问候，今天多了一点甜意。",shi:"谢谢你，有空再来小镇转转。",qing:"谢谢你的问候，愿这一路有好风景。",xi:"谢谢你，祝你沿岸的旅途愉快。",ye:"谢谢你的问候，愿你也遇见一片好天空。",hui:"谢谢你，祝你今天遇见漂亮的色彩。",post:"谢谢你！愿你一路遇到好消息。"
+});
+function travelerGreetingFree(w,n){
+ return !!n&&!n.destination&&!n.recovery&&["wander","socialize","read"].includes(n.action)&&!professionAt(n,professionSpec(n))&&n.energy>=25&&residentSatiety(n)>=30&&!w.conversation?.participants?.some(a=>a.id===n.id);
+}
 function travelerGreetingHistory(w){
  const day=Math.floor(w.minute/1440),rows=w.player?.travelerGreetings,seen=new Set(),out=[];
  for(const r of Array.isArray(rows)?rows:[]){
   if(!r||seen.has(r.npcId)||!w.npcs?.some(n=>n.id===r.npcId)||!Number.isSafeInteger(r.at)||Math.floor(r.at/1440)!==day||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<1||typeof r.line!=="string"||r.line!== (TRAVELER_GREETING_LINES[r.npcId]||"你好，旅人！祝你今天愉快。"))continue;
-  seen.add(r.npcId);out.push({npcId:r.npcId,at:r.at,eventId:r.eventId,line:r.line});
+  seen.add(r.npcId);
+  const answered=Number.isSafeInteger(r.answeredAt)&&r.answeredAt>=r.at&&r.answeredAt-r.at<=30&&r.answeredAt<=w.minute&&Math.floor(r.answeredAt/1440)===day&&Number.isSafeInteger(r.answerEventId)&&r.answerEventId>r.eventId;
+  out.push({npcId:r.npcId,at:r.at,eventId:r.eventId,line:r.line,...(answered?{answeredAt:r.answeredAt,answerEventId:r.answerEventId}:{})});
  }
  return out.sort((a,b)=>b.eventId-a.eventId).slice(0,3);
 }
 
+
+// A private response is tied to a real greeting, not a new generic chat.
+function travelerGreetingAnswerView(w,id){
+ const r=travelerGreetingHistory(w).find(x=>x.npcId===id);if(!r)return null;
+ if(r.answerEventId)return {...r,status:"answered",eligible:false};
+ const n=w.npcs.find(n=>n.id===id),e=w.events?.find(e=>e.id===r.eventId&&e.eventType==="travelerGreeting"&&e.npcId===id&&e.at===r.at);
+ const valid=e&&n.chat?.some(m=>m.from===id&&m.at===r.at&&m.text===r.line&&m.source==="rule"&&m.evidenceIds?.includes(r.eventId));
+ const expired=w.minute-r.at>30||climateAt(w.minute).night;
+ const near=!!w.player&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=2&&(mapRoute(w.player,n)?.length??Infinity)<=2;
+ const status=expired?"expired":!valid?"unknown":!near?"far":!travelerGreetingFree(w,n)?"busy":"ready";
+ return {...r,status,eligible:status==="ready"};
+}
 
 // Permanent public mosaic: exactly two different travelers, one actual shell each.
 // Only a sanitized projection is sent to clients.

@@ -808,10 +808,12 @@ function updateNearbyHUD(){
  updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();updateNearbyLandmarkHUD();
  const host=$("nearbyChips");if(!host)return;
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
- const greeting=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).find(r=>candidates.some(n=>n.id===r.npcId)):null;
- const greetingMarkup=greeting?'<span class="pill" role="status">👋 '+esc(W.npcs.find(n=>n.id===greeting.npcId).name)+'：'+esc(greeting.line)+'</span>':"";
+ const greetings=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).filter(r=>candidates.some(n=>n.id===r.npcId)).map(r=>travelerGreetingAnswerView(W,r.npcId)):[];
+ const greetingMarkup=greetings.map(g=>{const name=W.npcs.find(n=>n.id===g.npcId).name,labels={answered:"✓ 已回应",expired:"问候已过时",unknown:"原问候记录不可核验",far:"走近2格可回应",busy:"居民正在忙"};
+  return '<span class="pill" role="status">👋 '+esc(name)+'：'+esc(g.line)+'</span>'+(g.eligible?'<button type="button" data-greeting-answer="'+esc(g.npcId)+'" data-greeting-event="'+g.eventId+'">👋 回应 '+esc(name)+'</button>':'<span class="pill">'+esc(labels[g.status]||"")+'</span>');
+ }).join("");
  const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>{const h=!locked&&quickHobbyOpportunity(W,n.id),cue=h?(h.kind==="exchange"?"✧ 可聊爱好":"✧ 可建议休闲"):"";return '<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'"'+(cue?' aria-description="'+esc(cue)+'" title="'+esc(cue)+'"':'')+'>'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span>'+(cue?' <span class="pill">'+esc(cue)+'</span>':"")+'</button>'}).join("")+greetingMarkup;
- if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc))}
+ if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc));host.querySelectorAll("[data-greeting-answer]").forEach(b=>b.onclick=()=>{const npc=b.dataset.greetingAnswer,eventId=Number(b.dataset.greetingEvent);if(!nearbyLocked()&&mapView!=="resident"&&travelerGreetingAnswerView(W,npc)?.eligible)act("travelerGreetingAnswer",{npc,eventId})})}
  if($("quickDialog").open)renderQuickResident();
 }
 function openQuickResident(id){

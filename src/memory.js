@@ -175,6 +175,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"recovery",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(["travelerCompany","companyContribution"].includes(e.eventType)){
   Object.assign(m,{type:"company",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
+ }else if(e.eventType==="travelerGreetingAnswer"){
+  Object.assign(m,{type:"travelerGreetingAnswer",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots});
  }else if(e.eventType==="travelerGreeting"){
   Object.assign(m,{type:"travelerGreeting",sourceSnapshot:eventSnapshot(e)});
  }else if(e.eventType==="neighborGreeting"){
