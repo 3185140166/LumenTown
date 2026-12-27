@@ -576,3 +576,5 @@
 - **v0.260.0 委托物品来源与返回路线**：参考 [Lookup Anything 动态物品信息](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Rejects Quest Mod 物品交付任务](https://github.com/fauxdetox/Rejects-Quest-Mod)，原创复用当前角色物品来源指南、午夜风险提示及明确往返入口，旧委托因日期和角色状态失效。下一轮优先不同NPC生活或探索。
 
 - **v0.261.0 委托午夜前的可选加速**：参考 [Minetest Game 农事生长与水分](https://github.com/luanti-org/minetest_game/wiki/Farming)，原创复用真实作物浇水资格与已有鱼饵规则，保留普通时长、条件估计及严格午夜限制。下一轮优先不同的居民自主生活或地图互动。
+
+- **v0.262.0 汐舟银杏四季手记**：参考 [Generative Agents 亲身观察与记忆流](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/reverie.py)，原创实地开放公园观察牌后按小镇季节与现有实际散步选择记录目标，必须从真实抵达继续实际停驻半小时才写入一季；四季独立亲历记忆、双向入口和问答。原生活节拍不变，后续优先其他NPC社交或共同事件。

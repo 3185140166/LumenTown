@@ -57,6 +57,7 @@ function residentRoutineAt(n,minute,world){
  let [start,place,action,task]=schedule[index],basePlace=place,baseAction=action,c=climateAt(minute),sheltered=false;
  // Public artwork inspires a low-frequency morning visit, subject to existing life priorities.
  if(n?.id==="ye"&&start===10&&coastMosaicOutingDay(world,c.day)){place=basePlace="reedbank";task="沿南境潮岸散步，观察贝壳画与芦苇"}
+ if(n?.id==="xi"&&start===12&&parkSeasonOpen(world)&&parkSeasonCondition(minute)&&!parkSeasonHistory(world,n).some(r=>r.season===c.season))task=parkSeasonGoal(c.season);
  if(n?.id==="lan"&&start===18&&c.season==="summer"&&c.seasonDay===1&&["clear","cloud"].includes(c.weather)&&fireflyOutingUnlocked(world)){place=basePlace="garden";action=baseAction="wander";task="夏夜花园散步，等候萤火"}
  // Returning from actual valley sketching is part of the same optional
  // outing; the 14–16 leisure block becomes return-to-studio, never forced work.
@@ -945,4 +946,37 @@ function residentCoastHistory(n){
   seen.add(Math.floor(r.at/1440));out.push({place:r.place,at:r.at,eventId:r.eventId,weather:climateAt(r.at).weather});
  }
  return out.sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,4);
+}
+
+
+// Xizhou's four-season ginkgo notebook: ordinary park leisure, never a
+// forced trip, a player record, or a forecast counted as an experience.
+const PARK_SEASONS=Object.freeze({
+ spring:{title:"春芽",icon:"🌱",note:"银杏新叶泛着浅绿，春风穿过树梢。"},
+ summer:{title:"绿荫",icon:"🌿",note:"浓密的银杏树冠在小径投下绿荫。"},
+ autumn:{title:"金叶",icon:"🍂",note:"金黄的银杏叶装点小径。"},
+ winter:{title:"冬枝",icon:"❄",note:"银杏枝条静静伸向冬日天空。"}
+});
+function parkSeasonOpen(w){return Number.isSafeInteger(w?.parkSeasonOpenedAt)&&w.parkSeasonOpenedAt>=0&&w.parkSeasonOpenedAt<=w.minute}
+function parkSeasonCondition(minute){
+ if(!Number.isSafeInteger(minute)||minute<0)return false;
+ const c=climateAt(minute),m=minute%1440;
+ return m>=720&&m<900&&["clear","cloud"].includes(c.weather);
+}
+function parkSeasonGoal(season){return PARK_SEASONS[season]?"银杏公园四季手记 · "+PARK_SEASONS[season].title:""}
+function parkSeasonText(n,season,weather){return n.name+" 在银杏公园实际休闲半小时，记录四季手记「"+PARK_SEASONS[season].title+"」（"+WEATHER[weather].name+"）。"+PARK_SEASONS[season].note}
+function parkSeasonHistory(w,n=w?.npcs?.find(n=>n.id==="xi")){
+ if(n?.id!=="xi"||!parkSeasonOpen(w))return [];
+ const out=[],seen=new Set();
+ for(const m of n.memory||[]){
+  if(m.type!=="parkSeason"||m.placeId!=="park"||m.minutes!==30||!Number.isSafeInteger(m.eventId)||m.eventId<1||m.eventId>=1000000000||m.eventId>w.seq||!Number.isSafeInteger(m.at)||m.at>w.minute||m.at-30<w.parkSeasonOpenedAt||!parkSeasonCondition(m.at-30)||!parkSeasonCondition(m.at))continue;
+  const c=climateAt(m.at);if(m.season!==c.season||m.weather!==c.weather||seen.has(c.season)||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at||m.sourceSnapshot?.text!==parkSeasonText(n,c.season,c.weather))continue;
+  const e=w.events?.find(e=>e.id===m.eventId);if(e&&(e.eventType!=="residentParkSeason"||e.npcId!=="xi"||e.placeId!=="park"||e.at!==m.at||e.minutes!==30||e.season!==c.season||e.weather!==c.weather||e.text!==m.sourceSnapshot.text))continue;
+  seen.add(c.season);out.push({season:c.season,weather:c.weather,at:m.at,eventId:m.eventId});
+ }
+ return out.sort((a,b)=>a.at-b.at);
+}
+function parkSeasonAt(w,n){
+ const p=MAP_CONFIG.places.park,c=climateAt(w.minute);
+ return !!(n?.id==="xi"&&parkSeasonOpen(w)&&parkSeasonCondition(w.minute)&&n.x===p.x&&n.y===p.y&&n.location==="park"&&!n.destination&&!n.recovery&&n.action==="socialize"&&n.goal===p.name+" · "+parkSeasonGoal(c.season)&&w.hobbyTrip?.id!==n.id&&!w.conversation?.participants.some(r=>r.id===n.id)&&!parkSeasonHistory(w,n).some(r=>r.season===c.season));
 }
