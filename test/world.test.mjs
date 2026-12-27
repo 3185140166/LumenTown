@@ -8328,3 +8328,31 @@ test("daily supply guide respects real AI commission, new day and private storag
  a.world.player.inventory.starberry=1;assert.equal(dailySupplyGuide(a.world,true).ready,true);assert.equal(dailySupplyGuide(b.world,true).ready,false);
  assert.notEqual(dailySupplyGuide(b.world,true).sources[0].kind,"chest");
 });
+
+test("daily crop source shows only still-valid watering estimates and real pre-midnight delivery",()=>{
+ const w=initialWorld(),src=()=>dailySupplyGuide(w)?.sources.find(s=>s.kind==="farm"),d=dailyView(w),act=operation=>dailyAction(w,{operation,day:d.day,id:d.id});
+ w.minute=1350;const before=JSON.stringify(w);assert.equal(src().canSupplyToday,false);assert.deepEqual(src().faster,{label:"到田边播种并立即浇水",minutes:60,canSupplyToday:true});assert.equal(JSON.stringify(w),before);
+ w.minute=1380;assert.equal(src().faster.canSupplyToday,false);w.minute=1350;
+ w.player.coins=0;assert.equal(src().faster,undefined);w.player.coins=30;
+ act("accept");movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant",item:"starberry"});
+ assert.deepEqual(src().faster,{label:"到田边立即浇水",minutes:60,canSupplyToday:true});
+ farmAction(w,{operation:"water",item:"starberry"});assert.equal(src().faster,undefined);assert.equal(src().canSupplyToday,true);
+ advanceLife(w,1000);advanceLife(w,8000);assert.equal(w.minute,1410);farmAction(w,{operation:"harvest"});movePlayer(w,w.npcs.find(n=>n.id==="mi"));act("deliver");
+ assert.equal(w.player.coins,33);assert.equal(w.player.inventory.starberry,1);assert.equal(dailyView(w).status,"complete");
+ const late=initialWorld();movePlayer(late,{x:34,y:18});farmAction(late,{operation:"plant",item:"starberry"});late.minute+=60;assert.equal(dailySupplyGuide(late).sources.find(s=>s.kind==="farm").faster,undefined);
+ const blocked=initialWorld();movePlayer(blocked,{x:34,y:18});farmAction(blocked,{operation:"plant",item:"sunroot"});assert.equal(dailySupplyGuide(blocked).sources.find(s=>s.kind==="farm").faster,undefined);
+});
+
+test("daily fish source estimates only held bait before casting and leaves midnight and delivery authoritative",()=>{
+ const w=initialWorld(),src=()=>dailySupplyGuide(w)?.sources.find(s=>s.kind==="fish");w.minute=1440+1380;
+ assert.equal(src().canSupplyToday,false);assert.equal(src().faster,undefined);
+ w.player.inventory.starberry=1;const snapshot=JSON.stringify(w);
+ assert.deepEqual(src().faster,{label:"到钓点使用星莓 ×1 作饵",minutes:30,canSupplyToday:true});assert.equal(JSON.stringify(w),snapshot);
+ w.minute+=30;assert.equal(src().faster.canSupplyToday,false);w.minute-=30;
+ movePlayer(w,{x:12,y:17});fishAction(w,{operation:"cast",spot:"pond",item:"silverfish"});assert.equal(src().faster,undefined);fishAction(w,{operation:"cancel"});
+ const d=dailyView(w),act=operation=>dailyAction(w,{operation,day:d.day,id:d.id});act("accept");
+ movePlayer(w,{x:17,y:25});fishAction(w,{operation:"cast",spot:"harbor",item:"moonbass",bait:"starberry"});assert.equal(src().faster,undefined);assert.equal(src().canSupplyToday,true);assert.equal(w.player.inventory.starberry,undefined);
+ advanceLife(w,1000);assert.equal(w.minute,1440+1410);fishAction(w,{operation:"reel",spot:"harbor"});movePlayer(w,w.npcs.find(n=>n.id==="lan"));act("deliver");
+ assert.equal(w.player.coins,39);assert.equal(w.player.inventory.moonbass,undefined);assert.equal(dailyView(w).status,"complete");
+ const short=initialWorld();short.aiDailyRequests=[{day:0,id:"workshop-fish",eventId:9}];short.player.inventory.starberry=1;assert.equal(dailySupplyGuide(short).sources.find(s=>s.kind==="fish").faster,undefined);
+});

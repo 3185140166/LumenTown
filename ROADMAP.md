@@ -574,3 +574,5 @@
 - **v0.259.0 地标艺术亲历覆盖**：参考 [Generative Agents 事件与聊天分离的记忆结构](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 和 [AI Town 共享世界与记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，将原有实际写生和现场观画凭证加入已有地标休闲足迹，角色明确、限量、只读。下一轮优先新互动或居民生活。
 
 - **v0.260.0 委托物品来源与返回路线**：参考 [Lookup Anything 动态物品信息](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Rejects Quest Mod 物品交付任务](https://github.com/fauxdetox/Rejects-Quest-Mod)，原创复用当前角色物品来源指南、午夜风险提示及明确往返入口，旧委托因日期和角色状态失效。下一轮优先不同NPC生活或探索。
+
+- **v0.261.0 委托午夜前的可选加速**：参考 [Minetest Game 农事生长与水分](https://github.com/luanti-org/minetest_game/wiki/Farming)，原创复用真实作物浇水资格与已有鱼饵规则，保留普通时长、条件估计及严格午夜限制。下一轮优先不同的居民自主生活或地图互动。

@@ -1593,7 +1593,25 @@ function dailySupplyGuide(w,publicWorld=false){
   const missing=recipeStatus(w.player.inventory,recipe).missing;
   sources.push({kind:"recipe",target:d.item,label:recipe.name+"配方",status:missing.length?"还缺 "+missing.map(([id,n])=>ITEMS[id].name+" ×"+Math.max(0,n-collectionCount(w.player.inventory?.[id]))).join("、")+" · 查看原料指南":"原料已齐 · 到"+recipe.station+"明确制作",travel:false,canSupplyToday:!missing.length});
  }
- return {day:d.day,id:d.id,status:d.status,item:d.item,ready,remaining:d.remaining,sources:sources.map(s=>({...s,canSupplyToday:s.kind==="basket"?!!s.travel:!!s.canSupplyToday}))};
+ return {day:d.day,id:d.id,status:d.status,item:d.item,ready,remaining:d.remaining,sources:sources.map(s=>{
+  const faster=dailySupplyAcceleration(w,d,s);
+  return {...s,canSupplyToday:s.kind==="basket"?!!s.travel:!!s.canSupplyToday,...(faster?{faster}:{})};
+ })};
+}
+// Conditional estimates only: the ordinary path remains visible. Derive the
+// shorter wait from actual watering eligibility or an unused, held bait.
+function dailySupplyAcceleration(w,d,source){
+ let minutes,label;
+ if(source.kind==="farm"&&source.travel&&farmPlotUnlocked(w,source.target)&&cropUnlocked(w,d.item)){
+  const c=cropView(w,source.target),spec=CROPS[d.item];
+  if(c.kind===d.item&&c.canWater){minutes=c.remaining-30;label="到田边立即浇水";}
+  else if(c.stage==="empty"&&spec.growMinutes>30&&Number.isSafeInteger(w.player.coins)&&w.player.coins>=spec.seedCost){minutes=spec.growMinutes-30;label="到田边播种并立即浇水";}
+ }else if(source.kind==="fish"&&fishingView(w).stage==="idle"&&fishAvailableAt(d.item,w.minute,source.target)){
+  const offer=fishOfferView(w,source.target).find(r=>r.id===d.item);
+  if(offer?.baitHeld>0&&offer.baitMinutes!==null){minutes=offer.baitMinutes;label="到钓点使用星莓 ×1 作饵";}
+ }
+ if(!Number.isSafeInteger(minutes)||minutes<=0)return null;
+ return {label,minutes,canSupplyToday:minutes<d.remaining};
 }
 
 // A permanent, one-time personal story chapter, not a rotating daily request.
