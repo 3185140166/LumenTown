@@ -1961,6 +1961,44 @@ function dailyView(w){
 // Read-only preparation advice for today's real commission. A source may
 // supply a required item, but delivery still requires acceptance and actual
 // proximity to the moving resident before midnight.
+// A compact read-only list of genuinely available options, not a new quest
+// system. The browser can supply its existing single-BFS route resolver.
+function todayOpportunityView(w,routeTo=null){
+ if(!w?.player||!mapPassable(w.player.x,w.player.y)||!Number.isSafeInteger(w.minute)||w.minute<0)return {rows:[],count:0,near:0};
+ const p=w.player,all=[],field=typeof routeTo==="function"?routeTo:t=>mapLegalRadiusRoute(p,t,t.radius);
+ const point=(id,label)=>{const pos=MAP_CONFIG.places[id];return pos?{x:pos.x,y:pos.y,radius:3,label:label||pos.name}:null};
+ const resident=id=>{const n=w.npcs?.find(n=>n.id===id);return n&&mapPassable(n.x,n.y)?{x:n.x,y:n.y,radius:3,label:n.name+" · 当前坐标",moving:!!n.destination}:null};
+ const add=(id,title,icon,detail,entry,target,priority,timing)=>{
+  if(target!==null&&!mapPassable(target?.x,target?.y))return;
+  const path=target===null?[]:field(target);if(!Array.isArray(path))return;
+  all.push({id,title,icon,detail,entry,target,path,steps:path.length,near:path.length===0,priority,timing});
+ };
+ const cap=(id,qty=1)=>Object.hasOwn(ITEMS,id)&&collectionCount(p.inventory?.[id])+qty<=ITEMS[id].max;
+ const fish=fishingView(w);if(fish.stage==="ready"&&cap(fish.item)){
+  const s=FISHING[fish.spot];add("fish-ready","收竿 · "+ITEMS[fish.item].name,"🎣","鱼已咬钩；回到原钓点后明确收竿。","fish",{x:s.x,y:s.y,radius:3,label:s.name},0,"待收取");
+ }
+ for(const [id,plot] of Object.entries(FARM_PLOTS)){
+  const v=cropView(w,id);if(v.stage==="ready"&&cap(v.kind,CROPS[v.kind].yield))add("farm-"+id,"收获"+ITEMS[v.kind].name,"🌱",plot.name+"已成熟 · 可收获 "+CROPS[v.kind].yield+" 份。","farm",{x:plot.x,y:plot.y,radius:3,label:plot.name},0,"待收取");
+ }
+ const seeds=farmSeedDrying(w);if(seeds?.ready&&farmSeedStock(w)[seeds.item]<FARM_SEED_CAP&&cropUnlocked(w,seeds.item))add("seed-ready","收取晾干种子","🌾","已晾干的"+ITEMS[seeds.item].name+"种子包可收取。","farm",point("orchard"),0,"待收取");
+ const chart=starChartView(w);if(chart.available&&!chart.record)add("star-observe","观测「"+chart.spec.title+"」星图","✦","当前晴朗夜晚；实际辨认后收录。","stars",point("observatory"),1,"当前自然时机");
+ for(const v of natureView(w).entries)if(v.available&&!v.record)add("nature-"+v.id,"记录「"+v.title+"」",v.icon,v.hint+"；此刻符合条件。","nature",point(v.place),1,"当前自然时机");
+ for(const [id,node] of Object.entries(GATHER_NODES))if(node.seasonal&&gatherAvailability(id,w.minute).available&&!gatherRecord(p,id,w.minute)&&cap(node.item))add("gather-"+id,"采集"+ITEMS[node.item].name,ITEMS[node.item].icon,"当前天气或潮相开放，今天尚未采集且背包有空间。","gather",{x:node.x,y:node.y,radius:3,label:"采集点 ("+node.x+","+node.y+")"},1,"当前采集时机");
+ const fair=fairView(w).current;if(fair?.open&&!fair.record&&collectionCount(p.inventory?.[fair.item])>0)add("fair","参加"+fair.name,fair.icon,"当前节日开放，已持有"+ITEMS[fair.item].name+" ×1。","fair",point(fair.place),1,"当前节日");
+ const daily=dailyView(w);
+ if(daily?.status==="available")add("daily-accept","接取「"+daily.name+"」","📋","今日委托可从任务栏接取；需要 "+ITEMS[daily.item].name+" ×1。","daily",null,2,"每日任务");
+ if(daily?.status==="accepted"&&collectionCount(p.inventory?.[daily.item])>0){const t=resident(daily.npc);if(t)add("daily-deliver","交付「"+daily.name+"」","📦","背包已有"+ITEMS[daily.item].name+" ×1；按收件人当前位置会合。","daily",t,0,"每日任务");}
+ const q=w.quest,main=q?.status==="available"?q.from:q?.status==="accepted"?q.to:null,t=main&&resident(main);
+ if(t)add("main-book",q.status==="available"?"接取送书主线":"交付星光故事集","📖","主线尚未完成；走近实际居民后操作。","quests",t,2,"主线");
+ if(p.publicId&&w.starAtlas?.charts){const owned=starChartHistory(w);for(const r of w.starAtlas.charts){const s=STAR_CHARTS.find(x=>x.id===r.id);if(s&&owned.some(x=>x.id===r.id)&&!r.mine&&[0,1].includes(r.count))add("atlas-"+r.id,"共绘「"+s.title+"」","✨","已有本人独立星图；共享展板仍有空位。","starAtlas",point("observatory"),2,"联机协作");}}
+ const mail=mailView(w);if(mail.unread)add("mail-read","拆阅 "+mail.unread+" 封游戏来信","✉","来信已领取，可在任何位置阅读。","mail",null,0,"待阅读");
+ if(mail.ready)add("mail-collect","领取 "+mail.ready+" 封游戏来信","📮","已解锁而尚未领取；在星光邮局办理。","mail",point("postoffice"),3,"待领取");
+ const sort=postSortView(w);if(!sort.done&&!sort.damaged)add("post-sort",sort.record?"继续邮局分拣":"开始邮局分拣","📮","今日 "+sort.progress+"/4 封；无需材料，全部完成可获4或6星币。","postSort",point("postoffice"),3,"每日小游戏");
+ // Most urgent nearby choices first, then the closest accessible goals.
+ const band=r=>r.steps===0?0:r.steps<=12?1:2;
+ const rows=all.sort((a,b)=>band(a)-band(b)||a.priority-b.priority||a.steps-b.steps||a.id.localeCompare(b.id));
+ return {rows,count:rows.length,near:rows.filter(r=>r.near).length};
+}
 function dailySupplyGuide(w,publicWorld=false){
  const d=dailyView(w);if(!d||d.status==="complete")return null;
  const ready=collectionCount(w.player.inventory?.[d.item])>=1;

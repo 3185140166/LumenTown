@@ -409,6 +409,7 @@ $("gameplayFinder").addEventListener("keydown",e=>{
  if(e.key==="Escape"){e.preventDefault();$("gameplayFinder").open=false;$("gameplayFinder").querySelector("summary").focus()}
  else if(e.key==="Enter"&&e.target===$("gameplayQuery")&&e.target.value.trim()){e.preventDefault();const first=gameplaySearch(e.target.value,worldMode).find(r=>r.available);if(first)openGameplayEntry(first.id)}
 });
+if($("todayOpportunityOpen"))$("todayOpportunityOpen").onclick=()=>{if(W)openGameplayEntry("todayOpportunity")};
 function renderUI(){if(!W)return;updateGameplayFinder();updateResidentLampLiveHUD();updateDestinationFinder();updateResidentLocator();if(mapView==="resident"&&observedConversation&&!conversationObservation(W,renderPos,observedConversation,T))setView("follow");else if(mapView==="resident"&&!W.npcs.some(n=>n.id===observedNPC))setView("overview");updateObserverHUD();updateNavigation();updatePresenceLabel();updateVisitorHUD();updateEmoteControls();updateExplorationHUD();updateStarterHUD();updateNearbyHUD();updateMealNeedsHUD();updateEventLocationHUD();updateFishingHUD();updateFarmHUD();$("clock").textContent=dt(W.minute);$("coin").textContent=W.player.coins;$("playerPos").textContent="位置 ("+W.player.x+", "+W.player.y+")";renderClimate();$("modelTag").className="tag "+(model.configured||!model.canUseAI?"ok":"bad");$("modelTag").textContent=model.canUseAI?(model.configured?"● 真实模型可用":"○ 模型未配置"):"● 免费生活模式";$("usage").textContent=model.canUseAI?"个人 "+model.used+"/"+model.cap+" ｜ 全站 "+model.globalUsed+"/"+model.globalCap:"免费 · 0 API 费用";$("residentCount").textContent=W.npcs.length+" 位居民";$("modelNote").textContent=model.quotaReached?"今日模型额度已达上限，免费模拟仍可继续。":!model.canUseAI?"当前为免费生活模式。可探索、聊天和完成任务，不产生模型请求。":mode==="ai"?"模型："+model.model+" · 行动引擎每 7 秒继续走动；AI 自动规划约每 2 分钟最多一次（全镇一批、公共世界共享节拍）；可自主安排居民会面，发言另计。每日上限 "+model.cap+" 次。":"免费生活模拟每 7 秒推进一次，NPC 会按日程或仍有效的共享 AI 意图走动和交流；不会产生新模型请求。切换真实大模型后需主动点击推进或开启 AI 自动生活。";const src=W.lastDecision?.source;$("source").textContent=(src==="ai"?"AI 决策 · "+(W.lastDecision.model||model.model):src==="rule"?"规则模拟":"等待决策")+(W.lastDecision?.protectedWorkCount?" · 职业保护 "+W.lastDecision.protectedWorkCount+" 位":"")+(W.lastDecision?.protectedConversation?" · 会话优先":"");const conversationMarkup=conversationHTML(W),conversationNode=$("conversationStatus");if(conversationNode.renderedHTML!==conversationMarkup){conversationNode.renderedHTML=conversationMarkup;conversationNode.innerHTML=conversationMarkup;const observe=conversationNode.querySelector("[data-conversation-observe]");if(observe)observe.onclick=()=>observeLiveConversation(observe.dataset.conversationObserve);}renderLifeFeed();renderPanel()}
 function dialogueHTML(lines){return lines.map(l=>'<div class="social-line"><b>'+esc(l.name)+'：</b>'+esc(l.text)+(l.source?'<span class="line-origin">'+(l.source==="ai"?"AI":"规则")+'</span>':'')+'</div>').join("")}
 function evidenceHTML(ids){return Array.isArray(ids)&&ids.length?'<div class="evidence">记忆依据：真实事件 '+ids.map(id=>"#"+esc(id)).join("、")+'</div>':""}
@@ -1570,6 +1571,30 @@ async function goHouse(place){
  const path=mapLegalRadiusRoute(W.player,sites[place],3);if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}
  const d=path.at(-1);setView("follow");await act("move",{x:d.x,y:d.y});
 }
+let opportunityCacheWorld=null,opportunityCache=null;
+const opportunityExpanded=new Set();
+function currentOpportunityView(w,fresh=false){
+ if(fresh||opportunityCacheWorld!==w){const field=destinationDistanceField(w.player);opportunityCache=todayOpportunityView(w,t=>destinationFieldPath(field,t));opportunityCacheWorld=w}
+ return opportunityCache;
+}
+function todayOpportunityHTML(w){
+ const v=currentOpportunityView(w),expanded=opportunityExpanded.has(worldMode),rows=v.rows.slice(0,expanded?v.count:8),locked=busy||playerTraveling()||heldKeys.size>0;
+ const markup=rows.map(r=>'<article class="town-letter" aria-label="'+esc(r.title)+'"><div class="row"><b>'+esc(r.icon)+' '+esc(r.title)+'</b><span class="pill">'+esc(r.timing)+'</span></div><p>'+esc(r.detail)+'</p><small>'+(r.target?esc(r.target.label)+' · '+(r.near?"已在3个合法格内":(r.steps<=12?"短程 · ":"")+"沿合法道路 "+r.steps+" 格")+(r.target.moving?' · 居民仍在移动，抵达后需重新确认':''):"无须移动，可在玩法中直接操作")+'</small><div class="actions">'+(r.steps>0?'<button class="primary" data-opportunity-go="'+esc(r.id)+'" '+(locked?"disabled":"")+'>前往 · '+r.steps+' 格</button>':'')+'<button data-opportunity-open="'+esc(r.id)+'">打开玩法</button></div></article>').join("");
+ return '<section class="collection-overview" id="todayOpportunityPanel" aria-label="今日可玩清单"><div class="row"><h3>✨ 今日可玩清单</h3><span class="pill">'+v.count+' 项 · '+v.near+' 项在附近或无需移动</span></div><p>依据本人的真实存档、库存、天气、时钟与道路，只推荐当前符合条件的玩法。不会发奖、自动接任务或消耗API。</p><small>快照 '+esc(dt(w.minute))+' · 优先就地与短程（≤12格），再考虑待收取及限时活动；到达后仍按最新条件再次确认。</small>'+ (markup||'<p>当前这组玩法没有可执行的项目。可以自由探索、与居民对话或等待新的活动时段。</p>')+(v.count>8?'<button data-opportunity-expand aria-expanded="'+expanded+'">'+(expanded?"收起其他活动":"查看更多 "+(v.count-8)+" 项")+'</button>':"")+'</section>';
+}
+function openOpportunity(r){
+ if(!r)return false;
+ if(r.id.startsWith("farm-")&&Object.hasOwn(FARM_PLOTS,r.id.slice(5)))farmPlot=r.id.slice(5);
+ if(!openGameplayEntry(r.entry))return false;
+ const content=$("content");let target=null;
+ if(r.id.startsWith("nature-"))target=[...content.querySelectorAll("[data-nature-observe]")].find(b=>b.dataset.natureObserve===r.id.slice(7))?.closest("article");
+ else if(r.id.startsWith("gather-"))target=$("gatherNode-"+r.id.slice(7));
+ else if(r.id.startsWith("atlas-"))target=[...content.querySelectorAll("[data-star-atlas-id]")].find(b=>b.dataset.starAtlasId===r.id.slice(6))?.closest("article");
+ else if(r.id==="fish-ready"){const f=fishingView(W);if(f.spot)target=$("fishSpot-"+f.spot)}
+ else if(r.id==="seed-ready")target=content.querySelector('[aria-label="果园留种台"]');
+ if(target){target.setAttribute("tabindex","-1");target.focus({preventScroll:true});target.scrollIntoView({block:"start",behavior:"instant"})}
+ return true;
+}
 function dailyQuestHTML(){
  const d=dailyView(W);if(!d)return "";
  const npc=W.npcs.find(n=>n.id===d.npc),item=ITEMS[d.item],nearNPC=npc&&isNear(npc)&&!playerTraveling(),status={available:"待接取",accepted:"进行中",complete:"今日已完成"}[d.status];
@@ -2162,7 +2187,7 @@ html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(
 }else if(tab==="coop"){
 html=postRelayHTML()+recipeSourceReturnHTML()+towerSignalHTML()+readerShelfHTML(W)+starAtlasHTML(W)+lightPuzzleHTML()+travelerBoardHTML()+scenicPairHTML()+benchPairHTML()+butterflyPairHTML()+communitySoupHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
 }else if(tab==="quests"){
-let q=W.quest;html='<div class="quest"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+starRiddleHTML()+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+forestStoryQuestHTML()+soupStoryQuestHTML()+fishTourQuestLink(W)+fruitQuestHTML()+dailyQuestHTML();
+let q=W.quest;html=todayOpportunityHTML(W)+'<div class="quest" id="mainQuestPanel"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+starRiddleHTML()+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+forestStoryQuestHTML()+soupStoryQuestHTML()+fishTourQuestLink(W)+fruitQuestHTML()+dailyQuestHTML();
 }else if(tab==="schedule"){
 html=residentScheduleHTML(W);
 }else if(tab==="market"){
@@ -2433,6 +2458,9 @@ document.querySelectorAll("[data-parcel-send]").forEach(b=>b.onclick=async()=>{i
 document.querySelectorAll("[data-parcel-operation]").forEach(b=>b.onclick=()=>{if(!busy&&!playerTraveling()&&worldMode==="public")act("travelerParcel",{operation:b.dataset.parcelOperation,id:b.dataset.parcelId,...(b.dataset.parcelNote?{note:b.dataset.parcelNote}:{})})});
 
 document.querySelectorAll("[data-open-postal-bulletin]").forEach(b=>b.onclick=()=>{setTab("mail");document.getElementById("postalBulletin")?.scrollIntoView({block:"nearest"})});
+document.querySelectorAll("[data-opportunity-open]").forEach(b=>b.onclick=()=>{if(W){const r=currentOpportunityView(W,true).rows.find(r=>r.id===b.dataset.opportunityOpen);if(r)openOpportunity(r);else{show("这个活动的条件已经变化，请查看新清单。");renderPanel()}}});
+document.querySelectorAll("[data-opportunity-go]").forEach(b=>b.onclick=async()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const r=currentOpportunityView(W,true).rows.find(r=>r.id===b.dataset.opportunityGo),epoch=worldEpoch;if(!r){show("这个活动的条件已经变化，请重新选择。");renderPanel();return}if(!r.steps){openOpportunity(r);return}setView("follow");if(await act("move",r.path.at(-1))&&epoch===worldEpoch)openOpportunity(r)});
+document.querySelectorAll("[data-opportunity-expand]").forEach(b=>b.onclick=()=>{if(opportunityExpanded.has(worldMode))opportunityExpanded.delete(worldMode);else opportunityExpanded.add(worldMode);renderPanel()});
 document.querySelectorAll("[data-post-sort-history]").forEach(d=>{const key=d.dataset.postSortHistory;d.querySelector("summary").onclick=e=>{e.preventDefault();const open=!postSortHistoryOpen.has(key);if(open)postSortHistoryOpen.add(key);else postSortHistoryOpen.delete(key);d.open=open}});
 document.querySelectorAll("[data-post-sort-go]").forEach(b=>b.onclick=()=>goMailOffice());
 document.querySelectorAll("[data-post-sort-start]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling()&&!heldKeys.size){const v=postSortView(W);if(v.near&&!v.record&&!v.damaged)act("postSort",{operation:"start",day:v.day})}});
