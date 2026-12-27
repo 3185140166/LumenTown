@@ -9859,3 +9859,17 @@ test("release is private, exactly-once with concurrent release/reel and never en
  assert.equal(fishReleaseHistory(a.world).length,1);assert.equal(fishJournalHistory(a.world).length,0);assert.equal(a.world.player.inventory.silverfish||0,0);assert.equal(a.world.player.coins,30);
  assert.equal(fishReleaseHistory(b.world).length,0);assert.ok(!b.world.events.some(e=>e.eventType==="fishReleased"));assert.equal(fishReleaseHistory((await call("/api/state","owner")).j.world).length,0);assert.equal(a.model.globalUsed,0);
 });
+
+test("three public quick phrases share ephemeral presence, never text chat or private saves, and expire without spoofing",async()=>{
+ const {db,call}=cadenceFixture();const a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;
+ for(const emote of ["together","play","wait"]){
+  const r=await call("/api/public-chat","owner",{type:"emote",emote,text:"not sent",senderId:"remote-forged"});assert.equal(r.status,200);assert.equal(r.j.messages.length,0);assert.equal(r.j.emotes[0].emote,emote);assert.equal(r.j.emotes[0].senderId,"remote-"+a.world.player.publicId);assert.doesNotMatch(JSON.stringify(r.j),/not sent|remote-forged|@lumentown/);
+  const other=(await call("/api/presence","guest")).j;assert.equal(other.emotes.length,1);assert.deepEqual(other.emotes[0],r.j.emotes[0]);
+  assert.equal((await call("/api/public-chat","owner",{type:"message",message:"cooldown"})).status,429);
+  await db.prepare("UPDATE public_messages SET created_at_ms=? WHERE user_id=? AND kind='wave'").bind(Date.now()-6001,"owner").run();
+  assert.equal((await call("/api/presence","guest")).j.emotes.length,0);
+ }
+ const plain=await call("/api/public-chat","guest",{type:"message",message:"@lumentown:emote:play"});assert.equal(plain.status,200);assert.equal(plain.j.messages.length,1);assert.equal(plain.j.messages[0].kind,"message");assert.equal((await call("/api/presence","owner")).j.emotes.length,0);
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM public_messages WHERE kind='wave'").bind().first()).n,0);
+ const after=(await call("/api/state?world=public","guest")).j;assert.equal(after.playerRevision,b.playerRevision);assert.equal(after.world.player.coins,30);assert.equal(after.model.globalUsed,0);assert.ok(!(await call("/api/state","owner")).j.world.events.some(e=>e.eventType==="emote"));
+});

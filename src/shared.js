@@ -712,7 +712,7 @@ async function otherVisitors(db,uid,now=Date.now()){
  const r=await db.prepare("SELECT json_extract(state_json,'$.player.publicId') AS publicId,json_extract(state_json,'$.player.name') AS name,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y,json_extract(state_json,'$.player.style') AS style, json_extract(state_json,'$.player.restBench.id') AS benchId, json_extract(state_json,'$.player.restBench.startId') AS benchStartId, json_extract(state_json,'$.player.restBench.startedAt') AS benchStartedAt, json_extract(state_json,'$.player.fishing.spot') AS fishSpot, json_extract(state_json,'$.player.fishing.item') AS fishItem, json_extract(state_json,'$.player.fishing.startedAt') AS fishStartedAt, json_extract(state_json,'$.player.fishing.readyAt') AS fishReadyAt, json_extract(state_json,'$.player.fishing.bait') AS fishBait, json_extract((SELECT state_json FROM public_worlds WHERE id=1),'$.minute') AS worldMinute FROM public_players WHERE user_id<>? AND active_at_ms>=? ORDER BY active_at_ms DESC LIMIT 24").bind(uid,now-PRESENCE_TTL_MS).all();
  return (r.results||[]).flatMap(p=>{if(!p.publicId||!mapPassable(p.x,p.y))return [];const fishingSpot=publicFishingPose(p);return [{id:"remote-"+p.publicId,name:p.name,x:p.x,y:p.y,style:playerStyle(p),role:"其他玩家",...(publicBenchPose(p)?{seated:true}:{}),...(fishingSpot?{fishingSpot}:{})}]});
 }
-const EMOTE_MARKERS=Object.values(PUBLIC_EMOTES).map(e=>e.marker);
+const EMOTE_MARKERS=Object.values(PUBLIC_EMOTES).map(e=>e.marker),EMOTE_SQL_SLOTS=EMOTE_MARKERS.map(()=>"?").join(",");
 function serverEmote(row){
  const preset=Object.entries(PUBLIC_EMOTES).find(([,e])=>e.marker===row.text)?.[0]||"wave";
  return {id:row.id,senderId:"remote-"+row.public_id,emote:preset,at:row.created_at_ms};
@@ -785,7 +785,7 @@ async function presence(env,uid){
  return {visitors,online:Number(count?.n||0),at:now,emotes,coopSignals:coop.signals,lightPuzzleMap:coop.lightPuzzleMap,residentLampLive:coop.residentLampLive,worldMinute:coop.worldMinute};
 }
 async function publicMessages(db){
- const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? AND NOT(kind='wave' AND text IN (?,?,?)) ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000,...EMOTE_MARKERS).all();
+ const rows=await db.prepare("SELECT id,public_id,display_name,kind,text,created_at_ms FROM public_messages WHERE created_at_ms>=? AND NOT(kind='wave' AND text IN ("+EMOTE_SQL_SLOTS+")) ORDER BY created_at_ms DESC,id DESC LIMIT 60").bind(Date.now()-86400000,...EMOTE_MARKERS).all();
  return (rows.results||[]).reverse().map(r=>({id:r.id,senderId:"remote-"+r.public_id,name:r.display_name,kind:r.kind,text:r.text,at:r.created_at_ms}));
 }
 async function publicSocial(env,uid,body){
@@ -803,7 +803,7 @@ async function publicSocial(env,uid,body){
  // Atomic per-account cooldown; user IDs never returned by the public read API.
  const inserted=await db.prepare("INSERT INTO public_messages(id,user_id,public_id,display_name,kind,text,created_at_ms) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM public_messages WHERE user_id=? AND created_at_ms>?) RETURNING id").bind(crypto.randomUUID(),uid,me.publicId,me.name,kind,text,now,uid,now-3000).first();
  if(!inserted)throw Object.assign(Error("请间隔 3 秒再发送。"),{status:429});
- await db.prepare("DELETE FROM public_messages WHERE created_at_ms<? OR (kind='wave' AND text IN (?,?,?) AND created_at_ms<=?)").bind(now-86400000,...EMOTE_MARKERS,now-PUBLIC_EMOTE_TTL_MS).run();
+ await db.prepare("DELETE FROM public_messages WHERE created_at_ms<? OR (kind='wave' AND text IN ("+EMOTE_SQL_SLOTS+") AND created_at_ms<=?)").bind(now-86400000,...EMOTE_MARKERS,now-PUBLIC_EMOTE_TTL_MS).run();
  await touchPublicPlayer(db,uid,p);return {messages:await publicMessages(db),...(kind==="wave"?{emotes:[serverEmote({id:inserted.id,public_id:me.publicId,text,created_at_ms:now})],at:now}:{})};
 }
 async function publicResponse(env,uid,extra={}){

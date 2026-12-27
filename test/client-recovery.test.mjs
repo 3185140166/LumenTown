@@ -428,3 +428,11 @@ test("breeze colors and time vary, camera clips, reduced motion is static and st
  assert.doesNotMatch(piece('function drawBreeze(',"// Original seasonal pennants"),/fetch\(|\bact\(|advanceLife|sessionStorage/);
  assert.match(readFileSync("src/index.html","utf8"),/id="breezeMotionToggle"[^>]*aria-pressed="true"/);
 });
+
+test("fixed quick phrase bubbles render crisp selectable text only for another sender, with no automatic move",()=>{
+ const ctx=vm.createContext({});
+ const rel=readFileSync("src/relationships.js","utf8");vm.runInContext(rel.slice(rel.indexOf("const PUBLIC_EMOTES="),rel.indexOf("const PUBLIC_EMOTE_TTL_MS="))+"\nthis.presets=PUBLIC_EMOTES",ctx);
+ for(const id of ["together","play","wait"]){assert.equal(ctx.presets[id].phrase,true);assert.ok(ctx.presets[id].icon.length<=5);assert.match(readFileSync("src/index.html","utf8"),new RegExp('data-map-emote="'+id+'"'))}
+ const draw=piece("function drawActorEmote(", '$("publicEmoteBar").querySelectorAll');assert.match(draw,/interactive=!!preset\.phrase&&n\.id!=="player"/);assert.match(draw,/expiresAt>Date\.now\(\).*selectVisitorMeetup\(sender/);assert.doesNotMatch(draw,/act\(|goVisitorMeetup\(/);
+ assert.match(readFileSync("src/index.html","utf8"),/button\.actor-emote\.actor-phrase\{pointer-events:auto/);
+});

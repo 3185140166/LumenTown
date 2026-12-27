@@ -688,3 +688,5 @@
 - **v0.308**：参考 [Gone Fishing 的保留/放流选择](https://github.com/austindflatt/gone-fishing) 与 [Canvas Fishing 的抛竿、咬钩、鱼种图鉴分阶段设计](https://github.com/forinda/canvas-games/blob/main/tutorials/48-fishing/README.md)，原创五鱼放流私人手册，实际新合法抛竿与原钓点放流双凭证，不增加普通鱼类图鉴或资源。浏览器实走抛竿、等待、放流、跨档验证。
 
 - **v0.309**：参考 [TopDown Leaves 的轻量俯视落叶动画](https://github.com/FoxyOfJungle/TopDown_Leaves) 与 [Godot 2D 粒子视觉设计](https://docs.godotengine.org/en/stable/classes/class_gpuparticles2d.html)，原创像素微风层；底图草色安全区域、按季节天气昼夜显示、按视口裁切、低动态及独立开关，实际浏览器验证开关/持续移动。
+
+- **v0.310**：参考 [RPGAtlas 多人预设短句与表情模式](https://github.com/DriftwoodGaming/RPGAtlas/blob/main/wiki/Making-Your-Game-Multiplayer.md) 和 [openQ4 快捷聊天](https://github.com/DarkMatter-Productions/openQ4/blob/main/docs/user/multiplayer-chat.md)，原创三条友善快捷短句及可点真实发言者气泡，独立于公共聊天流。双模拟身份浏览器实际短句、路线、主动会合及隔离通过。

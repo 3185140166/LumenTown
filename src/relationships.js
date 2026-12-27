@@ -165,7 +165,10 @@ function companyNeedsBoard(w){
 const PUBLIC_EMOTES=Object.freeze({
  wave:Object.freeze({icon:"👋",label:"挥手",marker:"@lumentown:emote:wave"}),
  cheer:Object.freeze({icon:"🎉",label:"欢呼",marker:"@lumentown:emote:cheer"}),
- thanks:Object.freeze({icon:"💚",label:"感谢",marker:"@lumentown:emote:thanks"})
+ thanks:Object.freeze({icon:"💚",label:"感谢",marker:"@lumentown:emote:thanks"}),
+ together:Object.freeze({icon:"一起走吧",label:"一起走吧",phrase:true,marker:"@lumentown:emote:together"}),
+ play:Object.freeze({icon:"一起玩？",label:"一起玩？",phrase:true,marker:"@lumentown:emote:play"}),
+ wait:Object.freeze({icon:"稍等一下",label:"稍等一下",phrase:true,marker:"@lumentown:emote:wait"})
 });
 const PUBLIC_EMOTE_TTL_MS=6000;
 function mergePublicEmotes(prior,rows,serverAt,anchor,now=anchor){

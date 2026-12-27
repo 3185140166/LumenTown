@@ -83,11 +83,19 @@ function drawActorEmote(n,x,y){
  const effect=worldMode==="public"&&sender.startsWith("remote-")?emoteEffects.find(e=>e.senderId===sender&&e.expiresAt>Date.now()):null;
  let el=emoteBubbles.get(n.id);
  if(!effect){if(el){el.remove();emoteBubbles.delete(n.id)}return}
- if(!el){el=document.createElement("span");el.className="actor-emote";el.setAttribute("aria-hidden","true");el.dataset.actorEmote=n.id;$("mapLabels").parentElement.append(el);emoteBubbles.set(n.id,el)}
- const symbol=PUBLIC_EMOTES[effect.emote].icon;if(el.textContent!==symbol)el.textContent=symbol;
+ const preset=PUBLIC_EMOTES[effect.emote],interactive=!!preset.phrase&&n.id!=="player",tag=interactive?"BUTTON":"SPAN";
+ if(el&&el.tagName!==tag){el.remove();emoteBubbles.delete(n.id);el=null}
+ if(!el){el=document.createElement(tag.toLowerCase());el.className="actor-emote";el.dataset.actorEmote=n.id;
+  if(interactive){el.type="button";el.onclick=e=>{e.stopPropagation();if(W&&worldMode==="public"&&emoteEffects.some(r=>r.senderId===sender&&r.expiresAt>Date.now()&&PUBLIC_EMOTES[r.emote]?.phrase))selectVisitorMeetup(sender,{overview:false})};}
+  else el.setAttribute("aria-hidden","true");
+  $("mapLabels").parentElement.append(el);emoteBubbles.set(n.id,el)}
+ el.classList.toggle("actor-phrase",!!preset.phrase);
+ if(interactive){const label=n.name+"："+preset.label+" · 预览会合路线";if(el.getAttribute("aria-label")!==label)el.setAttribute("aria-label",label)}
+ if(el.textContent!==preset.icon)el.textContent=preset.icon;
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale-18;
  el.hidden=sx<10||sx>canvas.width-10||sy<12||sy>canvas.height-12;if(el.hidden)return;
- const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";
+ const half=preset.phrase?Math.min(canvas.width/2,((el.offsetWidth||90)+8)*canvas.width/(canvas.clientWidth||canvas.width)/2):0;
+ const left=(Math.max(half,Math.min(canvas.width-half,sx))/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";
  if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top;
 }
 $("publicEmoteBar").querySelectorAll("[data-map-emote]").forEach(b=>b.onclick=()=>{if(W&&worldMode==="public"&&!socialBusy&&Date.now()>=emoteCooldownUntil)social("emote",{emote:b.dataset.mapEmote})});
