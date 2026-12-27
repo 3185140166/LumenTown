@@ -648,6 +648,22 @@ function restBenchAction(w,data){
  p.restBenchNotes=[...v.history,{id:b.id,x:b.x,y:b.y,startId:v.active.startId,startedAt:v.active.startedAt,at:w.minute,eventId:e.id,weather:c.weather}];delete p.restBench;
  return p.restBenchNotes.length===3?"三处静坐风景已收齐！永久静坐手册。":"已记录「"+b.name+"」风景。";
 }
+function picnicAction(w,data){
+ const p=w.player,v=picnicView(w),b=v.benches.find(r=>r.id===data.bench),id=data.item;
+ if(data.operation!=="enjoy"||!b||!PICNIC_ITEMS.includes(id))throw Error("野餐地点或餐点无效。");
+ if(b.record)throw Error("这处野餐已收录，不会重复消耗餐点。");
+ if(!b.seated||v.active.startId!==data.startId)throw Error("请先实际坐在对应长椅，当前静坐必须保持不变。");
+ if(b.status==="weather")throw Error("仅可在同一游戏日晴天或多云的白天野餐。夜晚、雨雪或跨日请等待合适时段重新坐下。");
+ if(b.status==="wait")throw Error("请连续坐满30游戏分钟再享用。");
+ const item=v.held.find(r=>r.id===id);
+ if(!b.canEnjoy||!item)throw Error("背包里没有这份餐点。");
+ const seat=REST_BENCHES[b.id],c=climateAt(w.minute),after=item.count-1;
+ p.inventory={...p.inventory,[id]:after};if(!after)delete p.inventory[id];
+ const e=event(w,"explore","旅行者在"+seat.name+"享用"+ITEMS[id].name+" ×1，记录了户外野餐。");
+ Object.assign(e,{eventType:"benchPicnic",benchId:b.id,itemId:id,x:seat.x,y:seat.y,weather:c.weather,consumed:1,inventoryBefore:item.count,inventoryAfter:after,evidenceIds:[v.active.startId]});
+ p.picnicNotes=[...v.history,{benchId:b.id,itemId:id,x:seat.x,y:seat.y,startId:v.active.startId,eventId:e.id,startedAt:v.active.startedAt,at:e.at,weather:c.weather,relax:v.active.relax===true,before:item.count,after}];
+ return p.picnicNotes.length===3?"三处户外野餐手册已收齐！":"已享用"+ITEMS[id].name+"，收录"+seat.name+"野餐。";
+}
 // Player guesses a landmark, not a client-selected coordinate or reward.
 // Wrong guesses and wrong final answers leave all authoritative state intact.
 function starRiddleAction(w,data){

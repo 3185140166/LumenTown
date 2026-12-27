@@ -608,6 +608,34 @@ function restBenchView(w){
  return {history,active,count:history.length,total:3,complete:history.length===3,benches:Object.values(REST_BENCHES).map(b=>({...b,near:w?.player?.x===b.x&&w.player.y===b.y,record:history.find(r=>r.id===b.id)||null}))};
 }
 
+// Personal picnic album: explicit consumption only after a genuine seat
+// in daylight. No stat bonus, gifts, other-player state, or town event.
+const PICNIC_ITEMS=Object.freeze(["honeyBread","starberry","starberryTart","starberryTea","pineMintTea","riverSoup","mushroomSoup","herbFishStew","rainFishSoup","nightEelStew"]);
+function picnicCondition(minute){
+ if(!Number.isSafeInteger(minute)||minute<0)return false;
+ const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather);
+}
+function picnicHistory(w){
+ const rows=[],seen=new Set();
+ for(const r of Array.isArray(w.player?.picnicNotes)?w.player.picnicNotes:[]){
+  const b=r&&Object.hasOwn(REST_BENCHES,r.benchId)?REST_BENCHES[r.benchId]:null;
+  if(!b||seen.has(b.id)||!PICNIC_ITEMS.includes(r.itemId)||r.x!==b.x||r.y!==b.y||typeof r.relax!=="boolean"||!Number.isSafeInteger(r.startId)||r.startId<1||!Number.isSafeInteger(r.eventId)||r.eventId<=r.startId||!Number.isSafeInteger(r.startedAt)||!Number.isSafeInteger(r.at)||r.at-r.startedAt<REST_BENCH_MINUTES||r.at>w.minute||!picnicCondition(r.at)||!picnicCondition(r.startedAt)||Math.floor(r.startedAt/1440)!==Math.floor(r.at/1440)||r.weather!==climateAt(r.at).weather||!Number.isSafeInteger(r.before)||r.before<1||r.before>ITEMS[r.itemId].max||r.after!==r.before-1)continue;
+  const e=w.events?.find(e=>e.id===r.eventId),start=w.events?.find(e=>e.id===r.startId);
+  if(e&&(e.eventType!=="benchPicnic"||e.benchId!==b.id||e.itemId!==r.itemId||e.x!==b.x||e.y!==b.y||e.at!==r.at||e.weather!==r.weather||e.inventoryBefore!==r.before||e.inventoryAfter!==r.after||e.consumed!==1||e.evidenceIds?.[0]!==r.startId)||start&&(start.eventType!==(r.relax?"restBenchRelaxed":"restBenchStarted")||start.benchId!==b.id||start.at!==r.startedAt||start.x!==b.x||start.y!==b.y))continue;
+  seen.add(b.id);rows.push({benchId:b.id,itemId:r.itemId,x:b.x,y:b.y,startId:r.startId,eventId:r.eventId,startedAt:r.startedAt,at:r.at,weather:r.weather,relax:r.relax,before:r.before,after:r.after});
+ }
+ return rows.slice(0,3);
+}
+function picnicView(w){
+ const history=picnicHistory(w),active=restBenchCurrent(w),held=PICNIC_ITEMS.map(id=>({id,count:collectionCount(w.player?.inventory?.[id])})).filter(r=>r.count>0&&r.count<=ITEMS[r.id].max);
+ return {history,count:history.length,total:3,active,held,benches:Object.values(REST_BENCHES).map(b=>{
+  const record=history.find(r=>r.benchId===b.id),seated=active?.id===b.id,remaining=seated?Math.max(0,active.startedAt+REST_BENCH_MINUTES-w.minute):0;
+  const suitable=seated&&picnicCondition(w.minute)&&picnicCondition(active.startedAt)&&Math.floor(active.startedAt/1440)===Math.floor(w.minute/1440);
+  const status=record?"recorded":!seated?"seat":!suitable?"weather":remaining?"wait":!held.length?"empty":"ready";
+  return {id:b.id,record:record||null,seated,remaining,status,canEnjoy:status==="ready"};
+ })};
+}
+
 // Original one-time private riddle: solve each clue by actual visiting the
 // guessed landmark, then use the three discovered glyphs at the plaza.
 const STAR_RIDDLE=Object.freeze({title:"星轨寻谜",reward:12,answer:"泉星月",stops:Object.freeze([
