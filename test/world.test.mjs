@@ -9800,3 +9800,30 @@ test("flower stand sketch evidence is absent from independent private world and 
  const reply=await call("/api/action","owner",req(a,"chat",{npc:"hui",mode:"ai",message:"花台写生"}));assert.equal(reply.status,200);assert.match(reply.j.reply,/没有可核实/);assert.equal(reply.j.model.globalUsed,0);
  assert.equal(residentFlowerStandStudy((await call("/api/state","owner")).j.world),null);
 });
+
+test("resident shopping gives lower satiety priority over energy for new eligible trips",()=>{
+ const {w,mi,hui}=shoppingFixture(),bai=initialWorld().npcs.find(n=>n.id==="bai");w.npcs.push(bai);
+ for(const n of [bai,hui])Object.assign(n,{x:27,y:15,location:"market",action:"wander",residentMarket:{coins:4}});
+ Object.assign(bai,{energy:40,satiety:42});Object.assign(hui,{energy:75,satiety:8});
+ const order=()=>shoppingCandidates(w,rulesDecisions(w)).map(c=>c.id);
+ assert.deepEqual(order(),["hui","bai"]);
+ hui.satiety=70;assert.deepEqual(order(),["bai","hui"]);
+ bai.satiety=70;assert.deepEqual(order(),["bai","hui"]);
+ hui.satiety=8;hui.residentMarket.coins=0;assert.deepEqual(order(),["bai"]);
+ hui.residentMarket.coins=4;bai.satiety=42;
+ advanceLife(w,1000);
+ const e=w.events.find(e=>e.eventType==="shoppingIntent");assert.equal(e.npcId,"hui");assert.equal(e.satietyAtPlan,8);assert.equal(e.shoppingReason,"hunger");
+ assert.equal(residentMarketView(mi).bread,2);assert.equal(hui.lastMeal.eventId,w.events.find(e=>e.eventType==="npcTrade").id);assert.equal(w.player.coins,30);
+});
+test("actual bakery contention feeds the hungrier resident first, respects active trips and records real receipt",()=>{
+ const {w,mi,hui}=shoppingFixture(),bai=initialWorld().npcs.find(n=>n.id==="bai");w.npcs.push(bai);
+ mi.residentMarket.bread=1;
+ for(const n of [bai,hui])Object.assign(n,{x:28,y:15,location:"bakery",action:"socialize",residentMarket:{coins:4}});
+ Object.assign(bai,{energy:40,satiety:42});Object.assign(hui,{energy:75,satiety:8});
+ const active=structuredClone(w);active.shoppingTrip={id:"bai",origin:"rule",eventId:999};
+ residentMarketTick(active);assert.equal(active.events.find(e=>e.eventType==="npcTrade").buyerId,"bai");
+ residentMarketTick(w);
+ const e=w.events.find(e=>e.eventType==="npcTrade");assert.equal(e.buyerId,"hui");assert.equal(e.satietyBefore,8);assert.equal(e.satietyAfter,48);assert.equal(e.satietyGained,40);
+ assert.equal(hui.lastMeal.eventId,e.id);assert.equal(bai.lastMeal,undefined);assert.equal(residentMarketView(mi).bread,0);assert.equal(residentMarketView(mi).coins,13);assert.equal(residentMarketView(hui).coins,1);assert.equal(residentMarketView(bai).coins,4);
+ residentMarketTick(w);assert.equal(w.events.filter(e=>e.eventType==="npcTrade").length,1);
+});

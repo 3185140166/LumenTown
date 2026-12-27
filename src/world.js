@@ -2859,9 +2859,13 @@ function shoppingEligible(w,n,plan,traveling=false){
  if(!route||route.length>SHOPPING_MAX_ROUTE||(!traveling&&!route.length)||remainingBlock(w,n)<Math.ceil(route.length/NPC_STEP_TILES)+1)return null;
  return {id:n.id,steps:route.length,energy:n.energy};
 }
+function shoppingHungerPriority(a,b){
+ const hungryA=residentHungry(a),hungryB=residentHungry(b);
+ return Number(hungryB)-Number(hungryA)||(hungryA&&hungryB?residentSatiety(a)-residentSatiety(b):0);
+}
 function shoppingCandidates(w,plans){
  if(w.shoppingTrip)return [];
- return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>Number(residentHungry(w.npcs.find(n=>n.id===b.id)))-Number(residentHungry(w.npcs.find(n=>n.id===a.id)))||aspirationPriority(w,w.npcs.find(n=>n.id===b.id),"wellness")-aspirationPriority(w,w.npcs.find(n=>n.id===a.id),"wellness")||a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
+ return w.npcs.map(n=>shoppingEligible(w,n,plans.find(d=>d.id===n.id))).filter(Boolean).sort((a,b)=>shoppingHungerPriority(w.npcs.find(n=>n.id===a.id),w.npcs.find(n=>n.id===b.id))||aspirationPriority(w,w.npcs.find(n=>n.id===b.id),"wellness")-aspirationPriority(w,w.npcs.find(n=>n.id===a.id),"wellness")||a.energy-b.energy||a.steps-b.steps||a.id.localeCompare(b.id));
 }
 function shoppingPlans(w,plans,requestedId=null,allowRule=true){
  let trip=w.shoppingTrip;
@@ -3002,14 +3006,14 @@ function residentMarketTick(w){
  const shop=residentMarketView(seller);
  if(shop.bread<1)return;
  const buyer=shop.coins>NPC_WALLET_MAX-NPC_BREAD_PRICE?null:w.npcs.filter(n=>n!==seller&&atBakery(n)&&!n.recovery&&n.action!=="rest"&&n.energy>=25&&(n.energy<=80||residentHungry(n))&&residentMarketView(n).coins>=NPC_BREAD_PRICE&&residentMarketView(n).lastPurchaseDay!==day)
-  .sort((a,b)=>Number(b.id===w.shoppingTrip?.id)-Number(a.id===w.shoppingTrip?.id)||Number(residentHungry(b))-Number(residentHungry(a))||a.energy-b.energy||a.id.localeCompare(b.id))[0];
+  .sort((a,b)=>Number(b.id===w.shoppingTrip?.id)-Number(a.id===w.shoppingTrip?.id)||shoppingHungerPriority(a,b)||a.energy-b.energy||a.id.localeCompare(b.id))[0];
  if(!buyer){bakeryCommunityMeal(w,seller,shop,atBakery);return;}
  const purse=residentMarketView(buyer),before=buyer.energy,beforeSatiety=residentSatiety(buyer);
  buyer.energy=bound(buyer.energy+NPC_BREAD_ENERGY,0,100);
  buyer.satiety=bound(beforeSatiety+SATIETY_BREAD_MEAL,0,100);
  const e=event(w,"npcMarket",buyer.name+" 在面包房自助购买并食用蜜果面包 ×1，向蜜芽支付 "+NPC_BREAD_PRICE+" 星币，体力 +"+(buyer.energy-before)+"，饱腹 +"+(buyer.satiety-beforeSatiety)+"。");
  const trip=w.shoppingTrip?.id===buyer.id?w.shoppingTrip:null;
- Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before,satietyGained:buyer.satiety-beforeSatiety,...(trip?{shoppingOrigin:trip.origin,evidenceIds:[trip.eventId],evidenceSnapshots:w.events.filter(x=>x.id===trip.eventId&&x.eventType==="shoppingIntent").map(eventSnapshot)}:{})});
+ Object.assign(e,{eventType:"npcTrade",buyerId:buyer.id,sellerId:seller.id,placeId:"bakery",itemId:"honeyBread",price:NPC_BREAD_PRICE,energyGained:buyer.energy-before,satietyGained:buyer.satiety-beforeSatiety,satietyBefore:beforeSatiety,satietyAfter:buyer.satiety,...(trip?{shoppingOrigin:trip.origin,evidenceIds:[trip.eventId],evidenceSnapshots:w.events.filter(x=>x.id===trip.eventId&&x.eventType==="shoppingIntent").map(eventSnapshot)}:{})});
  buyer.lastMeal={source:"bread",at:w.minute,eventId:e.id,gained:buyer.satiety-beforeSatiety};
  if(trip){delete w.shoppingTrip;buyer.goal="采购完成 · 已食用蜜果面包";}
  buyer.residentMarket={...purse,coins:purse.coins-NPC_BREAD_PRICE,lastPurchaseDay:day,lastTradeEventId:e.id};
