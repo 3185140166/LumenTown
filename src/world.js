@@ -252,14 +252,14 @@ function economyAction(w,data){
  if(op==="craft"){
   if(typeof data.recipe!=="string"||!Object.hasOwn(RECIPES,data.recipe)||(data.quantity!==undefined&&data.quantity!==1))throw Error("配方或制作数量无效。");
   const recipe=RECIPES[data.recipe],item=ITEMS[recipe.output],station=data.station===undefined?recipe.place:data.station;
-  if(station!==recipe.place&&station!==HOUSE.location)throw Error("制作地点无效。");
+  if(station!==recipe.place&&(station!==HOUSE.location||recipe.home===false))throw Error("制作地点无效。");
   const home=station===HOUSE.location;
   if(home){
    if(!landmarkNear(p,HOUSE.location))throw Error("请沿可通行路径走到居民小屋3格内。");
    if(!houseView(w).stovePlaced)throw Error("请先在小屋摆放暖炉料理台。");
   }else{
    at(recipe.place);
-   if(["tea","cafe"].includes(recipe.place)&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到"+PLACES[recipe.place].name+"附近。");
+   if(["tea","cafe","atelier"].includes(recipe.place)&&!landmarkNear(p,recipe.place))throw Error("请沿可通行路径走到"+PLACES[recipe.place].name+"附近。");
   }
   const state=recipeStatus(bag,recipe);
   if(state.missing.length)throw Error("缺少制作原料："+state.missing.map(([id,count])=>ITEMS[id].name+" ×"+count).join("、"));
@@ -273,7 +273,7 @@ function economyAction(w,data){
  if(op==="gift"){
   if(typeof data.item!=="string"||!Object.hasOwn(ITEMS,data.item)||!ITEMS[data.item].gift||(data.quantity!==undefined&&data.quantity!==1))throw Error("赠送商品或数量无效。");
   const n=w.npcs.find(n=>n.id===data.npc),item=ITEMS[data.item];
-  if(!n||!near(w,n))throw Error("请先走到想赠送礼物的居民附近。");
+  if(!n||!near(w,n)||data.item==="moonBouquet"&&(mapRoute(p,n)?.length??Infinity)>3)throw Error("请先走到想赠送礼物的居民附近。");
   const count=bag[data.item]||0;if(count<1)throw Error("背包中没有"+item.name+"。");
   const next={...bag};if(count===1)delete next[data.item];else next[data.item]=count-1;
   const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);

@@ -24,7 +24,8 @@ const ITEMS=Object.freeze({
  tideShell:Object.freeze({name:"潮音贝",icon:"🐚",description:"南境月影芦苇滩退潮时留下的空贝壳，可珍藏或赠礼；汐舟和绘溪尤其喜爱。",max:20,gift:4,favoriteGift:7,favorites:Object.freeze(["xi","hui"])}),
  herbFishStew:Object.freeze({name:"月湾香草鱼煲",icon:"🍲",description:"用月湾鲈鱼与松泉薄荷熬成的原创鱼煲，分享给实际饥饿的居民最多恢复75饱腹。",max:20}),
  nightEelStew:Object.freeze({name:"星夜鳗暖煲",icon:"🍲",description:"将夜钓获得的星夜鳗与日光萝卜熬成原创暖煲，分享给实际饥饿的居民最多恢复85饱腹。",max:20}),
- rainFishSoup:Object.freeze({name:"雨湾鲜鱼汤",icon:"🍲",description:"雨纹鲤与雨露菇熬制的原创雨日鲜汤，分享给实际饥饿的居民最多恢复80饱腹。",max:20})
+ rainFishSoup:Object.freeze({name:"雨湾鲜鱼汤",icon:"🍲",description:"雨纹鲤与雨露菇熬制的原创雨日鲜汤，分享给实际饥饿的居民最多恢复80饱腹。",max:20}),
+ moonBouquet:Object.freeze({name:"月铃花束",icon:"💐",description:"将金色月光花与淡紫风铃花搭配成原创花束。绘溪、青禾、夜铃尤其喜欢。",max:20,gift:8,favoriteGift:12,favorites:Object.freeze(["hui","qing","ye"])})
 });
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
@@ -121,7 +122,8 @@ const RECIPES=Object.freeze({
  mushroomSoup:Object.freeze({name:"雨露菇汤",place:"cafe",station:"云朵咖啡馆",label:"雨日暖汤",verb:"熬制",story:"春秋雨天白天到银杏公园南侧采集雨露菇，再收获一根日光萝卜，在咖啡馆熬汤。仅消耗原料，给饥饿居民分享可恢复55饱腹。",inputs:Object.freeze({rainMushroom:1,sunroot:1}),output:"mushroomSoup",quantity:1}),
  herbFishStew:Object.freeze({name:"月湾香草鱼煲",place:"cafe",station:"云朵咖啡馆",label:"东境水岸料理",verb:"熬制",story:"在月湾码头钓一条鲈鱼，再到松语泉采集一份松泉薄荷。携带原料到咖啡馆或已布置暖炉的小屋熬煲；收集后的原料不受天气和季节限制。实际分享给饥饿居民最多恢复75饱腹。",inputs:Object.freeze({moonbass:1,pineMint:1}),output:"herbFishStew",quantity:1}),
  nightEelStew:Object.freeze({name:"星夜鳗暖煲",place:"cafe",station:"云朵咖啡馆",label:"星夜水岸料理",verb:"熬制",story:"夜晚19:00–次日06:00前，在月湾码头选择星夜鳗，等90游戏分钟收竿；再收获一根日光萝卜，在咖啡馆或小屋暖炉熬煲。原料可储存，白天也能制作。实际分享给饥饿居民最多恢复85饱腹，亦可存入爱心餐架等待自主取用。",inputs:Object.freeze({stareel:1,sunroot:1}),output:"nightEelStew",quantity:1}),
- rainFishSoup:Object.freeze({name:"雨湾鲜鱼汤",place:"cafe",station:"云朵咖啡馆",label:"雨天寻味",verb:"熬制",story:"春秋雨天白天，在星海池塘钓雨纹鲤、到银杏公园南侧采雨露菇。也可分日收集，在咖啡馆或已布置暖炉的小屋熬制。实际分享给饥饿居民最多恢复80饱腹，或放入爱心餐架等待居民自主取食。",inputs:Object.freeze({raincarp:1,rainMushroom:1}),output:"rainFishSoup",quantity:1})
+ rainFishSoup:Object.freeze({name:"雨湾鲜鱼汤",place:"cafe",station:"云朵咖啡馆",label:"雨天寻味",verb:"熬制",story:"春秋雨天白天，在星海池塘钓雨纹鲤、到银杏公园南侧采雨露菇。也可分日收集，在咖啡馆或已布置暖炉的小屋熬制。实际分享给饥饿居民最多恢复80饱腹，或放入爱心餐架等待居民自主取食。",inputs:Object.freeze({raincarp:1,rainMushroom:1}),output:"rainFishSoup",quantity:1}),
+ moonBouquet:Object.freeze({name:"月铃花束",place:"atelier",station:"彩云画室",label:"双花手作",verb:"扎制",story:"收获一朵月光花和一朵风铃花，带到彩云画室使用免费的花艺台。风铃花须完成青禾的林间育种计划才能种植；已有花卉也可使用。无需星币，不能在暖炉料理台制作。绘溪、青禾、夜铃尤其喜爱。",inputs:Object.freeze({moonflower:1,windflower:1}),output:"moonBouquet",quantity:1,home:false})
 });
 // A rotating, personal market counter order. These fixed prices reward
 // processing (+2 over raw sale/purchase values), not imaginary NPC demand.
@@ -169,7 +171,8 @@ function itemAcquisitionGuide(w,requirements,publicWorld=false){
    const same=plots.filter(r=>r.view.kind===id).sort((a,b)=>a.view.remaining-b.view.remaining),plot=same[0]||plots.find(r=>r.view.stage==="empty")||plots[0];
    const c=plot.view,spec=CROPS[id],name=FARM_PLOTS[plot.key].name;
    const status=c.kind===id?(c.stage==="ready"?"已成熟 · 可收获 "+spec.yield+" 份":"正在生长 · 还需 "+c.remaining+" 游戏分钟"):(c.stage==="empty"?"空地 · 种子 "+spec.seedCost+" 星币 · "+spec.growMinutes+" 分钟成熟"+(p.coins<spec.seedCost?" · 星币不足":""):"田里已有 "+ITEMS[c.kind].name+" · 先收获后再播种");
-   sources.push({kind:"farm",target:plot.key,label:"晨露果园 · "+name,status,travel:c.kind===id||c.stage!=="empty"||p.coins>=spec.seedCost,canSupplyToday:spec.yield>=missing&&(c.kind===id?c.remaining<untilMidnight:c.stage==="empty"&&p.coins>=spec.seedCost&&spec.growMinutes<untilMidnight)});
+   const unlocked=cropUnlocked(w,id);
+   sources.push({kind:"farm",target:plot.key,label:"晨露果园 · "+name,status:unlocked?status:"尚未解锁 · 先完成青禾的林间育种计划",travel:unlocked&&(c.kind===id||c.stage!=="empty"||p.coins>=spec.seedCost),canSupplyToday:unlocked&&spec.yield>=missing&&(c.kind===id?c.remaining<untilMidnight:c.stage==="empty"&&p.coins>=spec.seedCost&&spec.growMinutes<untilMidnight)});
   }else if(Object.hasOwn(FISH_SPECIES,id)){
    const spec=FISH_SPECIES[id],active=line.stage!=="idle",same=line.item===id,spot=active?line.spot:spec.spot;
    const status=active?(same?(line.stage==="ready"?"已咬钩 · 返回原钓点收竿":"已有鱼线 · 还需 "+line.remaining+" 游戏分钟"):"已有"+ITEMS[line.item].name+"鱼线 · 先收竿或取消"):(fishAvailableAt(id,w.minute,spot)?"当前可抛竿 · 等待 "+spec.minutes+" 游戏分钟":spec.hint+" · 当前条件不满足");
@@ -471,7 +474,8 @@ const COLLECTION=Object.freeze([
  Object.freeze({id:"tideShell",group:"自然材料",hint:"南境月影芦苇滩退潮时拾取空贝壳，汐舟和绘溪尤其喜爱。",tab:"house",action:"打开采集"}),
  Object.freeze({id:"herbFishStew",group:"料理",hint:"将月湾鲈鱼与松泉薄荷带到咖啡馆熬制香草鱼煲。",tab:"bag",action:"打开制作"}),
  Object.freeze({id:"nightEelStew",group:"料理",hint:"夜钓星夜鳗与日光萝卜在咖啡馆或小屋暖炉熬制。",tab:"bag",action:"打开制作"}),
- Object.freeze({id:"rainFishSoup",group:"料理",hint:"雨纹鲤与雨露菇在咖啡馆或小屋暖炉熬制。",tab:"bag",action:"打开制作"})
+ Object.freeze({id:"rainFishSoup",group:"料理",hint:"雨纹鲤与雨露菇在咖啡馆或小屋暖炉熬制。",tab:"bag",action:"打开制作"}),
+ Object.freeze({id:"moonBouquet",group:"手作礼物",hint:"带月光花与风铃花各一朵到彩云画室扎制。",tab:"bag",action:"打开制作"})
 ]);
 function collectionCount(v){return Number.isSafeInteger(v)&&v>0?v:0}
 function collectionHistory(p){
@@ -1513,7 +1517,7 @@ function courierView(w){
 function quickResidentActions(w,id){
  const n=w?.npcs?.find(n=>n.id===id),nearby=!!n&&nearbyResidentView(w).some(n=>n.id===id);
  if(!nearby)return {gifts:[],daily:null,courier:null};
- const gifts=Object.entries(ITEMS).filter(([id,item])=>item.gift&&Number.isSafeInteger(w.player.inventory?.[id])&&w.player.inventory[id]>0).map(([id,item])=>({
+ const gifts=Object.entries(ITEMS).filter(([id,item])=>item.gift&&Number.isSafeInteger(w.player.inventory?.[id])&&w.player.inventory[id]>0&&(id!=="moonBouquet"||(mapRoute(w.player,n)?.length??Infinity)<=3)).map(([id,item])=>({
   id,name:item.name,icon:item.icon,held:w.player.inventory[id],favorite:!!item.favorites?.includes(n.id),gain:Math.max(0,Math.min(giftPoints(n,id),100-(n.relationships?.player||0)))
  })).sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.gain-a.gain||a.id.localeCompare(b.id));
  const d=dailyView(w),daily=d?.npc===id&&d.status!=="complete"?{id:d.id,day:d.day,name:d.name,status:d.status,item:ITEMS[d.item].name,held:d.held,reward:d.reward}:null;

@@ -670,3 +670,6 @@
 
 
 - **v0.302**：参考 [AI Town 的明确交谈邀请与距离状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [近处交谈及冷却](https://github.com/a16z-infra/ai-town/blob/main/convex/constants.ts)，原创近期真实居民问候的单次私人挥手回应与可核验双向简短聊天，不强制改变日程、好感或需求；本地实际步行和交互、共享与个人隔离验证，API0。
+
+
+- **v0.303**：参考 [FLARE 的配方原料与背包堆叠约束](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创彩云画室的双花手作礼物，连接已有种植与育种、手作、居民礼物偏好及长期图鉴；服务端校验真实消耗、同场合法道路与并发，同一场景浏览器实际完成制作和赠礼，0 API。

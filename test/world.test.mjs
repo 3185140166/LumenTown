@@ -913,7 +913,7 @@ test("three crops keep legacy growth and provide distinct costs, yields, prices 
  advanceLife(w);act("harvest","sunroot",{yield:99});assert.equal(w.player.inventory.sunroot,2);
  act("plant","moonflower");assert.equal(w.player.coins,19);assert.equal(cropView(w).remaining,180);for(let i=0;i<6;i++)advanceLife(w);assert.equal(cropView(w).stage,"ready");
  w.player.inventory.moonflower=19;const saved=JSON.stringify(w.player);assert.throws(()=>act("harvest","moonflower"),/容量/);assert.equal(JSON.stringify(w.player),saved);delete w.player.inventory.moonflower;
- act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,24);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
+ act("harvest","moonflower");assert.equal(w.player.inventory.moonflower,2);assert.equal(collectionView(w).total,25);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
  movePlayer(w,{x:29,y:8});act("sell","sunroot",{price:999});act("sell","sunroot");act("sell","moonflower");assert.equal(w.player.coins,35);
  const ye=w.npcs.find(n=>n.id==="ye");movePlayer(w,ye);economyAction(w,{operation:"gift",npc:"ye",item:"moonflower"});assert.equal(ye.relationships.player,9);assert.ok(ye.memory.some(m=>m.text.includes("月光花")));assert.equal(w.player.inventory.moonflower,undefined);
  assert.equal(collectionView(w).entries.find(e=>e.id==="moonflower").count,2);assert.ok(collectionView(w).badges.find(b=>b.id==="gardener").earned);
@@ -9659,4 +9659,37 @@ test("public greeting answer is player-private and world revision guarded, dupli
  assert.equal(travelerGreetingAnswerView((await call("/api/state","owner")).j.world,r.npcId),null);
  const shared=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.deepEqual(shared,w);
  assert.equal(a.model.globalUsed,0);
+});
+
+test("moon bouquet is a real two-flower atelier craft and favorite gift, without home-cooking or remote consumption",()=>{
+ const w=initialWorld(),craft=(data={})=>economyAction(w,{operation:"craft",recipe:"moonBouquet",...data}),gift=npc=>economyAction(w,{operation:"gift",npc,item:"moonBouquet"});
+ const locked=recipeIngredientGuide(w,"moonBouquet").find(r=>r.id==="windflower").sources.find(s=>s.kind==="farm");
+ assert.match(locked.status,/尚未解锁/);assert.equal(locked.canSupplyToday,false);assert.equal(locked.travel,false);
+ w.player.inventory={moonflower:2,windflower:2};
+ assert.throws(craft,/画室/);assert.equal(w.player.inventory.moonflower,2);
+ movePlayer(w,{x:44,y:8});assert.throws(()=>craft({station:"cottage"}),/地点无效/);assert.throws(()=>craft({quantity:2}),/数量/);
+ craft();assert.deepEqual(w.player.inventory,{moonflower:1,windflower:1,moonBouquet:1});assert.equal(w.player.coins,30);
+ const recipe=w.events.at(-1);assert.equal(recipe.eventType,"recipeCrafted");assert.equal(recipe.itemId,"moonBouquet");assert.equal(recipe.placeId,"atelier");
+ assert.equal(collectionView(w).entries.find(e=>e.id==="moonBouquet").count,1);
+ const hui=w.npcs.find(n=>n.id==="hui"),bai=w.npcs.find(n=>n.id==="bai");
+ assert.throws(()=>gift("bai"),/附近/);
+ movePlayer(w,hui);const before=hui.relationships.player;gift("hui");assert.equal(hui.relationships.player,before+12);
+ const e=w.events.at(-1);assert.equal(e.itemId,"moonBouquet");assert.equal(e.affinityGained,12);assert.ok(hui.memory.some(m=>m.eventId===e.id));
+ assert.equal(w.player.inventory.moonBouquet,undefined);assert.equal(collectionView(w).entries.find(e=>e.id==="moonBouquet").count,1);
+ movePlayer(w,{x:44,y:8});craft();movePlayer(w,bai);gift("bai");assert.equal(bai.relationships.player,8);
+ assert.equal(collectionView(w).entries.find(e=>e.id==="moonBouquet").count,2);
+ movePlayer(w,{x:44,y:8});assert.throws(craft,/缺少制作原料/);w.player.inventory={moonflower:1,windflower:1,moonBouquet:20};assert.throws(craft,/背包上限/);assert.equal(w.player.inventory.moonflower,1);
+});
+test("public moon bouquet craft and gift are atomic personal transactions with world revision guard",async()=>{
+ const {db,call}=cadenceFixture(),state=async uid=>(await call("/api/state?world=public",uid)).j,body=(s,opts)=>({type:"economy",world:"public",revision:s.revision,playerRevision:s.playerRevision,...opts});
+ let a=await state("owner");await state("guest");
+ await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.x',44,'$.player.y',8,'$.player.inventory.moonflower',1,'$.player.inventory.windflower',1) WHERE user_id=?").bind("owner").run();
+ a=await state("owner");const req=body(a,{operation:"craft",recipe:"moonBouquet"});
+ let results=await Promise.all([call("/api/action","owner",req),call("/api/action","owner",req)]);assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);a=results.find(x=>x.status===200).j;
+ const hui=a.world.npcs.find(n=>n.id==="hui"),move={type:"move",world:"public",revision:a.revision,playerRevision:a.playerRevision,x:hui.x,y:hui.y};
+ a=(await call("/api/action","owner",move)).j;
+ const gift=body(a,{operation:"gift",item:"moonBouquet",npc:"hui"});assert.equal((await call("/api/action","owner",{...gift,revision:gift.revision-1})).status,409);
+ results=await Promise.all([call("/api/action","owner",gift),call("/api/action","owner",gift)]);assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);a=results.find(x=>x.status===200).j;
+ const b=await state("guest");assert.equal(a.world.player.inventory.moonBouquet,undefined);assert.equal(a.world.npcs.find(n=>n.id==="hui").relationships.player,12);assert.equal(b.world.npcs.find(n=>n.id==="hui").relationships.player,0);
+ assert.equal(collectionView(a.world).entries.find(e=>e.id==="moonBouquet").count,1);assert.equal(collectionView(b.world).entries.find(e=>e.id==="moonBouquet").count,0);assert.equal(a.model.globalUsed,0);
 });
