@@ -564,3 +564,5 @@
 - **v0.254.0 双旅人同坐纪念**：参考 [Colyseus 权威状态同步](https://docs.colyseus.io/state) 和 [Colyseus 预留座位过期语义](https://github.com/colyseus/docs/blob/master/pages/sdk.mdx)，原创双身份实际同椅坐姿、双方各自同意、原始坐姿有效期、双角色和世界版本校验、单日公共事件和私人参与记录。后续优先新的居民生活或地图探索。
 
 - **v0.255.0 同坐邀约实时地图提示**：参考 [Colyseus 增量权威同步](https://docs.colyseus.io/state) 与 [NPC Map Locations 实际地图标记](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md)，原创复用公共心跳的匿名同坐提醒、原始坐姿验证、自动失效及长椅标记快捷入口，不新增网络轮询、自动加入或私人字段。下一轮优先不同居民自主生活或地图探索。
+
+- **v0.256.0 同坐邀约完整加入引导**：参考 [Godot AStarGrid2D](https://docs.godotengine.org/en/4.4/classes/class_astargrid2d.html) 与 [Colyseus 权威状态](https://docs.colyseus.io/state)，复用合法网格路线与原坐姿服务端校验，提供跨椅起身前往、抵达明确坐下及独立同意的流程。下一轮优先居民自主生活或地图探索。

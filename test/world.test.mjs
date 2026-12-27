@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -8225,4 +8225,26 @@ test("bench invitation heartbeat hides original seat departure/reseat, cancellat
  a=await state("owner");assert.equal((await presence("guest"))[0].kind,"bench");
  b=await state("guest");b=await act("guest",b,"move",{x:15,y:17});b=await act("guest",b,"restBench",{operation:"start",bench:"pond"});b=await act("guest",b,"benchPair",{operation:"confirm",day:b.world.benchPair.day,token:b.world.benchPair.token});
  assert.equal(b.world.benchPair.joined,true);assert.deepEqual(await presence("owner"),[]);assert.deepEqual(await presence("guest"),[]);assert.equal(b.model.globalUsed,0);
+});
+
+test("bench invitation journey gives exact legal route from another occupied seat, then explicit sit and confirm guidance",()=>{
+ const w=initialWorld(),nav=navigationFixture();
+ movePlayer(w,{x:15,y:17});restBenchAction(w,{operation:"start",bench:"pond"});
+ advanceLife(w,1000);restBenchAction(w,{operation:"finish",bench:"pond",startId:restBenchCurrent(w).startId});
+ const notes=structuredClone(restBenchHistory(w));restBenchAction(w,{operation:"relax",bench:"pond"});
+ w.benchPair={bench:"spring",count:1,remainingMs:60000,waitingMine:false,complete:false};
+ const snap=JSON.stringify(w),route=nav.benchPairJourney(w);
+ assert.equal(route.kind,"route");assert.equal(route.standingUp,true);assert.equal(route.distance,44);assert.equal(JSON.stringify(w),snap);
+ assert.equal(movePlayer(w,{x:52,y:10}).length,route.distance);
+ assert.equal(restBenchCurrent(w),null);assert.deepEqual(restBenchHistory(w),notes);
+ const seat=nav.benchPairJourney(w);assert.equal(seat.kind,"seat");assert.equal(seat.operation,"start");
+ restBenchAction(w,{operation:"start",bench:"spring"});assert.equal(nav.benchPairJourney(w).kind,"seated");
+ advanceLife(w,8000);restBenchAction(w,{operation:"finish",bench:"spring",startId:restBenchCurrent(w).startId});
+ assert.equal(nav.benchPairJourney(w).operation,"relax");assert.equal(restBenchCurrent(w),null);
+});
+test("bench journey is absent for self, expired or completed invitation, and never offers remote sitting",()=>{
+ const w=initialWorld(),nav=navigationFixture(),pending={bench:"pond",count:1,remainingMs:60000,waitingMine:false,complete:false};
+ for(const override of [{waitingMine:true},{complete:true},{remainingMs:0},{count:0},{bench:"unknown"}]){w.benchPair={...pending,...override};assert.equal(nav.benchPairJourney(w),null)}
+ w.benchPair=pending;assert.equal(nav.benchPairJourney(w).kind,"route");assert.equal(nav.benchPairJourney(w).standingUp,false);
+ movePlayer(w,{x:15,y:17});assert.equal(nav.benchPairJourney(w).kind,"seat");
 });

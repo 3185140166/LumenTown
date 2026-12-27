@@ -1,3 +1,13 @@
+// Read-only guidance for joining another traveller's existing bench invitation.
+// A route never seats or confirms on behalf of the traveller.
+function benchPairJourney(w){
+ const v=w?.benchPair;if(!v||v.complete||v.count!==1||v.waitingMine||!(v.remainingMs>0)||!Object.hasOwn(REST_BENCHES,v.bench))return null;
+ const rv=restBenchView(w),b=rv.benches.find(b=>b.id===v.bench),active=rv.active;
+ if(active?.id===b.id)return {kind:"seated",bench:b.id};
+ if(b.near)return {kind:"seat",bench:b.id,operation:b.record?"relax":"start"};
+ const path=mapRoute(w.player,b);
+ return {kind:path===null?"unreachable":"route",bench:b.id,distance:path?.length??null,standingUp:!!active};
+}
 // Destination search is a read-only projection of the current world.
 // One BFS from the player provides exact legal distances for the entire
 // catalog. A separate explicit movement request still uses server checks.
