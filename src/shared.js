@@ -213,6 +213,103 @@ async function towerSignalAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("小镇或旅人位置刚刚变化，请同步重试。");
  return publicResponse(env,uid,{receipt});
 }
+// A physical postal relay, not a parcel or inventory item. The server checks
+// every checkpoint and both live travelers at the actual handoff.
+const POST_RELAY_TTL=180000,POST_RELAY_OFFER_TTL=90000,POST_RELAY_CAP=14;
+function postRelayStamp(w,p,placeId){return {at:w.minute,placeId,x:p.x,y:p.y}}
+function postRelayStampValid(w,s,day,placeId){
+ return !!s&&s.placeId===placeId&&Number.isSafeInteger(s.at)&&s.at<=w.minute&&Math.floor(s.at/1440)===day&&landmarkNear(s,placeId);
+}
+function postRelayHistory(w){
+ const out=[],days=new Set(),ids=new Set(),day=Math.floor(w.minute/1440);
+ for(const r of (Array.isArray(w.postRelayRecords)?w.postRelayRecords:[]).slice().sort((a,b)=>b?.day-a?.day||b?.eventId-a?.eventId)){
+  if(!r||!Number.isSafeInteger(r.day)||r.day<0||r.day>day||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>w.seq||r.eventId>=PERSONAL_EVENT_BASE||days.has(r.day)||ids.has(r.eventId)||
+   !Array.isArray(r.completedIds)||r.completedIds.length!==2||new Set(r.completedIds).size!==2||r.completedIds.some(id=>typeof id!=="string"||!id.trim())||
+   !postRelayStampValid(w,r.start,r.day,"postoffice")||!postRelayStampValid(w,r.offer,r.day,"plaza")||!postRelayStampValid(w,r.handoff,r.day,"plaza")||!postRelayStampValid(w,r.handoffFrom,r.day,"plaza")||r.handoffFrom.at!==r.handoff.at||!postRelayNear(r.handoffFrom,r.handoff)||!postRelayStampValid(w,r.finish,r.day,"lighthouse")||
+   r.start.at>r.offer.at||r.offer.at>r.handoff.at||r.handoff.at>r.finish.at||r.at!==r.finish.at)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="postRelayCompleted"||e.at!==r.at||e.day!==r.day||e.placeId!=="lighthouse"||e.participantsCount!==2||e.startAt!==r.start.at||e.handoffAt!==r.handoff.at))continue;
+  out.push({...r,completedIds:r.completedIds.slice()});days.add(r.day);ids.add(r.eventId);if(out.length===POST_RELAY_CAP)break;
+ }
+ return out;
+}
+function postRelayPending(w,now){
+ const r=w.postRelayRecord,day=Math.floor(w.minute/1440);
+ if(!r||r.day!==day||!["carry","offer","deliver"].includes(r.phase)||typeof r.firstId!=="string"||!r.firstId||typeof r.token!=="string"||!r.token||
+  !Number.isSafeInteger(r.expiresAt)||r.expiresAt<=now||r.expiresAt-now>(r.phase==="offer"?POST_RELAY_OFFER_TTL:POST_RELAY_TTL)||
+  !postRelayStampValid(w,r.start,day,"postoffice"))return null;
+ if(r.phase!=="carry"&&(!postRelayStampValid(w,r.offer,day,"plaza")||r.offer.at<r.start.at))return null;
+ if(r.phase==="deliver"&&(typeof r.secondId!=="string"||!r.secondId||r.secondId===r.firstId||!postRelayStampValid(w,r.handoff,day,"plaza")||!postRelayStampValid(w,r.handoffFrom,day,"plaza")||r.handoffFrom.at!==r.handoff.at||!postRelayNear(r.handoffFrom,r.handoff)||r.handoff.at<r.offer.at))return null;
+ return r;
+}
+function postRelayNear(a,b){
+ if(!landmarkNear(a,"plaza")||!landmarkNear(b,"plaza")||Math.abs(a.x-b.x)+Math.abs(a.y-b.y)>3)return false;
+ const path=mapRoute(a,b);return !!path&&path.length<=3;
+}
+function postRelayView(w,player,now=Date.now()){
+ const day=Math.floor(w.minute/1440),rows=postRelayHistory(w),done=rows.find(r=>r.day===day),r=done||postRelayPending(w,now);
+ const summarize=r=>({day:r.day,at:r.at,eventId:r.eventId,startAt:r.start.at,handoffAt:r.handoff.at,role:r.completedIds[0]===player.publicId?"first":"second"});
+ const phase=done?"complete":r?.phase||"empty",role=done?(done.completedIds.includes(player.publicId)?summarize(done).role:null):r?.firstId===player.publicId?"first":r?.secondId===player.publicId?"second":null;
+ return {day,phase,role,ready:false,nearStart:landmarkNear(player,"postoffice"),nearHandoff:landmarkNear(player,"plaza"),nearFinish:landmarkNear(player,"lighthouse"),
+  history:rows.filter(r=>r.completedIds.includes(player.publicId)).map(summarize),
+  ...(done?{eventId:done.eventId,startAt:done.start.at,handoffAt:done.handoff.at,finishAt:done.finish.at}:r?{token:r.token,remainingMs:r.expiresAt-now,startAt:r.start.at,...(r.offer?{offerAt:r.offer.at}:{}),...(r.handoff?{handoffAt:r.handoff.at}:{})}:{})};
+}
+async function postRelayAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=postRelayView(w,me,now),op=body.operation;
+ const conflict=msg=>Object.assign(Error(msg),{status:409});
+ if(body.day!==v.day||body.playerRevision!==p.revision)throw conflict("游戏日或你的角色位置已变化，请重新同步。");
+ if(!["start","offer","approach","accept","finish","cancel"].includes(op))throw Error("未知邮袋接力操作。");
+ if(v.phase==="complete")throw Error("今日邮袋接力已完成。");
+ const r=postRelayPending(w,now);let peer=null,receipt;
+ if(op==="start"){
+  if(v.phase!=="empty")throw conflict("已有正在传递的邮袋，请重新同步。");
+  if(!v.nearStart)throw Error("请先实际到星光邮局3个合法格内领取邮袋。");
+  w.postRelayRecords=postRelayHistory(w);w.postRelayRecord={day:v.day,phase:"carry",firstId:me.publicId,start:postRelayStamp(w,me,"postoffice"),token:crypto.randomUUID(),expiresAt:now+POST_RELAY_TTL};
+  receipt="邮袋已领取。请亲自走到星灯广场并登记交接。";
+ }else{
+  if(!r||body.token!==r.token)throw conflict("这次邮袋状态已变化或过期，请重新同步。");
+  if(op==="cancel"){
+   if(!(v.role==="first"&&["carry","offer"].includes(r.phase)||v.role==="second"&&r.phase==="deliver"))throw conflict("只有当前持袋人可以取消。");
+   delete w.postRelayRecord;receipt="已取消本次接力，邮袋返回邮局。";
+  }else if(op==="offer"){
+   if(r.phase!=="carry"||v.role!=="first")throw conflict("只有领取邮袋的旅人可以登记交接。");
+   if(!v.nearHandoff)throw Error("请带邮袋实际走到星灯广场3个合法格内。");
+   r.offer=postRelayStamp(w,me,"plaza");r.phase="offer";r.token=crypto.randomUUID();r.expiresAt=now+POST_RELAY_OFFER_TTL;
+   receipt="已登记现场交袋，请留在广场，与另一位旅人实际靠近。";
+  }else if(op==="approach"){
+   if(r.phase!=="offer"||v.role)throw conflict("当前没有另一位旅人的有效交袋登记。");
+   peer=await scenicWaitingPeer(db,uid,r.firstId,now);
+   const path=scenicMeetupPath(me,peer,"plaza");
+   if(path===null||r.expiresAt<=Date.now())throw conflict("持袋旅人已离开现场、离线或登记过期，请重新同步。");
+   if(!path.length)return publicResponse(env,uid,{receipt:"已经走近持袋人，请单独确认接袋。",path:[]});
+   const actual=moveApproachPersonal(p,w,path.at(-1));
+   const result=await db.prepare("UPDATE public_players SET revision=revision+1,state_json=?,active_at_ms=? WHERE user_id=? AND revision=? AND EXISTS(SELECT 1 FROM public_worlds WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)").bind(JSON.stringify(p.personal),Date.now(),uid,p.revision,row.revision,peer.user_id,peer.revision,Date.now()-PRESENCE_TTL_MS).run();
+   if(result.meta.changes!==1)throw conflict("持袋者位置或小镇状态变化，请重新同步。");
+   return publicResponse(env,uid,{receipt:"已规划到持袋旅人附近的合法步行路线，抵达后再明确接袋。",path:actual});
+  }else if(op==="accept"){
+   if(r.phase!=="offer"||v.role)throw conflict("必须由另一位旅人接过邮袋。");
+   if(!v.nearHandoff)throw Error("请先实际走到星灯广场。");
+   peer=await scenicWaitingPeer(db,uid,r.firstId,now);
+   if(!peer||!postRelayNear(me,peer))throw conflict("持袋旅人不在线或未在3个合法步行格内，请重新同步。");
+   if(r.expiresAt<=Date.now())throw conflict("交袋登记已过期，请重新同步。");
+   // The actual simultaneous handoff, not the earlier offer position.
+   r.handoff=postRelayStamp(w,me,"plaza");r.handoffFrom=postRelayStamp(w,peer,"plaza");r.secondId=me.publicId;r.phase="deliver";r.token=crypto.randomUUID();r.expiresAt=now+POST_RELAY_TTL;
+   receipt="你已现场接过邮袋。请亲自送到星潮灯塔。";
+  }else{
+   if(r.phase!=="deliver"||v.role!=="second")throw conflict("只有已接过邮袋的第二位旅人可以送达。");
+   if(!v.nearFinish)throw Error("请携带邮袋实际走到星潮灯塔3个合法格内。");
+   const finish=postRelayStamp(w,me,"lighthouse"),e=event(w,"festival","两位旅人从星光邮局出发，在星灯广场当面交袋，最终送达星潮灯塔。今日星灯邮袋接力完成！");
+   Object.assign(e,{eventType:"postRelayCompleted",day:v.day,placeId:"lighthouse",participantsCount:2,startAt:r.start.at,handoffAt:r.handoff.at});
+   w.postRelayRecords=[{day:v.day,at:e.at,eventId:e.id,start:r.start,offer:r.offer,handoff:r.handoff,handoffFrom:r.handoffFrom,finish,completedIds:[r.firstId,r.secondId]},...postRelayHistory(w)].slice(0,POST_RELAY_CAP);
+   delete w.postRelayRecord;receipt="邮袋已送达！两位旅人各自获得今日接力纪念。";
+  }
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra).bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,Date.now()-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("小镇或旅人的位置刚刚变化，请同步重试。");
+ return publicResponse(env,uid,{receipt});
+}
+
 // One consent-based shared seat memory per town-day. Raw participant IDs,
 // waiting seat ID and first sitter's private receipt stay server-only.
 const BENCH_PAIR_TTL=60000,BENCH_PAIR_CAP=28;
@@ -585,6 +682,7 @@ function parcelAction(w,data,shared,target=null){
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
+ w.postRelay=postRelayView(shared,p.player);delete w.postRelayRecord;delete w.postRelayRecords;
  w.towerSignal=towerSignalView(shared,p.player);delete w.towerSignalPending;delete w.towerSignalRecords;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
  w.benchPair=benchPairView(shared,p.player.publicId);delete w.benchPairPending;delete w.benchPairRecords;
@@ -712,6 +810,7 @@ async function publicResponse(env,uid,extra={}){
  const path=butterflyPairMeetupPath(world.player,peer,point);
  world.butterflyPair.ready=path?.length===0;world.butterflyPair.approachSteps=path?.length??null;
  }
+ if(world.postRelay.phase==="offer"&&!world.postRelay.role){const peer=await scenicWaitingPeer(db,uid,row.world.postRelayRecord.firstId,Date.now()),path=scenicMeetupPath(p.personal.player,peer,"plaza");world.postRelay.ready=path?.length===0;world.postRelay.approachSteps=path?.length??null;}
  if(world.towerSignal.count===1&&!world.towerSignal.waitingMine&&world.towerSignal.nearReply){const peer=await scenicWaitingPeer(db,uid,row.world.towerSignalPending.waitingId,Date.now());world.towerSignal.ready=!!peer&&landmarkNear(peer,"lighthouse");}
  world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
  if(world.benchPair.count===1&&!world.benchPair.waitingMine&&benchPairSeat(row.world,p.personal)?.id===world.benchPair.bench)world.benchPair.ready=!!(await benchPairPeer(db,uid,row.world,Date.now()));
@@ -745,6 +844,7 @@ async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
  if(type==="homeRest")throw Error("共享小镇不允许单人跳过夜晚。请切换个人小镇。");
  if(type==="lantern")return lightLantern(env,uid,body);
+ if(type==="postRelay")return postRelayAction(env,uid,body);
  if(type==="towerSignal")return towerSignalAction(env,uid,body);
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
  if(type==="benchPair")return benchPairAction(env,uid,body);

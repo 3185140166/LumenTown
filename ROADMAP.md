@@ -624,3 +624,6 @@
 - **v0.284.0 星灯街角清洁**：参考 [AI Town 路径与真实模拟节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [Generative Agents 格网执行与环境事件](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/reverie.py)，原创四个实际街角纸片格、居民已有路径微步拾取、可共同维护的共享清洁牌和匿名旅人贡献。不增加任务奖励或推断到访，14日31次自然清洁且原生活/需求/133次职业完全不变。下一轮优先另一类原创的自主生活或玩家参与，不重复清洁计数。
 
 - **v0.285.0 农田自然接雨**：参考 [Bloomrise 雨天农事](https://github.com/Ellemire/Bloomrise) 与 [AgriSim 动态天气灌溉](https://github.com/ArshVermaGit/AgriSim)，原创从权威游戏日历、播种时点和实际完整降雨节拍派生私田成熟，避免为每个离线玩家写库，保留一次加速与实习证据、旧档产量。不把预报当成实际发生。真实浏览器雨水萝卜提前30分钟成熟、亲手星莓仍计入实习、另一旅人空田。下一轮优先不同自主居民生活或新的实际多人互动。
+
+
+- **v0.286.0 星灯邮袋接力**：参考 [Colyseus 权威状态同步](https://docs.colyseus.io/state) 与 [开放源码2D多人赛车的实际检查点](https://github.com/TomDotScott/CPP-Top-Down-Racer)，原创三站分段邮路、两位旅人实际当面交袋、原子位置/在线校验、阶段令牌及匿名个人纪念。双模拟身份浏览器实际领取、走路、现场交接、继续走路、送达并同号确认；未完成、超时与私人世界隔离。下一轮优先不同居民真实自主生活，不重复多人接力。
