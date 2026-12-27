@@ -576,6 +576,7 @@ function currentLightPuzzleMap(snapshot,now){
 // Read-only gameplay finder. Curated locations point at existing panels;
 // never generate a route, dispatch a world action, or reveal puzzle answers.
 const GAMEPLAY_INDEX=Object.freeze([
+ ["fishRelease","五鱼放流手册","经营 · 钓鱼","fish","#fishReleasePanel","放流 水岸守护者 鱼种 钓鱼 保护"],
  ["residentAtlasAnnotation","夜铃共绘星图注记","发现 · 自然观察","nature","#residentAtlasAnnotationPanel","夜铃 星谱 注记 自主观测 公共星图",true],
  ["starAtlas","四季星图双旅人共绘","发现 · 自然观察","nature","#starAtlasPanel","共绘 星点 星线 星图 多人 观星台 公共展板",true],
  ["walkAtlas","旅人步行足迹地图","发现 · 探索","explore","#walkAtlasPanel","足迹 地图 探索 覆盖 步数 走路 私人"],

@@ -926,7 +926,7 @@ async function publicAction(env,uid,body){
  else if(type==="postalReview"){if(body.revision!==row.revision)throw Object.assign(Error("邮路巡访状态已变化，请重新同步。"),{status:409});extra.receipt=postalReviewAction(w,body);}
  else if(type==="harborWitness"){if(body.revision!==row.revision)throw Object.assign(Error("码头试钓状态已变化，请重新同步。"),{status:409});extra.receipt=harborWitnessAction(w,body);}
  else if(type==="fishTour"){if(body.revision!==row.revision)throw Object.assign(Error("汐舟或世界时间已变化，请重新同步。"),{status:409});extra.receipt=fishTourAction(w,body);}
- else if(type==="fish"){if((body.spot==="reedbank"||fishTourGuard)&&body.revision!==row.revision)throw Object.assign(Error("潮岸状态已变化，请重新同步。"),{status:409});extra.receipt=fishAction(w,body);}
+ else if(type==="fish"){if((body.spot==="reedbank"||body.operation==="release"||fishTourGuard)&&body.revision!==row.revision)throw Object.assign(Error("潮岸状态已变化，请重新同步。"),{status:409});extra.receipt=fishAction(w,body);}
  else if(type==="starLink"){if(body.revision!==row.revision)throw Object.assign(Error("居民状态已变化，请重新同步。"),{status:409});extra.receipt=starLinkAction(w,body)}
  else if(type==="gather"){if(seasonalGatherNode(body.node)&&body.revision!==row.revision)throw Object.assign(Error("小镇季节和天气或潮汐已同步，请重新确认采集时机。"),{status:409});extra.receipt=gatherAction(w,body)}
  else if(type==="pet"){if(body.revision!==row.revision)throw Object.assign(Error("小镇时间或天气已变化，请同步。"),{status:409});extra.receipt=travelPetAction(w,body);}

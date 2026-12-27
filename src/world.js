@@ -491,15 +491,23 @@ function fishAction(w,data){
   if(line.stage==="idle")throw Error("当前没有鱼线。");
   delete p.fishing;return receipt("已收起鱼线，没有获得鱼。"+(line.bait?"已使用的星莓鱼饵不会返还。":""));
  }
- if(op==="cast"||op==="reel"){
+ if(op==="cast"||op==="reel"||op==="release"){
   if(typeof data.spot!=="string"||!Object.hasOwn(FISHING,data.spot))throw Error("钓点无效。");
   const spot=FISHING[data.spot];at(spot,spot.name);
   if(op==="cast"&&line.stage!=="idle")throw Error("已有鱼线，请先收竿或取消。");
-  if(op==="reel"&&(line.spot!==data.spot||line.stage!=="ready"))throw Error("此处没有已咬钩的鱼，请等待。");
+  if((op==="reel"||op==="release")&&(line.spot!==data.spot||line.stage!=="ready"))throw Error("此处没有已咬钩的鱼，请等待。");
   const id=op==="cast"?(data.item===undefined?spot.item:data.item):line.item;
-  if(typeof id!=="string"||!fishSpotSpec(id,data.spot)||op==="reel"&&data.item!==undefined&&data.item!==id)throw Error("鱼种无效或与本次鱼线不符。");
+  if(typeof id!=="string"||!fishSpotSpec(id,data.spot)||op!=="cast"&&data.item!==undefined&&data.item!==id)throw Error("鱼种无效或与本次鱼线不符。");
   const spec=fishSpotSpec(id,data.spot),item=ITEMS[id],count=bag[id]||0;
   if((id==="summerGlow"||data.spot==="reedbank")&&(mapRoute(p,spot)?.length??Infinity)>3)throw Error("请沿可通行路线走到钓点3格内。");
+  if(op==="release"){
+   if(!fishReleaseProof(w))throw Error("放流需要新版真实合法抛竿凭证，并在原钓点3个合法通行格内等到咬钩。");
+   const raw=p.fishing,rows=fishReleaseHistory(w),first=!rows.some(r=>r.item===id);
+   delete p.fishing;
+   const text=receipt("你在"+spot.name+"实际收起鱼线并放流"+item.name+"，未获得鱼获。",{eventType:"fishReleased",placeId:data.spot,itemId:id,journalCastId:raw.journalCastId,x:p.x,y:p.y,...(line.bait?{bait:line.bait}:{})});
+   if(first)p.fishReleases=[...rows,{spot:data.spot,item:id,castId:raw.journalCastId,castAt:raw.startedAt,readyAt:raw.readyAt,eventId:w.seq,at:w.minute,castX:raw.releaseCast.x,castY:raw.releaseCast.y,x:p.x,y:p.y,...(line.bait?{bait:line.bait}:{})}];
+   return text+(first?" 五鱼放流手册 "+p.fishReleases.length+"/5。":" 该鱼种已留存首份纪念。");
+  }
   if(count>=item.max)throw Error(item.name+"已达背包上限，请先出售。");
   if(op==="cast"){
    if(!fishAvailableAt(id,w.minute,data.spot))throw Error(item.name+"的出现条件尚未满足："+spec.hint+"。");
@@ -514,6 +522,7 @@ function fishAction(w,data){
    p.fishing={spot:data.spot,item:id,startedAt:w.minute,readyAt:w.minute+duration,...(data.bait?{bait:data.bait}:{})};
    const text=receipt("在"+spot.name+"选择"+item.name+"抛竿，"+(data.bait?"使用星莓 ×1 作鱼饵，":"")+duration+" 游戏分钟后咬钩。",{eventType:"fishCast",placeId:data.spot,itemId:id,...(data.bait?{bait:data.bait,baitQuantity:1}:{})});
    p.fishing.journalCastId=w.seq;
+   if((mapRoute(p,spot)?.length??Infinity)<=3){p.fishing.releaseCast={x:p.x,y:p.y};Object.assign(w.events.at(-1),{releaseX:p.x,releaseY:p.y});}
    if(p.fishTour){const v=fishTourView(w),entry=v.entries.find(r=>r.spot===data.spot&&r.item===id&&!r.record);if(v.status==="active"&&entry&&(mapRoute(p,spot)?.length??Infinity)<=3){p.fishing.tourCast={acceptedId:v.acceptedEventId,eventId:w.seq,x:p.x,y:p.y};w.events.at(-1).tourAcceptedId=v.acceptedEventId;}}
    return text;
   }

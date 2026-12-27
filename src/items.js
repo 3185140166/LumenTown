@@ -291,6 +291,29 @@ function fishJournalView(w){
  return {rows,cap:FISH_JOURNAL_CAP,spots:Object.keys(FISHING).map(spot=>({spot,count:rows.filter(r=>r.spot===spot).length})),species:new Set(rows.map(r=>r.item)).size};
 }
 
+// Separate conservation album. First actual release of each species is retained.
+function fishReleaseHistory(w){
+ const ids=new Set(),casts=new Set(),rows=[];
+ for(const r of Array.isArray(w?.player?.fishReleases)?w.player.fishReleases:[]){
+  const spot=FISHING[r?.spot];
+  if(!r||!fishSpotSpec(r.item,r.spot)||ids.has(r.item)||casts.has(r.castId)||!Number.isSafeInteger(r.castId)||r.castId<=0||!Number.isSafeInteger(r.eventId)||r.eventId<=r.castId||r.eventId>w.seq||!Number.isSafeInteger(r.castAt)||r.castAt<0||!Number.isSafeInteger(r.readyAt)||!Number.isSafeInteger(r.at)||r.at<r.readyAt||r.at>w.minute||!fishAvailableAt(r.item,r.castAt,r.spot)||fishWaitMinutes(r.item,r.bait)===null||r.readyAt!==r.castAt+fishWaitMinutes(r.item,r.bait)||(mapRoute({x:r.castX,y:r.castY},spot)?.length??Infinity)>3||(mapRoute({x:r.x,y:r.y},spot)?.length??Infinity)>3)continue;
+  const cast=w.events?.find(e=>e.id===r.castId),release=w.events?.find(e=>e.id===r.eventId);
+  if(cast&&(cast.eventType!=="fishCast"||cast.placeId!==r.spot||cast.itemId!==r.item||cast.at!==r.castAt||cast.bait!==r.bait||cast.releaseX!==r.castX||cast.releaseY!==r.castY)||release&&(release.eventType!=="fishReleased"||release.placeId!==r.spot||release.itemId!==r.item||release.at!==r.at||release.bait!==r.bait||release.journalCastId!==r.castId||release.x!==r.x||release.y!==r.y))continue;
+  ids.add(r.item);casts.add(r.castId);rows.push({spot:r.spot,item:r.item,castId:r.castId,castAt:r.castAt,readyAt:r.readyAt,eventId:r.eventId,at:r.at,castX:r.castX,castY:r.castY,x:r.x,y:r.y,...(r.bait?{bait:r.bait}:{})});
+ }
+ return rows.sort((a,b)=>a.eventId-b.eventId).slice(0,Object.keys(FISH_SPECIES).length);
+}
+function fishReleaseProof(w){
+ const f=fishingView(w),line=w?.player?.fishing,spot=FISHING[f.spot],id=line?.journalCastId,origin=line?.releaseCast;
+ if(f.stage!=="ready"||!spot||!Number.isSafeInteger(id)||id<=0||id>w.seq||!origin||(mapRoute(origin,spot)?.length??Infinity)>3||(mapRoute(w.player,spot)?.length??Infinity)>3)return false;
+ const cast=w.events?.find(e=>e.id===id);
+ return (!cast||cast.eventType==="fishCast"&&cast.placeId===f.spot&&cast.itemId===f.item&&cast.at===line.startedAt&&cast.bait===f.bait&&cast.releaseX===origin.x&&cast.releaseY===origin.y)&&!fishJournalHistory(w).some(r=>r.castId===id)&&!fishReleaseHistory(w).some(r=>r.castId===id);
+}
+function fishReleaseView(w){
+ const rows=fishReleaseHistory(w);
+ return {rows,entries:Object.keys(FISH_SPECIES).map(item=>({item,record:rows.find(r=>r.item===item)||null})),ready:fishReleaseProof(w),complete:rows.length===Object.keys(FISH_SPECIES).length};
+}
+
 // Presence only exposes the spot of an active, locally tended fish line.
  // No caught species, timing, bait, inventory, receipts or private player data.
 function visitorFishingSpot(v){
