@@ -660,3 +660,5 @@
 - **v0.297**：参考 [AI Town 的实际位置更新及引擎存档](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的历史模拟回放](https://github.com/joonspk-research/generative_agents)，原创七日NPC真实路径格数与半小时色带。旧档缺失不补写、午夜边界、实况与免费问答一致，历史展开不因节拍更新消失，API0。
 
 - **v0.298**：参考 [Sorting Office 的按准确率分拣玩法](https://github.com/rvenning/sorting-office) 和 [Archipelago 的 Stardew Valley 每日委托设计](https://github.com/ArchipelagoMW/Archipelago/blob/main/worlds/stardew_valley/docs/en_Stardew%20Valley.md)，原创星光邮局四封虚构练习信、六个地标投递格、无计时可重试、每日个人4/6星币与原子奖励。浏览器实地完成并核对私档，API0。
+
+- **v0.299**：参考 [Generative Agents 的近处感知与记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town 世界状态与居民逻辑分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创共绘展板完成及夜铃本人独立星谱的双证据注记。两段实际研读分开，居民不冒充参与者；双模拟旅人完成春铃后自然产生夜铃 #135，免费聊天和记忆检索一致，API0。

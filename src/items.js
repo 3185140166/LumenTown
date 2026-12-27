@@ -942,6 +942,36 @@ function starAtlasView(shared,p){
  });
  return {count:rows.length,total:8,complete:rows.length===8,near,charts};
 }
+// Only anonymous completed public artworks, with their public event IDs.
+// The browser and public chat receive the projection, never contributor IDs.
+function publishedStarAtlas(w){
+ const source=Array.isArray(w?.starAtlasRecord)?starAtlasRecords(w).filter(r=>r.part==="lines").map(r=>({id:r.id,eventId:r.eventId,at:r.at})):Array.isArray(w?.starAtlas?.charts)?w.starAtlas.charts.filter(r=>r.count===2).map(r=>({id:r.id,eventId:r.worldEventId,at:r.lastAt})):[];
+ const out=[],seen=new Set(),ids=new Set();
+ for(const r of source){
+  if(!STAR_CHARTS.some(s=>s.id===r.id)||seen.has(r.id)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>=1000000000||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="starAtlasCompleted"||e.at!==r.at||e.chartId!==r.id||e.placeId!=="observatory"||e.part!=="lines"))continue;
+  out.push(r);seen.add(r.id);ids.add(r.eventId);
+ }
+ return out;
+}
+function residentAtlasHistory(w){
+ const n=w?.npcs?.find(n=>n.id==="ye"),board=publishedStarAtlas(w),own=residentStarNotebook(w),out=[],seen=new Set(),ids=new Set();
+ if(!n||!board.length||!own.length)return out;
+ for(const m of Array.isArray(n.memory)?n.memory:[]){
+  const a=board.find(r=>r.id===m?.chartId),b=own.find(r=>r.id===m?.chartId);
+  if(!a||!b||seen.has(m.chartId)||ids.has(m.eventId)||m.type!=="residentAtlasAnnotated"||m.placeId!=="observatory"||m.minutes!==30||!Number.isSafeInteger(m.eventId)||m.eventId<=Math.max(a.eventId,b.eventId)||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<Math.max(a.at,b.at)+30||m.at>w.minute||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==m.at||m.evidenceIds?.length!==2||m.evidenceIds[0]!==a.eventId||m.evidenceIds[1]!==b.eventId||m.orientation!==b.orientation)continue;
+  const e=w.events?.find(e=>e.id===m.eventId);
+  if(e&&(e.eventType!=="residentAtlasAnnotated"||e.npcId!=="ye"||e.chartId!==m.chartId||e.at!==m.at||e.placeId!=="observatory"||e.minutes!==30||e.orientation!==b.orientation||e.evidenceIds?.length!==2||e.evidenceIds[0]!==a.eventId||e.evidenceIds[1]!==b.eventId))continue;
+  out.push({id:m.chartId,at:m.at,eventId:m.eventId,boardId:a.eventId,ownId:b.eventId,orientation:b.orientation});seen.add(m.chartId);ids.add(m.eventId);
+ }
+ return out.sort((a,b)=>a.at-b.at||a.eventId-b.eventId).slice(0,4);
+}
+function residentAtlasNote(r){
+ const s=STAR_CHARTS.find(s=>s.id===r.id);
+ return s.title+"共有"+s.points.length+"个星点、"+s.edges.length+"条星线；公共展板为正向，与我的"+(r.orientation==="mirror"?"凌晨镜像":"正向")+"实测星谱对应。这是后来独立对照，不是与旅人同时观测或参与共绘。";
+}
+function residentAtlasQuery(q){return /共绘星图注记|共绘星谱|公共星图.*(?:研读|看过|注记|对照)|(?:研读|看过|注记|对照).*公共星图/.test(q);}
 function starChartView(w){
  const c=climateAt(w?.minute),history=starChartHistory(w),spec=STAR_CHARTS.find(s=>s.season===c.season),record=history.find(r=>r.id===spec.id)||null;
  const available=starChartCondition(w?.minute),near=landmarkNear(w?.player,"observatory");
