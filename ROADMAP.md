@@ -616,3 +616,5 @@
 - **v0.280.0 月湾邻里午休续谈**：参考 [AI Town 真实接近与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Agora 社交需求](https://github.com/nicolagheza/Agora)，原创对已发生的码头真实问候，在满足空闲、低社交和实际同场时只延续一次30分钟短谈，补充15而非重复完整会话收益。14日自然对照双方归零社交603→513，低社交时段不变，双人28及全镇133次职业完成相同；与随身简餐共同开启归零时段483、无重复家庭餐。后续优先不同居民自主行为或有实际参与的地图活动。
 
 - **v0.281.0 居民观察镜头可见性**：参考 [Godot Camera2D](https://docs.godotengine.org/en/4.5/classes/class_camera2d.html) 的目标镜头与真实屏幕区分，以及 [MDN scrollIntoView](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView) 的可见性原则，原创针对实际画布而非包含大量卡片的旧容器进行最小范围滚动，双栏独立左栏、整页显式观察才跳回游戏现场；新增就近「返回旅人」。复现旧画布部分在屏幕外，实测新版日程、居民定位、真实会话及整页档案均可完整观察且不移动玩家。下一轮优先地图场景真实变化或不同居民实际活动。
+
+- **v0.282.0 四处动态水景**：参考 [Godot TileSets 动画图块](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html) 与 [CanvasItem 时间及纹理像素](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html)，原创 Canvas 像素水域流光，依据最终底图颜色预留完整动画包络，仅当前镜头可见水域渲染，天气/减少动态偏好和本地开关，保留真实桥船和寻路。晴雨实景浏览器与四季离线像素测试通过；下一轮优先不同居民实际自主行为或玩家在既有小镇地标有意义的互动。

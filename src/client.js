@@ -2571,6 +2571,43 @@ if(type==="library"){rect(ctx,xx+ww/2-11,yy-5,22,15,"#605f87");rect(ctx,xx+ww/2-
 }
 function routeTiles(from,to){return mapRoute(from,to)||[to]}
 function pathTile(x,y){return MAP_CONFIG.roads.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
+// Water art is read from the completed ground, not collision guesses: a
+// visual pond can have walkable banks, while the static boat and bridges
+// must never receive water highlights. Reserve full motion envelopes once.
+const WATER_INKS={river:["#417a91","#75b0b4","#8fc6c3","#b5d7cc"],pond:["#477a93","#80b5b7","#accdc3"],spring:["#3c7f92","#9fd1cd","#b8e8df"],sea:["#43869a","#80b7bf","#9dcbd0"]};
+function waterSurfaceTiles(){
+ const out=[];for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++)out.push({kind:"river",x,y});
+ for(let y=14;y<=16;y++)for(let x=10;x<=14;x++)if(!(y===14&&x<11||y===16&&x===14))out.push({kind:"pond",x,y});
+ for(let y=6;y<=8;y++)for(let x=53;x<=56;x++)out.push({kind:"spring",x,y});
+ for(let y=40;y<=41;y++)for(let x=1;x<=C-2;x++)out.push({kind:"sea",x,y});return out;
+}
+function buildWaterSurfaceAnchors(pixels,width,height){
+ const inks=Object.fromEntries(Object.entries(WATER_INKS).map(([kind,colors])=>[kind,new Set(colors.map(c=>parseInt(c.slice(1),16)))])),out=[];
+ if(!pixels||pixels.length!==width*height*4)return out;
+ const allowed=(kind,x,y,w,h)=>{
+  if(x<0||y<0||x+w>width||y+h>height)return false;
+  for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++){const i=((y+dy)*width+x+dx)*4;if(pixels[i+3]!==255||!inks[kind].has((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]))return false;}return true;
+ };
+ for(const t of waterSurfaceTiles()){
+  const seed=(t.x*17+t.y*29)%97;if(t.kind==="sea"&&seed%3===0)continue; // leave calm gaps in the open coast
+  const offsets=seed%2?[[4,10],[4,17],[4,5]]:[[4,17],[4,10],[4,5]];
+  for(const [ox,oy] of offsets){const x=t.x*T+ox,y=t.y*T+oy,w=24,h=10;if(!allowed(t.kind,x,y,w,h))continue;out.push({kind:t.kind,x,y,w,h,seed});break;}
+ }return out;
+}
+function waterSurfaceStrokes(anchors,weather,now,still=false,bounds=null){
+ const frame=still?0:Math.floor(Math.max(0,Number.isFinite(now)?now:0)/125),out=[];
+ for(const a of anchors){
+  if(bounds&&(a.x+a.w<bounds.left||a.x>bounds.right||a.y+a.h<bounds.top||a.y>bounds.bottom))continue;
+  const phase=((Math.floor(frame*(weather==="snow"?.35:weather==="cloud"?.65:1))+a.seed)%16)/15,fade=.28+.42*Math.sin(phase*Math.PI),sea=a.kind==="sea",river=a.kind==="river";
+  const w=river?12:sea?15:10,x=a.x+(sea?Math.floor((a.seed%9)/2):Math.round(phase*(a.w-w))),y=a.y+(sea?Math.round((1-phase)*(a.h-3)):Math.floor(a.seed%5));
+  const alpha=fade*(weather==="cloud"?.84:weather==="snow"?.68:1);
+  out.push({x,y,w,h:3,alpha,color:sea?"#b4e4df":"#b0e1d8",kind:a.kind});
+  if(weather==="rain"&&a.seed%2===0){
+   const size=6+Math.floor(phase*6),cx=a.x+12,cy=a.y+5,left=cx-Math.floor(size/2),top=cy-3,ring=.25+.5*Math.sin(Math.PI*phase);
+   for(const [rx,ry,rw,rh] of [[left+2,top,size-4,2],[left+2,top+5,size-4,2],[left,top+2,2,3],[left+size-2,top+2,2,3]])out.push({x:rx,y:ry,w:rw,h:rh,alpha:ring,color:"#d8f0e9",kind:a.kind});
+  }
+ }return out;
+}
 function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
@@ -2579,7 +2616,7 @@ for(let y=14;y<=16;y++)for(let x=10;x<=14;x++){if(y===14&&x<11||y===16&&x===14)c
 for(let x=16;x<=21;x++){for(let y=12;y<=16;y++){if(x===18&&y===15||pathTile(x,y))continue;let r=rnd(x,y);rect(ctx,x*T+5,y*T+6,22,18,"#527d58");for(let k=0;k<3;k++){rect(ctx,x*T+7+k*6,y*T+(k%2)*6+9,4,4,["#f4bbbd","#eae0a5","#cbb3e0"][Math.floor((r+k*.4)%1*3)]);rect(ctx,x*T+8+k*6,y*T+(k%2)*6+13,2,4,"#346349")}}}
 const fx=12*T+16,fy=9*T+16;rect(ctx,fx-25,fy-15,50,38,"#6e807d");rect(ctx,fx-20,fy-11,40,30,"#a8b4a5");rect(ctx,fx-15,fy-7,30,23,"#79b0ba");rect(ctx,fx-3,fy-17,6,20,"#e4e7ce");rect(ctx,fx-9,fy-15,18,4,"#c2d7cb");
 // Eastern market stalls, orchard rows, southern river and three traversable wooden bridges.
-for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++){const xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#417a91");rect(ctx,xx,yy+4,T,3,"#75b0b4");rect(ctx,xx+4,yy+16,15,2,"#8fc6c3");if(rnd(x,y)>.6)rect(ctx,xx+20,yy+24,9,2,"#b5d7cc")}
+for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++){const xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#417a91");rect(ctx,xx+2+Math.floor(rnd(x,y)*7),yy+4,20,2,"#75b0b4");rect(ctx,xx+4,yy+16+(x%3),13,2,"#75b0b4");if(rnd(x,y)>.66)rect(ctx,xx+21,yy+25,7,2,"#8fc6c3")}
 for(const start of MAP_CONFIG.bridges)for(let y=20;y<=23;y++)for(let x=start;x<start+3;x++){let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,"#ad895f");for(let v=0;v<T;v+=8){rect(ctx,xx,yy+v,T,2,"#765d46");rect(ctx,xx+4,yy+v+3,22,2,"#c9a77a")}if(x===start||x===start+2)rect(ctx,xx+(x===start?0:28),yy,4,T,"#70553e")}
 for(const [x,y,color] of [[24,9,"#cb806e"],[26,9,"#dab25f"],[31,9,"#88a6bd"],[33,9,"#91b48a"]]){let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+14,29,14,"#886c4d");rect(ctx,xx+4,yy+9,26,8,color);for(let k=0;k<3;k++)rect(ctx,xx+4+k*9,yy+9,4,8,"#f0d9ad");rect(ctx,xx+7,yy+17,5,5,"#dea66b");rect(ctx,xx+19,yy+17,5,5,"#b8d78c")}
 for(let x=33;x<=38;x++)for(let y=11;y<=17;y++){if(pathTile(x,y))continue;let xx=x*T,yy=y*T;rect(ctx,xx+3,yy+3,26,25,"#826a4e");rect(ctx,xx+6,yy+6,20,3,"#ad8b63");for(let k=0;k<3;k++){rect(ctx,xx+6+k*8,yy+13,6,8,"#46844f");rect(ctx,xx+7+k*8,yy+13,3,3,["#e9b57d","#d27e73","#e9dc9a"][Math.floor(rnd(x+k,y)*3)])}}
@@ -2639,7 +2676,7 @@ rect(ctx,dx+15,dy-22,22,8,"#dec297");rect(ctx,dx+17,dy-14,4,10,"#745846");rect(c
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
  const xx=x*T,yy=y*T;
- if(y>=40){rect(ctx,xx,yy,T,T,"#43869a");rect(ctx,xx,yy+4,T,3,"#80b7bf");if(rnd(x,y)>.42)rect(ctx,xx+6,yy+18,18,2,"#9dcbd0");continue}
+ if(y>=40){rect(ctx,xx,yy,T,T,"#43869a");rect(ctx,xx+2+Math.floor(rnd(x,y)*8),yy+4,20,2,"#80b7bf");if(rnd(x,y)>.6)rect(ctx,xx+6,yy+18,13,2,"#80b7bf");continue}
  if(y>=38){rect(ctx,xx,yy,T,T,["#d5bc87","#cfb67d","#dcc592"][Math.floor(rnd(x,y)*3)]);if(rnd(x,y)>.55)rect(ctx,xx+5,yy+18,5,2,"#a89169")}
  if(y===38&&x>=10&&x<=48){rect(ctx,xx,yy+3,T,T-6,"#a4815c");for(let k=0;k<32;k+=8)rect(ctx,xx+k,yy+3,2,T-6,"#755a48");rect(ctx,xx+3,yy+5,T-6,2,"#d5b17d")}
  if(x>=40&&x<=47&&y>=36&&y<=37){rect(ctx,xx,yy,T,T,"#487f88");rect(ctx,xx+4,yy+7,22,3,"#8cbdb0");for(let k=0;k<3;k++){rect(ctx,xx+6+k*9,yy+10+(k%2)*4,2,17,"#496e50");rect(ctx,xx+5+k*9,yy+7+(k%2)*4,4,6,"#a89156")}}
@@ -2649,10 +2686,10 @@ house(...MAP_CONFIG.buildings.find(b=>b[7]==="lighthouse"));
 for(const [x,y] of MAP_LAMPS){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
-const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();ctx=mainCtx;
+const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();let waterSurfaceAnchors=buildWaterSurfaceAnchors(ctx.getImageData(0,0,ground.width,ground.height).data,ground.width,ground.height);ctx=mainCtx;
 function updateGroundSeason(season){
  if(season===mapArtSeason)return;
- mapArtSeason=season;const current=ctx;ctx=ground.getContext("2d");ctx.clearRect(0,0,ground.width,ground.height);mapBase();ctx=current;
+ mapArtSeason=season;const current=ctx;ctx=ground.getContext("2d");ctx.clearRect(0,0,ground.width,ground.height);mapBase();waterSurfaceAnchors=buildWaterSurfaceAnchors(ctx.getImageData(0,0,ground.width,ground.height).data,ground.width,ground.height);ctx=current;
 }
 // Bake the ambient gradient layer once per game-clock lighting change.
 // No new simulation tick, map mutation, flicker, or per-frame gradient work.
@@ -3333,6 +3370,16 @@ function updateNavigation(){
 $("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navStory").onclick=()=>trackQuest("story");$("navPostcard").onclick=()=>trackQuest("postcard");$("navHome").onclick=()=>trackQuest("home");$("navForest").onclick=()=>trackQuest("forest");$("navClear").onclick=()=>trackQuest("off");
 $("navGo").onclick=goTracked;$("questMarker").onclick=goTracked;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+let waterMotion=true;try{waterMotion=sessionStorage.getItem("lumen-water-motion")!=="0"}catch{}
+function updateWaterMotionControl(){const b=$("waterMotionToggle");b.setAttribute("aria-pressed",String(waterMotion));b.textContent=waterMotion?"水面动态 · 开":"水面动态";}
+$("waterMotionToggle").onclick=()=>{waterMotion=!waterMotion;try{sessionStorage.setItem("lumen-water-motion",waterMotion?"1":"0")}catch{}updateWaterMotionControl()};updateWaterMotionControl();
+function drawWaterSurface(climate,now){
+ if(!waterMotion||!climate)return;
+ const scale=camera.scale,bounds={left:camera.x-camera.ox/scale,right:camera.x+(canvas.width-camera.ox)/scale,top:camera.y-camera.oy/scale,bottom:camera.y+(canvas.height-camera.oy)/scale};
+ const strokes=waterSurfaceStrokes(waterSurfaceAnchors,climate.weather,now,reducedMotion.matches,bounds);
+ ctx.save();for(const r of strokes){ctx.globalAlpha=r.alpha;rect(ctx,r.x,r.y,r.w,r.h,r.color)}ctx.restore();
+}
+
 // Original seasonal pennants are visual only, tied to the saved calendar.
 function drawSeasonFair(c){
  if(c.seasonDay<c.seasonDays-1)return;
@@ -3416,7 +3463,7 @@ function drawTravelPet(g,x,y,size,pose,now){
  rect(g,6,-3,2,2,"#f5cf64");rect(g,-3,flap?-6:-1,4,3,"#4b8eb6");rect(g,-5,4,2,2,"#c2e9ea");rect(g,-2,-6,2,2,"#e6f1bb");if(perched){rect(g,-1,3,1,3,"#f5cf64");rect(g,2,3,1,3,"#f5cf64")}g.restore();
 }
 let lastFrame=performance.now();
-function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawFootfall();
+function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawFootfall();
 if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawReaderShelf();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();drawSameRoute(now);updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();updateResidentLampLiveHUD();if(tab==="place"&&guidePlace==="plaza"&&!busy&&!editing()&&residentLampPanelKey!==worldMode+":"+(currentResidentLampLive()?.startId||"none"))renderPanel();if(tab==="fish")updateFishingPeerLabels()}

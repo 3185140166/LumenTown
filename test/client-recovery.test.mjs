@@ -297,3 +297,36 @@ test("gameplay finder actual controller opens existing target only, preserves pl
  assert.equal(run('openGameplayEntry("fish")'),true);assert.equal(content.scrollTop,0);
  c.W=null;run("updateGameplayFinder()");assert.equal(box.hidden,true);assert.equal(run('openGameplayEntry("fish")'),false);
 });
+
+// Render the actual original ground rectangles into a tiny in-memory pixel
+// surface. The animation mask is built only from the final visible colours,
+// not from an approximate collision rectangle under the boat or bridges.
+test("water motion envelopes use visible pixels in all four water regions and never cover original props",()=>{
+ const width=68*32,height=42*32,pixels=new Uint8Array(width*height*4),ctx=vm.createContext({T:32,C:68,R:42,ctx:{},pixels,width,height,
+  rect:(_g,x,y,w,h,color)=>{const rgb=/^#[a-f0-9]{6}$/i.test(color)?parseInt(color.slice(1),16):0;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(height,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(width,Math.ceil(x+w));xx++){const i=(yy*width+xx)*4;pixels[i]=rgb>>16; pixels[i+1]=(rgb>>8)&255;pixels[i+2]=rgb&255;pixels[i+3]=255;}}
+ });
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
+ for(const season of ["spring","summer","autumn","winter"]){
+  ctx.season=season;const anchors=vm.runInContext("mapArtSeason=season;mapBase();buildWaterSurfaceAnchors(pixels,width,height)",ctx),kinds=Object.fromEntries(["river","pond","spring","sea"].map(k=>[k,anchors.filter(a=>a.kind===k).length]));
+  assert.ok(kinds.river>=60,JSON.stringify(kinds));assert.ok(kinds.pond>=6,JSON.stringify(kinds));assert.ok(kinds.spring>=4,JSON.stringify(kinds));assert.ok(kinds.sea>=60,JSON.stringify(kinds));assert.ok(anchors.length<250);
+  for(const a of anchors){const x=Math.floor(a.x/32),y=Math.floor(a.y/32);assert.ok(a.x+a.w<=(x+1)*32&&a.y+a.h<=(y+1)*32);
+   if(a.kind==="river")assert.ok(vm.runInContext(`!mapPassable(${x},${y})` ,ctx));
+   // Inspect every reserved pixel: all motion frames are contained here.
+   ctx.kind=a.kind;const inks=new Set(vm.runInContext("WATER_INKS[kind].map(c=>parseInt(c.slice(1),16))",ctx));for(let yy=a.y;yy<a.y+a.h;yy++)for(let xx=a.x;xx<a.x+a.w;xx++){const i=(yy*width+xx)*4;assert.ok(inks.has((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]));}
+  }
+  ctx.anchors=anchors;const sample=vm.runInContext('waterSurfaceStrokes(anchors,"rain",375,false)',ctx);for(const r of sample)assert.ok(anchors.some(a=>a.kind===r.kind&&r.x>=a.x&&r.y>=a.y&&r.x+r.w<=a.x+a.w&&r.y+r.h<=a.y+a.h));
+ }
+});
+test("water animation is deterministic, weather-sensitive, camera-culled and still under reduced motion without writing saves",()=>{
+ const ctx=vm.createContext({T:32,C:68,R:42});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("const WATER_INKS=","function mapBase("),ctx);
+ ctx.anchors=[{kind:"river",x:32,y:32,w:24,h:10,seed:2},{kind:"sea",x:320,y:1280,w:24,h:10,seed:6},{kind:"spring",x:1696,y:192,w:24,h:10,seed:11}];
+ const run=s=>JSON.parse(JSON.stringify(vm.runInContext(s,ctx)));
+ const clear=run('waterSurfaceStrokes(anchors,"clear",0)'),later=run('waterSurfaceStrokes(anchors,"clear",500)');assert.notDeepEqual(clear,later);assert.deepEqual(run('waterSurfaceStrokes(anchors,"clear",50)'),clear);
+ assert.deepEqual(run('waterSurfaceStrokes(anchors,"clear",0,true)'),run('waterSurfaceStrokes(anchors,"clear",987654,true)'));
+ assert.notDeepEqual(run('waterSurfaceStrokes(anchors,"snow",500)'),later);const rain=run('waterSurfaceStrokes(anchors,"rain",500)');assert.equal(rain.length,11);
+ const clipped=run('waterSurfaceStrokes(anchors,"rain",500,false,{left:0,right:100,top:0,bottom:100})');assert.equal(clipped.length,5);assert.ok(clipped.every(r=>r.kind==="river"));
+ for(let t=0;t<32;t++){ctx.t=t*125;for(const r of run('waterSurfaceStrokes(anchors,"rain",t)')){assert.ok(r.alpha>=0&&r.alpha<=1);assert.ok(ctx.anchors.some(a=>a.kind===r.kind&&r.x>=a.x&&r.y>=a.y&&r.x+r.w<=a.x+a.w&&r.y+r.h<=a.y+a.h));}}
+ assert.match(client,/ctx\.drawImage\(ground,0,0\);drawWaterSurface\(climate,now\);drawFootfall\(\)/);
+ assert.match(client,/waterSurfaceStrokes\(waterSurfaceAnchors,climate\.weather,now,reducedMotion\.matches,bounds\)/);
+ assert.doesNotMatch(piece('function drawWaterSurface(',"// Original seasonal pennants"),/fetch\(|\bact\(|advanceLife|sessionStorage/);assert.match(readFileSync("src/index.html","utf8"),/id="waterMotionToggle"[^>]*aria-pressed="true"/);
+});
