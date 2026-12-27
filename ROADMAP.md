@@ -648,3 +648,6 @@
 
 
 - **v0.293**：参考 [Generative Agents 检索模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 和 [AI Town 记忆架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创同一对话证据选择的只读检索预览、事件来源/时间/范围和无证据说明、世界及角色请求代际隔离。浏览器实测私人任务、公共实际抵达、未知拒绝与存档隔离，0 API。不改变既有检索排序、模型提示或生活逻辑。
+
+
+- **v0.294**：参考 [Luanti Personal Log 的位置与私人记录](https://github.com/minetest-mods/personal_log) 和 [FLARE 的探索地图图层](https://github.com/flareteam/flare-game/discussions/991)，原创权威合法移动位图、七区覆盖率与可关闭地图叠加。保留旧世界及不同玩家隔离，实际键盘/自动步行、桥带覆盖和刷新已实测；0 API。

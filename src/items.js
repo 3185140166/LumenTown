@@ -522,6 +522,35 @@ function starterView(w){
 }
 
 // Personal travel passport. No legacy visits are inferred from current position.
+// Compact personal walk coverage. Coordinates come only from accepted paths,
+// not sight radius, route suggestions, map clicks or reconstructed old saves.
+const WALK_ATLAS_AREAS=Object.freeze([
+ {id:"center",name:"旧城生活区"},{id:"east",name:"东部生活区"},{id:"bridges",name:"五桥通行带"},{id:"south",name:"南部花径"},{id:"coast",name:"南境潮岸"},{id:"forest",name:"东境森林"},{id:"farEast",name:"远东溪谷"}
+].map(Object.freeze));
+function walkAtlasArea(x,y){return y>=21&&y<=22?"bridges":x>=61?"farEast":x>=49?"forest":y>=36?"coast":y>=23?"south":x<=24?"center":"east"}
+function walkAtlasRead(w){
+ const r=w?.player?.walkAtlas,width=MAP_CONFIG.width,height=MAP_CONFIG.height,bytes=new Uint8Array(Math.ceil(width*height/8));
+ const good=r&&Number.isInteger(r.width)&&r.width>0&&r.width<=256&&Number.isInteger(r.height)&&r.height>0&&r.height<=256&&typeof r.mask==="string"&&r.mask.length===2*Math.ceil(r.width*r.height/8)&&/^[0-9a-f]+$/.test(r.mask)&&Number.isSafeInteger(r.steps)&&r.steps>0&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=0&&Number.isSafeInteger(r.lastAt)&&r.lastAt>=r.startedAt&&r.lastAt<=w.minute;
+ if(!good)return {bytes,steps:0,startedAt:null,lastAt:null};
+ const old=new Uint8Array(r.mask.length/2);for(let i=0;i<old.length;i++)old[i]=parseInt(r.mask.slice(i*2,i*2+2),16);
+ if(r.width===width&&r.height===height)bytes.set(old);
+ else for(let y=0;y<Math.min(height,r.height);y++)for(let x=0;x<Math.min(width,r.width);x++){const a=y*r.width+x,b=y*width+x;if(old[a>>3]&(1<<(a&7)))bytes[b>>3]|=1<<(b&7)}
+ return {bytes,steps:r.steps,startedAt:r.startedAt,lastAt:r.lastAt};
+}
+function recordWalkAtlas(w,from,path){
+ if(!w?.player||!Array.isArray(path)||!path.length||!mapPassable(from?.x,from?.y)||!Number.isSafeInteger(w.minute)||w.minute<0)return;
+ let prev=from;for(const p of path){if(!mapPassable(p?.x,p?.y)||Math.abs(p.x-prev.x)+Math.abs(p.y-prev.y)!==1)return;prev=p;}
+ if(prev.x!==w.player.x||prev.y!==w.player.y)return;
+ const a=walkAtlasRead(w),width=MAP_CONFIG.width,height=MAP_CONFIG.height;
+ for(const p of [from,...path]){const i=p.y*width+p.x;a.bytes[i>>3]|=1<<(i&7)}
+ w.player.walkAtlas={width,height,mask:Array.from(a.bytes,b=>b.toString(16).padStart(2,"0")).join(""),steps:Math.min(Number.MAX_SAFE_INTEGER,a.steps+path.length),startedAt:a.startedAt??w.minute,lastAt:w.minute};
+}
+function walkAtlasView(w){
+ const a=walkAtlasRead(w),width=MAP_CONFIG.width,height=MAP_CONFIG.height,areas=WALK_ATLAS_AREAS.map(r=>({...r,visited:0,total:0})),index=Object.fromEntries(areas.map(r=>[r.id,r])),points=[];
+ for(let y=1;y<height-1;y++)for(let x=1;x<width-1;x++)if(mapPassable(x,y)){const r=index[walkAtlasArea(x,y)],i=y*width+x;r.total++;if(a.bytes[i>>3]&(1<<(i&7))){r.visited++;points.push({x,y})}}
+ const total=areas.reduce((t,r)=>t+r.total,0);
+ return {steps:a.steps,startedAt:a.startedAt,lastAt:a.lastAt,visited:points.length,total,points,areas};
+}
 const EXPLORATION_AREAS=Object.freeze([
  Object.freeze({id:"center",name:"旧城生活区",icon:"🏘️",places:Object.freeze(["plaza","library","cafe","garden","cottage","pond"])}),
  Object.freeze({id:"east",name:"东部生活区",icon:"🎨",places:Object.freeze(["market","workshop","bakery","orchard","atelier","postoffice"])}),
