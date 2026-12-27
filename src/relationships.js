@@ -98,6 +98,25 @@ function residentSocialView(n){
 }
 function residentSocialDecay(n){return n.action==="rest"?1:["lan","mi","post","hui"].includes(n.id)?2:1}
 
+// A short, physically shared midday break. No additional relationship score.
+const HARBOR_BREAK_IDS=Object.freeze(["xi","ye"]);
+const HARBOR_BREAK_LINES=Object.freeze(["午休时能和你一起听听港湾的水声，真好。","是啊。谢谢你停下来陪我聊聊，下午也一起加油！"]);
+function harborBreakOpen(w){return Number.isSafeInteger(w?.harborBreakOpenedAt)&&w.harborBreakOpenedAt>=0&&w.harborBreakOpenedAt<=w.minute}
+function harborBreakHistory(w){
+ if(!harborBreakOpen(w))return [];
+ const out=[],days=new Set();
+ for(const r of Array.isArray(w.harborBreaks)?w.harborBreaks:[]){
+  if(!r||!Number.isSafeInteger(r.startedAt)||r.startedAt<w.harborBreakOpenedAt||r.startedAt%1440!==720||r.at!==r.startedAt+30||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||r.eventId>w.seq||!Number.isSafeInteger(r.greetingId)||r.greetingId<=0||r.greetingId>=r.eventId||days.has(Math.floor(r.at/1440))||!Array.isArray(r.gains)||r.gains.length!==2||r.gains.some((g,i)=>g.npcId!==HARBOR_BREAK_IDS[i]||!Number.isSafeInteger(g.before)||g.before<0||g.before>100||!Number.isSafeInteger(g.after)||g.after!==Math.min(100,g.before+15)))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="neighborGreeting"||e.source!=="rule"||e.location!=="harbor"||e.at!==r.at||e.harborBreak?.startedAt!==r.startedAt||e.evidenceIds?.[0]!==r.greetingId||e.participants?.join("|")!==HARBOR_BREAK_IDS.join("|")||e.dialogue?.length!==2||e.dialogue.some((l,i)=>l.id!==HARBOR_BREAK_IDS[i]||l.source!=="rule"||l.at!==r.at||l.text!==HARBOR_BREAK_LINES[i])||e.socialGains?.length!==2||r.gains.some((g,i)=>e.socialGains[i]?.npcId!==g.npcId||e.socialGains[i]?.gained!==g.after-g.before)))continue;
+  const greeting=w.events?.find(e=>e.id===r.greetingId);if(greeting&&(greeting.eventType!=="neighborGreeting"||greeting.harborBreak||greeting.location!=="harbor"||greeting.at!==r.startedAt||greeting.participants?.slice().sort().join("|")!==HARBOR_BREAK_IDS.slice().sort().join("|")))continue;
+  out.push({startedAt:r.startedAt,at:r.at,eventId:r.eventId,greetingId:r.greetingId,gains:r.gains.map(g=>({npcId:g.npcId,before:g.before,after:g.after}))});days.add(Math.floor(r.at/1440));
+ }
+ return out.sort((a,b)=>b.eventId-a.eventId).slice(0,7);
+}
+function harborBreakView(w){
+ return {opened:harborBreakOpen(w),near:!!w.player&&landmarkNear(w.player,"harbor"),history:harborBreakHistory(w),residents:HARBOR_BREAK_IDS.map(id=>{const n=w.npcs?.find(n=>n.id===id);return {id,name:n?.name||id,level:residentSocialLevel(n)}})};
+}
 // Brief, explicitly selected reciprocal greeting; no provider request. Daily cap
 // applies to the resident across all travelers, not merely each account.
 const TRAVELER_COMPANY_GAIN=25;

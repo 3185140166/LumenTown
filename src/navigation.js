@@ -313,7 +313,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="residentAquariumSighted")return make("activity","居民水族见闻",true);
  if(type==="aquariumExhibited")return make("activity","水族展品入驻",true);
  if(type==="travelerCompany")return make("social","旅人陪伴问候",true);
- if(type==="neighborGreeting")return make("social",e.fairExchange?"节庆问候":e.encounter?"途中擦肩问候":"邻里问候",true);
+ if(type==="neighborGreeting")return make("social",e.harborBreak?"月湾午休续谈":e.fairExchange?"节庆问候":e.encounter?"途中擦肩问候":"邻里问候",true);
  if(e.kind==="social"&&Array.isArray(e.dialogue)&&e.dialogue.length&&e.sessionId)return make("social",e.aquariumExchange?"水族见闻交流":e.fairExchange?"节庆会话":e.farewellEncounter?"途中道别":"会话结束",true);
  if(type==="professionComplete")return make("activity",e.completionOrigin==="modelWorkContinuity"?"职业专注完成":"职业完成",true);
  if(type==="postalStop")return make("activity","邮路实地工作",true);
@@ -435,7 +435,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
   const meeting=type==="neighborGreeting"||e.kind==="social"&&typeof e.sessionId==="string"&&e.sessionId.startsWith("social-");
   if(meeting&&Array.isArray(e.dialogue)){
    const ids=[...new Set(e.dialogue.filter(l=>names.has(l?.id)&&typeof l.text==="string"&&l.text.trim()).map(l=>l.id))];
-   if(ids.length===2&&ids.includes(id)){label=type==="neighborGreeting"?"实际邻里问候":"居民会话结束";detail="与 "+names.get(ids.find(p=>p!==id))+" · "+(Object.hasOwn(places,e.location)?places[e.location].name:"小镇街道")}
+   if(ids.length===2&&ids.includes(id)){label=type==="neighborGreeting"?(e.harborBreak?"月湾午休续谈":"实际邻里问候"):"居民会话结束";detail="与 "+names.get(ids.find(p=>p!==id))+" · "+(Object.hasOwn(places,e.location)?places[e.location].name:"小镇街道")}
   }
   if(!label)continue;
   seen.add(e.id);rows.push({id:e.id,at:e.at,label,detail,locatable:!!lifeEventSite(e),...(type==="arrival"?{origin:journeyOriginLabel(e.journeyOrigin)}:{})});
@@ -612,6 +612,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["market","居民经济与交易","经营 · 经济","market","","职业 交易 钱包 面包"],
  ["people","居民档案与对话","人物 · 居民","people","","NPC 角色 聊天 送礼 故事"],
  ["schedule","居民日程","人物 · 日程","schedule","","NPC 职业 活动 行程"],
+ ["harborBreak","月湾午休续谈","人物 · 需求","needs","#harborBreakPanel","汐舟 夜铃 港湾 码头 社交 问候 陪伴"],
  ["portableRation","居民随身简餐","人物 · 需求","needs","#portableRationPanel","便当 餐食 饱腹 汐舟 夜铃 绘溪"],
  ["needs","居民需求","人物 · 需求","needs","","饥饿 社交 体力 NPC 帮助"],
  ["relations","关系网络","人物 · 关系","relations","","好感 友谊 友情纪事 历史 对话 NPC 社交"],

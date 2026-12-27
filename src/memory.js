@@ -173,7 +173,7 @@ function remember(n,e,summary){
  }else if(e.eventType==="travelerGreeting"){
   Object.assign(m,{type:"travelerGreeting",sourceSnapshot:eventSnapshot(e)});
  }else if(e.eventType==="neighborGreeting"){
-  Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e),...(e.fairExchange?{evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots}: {})});
+  Object.assign(m,{type:"greeting",sourceSnapshot:eventSnapshot(e),...(e.fairExchange||e.harborBreak?{evidenceIds:e.evidenceIds,evidenceSnapshots:e.evidenceSnapshots}: {})});
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;

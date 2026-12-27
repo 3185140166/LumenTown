@@ -612,3 +612,5 @@
 - **v0.278.0 三处河岸水漂挑战**：参考 [Godot TileSets 格网与地形](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html)，原创固定河岸实地站点、简化离散水漂小游戏（不模拟真实投掷物理），服务端沿既有河段验证格网、最佳成绩与编号水花可视化；三个河段不同策略、个人记录隔离与零模型。实际浏览器三站完成并验证地图轨迹与私人档。下一轮优先真实居民自主活动与需求，不继续重复地图打分挑战。
 
 - **v0.279.0 居民随身简餐**：参考 [Agora 自主需求与饮食](https://github.com/nicolagheza/Agora) 和 [Generative Agents 日程及生活需求](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创用现有每日家庭简餐做可选实际打包与条件食用，不增食物、不改变原有每日上限，缓解远离主要面包供应的三位居民严重饥饿。14游戏日对照饱腹归零时段208→193、低饱腹681→640，44份家庭餐及42次职业完成保持。后续优先真实远郊居民的邻里社交需要。
+
+- **v0.280.0 月湾邻里午休续谈**：参考 [AI Town 真实接近与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Agora 社交需求](https://github.com/nicolagheza/Agora)，原创对已发生的码头真实问候，在满足空闲、低社交和实际同场时只延续一次30分钟短谈，补充15而非重复完整会话收益。14日自然对照双方归零社交603→513，低社交时段不变，双人28及全镇133次职业完成相同；与随身简餐共同开启归零时段483、无重复家庭餐。后续优先不同居民自主行为或有实际参与的地图活动。
