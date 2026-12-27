@@ -686,3 +686,5 @@
 - **v0.307**：参考 [AI Town 的分离道路、角色和事件状态的 tick 架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，调整新自主采购/面包坊无预约饥饿竞争的真实饱腹排序，保持已开始的采购、库存与路线限制，并在居民档案展示实际意图与成交前后证据。14日自然样本指标不变，专项双候选实际步行、交易与隔离通过。
 
 - **v0.308**：参考 [Gone Fishing 的保留/放流选择](https://github.com/austindflatt/gone-fishing) 与 [Canvas Fishing 的抛竿、咬钩、鱼种图鉴分阶段设计](https://github.com/forinda/canvas-games/blob/main/tutorials/48-fishing/README.md)，原创五鱼放流私人手册，实际新合法抛竿与原钓点放流双凭证，不增加普通鱼类图鉴或资源。浏览器实走抛竿、等待、放流、跨档验证。
+
+- **v0.309**：参考 [TopDown Leaves 的轻量俯视落叶动画](https://github.com/FoxyOfJungle/TopDown_Leaves) 与 [Godot 2D 粒子视觉设计](https://docs.godotengine.org/en/stable/classes/class_gpuparticles2d.html)，原创像素微风层；底图草色安全区域、按季节天气昼夜显示、按视口裁切、低动态及独立开关，实际浏览器验证开关/持续移动。

@@ -2878,6 +2878,33 @@ function waterSurfaceStrokes(anchors,weather,now,still=false,bounds=null){
   }
  }return out;
 }
+// Small original pixel petals/leaves drift only inside grass envelopes in
+// four nature districts. Build once from the rendered season, not a route tile.
+const BREEZE_ZONES=[["garden",14,10,23,18],["park",2,23,11,31],["meadow",39,25,48,34],["forest",49,24,58,34]];
+function buildBreezeAnchors(pixels,width,height,season){
+ const out=[],palette=LAND_PALETTES[season];if(!palette||season==="winter"||!pixels||pixels.length!==width*height*4)return out;
+ const grass=new Set(palette.grass.map(c=>parseInt(c.slice(1),16))),w=20,h=18;
+ const allowed=(x,y)=>{if(x<0||y<0||x+w>width||y+h>height)return false;for(let dy=0;dy<h;dy++)for(let dx=0;dx<w;dx++){const i=((y+dy)*width+x+dx)*4;if(pixels[i+3]!==255||!grass.has((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]))return false}return true};
+ for(const [zone,x1,y1,x2,y2] of BREEZE_ZONES){
+  for(let y=y1;y<=y2;y++)for(let x=x1;x<=x2;x++){
+   const seed=(x*19+y*31)%101;if(seed%3===0)continue;
+   for(const [ox,oy] of [[2,2],[10,2],[2,12],[10,12],[6,7]]){const px=x*T+ox,py=y*T+oy;if(!allowed(px,py))continue;out.push({zone,x:px,y:py,w,h,seed});break;}
+  }
+ }
+ return out.slice(0,180);
+}
+function breezeStrokes(anchors,climate,now,still=false,bounds=null){
+ if(!climate||climate.night||!["clear","cloud"].includes(climate.weather)||!["spring","summer","autumn"].includes(climate.season))return [];
+ const frame=still?0:Math.floor(Math.max(0,Number.isFinite(now)?now:0)/140),out=[],colors={spring:["#f8b4cc","#ffe2df"],summer:["#aada72","#e2f0a4"],autumn:["#e6a348","#ffe1a1"]}[climate.season];
+ for(const a of anchors){
+  if(bounds&&(a.x+a.w<bounds.left||a.x>bounds.right||a.y+a.h<bounds.top||a.y>bounds.bottom))continue;
+  const index=(frame+a.seed)%32,phase=index/31,swing=Math.sin(phase*Math.PI*2),x=a.x+Math.round(phase*(a.w-6)),y=a.y+Math.round((a.h-6)*(.5+.38*swing)),alpha=(.35+.56*Math.sin(phase*Math.PI))*(climate.weather==="cloud"?.85:1);
+  // Three sharp, integer-aligned pixels: a curled petal or little leaf.
+  const flip=(Math.floor(index/8)+a.seed)%2;
+  out.push({zone:a.zone,x:x+1,y:y+1,w:4,h:3,alpha,color:colors[0]},{zone:a.zone,x:x+(flip?4:0),y:y+2,w:2,h:2,alpha,color:colors[0]},{zone:a.zone,x:x+(flip?2:3),y:y,w:2,h:2,alpha,color:colors[1]});
+ }
+ return out;
+}
 function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
@@ -2956,10 +2983,10 @@ house(...MAP_CONFIG.buildings.find(b=>b[7]==="lighthouse"));
 for(const [x,y] of MAP_LAMPS){let a=x*T+13,b=y*T+12;rect(ctx,a,b,4,24,"#645746");rect(ctx,a-4,b-5,12,11,"#494b43");rect(ctx,a-2,b-3,8,7,"#f6df96")}
 }
 const ground=document.createElement("canvas");ground.width=C*T;ground.height=R*T;
-const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();let waterSurfaceAnchors=buildWaterSurfaceAnchors(ctx.getImageData(0,0,ground.width,ground.height).data,ground.width,ground.height);ctx=mainCtx;
+const mainCtx=ctx;ctx=ground.getContext("2d");ctx.imageSmoothingEnabled=false;mapBase();let renderedGroundPixels=ctx.getImageData(0,0,ground.width,ground.height).data,waterSurfaceAnchors=buildWaterSurfaceAnchors(renderedGroundPixels,ground.width,ground.height),breezeAnchors=buildBreezeAnchors(renderedGroundPixels,ground.width,ground.height,mapArtSeason);renderedGroundPixels=null;ctx=mainCtx;
 function updateGroundSeason(season){
  if(season===mapArtSeason)return;
- mapArtSeason=season;const current=ctx;ctx=ground.getContext("2d");ctx.clearRect(0,0,ground.width,ground.height);mapBase();waterSurfaceAnchors=buildWaterSurfaceAnchors(ctx.getImageData(0,0,ground.width,ground.height).data,ground.width,ground.height);ctx=current;
+ mapArtSeason=season;const current=ctx;ctx=ground.getContext("2d");ctx.clearRect(0,0,ground.width,ground.height);mapBase();const pixels=ctx.getImageData(0,0,ground.width,ground.height).data;waterSurfaceAnchors=buildWaterSurfaceAnchors(pixels,ground.width,ground.height);breezeAnchors=buildBreezeAnchors(pixels,ground.width,ground.height,mapArtSeason);ctx=current;
 }
 // Bake the ambient gradient layer once per game-clock lighting change.
 // No new simulation tick, map mutation, flicker, or per-frame gradient work.
@@ -3700,6 +3727,16 @@ function drawWaterSurface(climate,now){
  ctx.save();for(const r of strokes){ctx.globalAlpha=r.alpha;rect(ctx,r.x,r.y,r.w,r.h,r.color)}ctx.restore();
 }
 
+let breezeMotion=true;try{breezeMotion=sessionStorage.getItem("lumen-breeze-motion")!=="0"}catch{}
+function updateBreezeControl(){const b=$("breezeMotionToggle");b.setAttribute("aria-pressed",String(breezeMotion));b.textContent=breezeMotion?"草叶微风 · 开":"草叶微风";}
+$("breezeMotionToggle").onclick=()=>{breezeMotion=!breezeMotion;try{sessionStorage.setItem("lumen-breeze-motion",breezeMotion?"1":"0")}catch{}updateBreezeControl()};updateBreezeControl();
+function drawBreeze(climate,now){
+ if(!breezeMotion||!climate)return;
+ const scale=camera.scale,bounds={left:camera.x-camera.ox/scale,right:camera.x+(canvas.width-camera.ox)/scale,top:camera.y-camera.oy/scale,bottom:camera.y+(canvas.height-camera.oy)/scale};
+ const strokes=breezeStrokes(breezeAnchors,climate,now,reducedMotion.matches,bounds);
+ ctx.save();for(const r of strokes){ctx.globalAlpha=r.alpha;rect(ctx,r.x,r.y,r.w,r.h,r.color)}ctx.restore();
+}
+
 // Original seasonal pennants are visual only, tied to the saved calendar.
 function drawSeasonFair(c){
  if(c.seasonDay<c.seasonDays-1)return;
@@ -3792,7 +3829,7 @@ function drawPetPerches(now){
  }
 }
 let lastFrame=performance.now();
-function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawFootfall();drawWalkAtlas();
+function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
 if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawNavigationRoute();drawObservedRoute();drawSameRoute(now);updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();updateResidentLampLiveHUD();if(tab==="place"&&guidePlace==="plaza"&&!busy&&!editing()&&residentLampPanelKey!==worldMode+":"+(currentResidentLampLive()?.startId||"none"))renderPanel();if(tab==="fish")updateFishingPeerLabels()}

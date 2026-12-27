@@ -347,9 +347,9 @@ test("water animation is deterministic, weather-sensitive, camera-culled and sti
  assert.notDeepEqual(run('waterSurfaceStrokes(anchors,"snow",500)'),later);const rain=run('waterSurfaceStrokes(anchors,"rain",500)');assert.equal(rain.length,11);
  const clipped=run('waterSurfaceStrokes(anchors,"rain",500,false,{left:0,right:100,top:0,bottom:100})');assert.equal(clipped.length,5);assert.ok(clipped.every(r=>r.kind==="river"));
  for(let t=0;t<32;t++){ctx.t=t*125;for(const r of run('waterSurfaceStrokes(anchors,"rain",t)')){assert.ok(r.alpha>=0&&r.alpha<=1);assert.ok(ctx.anchors.some(a=>a.kind===r.kind&&r.x>=a.x&&r.y>=a.y&&r.x+r.w<=a.x+a.w&&r.y+r.h<=a.y+a.h));}}
- assert.match(client,/ctx\.drawImage\(ground,0,0\);drawWaterSurface\(climate,now\);drawFootfall\(\)/);
+ assert.match(client,/ctx\.drawImage\(ground,0,0\);drawWaterSurface\(climate,now\);drawBreeze\(climate,now\);drawFootfall\(\)/);
  assert.match(client,/waterSurfaceStrokes\(waterSurfaceAnchors,climate\.weather,now,reducedMotion\.matches,bounds\)/);
- assert.doesNotMatch(piece('function drawWaterSurface(',"// Original seasonal pennants"),/fetch\(|\bact\(|advanceLife|sessionStorage/);assert.match(readFileSync("src/index.html","utf8"),/id="waterMotionToggle"[^>]*aria-pressed="true"/);
+ assert.doesNotMatch(piece('function drawWaterSurface(',"let breezeMotion="),/fetch\(|\bact\(|advanceLife|sessionStorage/);assert.match(readFileSync("src/index.html","utf8"),/id="waterMotionToggle"[^>]*aria-pressed="true"/);
 });
 
 
@@ -395,4 +395,36 @@ test("memory inspect client rejects in-flight replies from an old world or resid
  assert.equal(other.result,null);assert.ok(!ctx.render().includes("不应出现在个人档"));
  ctx.fetch=async()=>({ok:true,json:async()=>({npc:"bai",world:"private",minute:480,revision:1,playerRevision:null,kind:"对话证据",count:1,rows:[{eventId:1,at:480,type:"quest",scope:"private",text:"<script>",retained:true}]})});other.query="故事集";await ctx.submit();assert.ok(ctx.render().includes("&lt;script>"));ctx.rev=2;assert.ok(ctx.render().includes("上次检索快照"));
  ctx.selected="cheng";assert.equal(ctx.state().query,"");assert.equal(ctx.state().result,null);
+});
+
+test("seasonal breeze reserves actual grass in four districts, not static structures, water, paths or props",()=>{
+ const width=68*32,height=42*32,pixels=new Uint8Array(width*height*4),ctx=vm.createContext({T:32,C:68,R:42,ctx:{},pixels,width,height,
+  rect:(_g,x,y,w,h,color)=>{const rgb=/^#[a-f0-9]{6}$/i.test(color)?parseInt(color.slice(1),16):0;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(height,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(width,Math.ceil(x+w));xx++){const i=(yy*width+xx)*4;pixels[i]=rgb>>16;pixels[i+1]=(rgb>>8)&255;pixels[i+2]=rgb&255;pixels[i+3]=255;}}
+ });
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
+ for(const season of ["spring","summer","autumn","winter"]){
+  ctx.season=season;const anchors=vm.runInContext("mapArtSeason=season;mapBase();buildBreezeAnchors(pixels,width,height,season)",ctx);
+  if(season==="winter"){assert.equal(anchors.length,0);continue}
+  const zones=Object.fromEntries(["garden","park","meadow","forest"].map(k=>[k,anchors.filter(a=>a.zone===k).length]));
+  assert.ok(Object.values(zones).every(n=>n>=3),JSON.stringify(zones));assert.ok(anchors.length<=180);
+  const colors=new Set(vm.runInContext("LAND_PALETTES[season].grass.map(c=>parseInt(c.slice(1),16))",ctx));
+  for(const a of anchors){for(let yy=a.y;yy<a.y+a.h;yy++)for(let xx=a.x;xx<a.x+a.w;xx++){const i=(yy*width+xx)*4;assert.ok(colors.has((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]));}}
+  ctx.anchors=anchors;const strokes=vm.runInContext('breezeStrokes(anchors,{season,weather:"clear",night:false},1500)',ctx);
+  assert.equal(strokes.length,anchors.length*3);for(const r of strokes)assert.ok(anchors.some(a=>a.zone===r.zone&&r.x>=a.x&&r.y>=a.y&&r.x+r.w<=a.x+a.w&&r.y+r.h<=a.y+a.h));
+ }
+});
+test("breeze colors and time vary, camera clips, reduced motion is static and storm/night/winter quiet",()=>{
+ const ctx=vm.createContext({T:32,C:68,R:42,anchors:[{zone:"park",x:80,y:80,w:20,h:18,seed:12},{zone:"forest",x:1700,y:900,w:20,h:18,seed:21}]});
+ vm.runInContext(piece("const BREEZE_ZONES=","function mapBase("),ctx);
+ const run=s=>JSON.parse(JSON.stringify(vm.runInContext(s,ctx)));
+ const clear=run('breezeStrokes(anchors,{season:"spring",weather:"clear",night:false},0)');
+ assert.notDeepEqual(clear,run('breezeStrokes(anchors,{season:"spring",weather:"clear",night:false},1500)'));
+ assert.deepEqual(run('breezeStrokes(anchors,{season:"spring",weather:"clear",night:false},0,true)'),run('breezeStrokes(anchors,{season:"spring",weather:"clear",night:false},10000,true)'));
+ assert.notDeepEqual(clear.map(r=>r.color),run('breezeStrokes(anchors,{season:"autumn",weather:"clear",night:false},0)').map(r=>r.color));
+ for(const c of [{season:"winter",weather:"clear",night:false},{season:"spring",weather:"rain",night:false},{season:"spring",weather:"snow",night:false},{season:"spring",weather:"clear",night:true}]){ctx.c=c;assert.deepEqual(run("breezeStrokes(anchors,c,1000)"),[])}
+ const near=run('breezeStrokes(anchors,{season:"spring",weather:"cloud",night:false},0,false,{left:0,right:200,top:0,bottom:200})');assert.equal(near.length,3);assert.ok(near.every(r=>r.zone==="park"&&r.alpha>=0&&r.alpha<=1));
+ for(let t=0;t<32;t++){ctx.t=t*140;for(const r of run('breezeStrokes(anchors,{season:"autumn",weather:"clear",night:false},t)'))assert.ok(ctx.anchors.some(a=>a.zone===r.zone&&r.x>=a.x&&r.y>=a.y&&r.x+r.w<=a.x+a.w&&r.y+r.h<=a.y+a.h))}
+ assert.match(client,/breezeStrokes\(breezeAnchors,climate,now,reducedMotion\.matches,bounds\)/);
+ assert.doesNotMatch(piece('function drawBreeze(',"// Original seasonal pennants"),/fetch\(|\bact\(|advanceLife|sessionStorage/);
+ assert.match(readFileSync("src/index.html","utf8"),/id="breezeMotionToggle"[^>]*aria-pressed="true"/);
 });
