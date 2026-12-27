@@ -2249,6 +2249,34 @@ function actualPathEncounter(a,b,traces){
  }
  return null;
 }
+function streetCareCollect(w,s,n=null,step=null,from=null){
+ const actor=n?"resident":"traveler",e=event(w,"hobby",(n?n.name:"一位旅人")+" 实际"+(n?"经过":"走到")+s.name+"，拾起路边的一片纸，街角变得整洁了。");
+ Object.assign(e,{eventType:"streetCareCollected",siteId:s.id,placeId:s.place,x:s.x,y:s.y,actor,npcId:n?.id??null,traceStep:step,traceFrom:from?{x:from.x,y:from.y}:null});
+ const row={siteId:s.id,day:Math.floor(w.minute/1440),at:e.at,x:s.x,y:s.y,eventId:e.id,actor,npcId:n?.id??null,step,from:from?{x:from.x,y:from.y}:null};
+ w.streetCareRecords=[row,...streetCareHistory(w)].slice(0,28);if(n)remember(n,e,"我实际经过"+s.name+" ("+s.x+","+s.y+")，顺手拾起一片纸。没有改变我的原有行程。");return e.text;
+}
+function streetCareAction(w,data,shared=w){
+ if(data.operation==="open"){
+  if(streetCareOpen(shared))throw Error("街角清洁牌已经开放。");if(!landmarkNear(w.player,"plaza"))throw Error("请实际走到星灯广场3个合法通行格内开放清洁牌。");
+  shared.streetCareOpenedAt=shared.minute;return "已开放街角清洁牌，晴好白天一起维护四处街角。";
+ }
+ if(data.operation!=="clean"||!streetCareOpen(shared)||!streetCareWindow(shared.minute)||data.day!==Math.floor(shared.minute/1440))throw Error("街角清洁尚未开放、已结束或日期已变更。");
+ const s=STREET_CARE_SITES.find(s=>s.id===data.id);if(!s||!mapPassable(w.player?.x,w.player?.y)||w.player.x!==s.x||w.player.y!==s.y)throw Error("请先真正走到对应街角格。");
+ if(streetCareHistory(shared).some(r=>r.day===data.day&&r.siteId===s.id))throw Error("这处街角今天已经清洁。");return streetCareCollect(shared,s);
+}
+function streetCareTick(w,traces,previousMinute){
+ if(!streetCareOpen(w)||previousMinute<w.streetCareOpenedAt||w.minute!==previousMinute+30||!streetCareWindow(previousMinute)||!streetCareWindow(w.minute))return;
+ const day=Math.floor(w.minute/1440),today=streetCareHistory(w).filter(r=>r.day===day),done=new Set(today.map(r=>r.siteId)),used=new Set(today.filter(r=>r.actor==="resident").map(r=>r.npcId));if(done.size>=STREET_CARE_SITES.length)return;
+ const choices=[];for(const n of w.npcs){
+  if(used.has(n.id)||n.recovery||n.energy<35||residentSatiety(n)<25)continue;
+  const path=traces.get(n.id);if(!Array.isArray(path)||path.length<2||path.length>6||path.at(-1).x!==n.x||path.at(-1).y!==n.y||path.some((p,i)=>!mapPassable(p.x,p.y)||i>0&&distance(p,path[i-1])!==1))continue;
+  for(let i=1;i<path.length;i++){const s=STREET_CARE_SITES.find(s=>!done.has(s.id)&&s.x===path[i].x&&s.y===path[i].y);if(s)choices.push({s,n,step:i,from:path[i-1]});}
+ }
+ // Deterministic same-tick resolution at the earliest actual crossing. Never
+ // redirect a resident, add a visit, or award a second pickup to that resident.
+ choices.sort((a,b)=>a.step-b.step||String(a.n.id).localeCompare(String(b.n.id))||a.s.id.localeCompare(b.s.id));
+ for(const c of choices){if(done.has(c.s.id)||used.has(c.n.id))continue;streetCareCollect(w,c.s,c.n,c.step,c.from);done.add(c.s.id);used.add(c.n.id);}
+}
 function harborBreakOpenAction(w,data,shared=w){
  if(data.operation!=="open"||harborBreakOpen(shared))throw Error("月湾邻里午休已开放或操作无效。");
  if(!w.player||(mapRoute(w.player,PLACES.harbor)?.length??Infinity)>3)throw Error("请实际走到月湾码头3个合法通行格内。");
@@ -3388,7 +3416,7 @@ function trackResidentFootsteps(w,traces,previousMinute){
 }
 function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans;const harborBreak=harborBreakCandidate(w,plans,source,fallbackIds);if(harborBreak)plans=plans.map(d=>harborBreak.ids.includes(d.id)?{...d,destination:"harbor",action:"socialize",goal:"月湾码头 · 邻里午休短谈",say:""}:d);let previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),residentLampBefore=residentLampActive(w),newsBefore=libraryNewsBefore(w),bookClubBefore=libraryBookClubBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),bakeryLabBefore=bakeryLabActive(w),parkSeasonBefore=parkSeasonAt(w,w.npcs.find(n=>n.id==="xi")),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
- trackResidentFootsteps(w,traces,previousMinute);
+ trackResidentFootsteps(w,traces,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));

@@ -565,6 +565,31 @@ function tourView(w){
 
 // Original outdoor benches at legal, nonblocking tiles, distinct from
 // landmark passport stamps. All state belongs to the traveling player.
+// A small civic activity on real street tiles, separate from inventory and jobs.
+const STREET_CARE_SITES=Object.freeze([
+ Object.freeze({id:"libraryLane",name:"月影街口",place:"library",x:12,y:7}),Object.freeze({id:"cafeLane",name:"云朵小径",place:"cafe",x:19,y:9}),Object.freeze({id:"marketLane",name:"集市东路",place:"market",x:30,y:8}),Object.freeze({id:"postalLane",name:"星光邮路",place:"postoffice",x:43,y:16})
+]);
+function streetCareOpen(w){return Number.isSafeInteger(w?.streetCareOpenedAt)&&w.streetCareOpenedAt>=0&&w.streetCareOpenedAt<=w.minute;}
+function streetCareWindow(minute){return Number.isSafeInteger(minute)&&minute>=0&&minute%1440>=480&&minute%1440<1080&&["clear","cloud"].includes(climateAt(minute).weather);}
+function streetCareRecordValid(w,r){
+ const s=STREET_CARE_SITES.find(s=>s.id===r?.siteId);
+ if(!s||!streetCareOpen(w)||!Number.isSafeInteger(r.at)||r.at<w.streetCareOpenedAt||r.at>w.minute||!streetCareWindow(r.at)||r.day!==Math.floor(r.at/1440)||r.day<Math.floor(w.minute/1440)-6||r.x!==s.x||r.y!==s.y||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||r.eventId>w.seq)return false;
+ const npc=r.actor==="resident",traveler=r.actor==="traveler";
+ if(!npc&&!traveler||npc&&(!w.npcs?.some(n=>n.id===r.npcId)||!Number.isInteger(r.step)||r.step<1||r.step>5||!streetCareWindow(r.at-30)||r.at-30<w.streetCareOpenedAt||!mapPassable(r.from?.x,r.from?.y)||Math.abs(r.from.x-s.x)+Math.abs(r.from.y-s.y)!==1)||traveler&&(r.npcId!==null||r.step!==null||r.from!==null))return false;
+ const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="streetCareCollected"||e.at!==r.at||e.siteId!==s.id||e.x!==s.x||e.y!==s.y||e.actor!==r.actor||e.npcId!==r.npcId||e.traceStep!==r.step||npc&&(e.traceFrom?.x!==r.from.x||e.traceFrom?.y!==r.from.y)||traveler&&e.traceFrom!==null))return false;
+ return true;
+}
+function streetCareHistory(w){
+ const rows=[],sites=new Set(),residents=new Set();
+ for(const r of (Array.isArray(w?.streetCareRecords)?w.streetCareRecords:[]).slice(0,40)){
+  if(!streetCareRecordValid(w,r))continue;const key=r.day+":"+r.siteId,nkey=r.day+":"+r.npcId;if(sites.has(key)||r.actor==="resident"&&residents.has(nkey))continue;
+  sites.add(key);if(r.actor==="resident")residents.add(nkey);rows.push({siteId:r.siteId,day:r.day,at:r.at,x:r.x,y:r.y,eventId:r.eventId,actor:r.actor,npcId:r.npcId,step:r.step,from:r.from?{x:r.from.x,y:r.from.y}:null});
+ }
+ return rows.sort((a,b)=>b.eventId-a.eventId).slice(0,28);
+}
+function streetCareView(w){const day=Math.floor(w.minute/1440),opened=streetCareOpen(w),active=opened&&streetCareWindow(w.minute),history=streetCareHistory(w),today=history.filter(r=>r.day===day);
+ return {day,opened,active,near:landmarkNear(w.player,"plaza"),weather:climateAt(w.minute).weatherName,today,history,rows:STREET_CARE_SITES.map(s=>{const record=today.find(r=>r.siteId===s.id)||null,path=mapRoute(w.player,s);return {...s,record,ready:active&&!record&&path?.length===0,steps:path?.length??null}})};
+}
 const REST_BENCHES=Object.freeze({
  pond:Object.freeze({id:"pond",x:15,y:17,name:"池畔长椅",short:"池畔",note:"静听池水轻轻拍向岸边。"}),
  spring:Object.freeze({id:"spring",x:52,y:10,name:"松泉长椅",short:"松泉",note:"泉水从松影之间流过，清凉而平缓。"}),

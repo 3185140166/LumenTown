@@ -620,3 +620,5 @@
 - **v0.282.0 四处动态水景**：参考 [Godot TileSets 动画图块](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html) 与 [CanvasItem 时间及纹理像素](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html)，原创 Canvas 像素水域流光，依据最终底图颜色预留完整动画包络，仅当前镜头可见水域渲染，天气/减少动态偏好和本地开关，保留真实桥船和寻路。晴雨实景浏览器与四季离线像素测试通过；下一轮优先不同居民实际自主行为或玩家在既有小镇地标有意义的互动。
 
 - **v0.283.0 私人小屋家具直接调整**：参考 [Godot Control 可访问选择与放置](https://docs.godotengine.org/en/stable/classes/class_control.html?highlight=drop) 和 [Luanti Inventory API 概念](https://rubenwardy.com/minetest_modding_book/en/items/inventories.html)，原创键盘/触屏均可两次点击的格子选择、明确移动或交换、服务端同修订校验源/目标，避免满箱和有鱼的水景缸无法换位置。真实物品、金币、家具计数、收据和世界隔离保留。浏览器已验证有效交换、空格移动、取消、跨世界、重新取物及位置禁用，后续优先新的真实 NPC 自主活动。
+
+- **v0.284.0 星灯街角清洁**：参考 [AI Town 路径与真实模拟节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [Generative Agents 格网执行与环境事件](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/reverie.py)，原创四个实际街角纸片格、居民已有路径微步拾取、可共同维护的共享清洁牌和匿名旅人贡献。不增加任务奖励或推断到访，14日31次自然清洁且原生活/需求/133次职业完全不变。下一轮优先另一类原创的自主生活或玩家参与，不重复清洁计数。
