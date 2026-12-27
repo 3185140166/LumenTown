@@ -1234,6 +1234,20 @@ function houseAction(w,data){
   Object.assign(e,{eventType:"furnitureCrafted",placeId:HOUSE.shop,itemId:data.item,inputs:{...item.inputs},quantity:1});
   return e.text;
  }
+ // Move or exchange two exact cells in one private save revision. A filled
+ // chest/tank is never removed; its contents and display evidence stay put.
+ if(op==="relocate"){
+  if(!landmarkNear(p,HOUSE.location))throw Error("请实际走到居民小屋3个合法通行格内移动家具。");
+  const from=houseCell(data.fromX,data.fromY),to=houseCell(data.x,data.y);
+  if(from===null||to===null||from===to||Object.hasOwn(HOUSE.reserved,from)||Object.hasOwn(HOUSE.reserved,to))throw Error("请选择两个不同的可布置格。");
+  const item=h.placements[from],target=h.placements[to]??null;
+  if(!item||item!==data.item||target!==data.targetItem)throw Error("家具位置已变化，请重新同步后选择。");
+  if(target===item)throw Error("相同家具不需要交换。");
+  if(target)h.placements[from]=target;else delete h.placements[from];h.placements[to]=item;
+  p.house={owned:h.owned,placements:h.placements,storage:h.storage};
+  const text=target?"交换"+FURNITURE[item].name+"与"+FURNITURE[target].name+"，原有内容保留。":"移动"+FURNITURE[item].name+"，原有内容保留。";
+  const e=event(w,"house",text);Object.assign(e,{eventType:"furnitureRelocated",placeId:HOUSE.location,itemId:item,swappedItem:target,from:{x:data.fromX,y:data.fromY},to:{x:data.x,y:data.y}});return text;
+ }
  if(op==="place"||op==="remove"){
   at(HOUSE.location);const key=houseCell(data.x,data.y);
   if(key===null||Object.hasOwn(HOUSE.reserved,key))throw Error("这个位置不可布置家具。");

@@ -9035,3 +9035,26 @@ test("harbor break board is opened only at actual harbor via shared CAS, persona
  const rs=await Promise.all([act("owner",a,"harborBreakOpen",{operation:"open"}),act("owner",a,"harborBreakOpen",{operation:"open"})]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
  const b=await state("guest");assert.equal(harborBreakOpen(b.world),true);assert.equal(harborBreakHistory(b.world).length,0);assert.equal(harborBreakOpen((await state("owner","private")).world),false);assert.equal(b.world.player.coins,30);assert.equal(b.model.globalUsed,0);
 });
+
+
+test("atomic furniture relocation keeps full chest and live aquarium receipts intact and rejects stale or illegal cells",()=>{
+ const w=initialWorld(),act=(operation,extra={})=>houseAction(w,{operation,...extra}),v=()=>houseView(w),rel=(fromX,fromY,x,y,item,targetItem)=>act("relocate",{fromX,fromY,x,y,item,targetItem});
+ for(const [node,x,y] of [["wood",6,27],["stone",19,27]]){movePlayer(w,{x,y});gatherAction(w,{node})}
+ movePlayer(w,{x:36,y:8});act("craft",{item:"homeAquarium"});act("buy",{item:"chest"});act("buy",{item:"lamp"});act("buy",{item:"lamp"});
+ movePlayer(w,{x:28,y:15});economyAction(w,{operation:"buy",item:"honeyBread"});movePlayer(w,{x:12,y:16});fishAction(w,{operation:"cast",spot:"pond",item:"silverfish"});advanceLife(w,1000);fishAction(w,{operation:"reel",spot:"pond"});
+ movePlayer(w,{x:5,y:15});act("place",{item:"chest",x:1,y:1});act("place",{item:"homeAquarium",x:2,y:1});act("place",{item:"lamp",x:3,y:1});act("place",{item:"lamp",x:4,y:1});act("deposit",{item:"honeyBread",quantity:1});act("tankStock",{item:"silverfish"});
+ const initial=structuredClone(w.player),before=v(),fish=homeAquariumView(w).fish;assert.throws(()=>act("remove",{x:1,y:1}),/取空/);assert.throws(()=>act("remove",{x:2,y:1}),/先取回/);
+ for(const args of [[0,0,4,3,"chest",null],[1,1,2,3,"chest",null],[1,1,1,1,"chest","chest"],[1,1,5,1,"chest",null],[1,1,3,1,"chest",null],[1,1,2,1,"lamp","homeAquarium"],[3,1,4,1,"lamp","lamp"],[1,1,4,2,"chest",undefined],["1",1,4,2,"chest",null]]){const saved=JSON.stringify(w);assert.throws(()=>rel(...args));assert.equal(JSON.stringify(w),saved)}
+ movePlayer(w,{x:12,y:12});assert.throws(()=>rel(1,1,4,2,"chest",null),/合法通行格/);movePlayer(w,{x:5,y:15});
+ rel(1,1,2,1,"chest","homeAquarium");assert.equal(v().placements["1,1"],"homeAquarium");assert.equal(v().placements["2,1"],"chest");assert.equal(w.events.at(-1).eventType,"furnitureRelocated");assert.equal(w.events.at(-1).swappedItem,"homeAquarium");
+ rel(2,1,4,2,"chest",null);assert.equal(v().placements["4,2"],"chest");assert.equal(v().placements["2,1"],undefined);assert.deepEqual(v().owned,before.owned);assert.deepEqual(v().available,before.available);assert.deepEqual(v().storage,before.storage);assert.equal(v().count,4);assert.deepEqual(homeAquariumView(w).fish,fish);assert.deepEqual(w.player.inventory,initial.inventory);assert.equal(w.player.coins,initial.coins);assert.deepEqual(w.player.collection,initial.collection);
+ const copy=JSON.parse(JSON.stringify(w));assert.equal(houseView(copy).stored,1);assert.deepEqual(homeAquariumView(copy).fish,fish);assert.throws(()=>rel(2,1,4,2,"chest",null),/已变化/);act("withdraw",{item:"honeyBread",quantity:1});act("tankWithdraw",{item:"silverfish"});assert.equal(w.player.inventory.honeyBread,1);assert.equal(w.player.inventory.silverfish,1);
+});
+test("public furniture swap uses personal CAS, private event and independent worlds",async()=>{
+ const {call,db}=cadenceFixture(),state=async(uid,mode="public")=>(await call("/api/state?world="+mode,uid)).j;let a=await state("owner");
+ const body=(type,extra={})=>({type,world:"public",revision:a.revision,playerRevision:a.playerRevision,...extra});const act=async(type,extra={})=>{const r=await call("/api/action","owner",body(type,extra));assert.equal(r.status,200,JSON.stringify(r.j));a=r.j};
+ await act("move",{x:36,y:8});await act("house",{operation:"buy",item:"chest"});await act("house",{operation:"buy",item:"lamp"});await act("move",{x:28,y:15});await act("economy",{operation:"buy",item:"honeyBread"});await act("move",{x:5,y:15});await act("house",{operation:"place",item:"chest",x:1,y:1});await act("house",{operation:"place",item:"lamp",x:2,y:1});await act("house",{operation:"deposit",item:"honeyBread",quantity:1});
+ const payload=body("house",{operation:"relocate",fromX:1,fromY:1,x:2,y:1,item:"chest",targetItem:"lamp"});const rs=await Promise.all([call("/api/action","owner",payload),call("/api/action","owner",payload)]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ a=await state("owner");assert.equal(houseView(a.world).placements["2,1"],"chest");assert.equal(houseView(a.world).placements["1,1"],"lamp");assert.equal(houseView(a.world).storage.honeyBread,1);assert.equal(a.world.events.filter(e=>e.eventType==="furnitureRelocated").length,1);const b=await state("guest");assert.equal(houseView(b.world).count,0);assert.ok(!b.world.events.some(e=>e.eventType==="furnitureRelocated"));assert.ok(b.world.visitors.every(v=>!("house" in v)));const privateState=await state("owner","private");assert.equal(houseView(privateState.world).count,0);assert.equal(a.model.globalUsed,0);
+ const shared=JSON.parse((await db.prepare("SELECT state_json FROM public_worlds WHERE id=1").bind().first()).state_json);assert.ok(!shared.events.some(e=>e.eventType==="furnitureRelocated"));
+});

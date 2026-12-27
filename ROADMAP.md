@@ -618,3 +618,5 @@
 - **v0.281.0 居民观察镜头可见性**：参考 [Godot Camera2D](https://docs.godotengine.org/en/4.5/classes/class_camera2d.html) 的目标镜头与真实屏幕区分，以及 [MDN scrollIntoView](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView) 的可见性原则，原创针对实际画布而非包含大量卡片的旧容器进行最小范围滚动，双栏独立左栏、整页显式观察才跳回游戏现场；新增就近「返回旅人」。复现旧画布部分在屏幕外，实测新版日程、居民定位、真实会话及整页档案均可完整观察且不移动玩家。下一轮优先地图场景真实变化或不同居民实际活动。
 
 - **v0.282.0 四处动态水景**：参考 [Godot TileSets 动画图块](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html) 与 [CanvasItem 时间及纹理像素](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html)，原创 Canvas 像素水域流光，依据最终底图颜色预留完整动画包络，仅当前镜头可见水域渲染，天气/减少动态偏好和本地开关，保留真实桥船和寻路。晴雨实景浏览器与四季离线像素测试通过；下一轮优先不同居民实际自主行为或玩家在既有小镇地标有意义的互动。
+
+- **v0.283.0 私人小屋家具直接调整**：参考 [Godot Control 可访问选择与放置](https://docs.godotengine.org/en/stable/classes/class_control.html?highlight=drop) 和 [Luanti Inventory API 概念](https://rubenwardy.com/minetest_modding_book/en/items/inventories.html)，原创键盘/触屏均可两次点击的格子选择、明确移动或交换、服务端同修订校验源/目标，避免满箱和有鱼的水景缸无法换位置。真实物品、金币、家具计数、收据和世界隔离保留。浏览器已验证有效交换、空格移动、取消、跨世界、重新取物及位置禁用，后续优先新的真实 NPC 自主活动。

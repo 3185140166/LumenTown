@@ -25,7 +25,7 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
-  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
+  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
    requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null});
@@ -140,8 +140,8 @@ test("initial retries are capped at three; manual retry cancels and resets the b
 });
 test("failed world switch hides stale state; selecting another world abandons previous retry generation",async()=>{
  const h=harness({storedPause:true});h.responses.push(h.reply({error:"temporary"},503));await h.run('switchWorld("private")');
- assert.equal(h.c.sameRouteClears,1);assert.equal(h.c.W,null);assert.equal(h.c.worldMode,"private");assert.equal(h.bodyClasses.has("world-pending"),true);assert.equal(h.node("worldPublic").disabled,false);assert.equal(h.node("coin").textContent,"—");
- assert.equal(h.timeouts.size,1);h.responses.push(h.reply(h.state(6,660,"public")));await h.run('switchWorld("public")');assert.equal(h.c.W.minute,660);assert.equal(h.timeouts.size,0);assert.equal(h.c.sameRouteClears,2);
+ assert.equal(h.c.sameRouteClears,1);assert.equal(h.c.houseMoveClears,1);assert.equal(h.c.W,null);assert.equal(h.c.worldMode,"private");assert.equal(h.bodyClasses.has("world-pending"),true);assert.equal(h.node("worldPublic").disabled,false);assert.equal(h.node("coin").textContent,"—");
+ assert.equal(h.timeouts.size,1);h.responses.push(h.reply(h.state(6,660,"public")));await h.run('switchWorld("public")');assert.equal(h.c.W.minute,660);assert.equal(h.timeouts.size,0);assert.equal(h.c.sameRouteClears,2);assert.equal(h.c.houseMoveClears,2);
  h.advance(60000);await h.flush();assertRequests(h,["GET /api/state?world=private","GET /api/state?world=public"]);assert.equal(h.run("auto"),null);
 });
 test("hidden and page-suspended boot stops scheduled reads; visibility restores only the pending world",async()=>{
@@ -329,4 +329,14 @@ test("water animation is deterministic, weather-sensitive, camera-culled and sti
  assert.match(client,/ctx\.drawImage\(ground,0,0\);drawWaterSurface\(climate,now\);drawFootfall\(\)/);
  assert.match(client,/waterSurfaceStrokes\(waterSurfaceAnchors,climate\.weather,now,reducedMotion\.matches,bounds\)/);
  assert.doesNotMatch(piece('function drawWaterSurface(',"// Original seasonal pennants"),/fetch\(|\bact\(|advanceLife|sessionStorage/);assert.match(readFileSync("src/index.html","utf8"),/id="waterMotionToggle"[^>]*aria-pressed="true"/);
+});
+
+
+test("private room move controller selects locally, sends exact verified source and target once, cancels and discards stale selection",async()=>{
+ const placements={"1,1":"chest","2,1":"homeAquarium","3,1":"chest"},requests=[],focus=[],ctx=vm.createContext({W:{player:{x:5,y:15}},worldMode:"public",tab:"house",busy:false,heldKeys:new Map(),playerTraveling:()=>false,houseView:()=>({placements}),landmarkNear:()=>true,HOUSE:{location:"cottage",reserved:{"0,0":"bed","2,3":"door"}},houseCell:(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<5&&y>=0&&y<4?x+","+y:null,renderPanel(){},document:{querySelector:s=>({focus:()=>focus.push(s)})},act:async(type,data)=>{requests.push([type,data]);return true}});
+ vm.runInContext(piece("let houseTool=null,houseMoveSelection=null;","let exploreFilter="),ctx);const run=code=>vm.runInContext(code,ctx);
+ run('selectHouseTool("move")');await ctx.selectHouseCell(0,0,null);await ctx.selectHouseCell(4,0,null);assert.equal(requests.length,0);await ctx.selectHouseCell(1,1,"chest");assert.equal(run("houseMoveSelection.item"),"chest");assert.equal(requests.length,0);await ctx.selectHouseCell(3,1,"chest");assert.equal(requests.length,0);await ctx.selectHouseCell(2,1,"homeAquarium");assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),["house",{operation:"relocate",fromX:1,fromY:1,x:2,y:1,item:"chest",targetItem:"homeAquarium"}]);assert.equal(run("houseMoveSelection"),null);
+ await ctx.selectHouseCell(1,1,"chest");await ctx.selectHouseCell(1,1,"chest");assert.equal(run("houseMoveSelection"),null);assert.equal(requests.length,1);await ctx.selectHouseCell(1,1,"chest");ctx.worldMode="private";assert.equal(ctx.houseMoveSource({placements}),null);
+ await ctx.selectHouseCell(1,1,"chest");ctx.W.player.x=6;assert.equal(ctx.houseMoveSource({placements}),null);await ctx.selectHouseCell(2,1,"homeAquarium");placements["2,1"]="lamp";assert.equal(ctx.houseMoveSource({placements}),null);await ctx.selectHouseCell(2,1,"homeAquarium");assert.equal(run("houseMoveSelection"),null);
+ await ctx.selectHouseCell(1,1,"chest");ctx.clearHouseMove();assert.equal(run("houseTool"),null);assert.equal(run("houseMoveSelection"),null);assert.equal(requests.length,1);assert.ok(focus.length>=5);assert.match(piece("function apply(j)","async function getState()"),/old\.player\.x!==j\.world\.player\.x\|\|old\.player\.y!==j\.world\.player\.y\)\)clearHouseMove\(\)/);
 });
