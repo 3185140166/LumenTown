@@ -1611,7 +1611,7 @@ function relationArchiveHTML(w,edge,a,b){
  const rows=worldMode==="public"&&Array.isArray(w.relationshipTimeline)?w.relationshipTimeline.filter(r=>r.key===edge.key):relationshipConversationArchive(w,edge.key),state=relationArchiveExpanded[worldMode];
  const body=rows.length?rows.map(r=>{
   const gains=r.scores,first=r.key.split("|")[0]===a.id?a:b,second=first===a?b:a,score=gains?'<div class="meal-note"><b>实际会话好感变化</b><br>'+esc(first.name)+' → '+esc(second.name)+'：'+scoreText(gains.aBefore)+' → '+scoreText(gains.aAfter)+'<br>'+esc(second.name)+' → '+esc(first.name)+'：'+scoreText(gains.bBefore)+' → '+scoreText(gains.bAfter)+'</div>':'<small>旧记录仅有真实对话，无法确认当时好感变化。</small>';
-  return '<details data-relation-archive="'+r.eventId+'" '+(state.has(r.eventId)?"open":"")+'><summary>'+esc(dt(r.at))+' · '+esc(r.topic)+' · #'+r.eventId+'</summary><div class="social-place">'+esc(r.place)+' · '+esc(r.retainedEvent?"近期原始会话":"已归档真实会话")+' · '+esc(r.source==="mixed"?"混合":r.source==="ai"?"AI":"规则")+'</div>'+dialogueHTML(r.dialogue)+score+'<small>结束：'+esc(r.closeReason||"已关闭")+'</small></details>';
+  return '<details data-relation-archive="'+r.eventId+'" '+(state.has(r.eventId)?"open":"")+'><summary>'+esc(dt(r.at))+' · '+esc(r.topic)+' · #'+r.eventId+'</summary><div class="social-place">'+esc(r.place)+' · '+esc(r.retainedEvent?"近期原始会话":"已归档真实会话")+' · '+esc(r.source==="mixed"?"混合":r.source==="ai"?"AI":"规则")+'</div>'+dialogueHTML(r.dialogue)+score+'<small>结束：'+esc(r.closeReason||"已关闭")+'</small><div class="actions">'+[a,b].map(n=>'<button type="button" data-rel-ask="'+esc(n.id)+'" data-rel-event="'+r.eventId+'" title="只填入问题，不移动或发送">准备询问'+esc(n.name)+'</button>').join("")+'</div></details>';
  }).join(""):'<p class="tiny">近7游戏日暂无保留的双方实际发言会话。</p>';
  return '<section class="relation-evidence relation-history" aria-label="居民友情纪事"><div class="row"><h3>📖 居民友情纪事</h3><span class="pill">'+rows.length+'/6</span></div><small>仅近7游戏日真正结束且两人实际发言的会话，每对最多6条、全镇最多96条。只记录真实好感变化，不从现有分数倒推历史；旧记录不补写，不含玩家私聊。</small>'+body+'</section>';
 }
@@ -1640,6 +1640,14 @@ function renderRelationsPanel(){
  host.querySelectorAll("[data-rel-focus]").forEach(b=>b.onclick=()=>{relationFocus=b.dataset.relFocus;relationPair=null;renderRelationsPanel()});
  host.querySelectorAll("[data-rel-pair]").forEach(b=>b.onclick=()=>{relationPair=b.dataset.relPair;renderRelationsPanel()});
  host.querySelectorAll("[data-rel-profile]").forEach(b=>b.onclick=()=>{selected=b.dataset.relProfile;draft="";setTab("people")});
+ host.querySelectorAll("[data-rel-ask]").forEach(b=>b.onclick=()=>{
+  if(!W)return;const id=b.dataset.relAsk,eventId=Number(b.dataset.relEvent),rows=worldMode==="public"&&Array.isArray(W.relationshipTimeline)?W.relationshipTimeline:residentSocialArchiveView(W);
+  const r=rows.find(r=>r.key===relationPair&&r.eventId===eventId&&r.key.split("|").includes(id)),n=W.npcs.find(n=>n.id===id);if(!r||!n)return;
+  const other=W.npcs.find(n=>n.id===r.key.split("|").find(x=>x!==id));if(!other)return;
+  selected=id;draft="友情纪事 #"+eventId+"，你和"+other.name+"聊了什么？当时好感怎样变化？";setTab("people");
+  const input=$("chatMessage");if(input&&!input.disabled){input.scrollIntoView({block:"nearest"});input.focus({preventScroll:true})}else $("go")?.scrollIntoView({block:"nearest"});
+  show("已准备询问这段真实纪事，靠近居民后自行发送。");
+ });
  host.querySelectorAll("[data-relation-archive]").forEach(d=>d.ontoggle=()=>{if(!d.isConnected)return;const id=Number(d.dataset.relationArchive),state=relationArchiveExpanded[worldMode];if(d.open){state.add(id);if(state.size>96)state.delete(state.values().next().value)}else state.delete(id)});
  if(focusAttr)Array.from(host.querySelectorAll("button")).find(b=>b.dataset[focusAttr]===focusValue)?.focus({preventScroll:true});
 }

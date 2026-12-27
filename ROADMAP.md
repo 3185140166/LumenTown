@@ -602,3 +602,5 @@
 - **v0.273.0 全局玩法导航**：参考 [Lookup Anything 名称检索](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Godot 键盘/控制器焦点](https://docs.godotengine.org/en/4.4/tutorials/ui/gui_navigation.html)，原创47项玩法索引、关键词/多词查询与原卡定位、共享/个人可用性、周期同步焦点恢复，不引入依赖或改变游戏行为。下一轮优先居民自主真实生活或不同地图互动。
 
 - **v0.274.0 居民友情纪事**：参考 [Generative Agents 事件与聊天记忆分离](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [AI Town 历史与共享引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创对真正完成的NPC双向会话写入有界原文和双方好感前后值，权威共享视图独立于个人日志，旧档不虚构；28日原世界状态逐节拍对照一致。下一轮优先不同居民自主实际活动或可玩地图互动。
+
+- **v0.275.0 友情纪事精准回忆**：参考 [Generative Agents 的经历检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 与 [AI Town 会话记忆检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创本人/对方/日期/编号交集检索、保留档案真实引用、无证据不调用模型以及原纪事准备问题入口，规则与模型严格共享限定证据，不扩充预算。下一轮优先不同实体互动或NPC自主行为。

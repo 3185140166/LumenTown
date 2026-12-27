@@ -3471,6 +3471,7 @@ function homeRestAction(w,data,now=Date.now()){
 function recordChat(w,n,result,question,source,candidates=[]){
  const answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");
  const actual=new Set(n.memory.map(m=>m.eventId));
+ const archive=friendshipArchiveChatContext(w,n,question);if(archive)for(const r of archive.records)actual.add(r.eventId);
  const ids=source==="rule"&&Array.isArray(result.evidenceIds)?[...new Set(result.evidenceIds.filter(id=>actual.has(id)))].slice(0,3):[];
  const retrieved=source==="ai"?[...new Set(candidates.map(m=>m.eventId).filter(id=>actual.has(id)))].slice(0,8):[];
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
@@ -3479,6 +3480,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ const friendshipArchive=friendshipArchiveChatContext(w,n,q);if(friendshipArchive)return friendshipArchiveReply(friendshipArchive);
  const bakeryLab=bakeryLabChatContext(w,n,q);
  if(bakeryLab){
   if(!bakeryLab.participant)return {reply:"共同研方的参与者是蜜芽与蓝团，请问他们本人。",evidenceIds:[]};

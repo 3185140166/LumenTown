@@ -355,7 +355,48 @@ function parkSeasonChatContext(w,n,q){
  const current=participant&&parkSeasonAt(w,n)?"observing":participant&&parkSeasonOpen(w)&&n.destination==="park"&&n.arrivalGoal===MAP_CONFIG.places.park.name+" · "+parkSeasonGoal(climateAt(w.minute).season)?"walking":"inactive";
  return {mode:intent.mode,participant,requested,observedCount:history.length,missing:participant?requested.filter(r=>!selected.some(s=>s.season===r.season)):[],...(intent.mode==="current"?{current,currentSeason:current==="inactive"?null:{season:climateAt(w.minute).season,title:PARK_SEASONS[climateAt(w.minute).season].title}}:{}),records:selected.map(r=>({...r,title:PARK_SEASONS[r.season].title,text:parkSeasonText(n,r.season,r.weather)}))};
 }
+// Exact friendship-archive retrieval: only this resident's verified closed
+// encounters. Never substitute another pair, day, player chat, or old summary.
+function friendshipArchiveIntent(q){return /友情纪事|友情记录|关系纪事/.test(String(q??""))}
+function friendshipArchiveChatContext(w,n,q){
+ if(!friendshipArchiveIntent(q))return null;
+ const text=String(q).normalize("NFKC"),dayNow=Math.floor(w.minute/1440)+1;
+ const named=(w.npcs||[]).filter(x=>x.id!==n.id&&x.name&&text.includes(String(x.name).normalize("NFKC")));
+ const eventIds=[...new Set([...text.matchAll(/#\s*(\d{1,12})/g)].map(m=>Number(m[1])))];
+ const cnDay=value=>{const digits={一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};if(Object.hasOwn(digits,value))return digits[value];const m=/^([一二两三四五六七八九])?十([一二两三四五六七八九])?$/.exec(value);return m?(m[1]?digits[m[1]]:1)*10+(m[2]?digits[m[2]]:0):NaN};
+ const days=[...new Set([...text.matchAll(/第\s*(\d{1,6}|[一二两三四五六七八九十]{1,3})\s*天/g)].map(m=>/^\d+$/.test(m[1])?Number(m[1]):cnDay(m[1])).concat([...text.matchAll(/今天|昨天|前天/g)].map(m=>dayNow-({今天:0,昨天:1,前天:2}[m[0]]))))];
+ const counterpart=named.length===1?{id:named[0].id,name:named[0].name}:null,day=days.length===1&&Number.isFinite(days[0])?days[0]:null,eventId=eventIds.length===1?eventIds[0]:null,latest=/上次|最近一次|最后一次/.test(text);
+ const base={residentId:n.id,counterpart,day,eventId,latest,windowDays:SOCIAL_ARCHIVE_DAYS};
+ if(named.length>1||days.length>1||days.some(d=>!Number.isFinite(d))||eventIds.length>1)return {...base,status:"ambiguous",records:[],matchedCount:0};
+ const explicit=/(?:你|自己)?[和与]([^，,。！？?；;\s]{1,15}?)(?:聊|说|交流|见面)/.exec(text);
+ if(explicit&&!named.length)return {...base,status:"unknownResident",records:[],matchedCount:0};
+ const archive=Array.isArray(w.relationshipTimeline)?w.relationshipTimeline:residentSocialArchiveView(w);
+ const rows=archive.filter(r=>r.key.split("|").includes(n.id)&&(!counterpart||r.key.split("|").includes(counterpart.id))&&(day===null||Math.floor(r.at/1440)+1===day)&&(eventId===null||r.eventId===eventId));
+ const records=rows.slice(0,latest?1:3).map(r=>{
+  const [a,b]=r.key.split("|"),otherId=a===n.id?b:a,other=w.npcs.find(x=>x.id===otherId),scores=r.scores;
+  const gains=scores?(a===n.id?{mineBefore:scores.aBefore,mineAfter:scores.aAfter,otherBefore:scores.bBefore,otherAfter:scores.bAfter}:{mineBefore:scores.bBefore,mineAfter:scores.bAfter,otherBefore:scores.aBefore,otherAfter:scores.aAfter}):null;
+  return {eventId:r.eventId,at:r.at,day:Math.floor(r.at/1440)+1,otherId,otherName:other?.name||otherId,place:r.place,topic:r.topic,source:r.source,dialogue:r.dialogue.map(l=>({speaker:l.id===n.id?"self":"other",name:l.name,text:l.text})),gains};
+ });
+ return {...base,status:records.length?"found":day!==null&&(day<=0||day>dayNow||day<Math.floor(Math.max(0,w.minute-SOCIAL_ARCHIVE_DAYS*1440)/1440)+1)?"outside":"missing",matchedCount:rows.length,records};
+}
+function friendshipArchiveReply(ctx){
+ if(ctx.status==="ambiguous")return {reply:"请一次指定一位居民、一个日期或一条会话编号，我才能准确查找自己的友情纪事。",evidenceIds:[]};
+ if(ctx.status==="unknownResident")return {reply:"我无法识别你指定的居民，请输入小镇中另一位居民的准确名字。",evidenceIds:[]};
+ if(ctx.status==="outside")return {reply:"这个日期不在近7个游戏日的保留范围内，我无法确认那天的交流。",evidenceIds:[]};
+ const filter=[ctx.counterpart?.name,ctx.day!==null?"第"+ctx.day+"天":"",ctx.eventId!==null?"#"+ctx.eventId:""].filter(Boolean).join(" · ");
+ if(!ctx.records.length)return {reply:"近7个游戏日的保留纪事中，我没有找到"+(filter?"符合「"+filter+"」的":"")+"本人的实际双向交流记录。未保留不等于没有发生，我不能把其他居民的经历说成自己的回忆。",evidenceIds:[]};
+ const delta=r=>r.gains?" 当时我对"+r.otherName+"："+r.gains.mineBefore+"→"+r.gains.mineAfter+"，对方对我："+r.gains.otherBefore+"→"+r.gains.otherAfter+"。":" 当时好感变化没有保留。";
+ const desc=r=>clockDisplay(r.at)+"，我和"+r.otherName+"在"+r.place+"交流，话题是「"+r.topic+"」（#"+r.eventId+"）。";
+ const r=ctx.records[0];
+ if(ctx.records.length===1){
+  const self=r.dialogue.find(l=>l.speaker==="self"),other=r.dialogue.find(l=>l.speaker==="other");
+  return {reply:desc(r)+"我说："+self.text+" "+r.otherName+"回应："+other.text+delta(r),evidenceIds:[r.eventId]};
+ }
+ return {reply:ctx.records.map(desc).join(" ")+(ctx.matchedCount>ctx.records.length?" 其余匹配可在友情纪事查看。":"")+delta(r),evidenceIds:ctx.records.map(r=>r.eventId)};
+}
 function chatMemorySelection(w,n,q){
+ const friendshipArchive=friendshipArchiveChatContext(w,n,q);
+ if(friendshipArchive){const candidates=friendshipArchive.records.map(r=>({eventId:r.eventId,at:r.at,type:"friendshipArchive",text:"我和"+r.otherName+"在"+r.place+"实际交流："+r.topic+"。"+r.dialogue.map(l=>l.name+"："+l.text).join("；")}));return {candidates,relevantMemories:candidates,todayActivity:null,friendshipArchive}}
  const bakeryLab=bakeryLabChatContext(w,n,q);
  if(bakeryLab){
   const candidates=bakeryLab.records.map(r=>({eventId:r.eventId,at:r.at,type:"bakeryLab",text:"蜜芽与蓝团在面包坊实际共同研方半小时（烘焙职业凭证 #"+r.workId+"，开场 #"+r.startId+"），未产生额外面包或报酬。"}));
