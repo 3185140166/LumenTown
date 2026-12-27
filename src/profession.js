@@ -419,6 +419,45 @@ function professionAt(n,spec){
  return !n.destination&&n.location===spec.place&&n.action===spec.action&&n.x===p.x&&n.y===p.y;
 }
 
+// On a wet morning Mi naturally shelters at the bakery after finishing
+// work; Lan may still be researching. Optional joint practice uses only
+// stationary existing work and leisure, without inventing stock or wages.
+function bakeryLabOpen(w){return Number.isSafeInteger(w?.bakeryLabOpenedAt)&&w.bakeryLabOpenedAt>=0&&w.bakeryLabOpenedAt<=w.minute}
+function bakeryLabPresent(w){
+ const p=MAP_CONFIG.places.bakery,mi=w.npcs?.find(n=>n.id==="mi"),lan=w.npcs?.find(n=>n.id==="lan");
+ const at=n=>n&&n.location==="bakery"&&n.x===p.x&&n.y===p.y&&!n.destination&&!n.recovery&&n.energy>=35&&residentSatiety(n)>25&&!w.conversation?.participants.some(x=>x.id===n.id);
+ return !!(at(mi)&&at(lan)&&["work","socialize"].includes(mi.action)&&lan.action==="work"&&professionView(w,mi).complete);
+}
+function bakeryLabHistory(w){
+ if(!bakeryLabOpen(w))return [];
+ const out=[],seen=new Set(),pub=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000;
+ for(const r of Array.isArray(w.bakeryLabHistory)?w.bakeryLabHistory:[]){
+  if(!r||!Number.isSafeInteger(r.startedAt)||r.startedAt%1440!==660||r.startedAt<w.bakeryLabOpenedAt||r.at!==r.startedAt+30||r.at>w.minute||r.day!==Math.floor(r.startedAt/1440)||seen.has(r.day)||!["rain","snow"].includes(r.weather)||r.weather!==climateAt(r.at).weather||!pub(r.workId)||!pub(r.startId)||!pub(r.eventId)||!(r.workId<r.startId&&r.startId<r.eventId)||!Number.isSafeInteger(r.workAt)||r.workAt>r.startedAt||Math.floor(r.workAt/1440)!==r.day||![0,30].includes(r.lanBefore)||r.lanAfter!==r.lanBefore+30||r.workSnapshot?.eventId!==r.workId||r.workSnapshot?.at!==r.workAt||typeof r.workSnapshot?.text!=="string"||!r.workSnapshot.text.startsWith("蜜芽 在蜜糖面包坊完成了连续 1 小时的面包房烘焙。"))continue;
+  const work=w.events?.find(e=>e.id===r.workId),start=w.events?.find(e=>e.id===r.startId),done=w.events?.find(e=>e.id===r.eventId);
+  if(work&&(work.eventType!=="professionComplete"||work.npcId!=="mi"||work.placeId!=="bakery"||work.at!==r.workAt||work.minutes!==60)||start&&(start.eventType!=="bakeryLabStarted"||start.at!==r.startedAt||start.placeId!=="bakery"||start.evidenceIds?.[0]!==r.workId||start.lanBefore!==r.lanBefore)||done&&(done.eventType!=="bakeryLabCompleted"||done.at!==r.at||done.placeId!=="bakery"||done.npcIds?.join("|")!=="mi|lan"||done.minutes!==30||done.evidenceIds?.join("|")!==[r.workId,r.startId].join("|")||done.lanBefore!==r.lanBefore||done.lanAfter!==r.lanAfter))continue;
+  seen.add(r.day);out.push({...r});
+ }
+ return out.sort((a,b)=>b.at-a.at).slice(0,7);
+}
+function bakeryLabActive(w){
+ const r=w?.bakeryLabSession;
+ if(!bakeryLabOpen(w)||!r||w.minute!==r.startedAt||r.startedAt%1440!==660||r.day!==Math.floor(w.minute/1440)||!["rain","snow"].includes(climateAt(w.minute).weather)||!bakeryLabPresent(w))return null;
+ const mi=w.npcs.find(n=>n.id==="mi"),lan=w.npcs.find(n=>n.id==="lan"),work=professionView(w,mi),study=professionView(w,lan),e=w.events?.find(e=>e.id===r.startId);
+ // A public player's personal action projection intentionally omits shared
+ // events. The authoritative shared session still has its original receipt.
+ const personalProjection=!!w.player?.publicId&&w.seq>=1000000000;
+ if(!work.complete||work.eventId!==r.workId||work.completedAt!==r.workAt||study.complete||study.minutes!==r.lanBefore||!Number.isSafeInteger(r.startId)||r.startId<=r.workId||r.startId>=1000000000||r.workSnapshot?.eventId!==r.workId||r.workSnapshot?.at!==r.workAt||typeof r.workSnapshot?.text!=="string"||!r.workSnapshot.text.startsWith("蜜芽 在蜜糖面包坊完成了连续 1 小时的面包房烘焙。")||!e&&!personalProjection||e&&(e.eventType!=="bakeryLabStarted"||e.at!==w.minute||e.evidenceIds?.[0]!==work.eventId||e.lanBefore!==study.minutes))return null;
+ return r;
+}
+function bakeryLabView(w){
+ return {opened:bakeryLabOpen(w),active:bakeryLabActive(w),history:bakeryLabHistory(w),near:!!w.player&&(mapRoute(w.player,MAP_CONFIG.places.bakery)?.length??Infinity)<=3};
+}
+function bakeryLabChatContext(w,n,q){
+ if(!/共同研方|联合研方|居民研方台/.test(q))return null;
+ const participant=["mi","lan"].includes(n.id),current=/(现在|正在|当前)/.test(q),active=participant&&bakeryLabActive(w);
+ return {participant,mode:current?"current":"history",current:active?"in_progress":"inactive",...(active?{startedAt:active.startedAt,startId:active.startId}:{}),records:participant&&!current?bakeryLabHistory(w).slice(0,3):[]};
+}
+
 // The four weather notes are observed after paid orchard work, never a
 // weather forecast or extra harvest. The optional sign is shared per world.
 const ORCHARD_WEATHER=Object.freeze([
@@ -558,6 +597,7 @@ function residentActivityVisual(w,n,visual,tile=32){
  if(!n||!w?.npcs?.some(r=>r.id===n.id)||!visual||visual.pose?.moving||n.destination||n.recovery||
    w.conversation?.participants?.some(p=>p.id===n.id)||!Number.isFinite(visual.x)||!Number.isFinite(visual.y)||
    Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1)return null;
+ if(["mi","lan"].includes(n.id)&&bakeryLabActive(w))return {kind:"hobby-lan",label:"面包坊共同研方",icon:"📝",professional:true};
  if(n.id==="qing"&&orchardWeatherAt(w,n))return {kind:"hobby-cheng",label:"果园气象观察",icon:"📝",professional:true};
  if(n.id==="xi"&&harborSamplingActive(w,n))return {kind:"harbor-sampling",label:"码头试钓 · 观察后放流",icon:"🎣",professional:true};
  const spec=professionSpec(n),atJob=n.id==="post"?!!postalStationAt(n):professionAt(n,spec);

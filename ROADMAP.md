@@ -592,3 +592,5 @@
 - **v0.268.0 居民真实同路回放**：参考 [AI Town 引擎权威状态及客户端渲染分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Colyseus 状态同步](https://github.com/colyseus/colyseus)，原创使用既有同步微步足迹判断实际同路片段，地图中提供双路线逐格及连续回放，无新行为或事件。下一轮优先不同实体协作或真实职业活动。
 
 - **v0.269.0 野餐时机与天气预报**：参考 [Lookup Anything 游戏状态就绪时间](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创使用小镇真实日历和最早完成判断坐下前/后的夜晚边界；不扩大行为资格，独立风景和同坐不受影响。下一轮优先实际NPC自主活动或不同联机玩法。
+
+- **v0.270.0 面包坊居民共同研方**：参考 [AI Town 权威模拟与独立 Agent 行为](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 亲历和记忆](https://github.com/joonspk-research/generative_agents)，原创结合原有雨雪避雨日程、职业实际进度与连续驻留，居民真实共同研究半小时。可观察开始、取消、完成及独立证据，原日程与经济不改。下一轮优先不同地图活动或真实联机合作。
