@@ -243,7 +243,7 @@ test("category navigation remembers each last panel and follows cross-category s
 test("gameplay finder indexes actual panels, keyword rank and world-specific availability without exposing puzzle answers",()=>{
  const ctx=vm.createContext({}),nav=readFileSync("src/navigation.js","utf8"),html=readFileSync("src/index.html","utf8");
  vm.runInContext(nav.slice(nav.indexOf("const GAMEPLAY_INDEX="))+"\nthis.index=GAMEPLAY_INDEX;this.search=gameplaySearch",ctx);
- const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,49);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
+ const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,50);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
  const titles=rows=>JSON.parse(JSON.stringify(rows)).map(r=>r.id);
  assert.equal(titles(ctx.search("东溪定向漫跑","public"))[0],"east");
  assert.equal(titles(ctx.search("野餐","private"))[0],"picnic");

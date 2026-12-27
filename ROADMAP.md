@@ -610,3 +610,5 @@
 - **v0.277.0 双站灯语异地联机**：参考 [Colyseus 权威状态同步](https://docs.colyseus.io/state) 与 [boardgame.io 玩家视图](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/secret-state.md)，原创两个远距地标同时实地在场、固定三符号逆序回读、真实双位置和共享CAS、120秒登记及匿名心跳召集。双合成身份浏览器验证实际步行、错误/正确选择、共享完成和个人隔离。下一轮优先真实居民活动或独立地图探索。
 
 - **v0.278.0 三处河岸水漂挑战**：参考 [Godot TileSets 格网与地形](https://docs.godotengine.org/en/stable/tutorials/2d/using_tilesets.html)，原创固定河岸实地站点、简化离散水漂小游戏（不模拟真实投掷物理），服务端沿既有河段验证格网、最佳成绩与编号水花可视化；三个河段不同策略、个人记录隔离与零模型。实际浏览器三站完成并验证地图轨迹与私人档。下一轮优先真实居民自主活动与需求，不继续重复地图打分挑战。
+
+- **v0.279.0 居民随身简餐**：参考 [Agora 自主需求与饮食](https://github.com/nicolagheza/Agora) 和 [Generative Agents 日程及生活需求](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创用现有每日家庭简餐做可选实际打包与条件食用，不增食物、不改变原有每日上限，缓解远离主要面包供应的三位居民严重饥饿。14游戏日对照饱腹归零时段208→193、低饱腹681→640，44份家庭餐及42次职业完成保持。后续优先真实远郊居民的邻里社交需要。

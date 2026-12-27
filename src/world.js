@@ -2729,7 +2729,7 @@ function homeLunchPlans(w,plans){
  const candidates=w.npcs.flatMap(n=>{
   const d=plans.find(d=>d.id===n.id);
   if(!Object.hasOwn(PLACES,n.home)||n.destination||n.recovery||n.energy<35||residentSatiety(n)>HOME_LUNCH_THRESHOLD||
-   n.lastHomeMealDay===day||!freePlan(d)||!freePlan(routine.get(n.id))||remainingBlock(w,n)<1||
+   n.lastHomeMealDay===day||portableRationPack(w,n)||!freePlan(d)||!freePlan(routine.get(n.id))||remainingBlock(w,n)<1||
    shoppingBlocked(w,n)||w.shoppingTrip?.id===n.id||w.hobbyTrip?.id===n.id||n.id==="lan"&&cafeStockView(w).transit)return [];
   const path=pathTo(n,PLACES[n.home]);
   return path&&path.length<=NPC_STEP_TILES?[{id:n.id,steps:path.length,satiety:residentSatiety(n)}]:[];
@@ -2743,11 +2743,41 @@ function homeLunchPlans(w,plans){
 function residentHomeMeal(w,n,homeLunch=false){
  const home=PLACES[n.home],day=Math.floor(w.minute/1440),before=residentSatiety(n);
  if(!home||n.destination||n.location!==n.home||n.x!==home.x||n.y!==home.y||n.action!=="rest"||!residentHungry(n)||n.lastHomeMealDay===day)return;
- n.satiety=bound(before+SATIETY_HOME_MEAL,0,100);n.lastHomeMealDay=day;
+ // A moderately hungry resident may reserve its single ration for a later leisure interval; urgent hunger and recovery still eat immediately.
+ if(portableRationOpen(w)&&PORTABLE_RATION_RESIDENTS.includes(n.id)&&w.minute%1440<480&&before>25&&!n.recovery&&!shoppingBlocked(w,n))return;
+ n.satiety=bound(before+SATIETY_HOME_MEAL,0,100);n.lastHomeMealDay=day;if(n.portableRation?.day===day)delete n.portableRation;
  const lunch=homeLunch&&n.goal===HOME_LUNCH_GOAL&&!n.recovery;
  const e=event(w,"meal",n.name+" 在"+home.name+(lunch?"因饥饿提前享用":"休息时食用")+"每日家中简餐，饱腹 +"+(n.satiety-before)+"。");
  Object.assign(e,{eventType:"homeMeal",npcId:n.id,placeId:n.home,satietyGained:n.satiety-before,mealDay:day,...(lunch?{mealOrigin:"homeLunch"}:{})});
  n.lastMeal={source:"home",at:w.minute,eventId:e.id,gained:n.satiety-before};remember(n,e);
+}
+function portableRationOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||portableRationOpen(shared))throw Error("随身简餐计划已开放或操作无效。");
+ if(!w.player||(mapRoute(w.player,PLACES.plaza)?.length??Infinity)>3)throw Error("请实际走到星灯广场3个合法通行格内。");
+ shared.portableRationOpenedAt=shared.minute;return "已开放随身简餐计划。汐舟、夜铃、绘溪从实际清晨开始准备当日原有简餐。";
+}
+function portableRationTick(w,traces){
+ if(!portableRationOpen(w))return;
+ const day=Math.floor(w.minute/1440),minute=w.minute%1440;
+ for(const id of PORTABLE_RATION_RESIDENTS){
+  const n=w.npcs.find(n=>n.id===id);if(!n)continue;
+  if(n.portableRation&&n.portableRation.day!==day)delete n.portableRation;
+  if(n.lastHomeMealDay===day){delete n.portableRation;continue;}
+  const pack=portableRationPack(w,n),p=PLACES[n.location],home=PLACES[n.home];
+  // Both the previous and current real tile are identical. No transit, recovery or conversation.
+  if(!p||p.x!==n.x||p.y!==n.y||n.destination||n.recovery||traces.get(n.id)?.length!==1||shoppingBlocked(w,n)||w.hobbyTrip?.id===n.id)continue;
+  if(!pack){
+   if(minute>=480||n.action!=="rest"||n.location!==n.home||!home||residentSatiety(n)<=25)continue;
+   const e=event(w,"routine",n.name+" 在实际归家休息时打包了今天原有的一份简餐（尚未食用）。");
+   Object.assign(e,{eventType:"portableRationPacked",npcId:n.id,placeId:n.home,mealDay:day});
+   n.portableRation={day,home:n.home,packedAt:w.minute,packId:e.id};remember(n,e);continue;
+  }
+  if(w.minute<=pack.packedAt||n.lastMeal?.at===w.minute||residentSatiety(n)>40||!["read","wander","socialize"].includes(n.action)||professionAt(n,professionSpec(n))||professionFocus(w,n))continue;
+  const before=residentSatiety(n);n.satiety=bound(before+SATIETY_HOME_MEAL,0,100);n.lastHomeMealDay=day;
+  const e=event(w,"meal",n.name+" 在"+p.name+"闲暇时自主食用了今天已打包的简餐，饱腹 +"+(n.satiety-before)+"。");
+  Object.assign(e,{eventType:"homeMeal",mealOrigin:"portableRation",npcId:n.id,placeId:n.location,mealDay:day,satietyGained:n.satiety-before,evidenceIds:[pack.packId],evidenceSnapshots:w.events.filter(x=>x.id===pack.packId).map(eventSnapshot)});
+  n.lastMeal={source:"home",portable:true,at:e.at,eventId:e.id,gained:e.satietyGained};n.lastPortableRationMeal={...pack,at:e.at,eventId:e.id,placeId:n.location,gain:e.satietyGained};delete n.portableRation;remember(n,e);
+ }
 }
 // Credit only a full uninterrupted, stationary 30-minute interval, once
 // daily at the resident's named workplace. An AI's claimed goal is not evidence.
@@ -3322,7 +3352,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  trackResidentFootsteps(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
+ socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -3769,7 +3799,12 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+ }
+ if(/随身简餐|简餐袋/.test(q)){
+  if(!PORTABLE_RATION_RESIDENTS.includes(n.id))return {reply:"随身简餐计划由汐舟、夜铃和绘溪试行，我没有自己的打包记录。",evidenceIds:[]};
+  const pack=portableRationPack(w,n),meal=portableRationMeal(w,n);
+  return {reply:(pack?"我今天在"+PLACES[pack.home].name+"实际打包了一份原有简餐，还没有吃。":"我现在没有尚未食用的当日随身简餐。")+(meal?" 最近一次实际食用是"+clockDisplay(meal.at)+"，在"+PLACES[meal.placeId].name+"，饱腹增加"+meal.gain+"。":" 尚无已食用随身简餐的凭证。"),evidenceIds:[pack?.packId,meal?.eventId].filter(id=>n.memory.some(m=>m.eventId===id))};
  }
  if(/^(?:你)?(?:今年|这次|刚刚|最近)?(?:参加过|参加了|参加)?(?:什么|哪场|哪些)?(?:四季节庆|节庆|花会|水岸会|炉边会|节日)(?:了吗|吗|怎么样|见闻|有哪些|去了没)?[？?。!！]*$/.test(q)){
   const year=climateAt(w.minute).year,history=residentFairHistory(n).filter(r=>climateAt(r.at).year===year);

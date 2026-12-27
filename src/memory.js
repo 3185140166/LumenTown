@@ -114,6 +114,8 @@ function remember(n,e,summary){
   Object.assign(m,{type:"agenda",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if((e.eventType==="npcTrade"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType))){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
+ }else if(e.eventType==="portableRationPacked"){
+  Object.assign(m,{type:"rationPack",placeId:e.placeId,sourceSnapshot:eventSnapshot(e)});
  }else if(["homeMeal","travelerMeal","mealContribution","bakerySelfMeal","neighborMeal"].includes(e.eventType)){
   Object.assign(m,{type:"meal",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,1)}:{})});
   if(e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"&&e.npcId===n.id&&e.id<MEMORY_PERSONAL_EVENT_BASE){

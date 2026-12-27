@@ -111,6 +111,27 @@ function communitySoupView(w,p){
 const SATIETY_INITIAL=90,SATIETY_HUNGRY=45,SATIETY_HOME_MEAL=60,SATIETY_BREAD_MEAL=40;
 function residentSatiety(n){return Number.isSafeInteger(n?.satiety)?Math.max(0,Math.min(100,n.satiety)):SATIETY_INITIAL}
 function residentHungry(n){return residentSatiety(n)<=SATIETY_HUNGRY}
+// The remote residents may carry today's existing one-per-day household ration.
+// No additional food is created and no player inventory or market stock is used.
+const PORTABLE_RATION_RESIDENTS=Object.freeze(["xi","ye","hui"]);
+function portableRationOpen(w){return Number.isSafeInteger(w?.portableRationOpenedAt)&&w.portableRationOpenedAt>=0&&w.portableRationOpenedAt<=w.minute}
+function portableRationPack(w,n){
+ const r=n?.portableRation,day=Math.floor(w.minute/1440);
+ if(!portableRationOpen(w)||!PORTABLE_RATION_RESIDENTS.includes(n?.id)||!r||r.day!==day||n.lastHomeMealDay===day||r.home!==n.home||!Object.hasOwn(MAP_CONFIG.places,r.home)||!Number.isSafeInteger(r.packedAt)||r.packedAt<w.portableRationOpenedAt||r.packedAt>w.minute||Math.floor(r.packedAt/1440)!==day||r.packedAt%1440>=480||!Number.isSafeInteger(r.packId)||r.packId<=0||r.packId>=1000000000||r.packId>w.seq)return null;
+ const e=w.events?.find(e=>e.id===r.packId);
+ if(e&&(e.eventType!=="portableRationPacked"||e.npcId!==n.id||e.at!==r.packedAt||e.placeId!==r.home||e.mealDay!==day))return null;
+ return {day,home:r.home,packedAt:r.packedAt,packId:r.packId};
+}
+function portableRationMeal(w,n){
+ const r=n?.lastPortableRationMeal;
+ if(!portableRationOpen(w)||!PORTABLE_RATION_RESIDENTS.includes(n?.id)||!r||!Number.isSafeInteger(r.day)||!Number.isSafeInteger(r.packedAt)||r.packedAt<w.portableRationOpenedAt||r.packedAt%1440>=480||Math.floor(r.packedAt/1440)!==r.day||!Number.isSafeInteger(r.at)||r.at<=r.packedAt||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.packId)||r.packId<=0||!Number.isSafeInteger(r.eventId)||r.eventId<=r.packId||r.eventId>=1000000000||r.eventId>w.seq||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||r.home!==n.home||!Number.isSafeInteger(r.gain)||r.gain<=0||r.gain>SATIETY_HOME_MEAL)return null;
+ const pack=w.events?.find(e=>e.id===r.packId),meal=w.events?.find(e=>e.id===r.eventId);
+ if(pack&&(pack.eventType!=="portableRationPacked"||pack.npcId!==n.id||pack.at!==r.packedAt||pack.placeId!==r.home||pack.mealDay!==r.day)||meal&&(meal.eventType!=="homeMeal"||meal.mealOrigin!=="portableRation"||meal.npcId!==n.id||meal.placeId!==r.placeId||meal.at!==r.at||meal.mealDay!==r.day||meal.satietyGained!==r.gain||meal.evidenceIds?.[0]!==r.packId))return null;
+ return {day:r.day,home:r.home,packedAt:r.packedAt,packId:r.packId,at:r.at,eventId:r.eventId,placeId:r.placeId,gain:r.gain};
+}
+function portableRationView(w){
+ return {opened:portableRationOpen(w),near:!!w.player&&landmarkNear(w.player,"plaza"),rows:PORTABLE_RATION_RESIDENTS.flatMap(id=>{const n=w.npcs?.find(n=>n.id===id);return n?[{id,name:n.name,satiety:residentSatiety(n),pack:portableRationPack(w,n),meal:portableRationMeal(w,n),usedToday:n.lastHomeMealDay===Math.floor(w.minute/1440)}]:[]})};
+}
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
  return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread"].includes(m.source)?m:null};
@@ -131,7 +152,8 @@ function residentMealVisual(w,n,visual=null,tile=32){
  const e=w.events?.findLast(e=>e.id===m.eventId&&e.at===m.at&&e.placeId===n.location&&e.satietyGained===m.gained);
  if(!e)return null;
  let label,icon,item;
- if(m.source==="home"&&e.eventType==="homeMeal"&&e.npcId===n.id&&n.location===n.home){label="家中简餐";icon="🍲";}
+ if(m.source==="home"&&m.portable===true&&e.eventType==="homeMeal"&&e.mealOrigin==="portableRation"&&e.npcId===n.id&&portableRationMeal(w,n)?.eventId===e.id){label="随身简餐";icon="🍱";}
+ else if(m.source==="home"&&e.eventType==="homeMeal"&&e.npcId===n.id&&n.location===n.home){label="家中简餐";icon="🍲";}
  else if(["bread","cafeBread"].includes(m.source)&&e.eventType==="npcTrade"&&e.buyerId===n.id&&e.itemId==="honeyBread"&&n.location===(m.source==="bread"?"bakery":"cafe")){label="自主购买蜜果面包";item="honeyBread";}
  else if(m.source==="bakerySelf"&&e.eventType==="bakerySelfMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="自制蜜果面包";item="honeyBread";}
  else if(m.source==="neighborBread"&&e.eventType==="neighborMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="面包坊公益餐";item="honeyBread";}
