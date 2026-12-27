@@ -676,3 +676,6 @@
 
 
 - **v0.304**：参考 [AI Town 既有会话及持久记忆注入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创夜铃基于真正独立星谱的自然邻里讲述、听者非亲历凭证和精准免费证据检索；28日自然4/4，未开放0，逐居民实际位置与需求等原状态一致；浏览器实地开放并验证规则会话、个人档隔离，0 API。
+
+
+- **v0.305**：参考 [AI Town 共享世界与权威输入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创两旅人不同实物贡献共建彩云画室的月铃花台，原子私人扣物和匿名公共进度、永久像素实体，双模拟身份实际走路并完成、两世界独立，0 API。

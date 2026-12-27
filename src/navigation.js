@@ -600,6 +600,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["witness","职业见闻册","发现 · 职业见闻","witness","","工作 职业 NPC 见闻"],
  ["collection","生活图鉴与成就","发现 · 图鉴","collection","","收藏 徽章 成就"],
  ["aquarium","水族展柜","发现 · 水族","aquarium","","鱼类 捐赠 水族馆"],
+ ["flowerStand","双旅人月铃花台","联机 · 协作","coop","#flowerStandPanel","花台 花束 圆石 双人 共建 彩云画室 展示",true],
  ["postRelay","星灯邮袋接力","联机 · 协作","coop","#coop-post-relay","邮袋 接力 送信 邮局 广场 灯塔 交接 多人 合作",true],
  ["towerSignal","双站灯语","联机 · 协作","coop","#coop-tower-signal","灯塔 观星台 信号 远程 联络 多人 合作",true],
  ["shelf","月影旅人荐书架","联机 · 协作","coop","#readerShelf","读书 阅读 推荐 书架 图书馆 多人 合作",true],

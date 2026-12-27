@@ -601,6 +601,24 @@ function readerShelfAction(w,data,shared){
  p.readerShelfNotes={...(p.readerShelfNotes||{}),[book.id]:{theme:data.theme,returnEventId:rec.returnEventId,eventId:own.id,worldEventId:e.id}};
  return count===2?"荐书页已由两位旅人共同完成！":"匿名荐书已登记，等另一位读者完成。";
 }
+// Different players provide the two real materials. The public record never
+// projects contributor identifiers; the receipt belongs only to its owner.
+function flowerStandAction(w,data,shared){
+ const p=w.player;
+ if(!shared||shared===w||shared.player||!p?.publicId)throw Error("月铃花台只在共享小镇开放。");
+ const v=flowerStandView(shared,p),slot=v.slots.find(s=>s.item===data.item);
+ if(!slot||data.quantity!==undefined&&data.quantity!==1)throw Error("只能贡献一份花束或一枚基座圆石。");
+ if(!v.near)throw Error("请先实际走到彩云画室月铃花台3个合法通行格内。");
+ if(v.mine||v.complete||slot.filled)throw Error("两种材料须由不同旅人贡献，每种材料只收一份。");
+ if(!slot.canDonate)throw Error("背包中没有可用的"+ITEMS[slot.item].name+"。");
+ const records=flowerStandRecords(shared),done=records.length===1,e=event(shared,"festival",done?"两位旅人共同完成了彩云画室的月铃花台！":"一位旅人匿名留下"+ITEMS[slot.item].name+"，等待另一位旅人。");
+ Object.assign(e,{eventType:done?"flowerStandCompleted":"flowerStandContributed",placeId:"atelier",itemId:slot.item,quantity:1,count:records.length+1,evidenceIds:records.map(r=>r.eventId)});
+ shared.flowerStandRecords=[...records,{contributorId:p.publicId,item:slot.item,eventId:e.id,at:shared.minute}];
+ recordCollection(p);p.inventory={...p.inventory};if(--p.inventory[slot.item]===0)delete p.inventory[slot.item];
+ const own=event(w,"economy","你为月铃花台匿名贡献了"+ITEMS[slot.item].name+" ×1。"+(done?"花台已共同完成。":"等待另一位旅人。"));
+ Object.assign(own,{eventType:"flowerStandReceipt",placeId:"atelier",itemId:slot.item,quantity:1,evidenceIds:[e.id]});
+ p.flowerStandReceipt={item:slot.item,at:shared.minute,eventId:own.id,worldEventId:e.id};return own.text;
+}
 // Atomic anonymous permanent mosaic + personal shell debit/receipt.
 function coastMosaicAction(w,data,shared){
  const p=w.player;if(!shared||shared===w||shared.player||!p?.publicId)throw Error("潮岸贝壳画仅在共享小镇开放。");

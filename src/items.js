@@ -2227,6 +2227,27 @@ function travelerGreetingAnswerView(w,id){
  return {...r,status,eligible:status==="ready"};
 }
 
+// A permanent anonymous two-role flower installation by the atelier.
+const FLOWER_STAND=Object.freeze({x:46,y:8,place:"atelier",slots:Object.freeze(["moonBouquet","riverstone"])});
+function flowerStandRecords(shared){
+ const out=[],people=new Set(),slots=new Set(),ids=new Set();
+ for(const r of Array.isArray(shared?.flowerStandRecords)?shared.flowerStandRecords:[]){
+  if(!r||typeof r.contributorId!=="string"||!r.contributorId||people.has(r.contributorId)||!FLOWER_STAND.slots.includes(r.item)||slots.has(r.item)||
+   !Number.isSafeInteger(r.eventId)||r.eventId<1||r.eventId>=1000000000||ids.has(r.eventId)||!Number.isSafeInteger(r.at)||r.at<0||r.at>shared.minute)continue;
+  const e=shared.events?.find(e=>e.id===r.eventId);
+  if(e&&(!["flowerStandContributed","flowerStandCompleted"].includes(e.eventType)||e.itemId!==r.item||e.at!==r.at||e.placeId!==FLOWER_STAND.place||e.quantity!==1))continue;
+  out.push({contributorId:r.contributorId,item:r.item,eventId:r.eventId,at:r.at});people.add(r.contributorId);slots.add(r.item);ids.add(r.eventId);
+  if(out.length===FLOWER_STAND.slots.length)break;
+ }
+ return out.sort((a,b)=>a.eventId-b.eventId);
+}
+function flowerStandView(shared,p){
+ const records=flowerStandRecords(shared),mine=p?.publicId?records.find(r=>r.contributorId===p.publicId):null,count=records.length,complete=count===2;
+ const near=!!p&&Math.abs(p.x-FLOWER_STAND.x)+Math.abs(p.y-FLOWER_STAND.y)<=3&&(mapRoute(p,FLOWER_STAND)?.length??Infinity)<=3;
+ const raw=p?.flowerStandReceipt,receipt=mine&&raw?.item===mine.item&&raw.worldEventId===mine.eventId&&raw.at===mine.at&&Number.isSafeInteger(raw.eventId)&&raw.eventId>=1000000000?{item:raw.item,at:raw.at,eventId:raw.eventId,worldEventId:raw.worldEventId}:null;
+ return {count,complete,near,mine:mine?.item||null,receipt,completedAt:complete?records.at(-1).at:null,completedEventId:complete?records.at(-1).eventId:null,
+  slots:FLOWER_STAND.slots.map(item=>{const record=records.find(r=>r.item===item),held=collectionCount(p?.inventory?.[item]);return {item,filled:!!record,held,at:record?.at??null,eventId:record?.eventId??null,canDonate:!!p?.publicId&&near&&!record&&!mine&&!complete&&held>0&&held<=ITEMS[item].max};})};
+}
 // Permanent public mosaic: exactly two different travelers, one actual shell each.
 // Only a sanitized projection is sent to clients.
 const COAST_MOSAIC=Object.freeze({x:48,y:38,place:"reedbank",goal:2,item:"tideShell"});
