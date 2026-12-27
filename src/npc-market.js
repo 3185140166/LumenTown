@@ -228,6 +228,34 @@ function cafeDeliveryVisual(w){
 const CAFE_CHRONICLE_LIMIT=3;
 // Only an actual completed cafe sale can be discussed. The carrier knows
 // the delivery, the seller knows the transaction; the reply adds no trade.
+// Original fictional tales, explicitly distinguished from experienced events.
+const CAFE_TALES=Object.freeze([
+ {id:"rainMap",title:"雨滴的地图",story:"讲个童话吧：一滴雨想给迷路的旅人画地图，就在每片叶子上留下一颗银色路标。",reply:"我喜欢这个童话！如果旅人走累了，就请他来喝杯热茶。"},
+ {id:"paperBoat",title:"纸船的灯",story:"这是个童话：一只纸船怕黑，便邀请萤火虫当灯塔，把迷路的小鱼送回芦苇湾。",reply:"真温暖！这个童话里的小船有了一群朋友。"},
+ {id:"cloudBread",title:"云朵面包",story:"我再讲个童话：云朵烤出一块会飘的面包，落到窗台上，给孤单的小鸟分下一半。",reply:"这份童话里的面包一定很香，下次我也试试做云朵形状。"}
+]);
+function cafeStoryOpen(w){return Number.isSafeInteger(w?.cafeStoryOpenedAt)&&w.cafeStoryOpenedAt>=0&&w.cafeStoryOpenedAt<=w.minute}
+function cafeStoryLines(id){const t=CAFE_TALES.find(r=>r.id===id);return t?[{id:"bai",text:t.story},{id:"lan",text:t.reply}]:[]}
+function cafeStoryPair(s){return s?.location==="cafe"&&s.participants?.length===2&&s.participants.some(p=>p.id==="bai")&&s.participants.some(p=>p.id==="lan")}
+function cafeStorySpoken(s,r){
+ const lines=cafeStoryLines(r?.id);
+ return cafeStoryPair(s)&&lines.length===2&&Number.isSafeInteger(r.toldAt)&&r.toldAt===s.openedAt+30&&r.toldAt%1440>=720&&r.toldAt%1440<1080&&s.dialogue?.length===4&&s.dialogue.every(l=>l.source==="rule"&&["bai","lan"].includes(l.id))&&lines.every((l,i)=>s.dialogue[i+2]?.id===l.id&&s.dialogue[i+2]?.text===l.text&&s.dialogue[i+2]?.at===r.toldAt);
+}
+function cafeStoryHistory(w){
+ if(!cafeStoryOpen(w))return [];
+ const out=[],seen=new Set(),days=new Set();
+ for(const r of Array.isArray(w.cafeStories)?w.cafeStories:[]){
+  if(!r||!CAFE_TALES.some(t=>t.id===r.id)||seen.has(r.id)||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||!Number.isSafeInteger(r.openedAt)||r.openedAt<w.cafeStoryOpenedAt||!Number.isSafeInteger(r.toldAt)||r.toldAt!==r.openedAt+30||r.toldAt%1440<720||r.toldAt%1440>=1080||!Number.isSafeInteger(r.at)||r.at<r.toldAt||r.at-r.toldAt>30||r.at>w.minute||days.has(Math.floor(r.toldAt/1440)))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&!(e.kind==="social"&&e.source==="rule"&&e.location==="cafe"&&e.at===r.at&&e.openedAt===r.openedAt&&e.cafeStory?.id===r.id&&e.cafeStory?.toldAt===r.toldAt&&e.dialogue?.length===4&&cafeStorySpoken({...e,participants:[{id:"bai"},{id:"lan"}]},r)))continue;
+  seen.add(r.id);days.add(Math.floor(r.toldAt/1440));out.push({id:r.id,eventId:r.eventId,openedAt:r.openedAt,toldAt:r.toldAt,at:r.at});
+ }
+ return out.sort((a,b)=>b.eventId-a.eventId).slice(0,3);
+}
+function cafeStoryView(w){
+ const rows=cafeStoryHistory(w),s=w.conversation,r=s?.cafeStory,active=cafeStoryOpen(w)&&s&&s.openedAt>=w.cafeStoryOpenedAt&&cafeStorySpoken(s,r)&&!rows.some(x=>x.id===r.id)?r:null;
+ return {opened:cafeStoryOpen(w),rows,active,near:!!w.player&&mapLegalRadiusRoute(w.player,MAP_CONFIG.places.cafe,3)?.length===0};
+}
 function cafeFeedbackOpen(w){return Number.isSafeInteger(w?.cafeFeedbackOpenedAt)&&w.cafeFeedbackOpenedAt>=0&&w.cafeFeedbackOpenedAt<=w.minute}
 function cafeFeedbackHistory(w){
  if(!cafeFeedbackOpen(w))return [];

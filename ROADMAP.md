@@ -604,3 +604,5 @@
 - **v0.274.0 居民友情纪事**：参考 [Generative Agents 事件与聊天记忆分离](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [AI Town 历史与共享引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创对真正完成的NPC双向会话写入有界原文和双方好感前后值，权威共享视图独立于个人日志，旧档不虚构；28日原世界状态逐节拍对照一致。下一轮优先不同居民自主实际活动或可玩地图互动。
 
 - **v0.275.0 友情纪事精准回忆**：参考 [Generative Agents 的经历检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 与 [AI Town 会话记忆检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创本人/对方/日期/编号交集检索、保留档案真实引用、无证据不调用模型以及原纪事准备问题入口，规则与模型严格共享限定证据，不扩充预算。下一轮优先不同实体互动或NPC自主行为。
+
+- **v0.276.0 云朵咖啡馆午后故事桌**：参考 [AI Town 会话与权威世界](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 人物对话](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)，原创在现有自然会话中讲述三篇明确虚构的微型童话，保留真实天气及优先话题，完整双向发言与会话结束才归档。14游戏日自然对照原居民行为与事件序列一致，真实浏览器验收现场、结束、共享与私档隔离。下一轮优先不同实际互动或地图玩法。

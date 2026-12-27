@@ -1934,6 +1934,23 @@ function recordParkSeasonShare(w,session,e){
  if(snapshot)e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.noteId)].slice(0,3);
  w.parkSeasonShares=[...rows,{...e.parkSeasonShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
 }
+function cafeStoryOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||cafeStoryOpen(shared))throw Error("午后故事桌已开放或操作无效。");
+ if(!w.player||(mapRoute(w.player,PLACES.cafe)?.length??Infinity)>3)throw Error("请实际走到云朵咖啡馆3个合法通行格内。");
+ shared.cafeStoryOpenedAt=shared.minute;return "已开放午后故事桌，等待白曦与蓝团真实自然会合。";
+}
+function cafeStoryCandidate(w,session,a,b){
+ if(!cafeStoryOpen(w)||!cafeStoryPair(session)||session.openedAt<w.cafeStoryOpenedAt||w.minute!==session.openedAt+30||w.minute%1440<720||w.minute%1440>=1080||session.dialogue.length!==2||session.dialogue.some(l=>l.source!=="rule")||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion","hobbyShare","parkSeasonShare","fairExchange","workExchange","reunionExchange","aspirationExchange"].some(k=>session[k]))return null;
+ if(![a,b].every(n=>n.location==="cafe"&&!n.destination&&!n.recovery&&["wander","socialize"].includes(n.action)&&distance(n,PLACES.cafe)<=2)||!eligiblePair(a,b))return null;
+ const rows=cafeStoryHistory(w);if(rows.some(r=>Math.floor(r.toldAt/1440)===Math.floor(w.minute/1440)))return null;
+ const t=CAFE_TALES.find(t=>!rows.some(r=>r.id===t.id));return t?{id:t.id,toldAt:w.minute}:null;
+}
+function recordCafeStory(w,session,e){
+ const r=session.cafeStory;
+ if(!cafeStoryOpen(w)||session.openedAt<w.cafeStoryOpenedAt||!cafeStorySpoken(session,r)||e.source!=="rule"||e.at<r.toldAt||e.at-r.toldAt>30)return;
+ const rows=cafeStoryHistory(w);if(rows.some(x=>x.id===r.id||Math.floor(x.toldAt/1440)===Math.floor(r.toldAt/1440)))return;
+ e.cafeStory={id:r.id,toldAt:r.toldAt};w.cafeStories=[{...e.cafeStory,eventId:e.id,openedAt:session.openedAt,at:e.at},...rows].slice(0,3);
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -1964,6 +1981,8 @@ function followUp(session,a,b,w){
   topic.evidenceIds=[...new Set([reunion.snapshot.eventId,...topic.evidenceIds])].slice(0,3);
   return reunion.lines;
  }
+ const tale=cafeStoryCandidate(w,session,a,b);
+ if(tale){session.cafeStory=tale;topic.label+=" · 午后童话："+CAFE_TALES.find(t=>t.id===tale.id).title;return cafeStoryLines(tale.id);}
  if(topic.weather==="rain"||topic.weather==="snow"){
   const first=session.dialogue[0].id===a.id?a:b,second=first===a?b:a;
   return [{id:first.id,text:"天气会变，生活总有值得期待的小事。我的安排是："+sText(first.goal,26)+"。"},{id:second.id,text:"说得好！等天气合适的时候，再一起到小镇走走吧。"}];
@@ -2042,7 +2061,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
