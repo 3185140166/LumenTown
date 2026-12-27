@@ -341,6 +341,32 @@ function residentFootfall(w,minutes=180){
  const points=[...cells.values()].map(c=>({x:c.x,y:c.y,steps:c.steps,ids:[...c.residents].sort(),count:c.residents.size})).sort((a,b)=>b.count-a.count||b.steps-a.steps||a.y-b.y||a.x-b.x);
  return {window,observedMinutes,observedResidents,movers:movers.size,steps,points};
 }
+// An actual parallel walking segment is not an inferred friendship,
+// conversation, appointment, or future path. Match equal microsteps only.
+function residentSameRoute(w,minutes=180){
+ const window=[30,90,180].includes(minutes)?minutes:180,byId=new Map(),rows=[];
+ for(const n of w?.npcs||[])if(typeof n.id==="string"&&n.id&&!byId.has(n.id))byId.set(n.id,new Map(residentRecentTrail(w,n).rows.slice(-window/30).map(r=>[r.at,r.points])));
+ const ids=[...byId.keys()].sort(),close=(p,q)=>Math.abs(p.x-q.x)+Math.abs(p.y-q.y)<=2&&(mapRoute(p,q)?.length??Infinity)<=2;
+ for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+  const a=ids[i],b=ids[j],bs=byId.get(b);
+  for(const [at,ap] of byId.get(a)){
+   const bp=bs.get(at);if(ap.length<4||!bp||bp.length<4)continue;
+   let run=0,best=0,end=0;
+   for(let k=1;k<Math.min(ap.length,bp.length);k++){
+    const p=ap[k],q=bp[k],x=ap[k-1],y=bp[k-1];
+    const same=p.x-x.x===q.x-y.x&&p.y-x.y===q.y-y.y;
+    run=same&&close(x,y)&&close(p,q)?run+1:0;
+    if(run>best){best=run;end=k;}
+   }
+   if(best>=3)rows.push({at,ids:[a,b],fromStep:end-best,toStep:end,steps:best,paths:[ap.slice(end-best,end+1),bp.slice(end-best,end+1)]});
+  }
+ }
+ return rows.sort((a,b)=>b.at-a.at||b.steps-a.steps||a.ids.join("|").localeCompare(b.ids.join("|")));
+}
+function sameRouteFrame(row,step){
+ if(!row||!Number.isInteger(step)||step<0||step>row.steps||!Array.isArray(row.paths)||row.paths.length!==2||!row.paths.every(p=>p.length===row.steps+1))return null;
+ return {at:row.at,step:row.fromStep+step,index:step,steps:row.steps,positions:row.paths.map((p,i)=>({id:row.ids[i],x:p[step].x,y:p[step].y})),paths:row.paths.map(p=>p.slice(0,step+1))};
+}
 // A souvenir is explicitly requested while a resident is genuinely idle
 // at a named landmark. It never starts, delays or claims a conversation.
 const PORTRAIT_ACTIONS=Object.freeze(["wander","read","socialize"]);
