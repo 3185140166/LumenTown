@@ -648,7 +648,7 @@ async function publicSocial(env,uid,body){
 }
 async function publicResponse(env,uid,extra={}){
  const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid);await touchPublicPlayer(db,uid,p);
- const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
+ const world=playerView(row.world,p.personal);world.relationshipNetwork=relationshipView(row.world);world.relationshipTimeline=residentSocialArchiveView(row.world);delete world.residentSocialArchive;world.player.style=playerStyle(world.player);world.visitors=await otherVisitors(db,uid);
  world.travelerBoard=travelerBoardView(row.world,p.personal.player,world.visitors);
  world.lightPuzzle=lightPuzzleView(row.world,p.personal.player,world.visitors);
  if(world.butterflyPair.pending&&!world.butterflyPair.pending.mine){

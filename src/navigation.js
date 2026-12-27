@@ -610,7 +610,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["people","居民档案与对话","人物 · 居民","people","","NPC 角色 聊天 送礼 故事"],
  ["schedule","居民日程","人物 · 日程","schedule","","NPC 职业 活动 行程"],
  ["needs","居民需求","人物 · 需求","needs","","饥饿 社交 体力 NPC 帮助"],
- ["relations","关系网络","人物 · 关系","relations","","好感 友谊 NPC 社交"],
+ ["relations","关系网络","人物 · 关系","relations","","好感 友谊 友情纪事 历史 对话 NPC 社交"],
  ["memory","居民长期记忆","人物 · 记忆","memory","","NPC 记忆 对话 经历"],
  ["journal","生活事件日志","旅程 · 日志","journal","","历史 事件 生活 实况"]
 ].map(([id,name,section,tab,selector,terms,publicOnly=false])=>Object.freeze({id,name,section,tab,selector,terms,publicOnly})));

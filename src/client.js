@@ -1606,6 +1606,15 @@ function relationGraph(net,focus){
  }).join("");
  return '<div class="relation-graph"><svg viewBox="0 0 360 275" aria-hidden="true" focusable="false">'+paths+dots+'</svg><div class="relation-legend"><span>● 居民</span><span>━ 非零好感</span><span>┄ 含负值</span><span>金线：选中关系</span></div><p class="tiny">零分不代表不喜欢；下方文字列表保留双方各自分数。</p></div>';
 }
+const relationArchiveExpanded={public:new Set(),private:new Set()};
+function relationArchiveHTML(w,edge,a,b){
+ const rows=worldMode==="public"&&Array.isArray(w.relationshipTimeline)?w.relationshipTimeline.filter(r=>r.key===edge.key):relationshipConversationArchive(w,edge.key),state=relationArchiveExpanded[worldMode];
+ const body=rows.length?rows.map(r=>{
+  const gains=r.scores,first=r.key.split("|")[0]===a.id?a:b,second=first===a?b:a,score=gains?'<div class="meal-note"><b>实际会话好感变化</b><br>'+esc(first.name)+' → '+esc(second.name)+'：'+scoreText(gains.aBefore)+' → '+scoreText(gains.aAfter)+'<br>'+esc(second.name)+' → '+esc(first.name)+'：'+scoreText(gains.bBefore)+' → '+scoreText(gains.bAfter)+'</div>':'<small>旧记录仅有真实对话，无法确认当时好感变化。</small>';
+  return '<details data-relation-archive="'+r.eventId+'" '+(state.has(r.eventId)?"open":"")+'><summary>'+esc(dt(r.at))+' · '+esc(r.topic)+' · #'+r.eventId+'</summary><div class="social-place">'+esc(r.place)+' · '+esc(r.retainedEvent?"近期原始会话":"已归档真实会话")+' · '+esc(r.source==="mixed"?"混合":r.source==="ai"?"AI":"规则")+'</div>'+dialogueHTML(r.dialogue)+score+'<small>结束：'+esc(r.closeReason||"已关闭")+'</small></details>';
+ }).join(""):'<p class="tiny">近7游戏日暂无保留的双方实际发言会话。</p>';
+ return '<section class="relation-evidence relation-history" aria-label="居民友情纪事"><div class="row"><h3>📖 居民友情纪事</h3><span class="pill">'+rows.length+'/6</span></div><small>仅近7游戏日真正结束且两人实际发言的会话，每对最多6条、全镇最多96条。只记录真实好感变化，不从现有分数倒推历史；旧记录不补写，不含玩家私聊。</small>'+body+'</section>';
+}
 function renderRelationsPanel(){
  const net=worldMode==="public"&&W.relationshipNetwork?W.relationshipNetwork:relationshipView(W),byId=new Map(net.nodes.map(n=>[n.id,n]));
  if(relationFocus!=="all"&&!byId.has(relationFocus))relationFocus="all";
@@ -1621,7 +1630,7 @@ function renderRelationsPanel(){
   if(e?.kind==="session")detail+='<p class="tiny">最近保留的双方实际发言会话 · 真实事件 #'+e.eventId+' · '+esc(dt(e.at))+'</p><div class="social-place">'+esc(e.place)+' · '+esc(e.topic)+'</div>'+dialogueHTML(e.dialogue)+(e.closeReason?'<p class="tiny">结束：'+esc(e.closeReason)+'</p>':"");
   else if(e?.kind==="snapshot")detail+='<p class="tiny">双方共同保留的会话快照 #'+e.eventId+' · '+esc(dt(e.at))+'（原始会话已不在近期日志，无法确认双方发言）</p><p>'+esc(e.text)+'</p>';
   else detail+='<p class="tiny">没有保留的双方会话详情；现有好感分数仍然有效。</p>';
-  detail+='</section>';
+  detail+='</section>'+relationArchiveHTML(W,edge,a,b);
  }
  const personal=ownAffinityView(W).map(n=>'<button data-rel-profile="'+esc(n.id)+'"><span>'+esc(n.name)+'</span><strong>'+scoreText(n.score)+'</strong></button>').join("");
  const host=$("content"),html='<div class="relations-panel"><div class="row"><h3>居民关系网络</h3><span class="pill">'+net.edges.length+' / '+net.possible+' 对非零关系</span></div><p class="tiny">'+(worldMode==="public"?"公共居民关系为全镇共享。":"当前个人小镇的居民关系。")+' 只展示已记录的好感，不推算历史总次数。</p><div class="relation-picker" role="group" aria-label="选择居民">'+picker+'</div>'+relationGraph(net,relationFocus)+'<h3>'+(relationFocus==="all"?"已记录的关系":esc(byId.get(relationFocus).name)+" 的关系")+'</h3><div class="relation-edges">'+list+'</div>'+detail+'<h3>我与居民</h3><p class="tiny">这是当前角色的个人好感，与 NPC 彼此的公共关系独立。点击查看居民档案。</p><div class="relation-own">'+personal+'</div></div>';
@@ -1631,6 +1640,7 @@ function renderRelationsPanel(){
  host.querySelectorAll("[data-rel-focus]").forEach(b=>b.onclick=()=>{relationFocus=b.dataset.relFocus;relationPair=null;renderRelationsPanel()});
  host.querySelectorAll("[data-rel-pair]").forEach(b=>b.onclick=()=>{relationPair=b.dataset.relPair;renderRelationsPanel()});
  host.querySelectorAll("[data-rel-profile]").forEach(b=>b.onclick=()=>{selected=b.dataset.relProfile;draft="";setTab("people")});
+ host.querySelectorAll("[data-relation-archive]").forEach(d=>d.ontoggle=()=>{if(!d.isConnected)return;const id=Number(d.dataset.relationArchive),state=relationArchiveExpanded[worldMode];if(d.open){state.add(id);if(state.size>96)state.delete(state.values().next().value)}else state.delete(id)});
  if(focusAttr)Array.from(host.querySelectorAll("button")).find(b=>b.dataset[focusAttr]===focusValue)?.focus({preventScroll:true});
 }
 function agendaHTML(w,n){

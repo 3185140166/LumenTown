@@ -600,3 +600,5 @@
 - **v0.272.0 月影旅人荐书架**：参考 [BookWyrm 社交阅读与书架](https://github.com/bookwyrm-social/documentation/blob/main/content/using_bookwyrm/main-menu.md) 及 [Colyseus 权威多人同步](https://github.com/colyseus/colyseus)，原创基于已有真实阅读护照的匿名固定主题合作、每册双身份、双存档CAS、六格实际公共显示和个人凭证独立。下一轮优先NPC自主生活或具体体验摩擦。
 
 - **v0.273.0 全局玩法导航**：参考 [Lookup Anything 名称检索](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md) 与 [Godot 键盘/控制器焦点](https://docs.godotengine.org/en/4.4/tutorials/ui/gui_navigation.html)，原创47项玩法索引、关键词/多词查询与原卡定位、共享/个人可用性、周期同步焦点恢复，不引入依赖或改变游戏行为。下一轮优先居民自主真实生活或不同地图互动。
+
+- **v0.274.0 居民友情纪事**：参考 [Generative Agents 事件与聊天记忆分离](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 与 [AI Town 历史与共享引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创对真正完成的NPC双向会话写入有界原文和双方好感前后值，权威共享视图独立于个人日志，旧档不虚构；28日原世界状态逐节拍对照一致。下一轮优先不同居民自主实际活动或可玩地图互动。

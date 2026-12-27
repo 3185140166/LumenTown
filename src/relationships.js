@@ -32,6 +32,58 @@ function relationshipView(w){
  edges.sort((x,y)=>Math.max(Math.abs(y.ab),Math.abs(y.ba))-Math.max(Math.abs(x.ab),Math.abs(x.ba))||x.key.localeCompare(y.key));
  return {nodes,edges,possible:nodes.length*(nodes.length-1)/2};
 }
+// A bounded record of completed NPC-to-NPC exchanges, separate from
+// agent memory retrieval and from the player's private dialogue.
+const SOCIAL_ARCHIVE_DAYS=7,SOCIAL_ARCHIVE_PAIR_CAP=6,SOCIAL_ARCHIVE_CAP=96;
+function socialArchiveRow(w,r){
+ if(!r||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||w.minute-r.at>SOCIAL_ARCHIVE_DAYS*1440||!Number.isSafeInteger(r.openedAt)||r.openedAt<0||r.openedAt>r.at||r.at-r.openedAt>120||!Array.isArray(r.dialogue)||r.dialogue.length<2||r.dialogue.length>4)return null;
+ const ids=new Set((w.npcs||[]).map(n=>n.id));
+ if(!r.dialogue.every(l=>ids.has(l.id)&&l.id!=="player"&&typeof l.name==="string"&&l.name.length<=40&&typeof l.text==="string"&&l.text.trim()&&l.text.length<=60&&["rule","ai"].includes(l.source)&&Number.isSafeInteger(l.at)&&l.at>=r.openedAt&&l.at<=r.at))return null;
+ const pair=[...new Set(r.dialogue.map(l=>l.id))].sort(),key=pair.join("|");
+ if(pair.length!==2||!exactPairSession(r.sessionId,key)||r.key!==key)return null;
+ const origins=new Set(r.dialogue.map(l=>l.source)),source=origins.size===2?"mixed":origins.has("ai")?"ai":"rule";
+ if(r.source!==source||typeof r.topic!=="string"||!r.topic.trim()||r.topic.length>180||typeof r.place!=="string"||!r.place.trim()||r.place.length>80||typeof r.closeReason!=="string"||r.closeReason.length>80)return null;
+ const delta=r.scores,validScore=(before,after)=>Number.isFinite(before)&&Number.isFinite(after)&&before>=-100&&before<=100&&after>=-100&&after<=100&&after===Math.min(100,before+2);
+ const scores=delta&&validScore(delta.aBefore,delta.aAfter)&&validScore(delta.bBefore,delta.bAfter)?{aBefore:delta.aBefore,aAfter:delta.aAfter,bBefore:delta.bBefore,bAfter:delta.bAfter}:null;
+ return {key,sessionId:r.sessionId,eventId:r.eventId,openedAt:r.openedAt,at:r.at,place:r.place,topic:r.topic,source,closeReason:r.closeReason,dialogue:r.dialogue.map(l=>({id:l.id,name:l.name,text:l.text,source:l.source,at:l.at})),scores};
+}
+function socialArchiveFromEvent(w,e,scores=null){
+ if(e?.kind!=="social"||!Array.isArray(e.dialogue))return null;
+ return socialArchiveRow(w,{key:[...new Set(e.dialogue.map(l=>l.id))].sort().join("|"),sessionId:e.sessionId,eventId:e.id,openedAt:e.openedAt,at:e.at,place:e.locationLabel,topic:e.topicLabel,source:e.source,closeReason:e.closeReason??"",dialogue:e.dialogue,scores});
+}
+function socialArchiveMatches(a,b){
+ return !!a&&!!b&&a.key===b.key&&a.sessionId===b.sessionId&&a.eventId===b.eventId&&a.at===b.at&&a.openedAt===b.openedAt&&a.place===b.place&&a.topic===b.topic&&a.source===b.source&&a.closeReason===b.closeReason&&JSON.stringify(a.dialogue)===JSON.stringify(b.dialogue);
+}
+function boundedSocialArchive(rows){
+ const out=[],ids=new Set(),sessions=new Set(),counts=new Map();
+ for(const r of rows.filter(Boolean).sort((a,b)=>b.at-a.at||b.eventId-a.eventId)){
+  if(ids.has(r.eventId)||sessions.has(r.sessionId)||(counts.get(r.key)||0)>=SOCIAL_ARCHIVE_PAIR_CAP)continue;
+  out.push(r);ids.add(r.eventId);sessions.add(r.sessionId);counts.set(r.key,(counts.get(r.key)||0)+1);
+  if(out.length>=SOCIAL_ARCHIVE_CAP)break;
+ }
+ return out;
+}
+function residentSocialArchive(w){
+ const recent=new Map((w.events||[]).filter(e=>Number.isSafeInteger(e.id)&&e.id<1000000000).map(e=>[e.id,e]));
+ const stored=(Array.isArray(w.residentSocialArchive)?w.residentSocialArchive:[]).slice(0,SOCIAL_ARCHIVE_CAP).map(r=>{
+  const a=socialArchiveRow(w,r),e=a&&recent.get(a.eventId);return a&&(!e||socialArchiveMatches(a,socialArchiveFromEvent(w,e)))?a:null;
+ });
+ return boundedSocialArchive(stored);
+}
+function recordResidentSocialArchive(w,e,before){
+ const a=socialArchiveFromEvent(w,e);if(!a||!before)return;
+ const [id1,id2]=a.key.split("|"),x=w.npcs.find(n=>n.id===id1),y=w.npcs.find(n=>n.id===id2);
+ if(!x||!y||!before.has(id1)||!before.has(id2))return;
+ const scores={aBefore:before.get(id1),aAfter:relationScore(x.relationships?.[id2]),bBefore:before.get(id2),bAfter:relationScore(y.relationships?.[id1])},r=socialArchiveFromEvent(w,e,scores);
+ if(!r?.scores)return;
+ w.residentSocialArchive=boundedSocialArchive([r,...residentSocialArchive(w)]);
+}
+function residentSocialArchiveView(w){
+ const recent=(w.events||[]).map(e=>socialArchiveFromEvent(w,e)).filter(Boolean),records=boundedSocialArchive([...residentSocialArchive(w),...recent]);
+ const recentIds=new Set(recent.map(r=>r.eventId));
+ return records.map(r=>({...r,retainedEvent:recentIds.has(r.eventId)}));
+}
+function relationshipConversationArchive(w,key){return residentSocialArchiveView(w).filter(r=>r.key===key)}
 function ownAffinityView(w){return (w?.npcs||[]).map(n=>({id:n.id,name:n.name,score:relationScore(n.relationships?.player)})).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))}
 
 

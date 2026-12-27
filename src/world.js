@@ -2050,6 +2050,7 @@ function closeConversation(w,reason){
  const workDay=session.workExchange?.day??w.socialHistory?.[key]?.workDay;
  const reunionDay=session.reunionExchange?.day??w.socialHistory?.[key]?.reunionDay,reunionEventId=session.reunionExchange?.snapshot.eventId??w.socialHistory?.[key]?.reunionEventId;
  w.socialHistory={...(w.socialHistory||{}),[key]:{lastClosedTurn:w.turn,topics:boundedTopics,...(Number.isSafeInteger(weatherDay)?{weatherDay}:{}),...(Number.isSafeInteger(workDay)?{workDay}:{}),...(Number.isSafeInteger(reunionDay)&&Number.isSafeInteger(reunionEventId)?{reunionDay,reunionEventId}:{})}};
+ const scoreBefore=new Map(session.participants.map(p=>{const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);return [p.id,relationScore(n?.relationships?.[other?.id])]}));
  for(const p of session.participants){
   const n=w.npcs.find(n=>n.id===p.id),other=session.participants.find(x=>x.id!==p.id);
   if(!n||!other)continue;
@@ -2063,6 +2064,7 @@ function closeConversation(w,reason){
    (e.socialGains||=[]).push({npcId:n.id,gained:n.socialLevel-before});
   }
  }
+ recordResidentSocialArchive(w,e,scoreBefore);
 }
 function startConversation(w,pair,lines=null){
  const {a,b,key}=pair;if(!canStartConversation(w,a,b))return false;let topic=pair.topic,origin="rule";
