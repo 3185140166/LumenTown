@@ -651,3 +651,6 @@
 
 
 - **v0.294**：参考 [Luanti Personal Log 的位置与私人记录](https://github.com/minetest-mods/personal_log) 和 [FLARE 的探索地图图层](https://github.com/flareteam/flare-game/discussions/991)，原创权威合法移动位图、七区覆盖率与可关闭地图叠加。保留旧世界及不同玩家隔离，实际键盘/自动步行、桥带覆盖和刷新已实测；0 API。
+
+
+- **v0.295**：参考 [Generative Agents 真实附近感知](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town 状态与角色活动分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创三人实际同场观战候选、两端/完整微步与成功棋局证据、观战而非参赛的记忆及地图标记。14日实际5份观战，原工作、用餐、社交、解谜及每个模拟节拍的运动/需求保持，API0。

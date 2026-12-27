@@ -1028,13 +1028,23 @@ function residentLampAt(w,n){
  const p=MAP_CONFIG.places.plaza;
  return !!n&&WITNESS_IDS.includes(n.id)&&mapPassable(n.x,n.y)&&Math.abs(n.x-p.x)+Math.abs(n.y-p.y)<=2&&n.location==="plaza"&&!n.destination&&!n.recovery&&["wander","read","socialize"].includes(n.action)&&!w.conversation?.participants.some(r=>r.id===n.id)&&w.hobbyTrip?.id!==n.id;
 }
+// An optional third resident is a witness only if present from the
+// actual opening to the actual solved tick, never a puzzle participant.
+function residentLampWatcherAt(w,n){return residentLampAt(w,n)&&n.energy>=25&&residentSatiety(n)>=25}
+function residentLampWatcherRecord(w,r,start=null,end=null){
+ const p=r?.watcher;
+ if(!p||!Array.isArray(r.ids)||r.ids.includes(p.id)||!WITNESS_IDS.includes(p.id)||!w.npcs.some(n=>n.id===p.id)||!mapPassable(p.x,p.y)||Math.abs(p.x-12)+Math.abs(p.y-10)>2)return null;
+ const same=e=>e.watcher?.id===p.id&&e.watcher.x===p.x&&e.watcher.y===p.y;
+ if(start&&!same(start)||end&&!same(end))return null;
+ return {id:p.id,x:p.x,y:p.y};
+}
 function validResidentLampPair(w,r){
  return residentLampOpen(w)&&r&&Array.isArray(r.ids)&&r.ids.length===2&&r.ids[0]!==r.ids[1]&&r.ids.every(id=>WITNESS_IDS.includes(id)&&w.npcs.some(n=>n.id===id))&&Number.isSafeInteger(r.day)&&r.day>=0&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=w.residentLampOpenedAt&&r.startedAt<=w.minute&&Math.floor(r.startedAt/1440)===r.day&&Number.isSafeInteger(r.startId)&&r.startId>0&&r.startId<1000000000;
 }
 function residentLampActive(w){
  const r=w?.residentLampGame;if(!validResidentLampPair(w,r)||!Array.isArray(r.moves)||r.moves.length!==2||!lightPuzzleReplay(r.day,r.moves)||lightPuzzleReplay(r.day,r.moves).result||r.startedAt!==w.minute||!Array.isArray(r.positions)||r.positions.length!==2||r.positions.some((p,i)=>p.id!==r.ids[i]||!mapPassable(p.x,p.y)||Math.abs(p.x-12)+Math.abs(p.y-10)>2))return null;
  const e=w.events?.find(e=>e.id===r.startId);if(e&&(e.eventType!=="residentLampGameStarted"||e.at!==r.startedAt||e.npcIds?.join("|")!==r.ids.join("|")||e.moves?.join("|")!==r.moves.join("|")||!r.positions.every((p,i)=>e.positions?.[i]?.id===p.id&&e.positions[i].x===p.x&&e.positions[i].y===p.y)))return null;
- return {...r,board:lightPuzzleReplay(r.day,r.moves)};
+ const candidate=residentLampWatcherRecord(w,r,e),observer=candidate&&w.npcs.find(n=>n.id===candidate.id),watcher=observer&&residentLampWatcherAt(w,observer)&&observer.x===candidate.x&&observer.y===candidate.y?candidate:null;return {...r,watcher,board:lightPuzzleReplay(r.day,r.moves)};
 }
 function residentLampHistory(w){
  const out=[],days=new Set(),ids=new Set();
@@ -1042,7 +1052,7 @@ function residentLampHistory(w){
   if(!validResidentLampPair(w,r)||days.has(r.day)||ids.has(r.eventId)||!Number.isSafeInteger(r.at)||r.at!==r.startedAt+30||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.eventId)||r.eventId<=r.startId||r.eventId>=1000000000||!Array.isArray(r.moves)||r.moves.length!==4||lightPuzzleReplay(r.day,r.moves)?.result!=="solved"||!Array.isArray(r.positions)||r.positions.length!==2||r.positions.some((p,i)=>p.id!==r.ids[i]||!mapPassable(p.x,p.y)||Math.abs(p.x-12)+Math.abs(p.y-10)>2))continue;
   const start=w.events?.find(e=>e.id===r.startId),end=w.events?.find(e=>e.id===r.eventId);
   if(start&&(start.eventType!=="residentLampGameStarted"||start.at!==r.startedAt||start.npcIds?.join("|")!==r.ids.join("|")||start.moves?.join("|")!==r.moves.slice(0,2).join("|")||!r.positions.every((p,i)=>start.positions?.[i]?.id===p.id&&start.positions[i].x===p.x&&start.positions[i].y===p.y))||end&&(end.eventType!=="residentLampGameSolved"||end.at!==r.at||end.npcIds?.join("|")!==r.ids.join("|")||end.moves?.join("|")!==r.moves.join("|")||end.evidenceIds?.[0]!==r.startId||!r.positions.every((p,i)=>end.positions?.[i]?.id===p.id&&end.positions[i].x===p.x&&end.positions[i].y===p.y)))continue;
-  out.push({ids:r.ids.slice(),day:r.day,startedAt:r.startedAt,startId:r.startId,positions:r.positions.map(p=>({...p})),moves:r.moves.slice(),at:r.at,eventId:r.eventId});days.add(r.day);ids.add(r.eventId);
+  out.push({ids:r.ids.slice(),day:r.day,startedAt:r.startedAt,startId:r.startId,positions:r.positions.map(p=>({...p})),moves:r.moves.slice(),at:r.at,eventId:r.eventId,...(residentLampWatcherRecord(w,r,start,end)?{watcher:residentLampWatcherRecord(w,r,start,end)}:{})});days.add(r.day);ids.add(r.eventId);
  }
  return out.sort((a,b)=>b.at-a.at).slice(0,7);
 }

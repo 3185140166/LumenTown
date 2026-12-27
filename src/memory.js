@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
+const MEMORY_LIMITS={routine:40,lampSpectator:7,quest:4,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -16,6 +16,7 @@ function bookStatus(m){
  return null;
 }
 function memoryTier(m){
+ if(m?.type==="lampSpectator"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "lampSpectator";
  if(bookStatus(m))return "quest";
  if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
@@ -78,7 +79,8 @@ function sharedConversationFact(e){
 function remember(n,e,summary){
  if(n.memory.some(m=>m.eventId===e.id))return;
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
- if(e.eventType==="questAccepted"||e.eventType==="questCompleted"){
+ if(e.eventType==="residentLampGameSolved"&&e.watcher?.id===n.id){Object.assign(m,{type:"lampSpectator",placeId:"plaza",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,1)});}
+ else if(e.eventType==="questAccepted"||e.eventType==="questCompleted"){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
  }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(e.storyId)){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
@@ -397,6 +399,11 @@ function friendshipArchiveReply(ctx){
  return {reply:ctx.records.map(desc).join(" ")+(ctx.matchedCount>ctx.records.length?" 其余匹配可在友情纪事查看。":"")+delta(r),evidenceIds:ctx.records.map(r=>r.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ if(/九灯观战|合阵观战|旁观九灯|观战棋局/.test(q)){
+  const candidates=residentLampHistory(w).filter(r=>r.watcher?.id===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"lampSpectator",text:"我实际在星灯广场原地旁观了"+r.ids.map(id=>w.npcs.find(n=>n.id===id).name).join("和")+"的完整九灯合作；九盏灯全部亮起，我没有参加翻灯（开始 #"+r.startId+"）。"}));
+  return {candidates,relevantMemories:candidates,todayActivity:null};
+ }
+
  if(/星莓简食|果园简食/.test(q)){
   const candidates=residentFruitHistory(w).filter(r=>n.id==="qing"||r.buyerId===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"residentFruitMeal",text:(w.npcs.find(x=>x.id===r.buyerId)?.name||"居民")+"在晨露果园实际向青禾支付2星币，购买并食用1份星莓，饱腹"+r.satietyBefore+"→"+r.satietyAfter+"；青禾库存"+r.stockBefore+"→"+r.stockAfter+"。"}));
   return {candidates,relevantMemories:candidates,todayActivity:null};

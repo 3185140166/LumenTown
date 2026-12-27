@@ -9379,3 +9379,21 @@ test("walk atlas is personal under public movement CAS and private world switchi
  a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;assert.equal(walkAtlasView(a.world).steps,2);assert.equal(walkAtlasView(a.world).visited,3);assert.equal(walkAtlasView(b.world).visited,0);assert.ok(!b.world.visitors.some(v=>v.walkAtlas||v.mask));assert.equal(a.model.globalUsed,0);
  let p=(await call("/api/state","owner")).j;assert.equal(walkAtlasView(p.world).visited,0);const r=await call("/api/action","owner",{type:"move",revision:p.revision,x:13,y:12});assert.equal(r.status,200);assert.equal(walkAtlasView(r.j.world).visited,2);assert.equal(walkAtlasView((await call("/api/state?world=public","owner")).j.world).visited,3);
 });
+
+test("resident lamp spectator only witnesses a solved game after the same actual stationary half-hour",()=>{
+ const w=initialWorld();movePlayer(w,{x:12,y:10});residentLampOpenAction(w,{operation:"open"});
+ for(let i=0;i<98;i++)advanceLife(w,1000+i*7000);assert.equal(w.minute,3420);advanceLife(w,1000+98*7000);assert.equal(residentLampHistory(w).length,0);
+ for(let i=99;i<120;i++)advanceLife(w,1000+i*7000);
+ const active=residentLampActive(w);assert.equal(active.startId,377);assert.deepEqual(active.watcher,{id:"lan",x:12,y:10});assert.ok(!active.ids.includes("lan"));assert.equal(w.npcs.find(n=>n.id==="lan").memory.filter(m=>m.type==="lampSpectator").length,0);
+ const altered=structuredClone(w),al=residentLampActive(altered);altered.minute+=30;
+ const traces=new Map(altered.npcs.map(n=>[n.id,[{x:n.x,y:n.y}]]));traces.set("lan",[{x:12,y:10},{x:13,y:10},{x:12,y:10}]);residentLampGameTick(altered,4080,traces,al);
+ assert.ok(residentLampHistory(altered)[0]);assert.equal(residentLampHistory(altered)[0].watcher,undefined);
+ const wrong=structuredClone(w);wrong.events.find(e=>e.id===active.startId).watcher.x=13;assert.equal(residentLampActive(wrong).watcher,null);
+ advanceLife(w,1000+120*7000);const r=residentLampHistory(w)[0],lan=w.npcs.find(n=>n.id==="lan"),bai=w.npcs.find(n=>n.id==="bai");
+ assert.equal(r.eventId,384);assert.deepEqual(r.watcher,active.watcher);assert.equal(r.at,r.startedAt+30);assert.deepEqual(w.events.find(e=>e.id===r.eventId).watcher,r.watcher);
+ const m=lan.memory.find(m=>m.eventId===r.eventId);assert.equal(m.type,"lampSpectator");assert.ok(m.text.includes("没有参与翻灯"));
+ assert.deepEqual(ruleReply(w,lan,"九灯观战").evidenceIds,[384]);assert.ok(ruleReply(w,lan,"九灯观战").reply.includes("没有参与翻灯"));assert.equal(ruleReply(w,bai,"九灯观战").evidenceIds.length,0);assert.match(ruleReply(w,lan,"居民合阵").reply,/还没有实际完成/);
+ assert.deepEqual(chatMemorySelection(w,lan,"九灯观战").relevantMemories.map(m=>m.eventId),[384]);assert.deepEqual(chatMemorySelection(w,bai,"九灯观战").relevantMemories,[]);
+ const rotated=structuredClone(w);rotated.events=[];assert.deepEqual(residentLampHistory(rotated)[0].watcher,r.watcher);
+ const forged=structuredClone(w);forged.events.find(e=>e.id===384).watcher.x=13;assert.equal(residentLampHistory(forged)[0].watcher,undefined);
+});

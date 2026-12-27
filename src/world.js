@@ -52,10 +52,12 @@ function residentLampGameTick(w,previousMinute,traces,before){
   if(!moves||moves.length!==4||lightPuzzleReplay(day,moves)?.result!=="solved"){
    const e=event(w,"hobby","居民合阵因生活日程或位置变化而结束，未完成九灯。");Object.assign(e,{eventType:"residentLampGameCancelled",npcIds:r.ids,placeId:"plaza",evidenceIds:[r.startId]});return;
   }
-  const names=r.ids.map(id=>w.npcs.find(n=>n.id===id).name),e=event(w,"hobby",names.join("与")+" 在星灯广场连续空闲合作，轮流完成四次翻灯，九盏灯全部亮起。");
-  Object.assign(e,{eventType:"residentLampGameSolved",npcIds:r.ids,placeId:"plaza",positions:r.positions,moves,evidenceIds:[r.startId]});
-  w.residentLampHistory=[{ids:r.ids,day,startedAt:r.startedAt,startId:r.startId,positions:r.positions,moves,at:e.at,eventId:e.id},...residentLampHistory(w)].slice(0,7);
-  for(const id of r.ids)remember(w.npcs.find(n=>n.id===id),e);return;
+  const start=w.events.find(e=>e.id===r.startId&&e.eventType==="residentLampGameStarted"),p=start&&residentLampWatcherRecord(w,r,start),observer=p&&w.npcs.find(n=>n.id===p.id),t=observer&&traces.get(observer.id),watcher=observer&&residentLampWatcherAt(w,observer)&&observer.x===p.x&&observer.y===p.y&&t?.length===1&&t[0].x===p.x&&t[0].y===p.y?p:null;
+  const names=r.ids.map(id=>w.npcs.find(n=>n.id===id).name),e=event(w,"hobby",names.join("与")+" 在星灯广场连续空闲合作，轮流完成四次翻灯，九盏灯全部亮起。"+(watcher?observer.name+" 实际在旁停驻半小时，见证了完整合阵。":""));
+  Object.assign(e,{eventType:"residentLampGameSolved",npcIds:r.ids,placeId:"plaza",positions:r.positions,moves,evidenceIds:[r.startId],...(watcher?{watcher}:{})});
+  w.residentLampHistory=[{ids:r.ids,day,startedAt:r.startedAt,startId:r.startId,positions:r.positions,moves,at:e.at,eventId:e.id,...(watcher?{watcher}:{})},...residentLampHistory(w)].slice(0,7);
+  for(const id of r.ids)remember(w.npcs.find(n=>n.id===id),e);
+  if(watcher)remember(observer,e,"我实际在星灯广场原地旁观了"+names.join("与")+"的完整九灯合作，见证九盏灯全部亮起；我没有参与翻灯。");return;
  }
  if(w.residentLampGame)delete w.residentLampGame;
  const attempts=w.residentLampLastDay===day?Math.max(1,Number.isInteger(w.residentLampAttempts)?w.residentLampAttempts:1):0;
@@ -63,7 +65,8 @@ function residentLampGameTick(w,previousMinute,traces,before){
  const pair=w.npcs.filter(n=>residentLampAt(w,n)).slice(0,2);if(pair.length!==2)return;
  const moves=residentLampNextMoves(day,[]);if(moves.length!==2||lightPuzzleReplay(day,moves)?.result)return;
  const ids=pair.map(n=>n.id),positions=pair.map(n=>({id:n.id,x:n.x,y:n.y})),e=event(w,"hobby",pair.map(n=>n.name).join("与")+" 在星灯广场自然同场休闲，开始合作合阵，各实际翻了一盏灯。");
- Object.assign(e,{eventType:"residentLampGameStarted",npcIds:ids,placeId:"plaza",positions,moves});w.residentLampGame={ids,positions,day,startedAt:w.minute,startId:e.id,moves};w.residentLampLastDay=day;w.residentLampAttempts=attempts+1;w.residentLampLastAttemptAt=w.minute;
+ const observer=w.npcs.find(n=>!ids.includes(n.id)&&residentLampWatcherAt(w,n)),watcher=observer?{id:observer.id,x:observer.x,y:observer.y}:null;
+ Object.assign(e,{eventType:"residentLampGameStarted",npcIds:ids,placeId:"plaza",positions,moves,...(watcher?{watcher}:{})});w.residentLampGame={ids,positions,day,startedAt:w.minute,startId:e.id,moves,...(watcher?{watcher}:{})};w.residentLampLastDay=day;w.residentLampAttempts=attempts+1;w.residentLampLastAttemptAt=w.minute;
 }
 function lampPatrolAction(w,data){
  const v=lampPatrolView(w),p=w.player;
@@ -3772,6 +3775,10 @@ function ruleReply(w,n,q){
   return {reply:rows.length?"已收录 "+rows.length+"/4 季："+rows.map(r=>r.title).join("、")+"。完整记录可在银杏公园手记查看。"+rows.slice(-3).map(describe).join(" "):"我还未实际记录四季银杏；开放公园观察牌后，晴天或多云的午间散步才可能留下见闻。",evidenceIds:rows.slice(-3).map(r=>r.eventId)};
  }
 
+ if(/九灯观战|合阵观战|旁观九灯|观战棋局/.test(q)){
+  const rows=residentLampHistory(w).filter(r=>r.watcher?.id===n.id);
+  return {reply:rows.length?rows.slice(0,3).map(r=>clockDisplay(r.at)+"，我实际在星灯广场原地旁观了"+r.ids.map(id=>w.npcs.find(n=>n.id===id).name).join("和")+"的完整九灯合作，九盏灯都亮了；我没有参与翻灯（#"+r.eventId+"）。").join(" "):"我没有可核实的完整九灯观战记录。仅同场、走过或参与翻灯，都不等于完整旁观。",evidenceIds:rows.slice(0,3).map(r=>r.eventId)};
+ }
  if(/居民合阵|合作九灯|居民九灯/.test(q)){
   const rows=residentLampHistory(w).filter(r=>r.ids.includes(n.id));return {reply:rows.length?rows.slice(0,3).map(r=>clockDisplay(r.at)+"，我和"+w.npcs.find(x=>x.id===r.ids.find(id=>id!==n.id)).name+"在星灯广场轮流翻灯，成功点亮九盏灯。").join(" "):"我还没有实际完成过居民合作九灯。",evidenceIds:rows.slice(0,3).map(r=>r.eventId)};
  }
