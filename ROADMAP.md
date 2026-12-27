@@ -639,3 +639,6 @@
 
 
 - **v0.290**：同日实地双潮相测绘，安全岸道潮尺固定坐标、权威潮汐切换，收齐后在码头实际提交，独立纪念和一次8星币；实际浏览器完成低潮→高潮→码头、私人档隔离与共享档持久化。借鉴 [jdungeon 任务链与日志](https://github.com/jonathaneeckhout/jdungeon/blob/main/docs/gameplay/quests.md) 和 [Firelight 权威时钟与地图任务记录](https://github.com/MoonlightByte/firelight/blob/main/docs/LIVE_STATE.md) 的组织思路，原生实现。
+
+
+- **v0.291**：参考 [Luanti Petz 的旅伴跟随与停留指令](https://github.com/toddllm/petz) 和 [Minetest Emote 的明确位置姿态](https://github.com/minetest-mods/emote)，原创星羽雀两个固定停栖点与独立召回点、确认动作和证据、真实像素呈现与个人纪念。实测完整两处、共享与个人隔离，0 API。

@@ -386,6 +386,7 @@ function lifeEventFeed(w,publicWorld,filter="highlights",resident="all"){
 const EVENT_ACTUAL_PLACES=new Set(["portableRationPacked","homeRested","artistStudy","artistPainting","artistExhibited","residentArtViewed","residentStarObserved","residentLibraryNews","artistExhibitViewed","arrival","professionComplete","postalStop","homeMeal","bakerySelfMeal","neighborMeal","npcTrade","residentFruitMeal","npcSupply","orchardRetailSale","orchardRetailReceipt","bakeryRetailSale","bakeryRetailReceipt","npcBatch","cafeDispatch","cafeDelivery","cafeReturn","recoveryStarted","recoveryComplete","hobbyArrived","hobbyCompleted","residentForestVisited","residentFireflySighted","residentCoastVisited","aiAgendaMilestone","landmarkVisited","scenicPairCompleted","tourStopRecorded","tourCompleted","starRiddleClue","starRiddleCompleted","natureObserved","starChartObserved","fishTourAccepted","fishTourCompleted","professionWitnessed","professionReport","postcardDrafted","fishCaught","fishSold","marketOrderDelivered","aquariumExhibited","residentAquariumSighted","aquariumContribution","recipeCrafted","seasonFairCollected","residentFairVisited","chestDeposited","chestWithdrawn","furnitureCrafted","medalShelfDisplayed","medalShelfCleared","friendshipMoment","hobbyCompanion","libraryBookBorrowed","libraryBookRead","libraryBookReturned","libraryBookDiscussed"]);
 function lifeEventSite(e){
  if(!e||!Number.isSafeInteger(e.id)||e.id<=0||!Number.isFinite(e.at))return null;
+ if(["travelPetPerched","travelPetRecalled"].includes(e.eventType)){const s=PET_PERCH_STATIONS.find(s=>s.id===e.station),point=e.eventType==="travelPetPerched"?s?.perch:s?.call;if(s&&petPerchAt(e,point)&&petPerchWindow(e.at)&&Number.isSafeInteger(e.adoptEventId)&&e.adoptEventId>0&&e.adoptEventId<e.id&&(e.eventType==="travelPetPerched"||Number.isSafeInteger(e.startId)&&e.startId>e.adoptEventId&&e.startId<e.id))return {eventId:e.id,at:e.at,x:point.x,y:point.y,placeId:"meadow",name:s.name+(e.eventType==="travelPetPerched"?"停栖":"召回点"),precision:"真实旅伴练习格"};return null;}
  if(e.eventType==="tideSurveyObserved"){const p=TIDE_SURVEY_POINT;if(e.placeId==="reedbank"&&e.x===p.x&&e.y===p.y&&e.day===Math.floor(e.at/1440)&&e.phase===(coastTide(e.at).low?"low":"high"))return {eventId:e.id,at:e.at,x:p.x,y:p.y,placeId:"reedbank",name:"芦苇滩潮尺测点",precision:"真实测绘格"};return null;}
  if(e.eventType==="tideSurveyCompleted"){if(e.placeId==="harbor"&&landmarkNear(e,"harbor")&&e.reward===TIDE_SURVEY_REWARD&&e.evidenceIds?.length===2)return {eventId:e.id,at:e.at,x:e.x,y:e.y,placeId:"harbor",name:"月湾码头测绘报告",precision:"真实提交格"};return null;}
  if(e.eventType==="streetCareCollected"){const s=STREET_CARE_SITES.find(s=>s.id===e.siteId);if(s&&e.x===s.x&&e.y===s.y&&e.placeId===s.place&&mapPassable(s.x,s.y)&&(e.actor==="resident"&&typeof e.npcId==="string"&&Number.isInteger(e.traceStep)&&e.traceStep>=1&&e.traceStep<=5&&mapPassable(e.traceFrom?.x,e.traceFrom?.y)&&Math.abs(e.traceFrom.x-s.x)+Math.abs(e.traceFrom.y-s.y)===1||e.actor==="traveler"&&e.npcId===null&&e.traceStep===null&&e.traceFrom===null))return {eventId:e.id,at:e.at,x:s.x,y:s.y,placeId:s.place,name:s.name,precision:"真实清洁格",step:e.traceStep};return null;}
@@ -469,7 +470,7 @@ const PLACE_GUIDES=Object.freeze({
  observatory:{icon:"🔭",desc:"夜铃整理星图和观星日记的地方。",services:[["quests","月光标本故事","找夜铃接取故事，收集月光花并制作标本"]]},
  atelier:{icon:"🎨",desc:"绘溪的画室；获得画室印章后可解锁一封游戏来信。",services:[["mail","查看游戏信箱","领取已解锁的游戏内来信需前往邮局"]]},
  postoffice:{icon:"✉️",desc:"小邮负责整理邮件的星光邮局。",services:[["mail","游戏信箱与志愿邮差","到邮局领取来信或密封待送信件"]]},
- meadow:{icon:"🌼",desc:"南部花径的开放草地，适合漫步和旅行盖章。",services:[["explore","旅行图鉴","收集全镇地标印章"]]},
+ meadow:{icon:"🌼",desc:"南部花径的开放草地，适合漫步和旅行盖章。",services:[["house","星羽雀停栖小游戏","领养后在花径完成实际木桩与召回"],["explore","旅行图鉴","收集全镇地标印章"]]},
  tea:{icon:"🍵",desc:"南部树林里的茶亭，有常驻茶具与免费清泉。",services:[["teaRecipe","冲泡星莓茶","带1颗星莓到茶亭，用真实库存制作"],["mintRecipe","冲泡松泉清茶","带松泉薄荷与星莓到茶亭制作"]]},
  spring:{icon:"💧",desc:"东境松林中的清泉，绕过岩池沿石径进入，晨间光线最美。",services:[["nature","自然观察手册","晴天或多云清晨收录松泉晨光"],["house","季节性香草","春夏晴天或多云白天可采松泉薄荷"],["explore","旅行图鉴","真实抵达后收集松语泉印章"]]},
  forest:{icon:"🎐",desc:"新东境南岸的风铃林地，穿过第四座木桥或沿花径前往。",services:[["nature","自然观察手册","晴天或多云白天收录林间风铃"],["explore","旅行图鉴","真实抵达后收集风铃林地印章"],["house","风铃藤丝采集","地标东南侧采集点，每人每天拾取1份，用于工坊制作林语风铃"]]},
@@ -616,6 +617,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["farm","个人农田","经营 · 农田","farm","","种植 种子 浇水 收获 作物 接雨 雨水 灌溉"],
  ["fish","休闲钓鱼","经营 · 钓鱼","fish","","鱼 饵 鱼竿 钓点 渔获"],
  ["recipes","背包与料理配方","经营 · 背包","bag","[data-recipe-card]","做饭 烹饪 食材 菜谱 商店 购买"],
+ ["petPerch","星羽雀停栖小游戏","经营 · 小屋","house","#petPerchPanel","旅伴 宠物 小鸟 木桩 召回 花径"],
  ["house","小屋家具","经营 · 小屋","house","","家园 装修 布置 家具 储藏箱"],
  ["gather","自然采集","经营 · 小屋","house","#gatherPanel","采集 银杏枝 薄荷 雨露菇 圆石 贝壳"],
  ["kitchen","暖炉料理台","经营 · 小屋","house","#homeKitchen","小屋 做饭 泡茶 烹饪"],

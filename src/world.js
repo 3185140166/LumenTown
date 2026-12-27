@@ -1153,6 +1153,24 @@ function travelPetAction(w,data){
   p.travelPet={id:"starfinch",adoptedAt:w.minute,adoptEventId:e.id,mode:"following",care:0};return "星羽雀愿意陪你旅行啦！";
  }
  if(!v.pet)throw Error("请先领养星羽雀。");
+ if(op==="perchStart"||op==="perchRecall"||op==="perchCancel"){
+  const practice=petPerchView(w);
+  if(op==="perchCancel"){
+   if(!practice.active||practice.active.startId!==data.startId)throw Error("停栖状态已变化。");
+   p.travelPet={...v.pet};delete p.travelPet.perchPractice;return "星羽雀结束练习，回到你身边。";
+  }
+  if(op==="perchStart"){
+   const s=practice.entries.find(s=>s.id===data.station);
+   if(!s?.canStart||data.minute!==w.minute)throw Error("请在晴好白天携带星羽雀实际走到未完成的木桩，且同步当前时间。");
+   const e=event(w,"house","星羽雀在"+s.name+"停栖，等待旅人走到召回点。");
+   Object.assign(e,{eventType:"travelPetPerched",station:s.id,x:s.perch.x,y:s.perch.y,adoptEventId:v.pet.adoptEventId});
+   p.travelPet={...v.pet,perchPractice:{station:s.id,startedAt:e.at,startId:e.id,...s.perch}};return e.text;
+  }
+  const a=practice.active;if(!a||!practice.canRecall||a.startId!==data.startId||a.station!==data.station||data.minute!==w.minute)throw Error("请实际走到当前木桩的召回点，且同步当前时间。");
+  const e=event(w,"house","你在召回点召回星羽雀，完成"+a.name+"停栖练习。");
+  Object.assign(e,{eventType:"travelPetRecalled",station:a.station,startId:a.startId,x:a.call.x,y:a.call.y,adoptEventId:v.pet.adoptEventId});
+  p.travelPet={...v.pet,perchRecords:[...practice.entries.filter(s=>s.record).map(s=>s.record),{station:a.station,startedAt:a.startedAt,startId:a.startId,at:e.at,eventId:e.id,x:a.perch.x,y:a.perch.y,callX:a.call.x,callY:a.call.y}]};delete p.travelPet.perchPractice;return e.text;
+ }
  if(op==="scene"){
   if(!v.following)throw Error("请先带星羽雀出游。");
   const album=travelPetAlbumView(w),scene=album.entries.find(e=>e.place===data.place);
@@ -1166,7 +1184,7 @@ function travelPetAction(w,data){
   return "旅行册："+scene.title+" · "+(album.count+1)+"/"+album.total+"。";
  }
  if(op==="feed"){
-  if(!v.canFeed)throw Error(v.fed?"今天已经喂过星羽雀。":v.pet.care>=10?"星羽雀的照料纪念已满。":!v.berries?"背包需要一份星莓。":"请回到小屋附近照料休息中的星羽雀。");
+  if(!v.canFeed)throw Error(v.perched?"请先结束停栖练习。":v.fed?"今天已经喂过星羽雀。":v.pet.care>=10?"星羽雀的照料纪念已满。":!v.berries?"背包需要一份星莓。":"请回到小屋附近照料休息中的星羽雀。");
   const bag={...p.inventory};if(bag.starberry===1)delete bag.starberry;else bag.starberry--;recordCollection(p);p.inventory=bag;
   const e=event(w,"house","你喂给虚构旅行伙伴星羽雀一份星莓。");Object.assign(e,{eventType:"travelPetFed",itemId:"starberry",quantity:1,evidenceIds:[v.pet.adoptEventId]});
   p.travelPet={...v.pet,care:v.pet.care+1,lastFeedDay:v.day,lastFeedEventId:e.id};return "星羽雀收到星莓 · 照料 "+p.travelPet.care+"/10。";
@@ -1174,7 +1192,7 @@ function travelPetAction(w,data){
  if(op==="home"||op==="follow"){
   if(!v.canToggle)throw Error("请沿合法路线走到居民小屋3格内。");
   const mode=op==="home"?"home":"following";if(v.pet.mode===mode)throw Error("星羽雀已经处于该状态。");
-  p.travelPet={...v.pet,mode};return mode==="home"?"星羽雀回到你的私人小屋休息。":"星羽雀再次陪你旅行。";
+  p.travelPet={...v.pet,mode};delete p.travelPet.perchPractice;return mode==="home"?"星羽雀回到你的私人小屋休息。":"星羽雀再次陪你旅行。";
  }
  throw Error("未知旅行伙伴操作。");
 }

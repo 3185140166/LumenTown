@@ -1649,11 +1649,33 @@ const CHEST_ITEMS=Object.freeze(COLLECTION.map(e=>e.id));
 function houseCell(x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<HOUSE.width&&y>=0&&y<HOUSE.height?x+","+y:null}
 // An original fictional companion is a personal save field, not a shared
 // resident, inventory item or autonomous inference loop. There is no neglect penalty.
+// Fictional companion play: two immutable safe perches and a separate call tile.
+const PET_PERCH_STATIONS=Object.freeze([
+ Object.freeze({id:"grass",name:"草径木桩",perch:Object.freeze({x:42,y:30}),call:Object.freeze({x:45,y:30})}),
+ Object.freeze({id:"flower",name:"花径木桩",perch:Object.freeze({x:44,y:33}),call:Object.freeze({x:47,y:33})})
+]);
+function petPerchWindow(minute){const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather)}
+function petPerchAt(p,point){return !!point&&mapPassable(p?.x,p?.y)&&p.x===point.x&&p.y===point.y}
+function petPerchActive(w){
+ const pet=w?.player?.travelPet,r=pet?.perchPractice,s=PET_PERCH_STATIONS.find(s=>s.id===r?.station),now=w?.minute;
+ if(pet?.id!=="starfinch"||pet.mode!=="following"||!Number.isSafeInteger(pet.adoptedAt)||pet.adoptedAt<0||!Number.isSafeInteger(pet.adoptEventId)||pet.adoptEventId<=0||!Number.isSafeInteger(now)||!s||!Number.isSafeInteger(r.startedAt)||r.startedAt<pet.adoptedAt||r.startedAt>now||Math.floor(r.startedAt/1440)!==Math.floor(now/1440)||!petPerchWindow(now)||!petPerchWindow(r.startedAt)||!Number.isSafeInteger(r.startId)||r.startId<=pet.adoptEventId||!petPerchAt(r,s.perch))return null;
+ const e=w.events?.find(e=>e.id===r.startId);if(e&&(e.eventType!=="travelPetPerched"||e.station!==s.id||e.at!==r.startedAt||!petPerchAt(e,s.perch)||e.adoptEventId!==pet.adoptEventId))return null;
+ return {...r,station:s.id,name:s.name,perch:s.perch,call:s.call};
+}
+function petPerchView(w){
+ const v=travelPetView(w),p=w.player||{},active=petPerchActive(w),records=Array.isArray(v.pet?.perchRecords)?v.pet.perchRecords:[],open=petPerchWindow(w.minute);
+ const entries=PET_PERCH_STATIONS.map(s=>{
+  const r=records.find(r=>r?.station===s.id&&Number.isSafeInteger(r.startId)&&r.startId>v.pet.adoptEventId&&Number.isSafeInteger(r.eventId)&&r.eventId>r.startId&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=v.pet.adoptedAt&&Number.isSafeInteger(r.at)&&r.at>=r.startedAt&&r.at<=w.minute&&Math.floor(r.startedAt/1440)===Math.floor(r.at/1440)&&petPerchWindow(r.startedAt)&&petPerchWindow(r.at)&&petPerchAt(r,s.perch)&&r.callX===s.call.x&&r.callY===s.call.y);
+  const start=r&&w.events?.find(e=>e.id===r.startId),event=r&&w.events?.find(e=>e.id===r.eventId),record=r&&(!start||start.eventType==="travelPetPerched"&&start.station===s.id&&start.at===r.startedAt&&petPerchAt(start,s.perch)&&start.adoptEventId===v.pet.adoptEventId)&&(!event||event.eventType==="travelPetRecalled"&&event.station===s.id&&event.at===r.at&&event.startId===r.startId&&petPerchAt(event,s.call)&&event.adoptEventId===v.pet.adoptEventId)?r:null;
+  return {...s,record,near:petPerchAt(p,s.perch),canStart:v.following&&open&&!active&&!record&&petPerchAt(p,s.perch)};
+ });
+ return {entries,active,open,adopted:!!v.pet,following:v.following,canRecall:!!active&&petPerchAt(p,active.call),count:entries.filter(r=>r.record).length,total:entries.length};
+}
 function travelPetView(w){
  const p=w.player||{},r=p.travelPet,day=Math.floor(w.minute/1440),valid=!!(r?.id==="starfinch"&&Number.isSafeInteger(r.adoptedAt)&&r.adoptedAt>=0&&r.adoptedAt<=w.minute&&Number.isSafeInteger(r.adoptEventId)&&r.adoptEventId>0&&["following","home"].includes(r.mode)&&Number.isInteger(r.care)&&r.care>=0&&r.care<=10);
- const pet=valid?r:null,nearMeadow=!!w.player&&(mapRoute(p,MAP_CONFIG.places.meadow)?.length??Infinity)<=3,nearHome=!!w.player&&(mapRoute(p,MAP_CONFIG.places.cottage)?.length??Infinity)<=3;
+ const pet=valid?r:null,perched=!!pet&&!!petPerchActive(w),nearMeadow=!!w.player&&(mapRoute(p,MAP_CONFIG.places.meadow)?.length??Infinity)<=3,nearHome=!!w.player&&(mapRoute(p,MAP_CONFIG.places.cottage)?.length??Infinity)<=3;
  const c=climateAt(w.minute),open=!c.night&&["clear","cloud"].includes(c.weather),fed=!!pet&&pet.lastFeedDay===day,berries=p.inventory?.starberry||0;
- return {pet,nearMeadow,nearHome,open,day,fed,berries,following:pet?.mode==="following",canAdopt:!pet&&nearMeadow&&open,canFeed:!!pet&&!fed&&pet.care<10&&(pet.mode==="following"||nearHome)&&berries>0,canToggle:!!pet&&nearHome};
+ return {pet,nearMeadow,nearHome,open,day,fed,berries,following:pet?.mode==="following"&&!perched,perched,canAdopt:!pet&&nearMeadow&&open,canFeed:!!pet&&!perched&&!fed&&pet.care<10&&(pet.mode==="following"||nearHome)&&berries>0,canToggle:!!pet&&nearHome};
 }
 // Four fixed scenic memories, opened only by a real walk with the adopted bird.
 const PET_SCENES=Object.freeze({pond:{title:"池边同游",icon:"🌊"},park:{title:"银杏树下",icon:"🍂"},spring:{title:"松泉小憩",icon:"🌲"},observatory:{title:"观星台同游",icon:"✨"}});
@@ -1705,7 +1727,7 @@ function passportRoutePlan(w,places){
  const visited=new Set(explorationHistory(w?.player).map(r=>r.id)),missing=places.filter(id=>!visited.has(id));
  const route=multiLandmarkRoute(w?.player,missing,false);return route?{...route,total:places.length,completed:places.length-missing.length,remaining:missing.length}:null;
 }
-function travelPetVisual(w){const v=w?.player?.travelPet;return v?.id==="starfinch"&&v.mode==="following"&&Number.isSafeInteger(v.adoptEventId)&&v.adoptEventId>0?{id:"starfinch",name:"星羽雀"}:null}
+function travelPetVisual(w){const v=w?.player?.travelPet;return v?.id==="starfinch"&&v.mode==="following"&&!petPerchActive(w)&&Number.isSafeInteger(v.adoptEventId)&&v.adoptEventId>0?{id:"starfinch",name:"星羽雀"}:null}
 function houseView(w){
  const h=w?.player?.house||{},owned={},placements={},available={};
  for(const [id,item] of Object.entries(FURNITURE)){
