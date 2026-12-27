@@ -606,3 +606,5 @@
 - **v0.275.0 友情纪事精准回忆**：参考 [Generative Agents 的经历检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 与 [AI Town 会话记忆检索](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创本人/对方/日期/编号交集检索、保留档案真实引用、无证据不调用模型以及原纪事准备问题入口，规则与模型严格共享限定证据，不扩充预算。下一轮优先不同实体互动或NPC自主行为。
 
 - **v0.276.0 云朵咖啡馆午后故事桌**：参考 [AI Town 会话与权威世界](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 人物对话](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)，原创在现有自然会话中讲述三篇明确虚构的微型童话，保留真实天气及优先话题，完整双向发言与会话结束才归档。14游戏日自然对照原居民行为与事件序列一致，真实浏览器验收现场、结束、共享与私档隔离。下一轮优先不同实际互动或地图玩法。
+
+- **v0.277.0 双站灯语异地联机**：参考 [Colyseus 权威状态同步](https://docs.colyseus.io/state) 与 [boardgame.io 玩家视图](https://github.com/boardgameio/boardgame.io/blob/main/docs/documentation/secret-state.md)，原创两个远距地标同时实地在场、固定三符号逆序回读、真实双位置和共享CAS、120秒登记及匿名心跳召集。双合成身份浏览器验证实际步行、错误/正确选择、共享完成和个人隔离。下一轮优先真实居民活动或独立地图探索。

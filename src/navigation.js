@@ -540,11 +540,11 @@ function currentCoopSignals(snapshot,now){
  if(!snapshot||!Number.isFinite(now)||!Number.isFinite(snapshot.receivedAt)||now<snapshot.receivedAt||now-snapshot.receivedAt>5000||!Array.isArray(snapshot.coopSignals))return [];
  const anchor=Number.isFinite(snapshot.sentAt)?Math.min(snapshot.sentAt,snapshot.receivedAt):snapshot.receivedAt,seen=new Set(),out=[];
  for(const r of snapshot.coopSignals){
-  if(!r||!["scenic","board","butterfly","light-puzzle","bench"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>60000)continue;
+  if(!r||!["scenic","board","butterfly","light-puzzle","bench","tower-signal"].includes(r.kind)||seen.has(r.kind)||!Object.hasOwn(MAP_CONFIG.places,r.placeId)||!Number.isSafeInteger(r.remainingMs)||r.remainingMs<=0||r.remainingMs>(r.kind==="tower-signal"?120000:60000))continue;
   const spec=r.kind==="butterfly"?BUTTERFLY_SPECIES.find(s=>s.id===r.speciesId&&s.place===r.placeId):null;
-  if(["board","light-puzzle"].includes(r.kind)&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec||r.kind==="bench"&&!Object.hasOwn(REST_BENCHES,r.placeId))continue;
+  if(["board","light-puzzle"].includes(r.kind)&&r.placeId!=="plaza"||r.kind==="scenic"&&!["pond","park","forest"].includes(r.placeId)||r.kind==="butterfly"&&!spec||r.kind==="bench"&&!Object.hasOwn(REST_BENCHES,r.placeId)||r.kind==="tower-signal"&&r.placeId!=="observatory")continue;
   const remainingMs=r.remainingMs-(now-anchor);if(remainingMs<=0)continue;seen.add(r.kind);
-  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="bench"?"双旅人同坐纪念":r.kind==="light-puzzle"?"星灯合阵":r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
+  out.push({kind:r.kind,placeId:r.placeId,label:r.kind==="tower-signal"?"双站灯语":r.kind==="bench"?"双旅人同坐纪念":r.kind==="light-puzzle"?"星灯合阵":r.kind==="board"?"星灯棋":r.kind==="scenic"?"双人同行观景":"共同观察"+spec.title,remaining:Math.ceil(remainingMs/1000)});
  }
  return out.sort((a,b)=>a.remaining-b.remaining||a.kind.localeCompare(b.kind));
 }
@@ -583,6 +583,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["witness","职业见闻册","发现 · 职业见闻","witness","","工作 职业 NPC 见闻"],
  ["collection","生活图鉴与成就","发现 · 图鉴","collection","","收藏 徽章 成就"],
  ["aquarium","水族展柜","发现 · 水族","aquarium","","鱼类 捐赠 水族馆"],
+ ["towerSignal","双站灯语","联机 · 协作","coop","#coop-tower-signal","灯塔 观星台 信号 远程 联络 多人 合作",true],
  ["shelf","月影旅人荐书架","联机 · 协作","coop","#readerShelf","读书 阅读 推荐 书架 图书馆 多人 合作",true],
  ["lights","双旅人星灯合阵","联机 · 协作","coop","#coop-light-puzzle","九灯 翻灯 谜题 多人 合作",true],
  ["chess","双旅人星灯棋","联机 · 协作","coop","#coop-board","井字棋 三连 多人 对战",true],

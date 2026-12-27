@@ -162,6 +162,57 @@ async function scenicPairAction(env,uid,body){
  if(result.meta.changes!==1)throw conflict("小镇或参与旅人的位置刚刚变化，请同步后重试。");
  return publicResponse(env,uid,{receipt});
 }
+// Two *different* online traveler's positions are checked at distant stations.
+// Server-only participant IDs never pass the public projection.
+const TOWER_SIGNAL_TTL=120000,TOWER_SIGNAL_CAP=14;
+function towerSignalHistory(w){
+ const result=[],days=new Set(),ids=new Set();
+ for(const r of (Array.isArray(w.towerSignalRecords)?w.towerSignalRecords:[]).slice().sort((a,b)=>b?.day-a?.day||b?.eventId-a?.eventId)){
+  if(!r||!Number.isSafeInteger(r.day)||r.day<0||r.day>Math.floor(w.minute/1440)||!Number.isSafeInteger(r.at)||Math.floor(r.at/1440)!==r.day||r.at>w.minute||!Number.isInteger(r.pattern)||!TOWER_SIGNAL_PATTERNS[r.pattern]||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>w.seq||r.eventId>=PERSONAL_EVENT_BASE||!Array.isArray(r.completedIds)||r.completedIds.length!==2||new Set(r.completedIds).size!==2||r.completedIds.some(id=>typeof id!=="string"||!id.trim())||days.has(r.day)||ids.has(r.eventId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.eventType!=="towerSignalCompleted"||e.at!==r.at||e.day!==r.day||e.pattern!==r.pattern||e.participantsCount!==2))continue;
+  result.push({day:r.day,at:r.at,pattern:r.pattern,eventId:r.eventId,completedIds:r.completedIds.slice()});days.add(r.day);ids.add(r.eventId);if(result.length===TOWER_SIGNAL_CAP)break;
+ }
+ return result;
+}
+function towerSignalView(w,player,now=Date.now()){
+ const day=Math.floor(w.minute/1440),rows=towerSignalHistory(w),done=rows.find(r=>r.day===day),r=w.towerSignalPending;
+ const valid=!done&&r?.day===day&&typeof r.waitingId==="string"&&typeof r.token==="string"&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>now&&Number.isInteger(r.pattern)&&!!TOWER_SIGNAL_PATTERNS[r.pattern];
+ return {day,complete:!!done,joined:!!done&&done.completedIds.includes(player.publicId),count:done?2:valid?1:0,nearSend:landmarkNear(player,"lighthouse"),nearReply:landmarkNear(player,"observatory"),history:rows.filter(r=>r.completedIds.includes(player.publicId)).map(({day,at,pattern,eventId})=>({day,at,pattern,eventId})),...(done?{pattern:done.pattern,eventId:done.eventId}:valid?{pattern:r.pattern,token:r.token,waitingMine:r.waitingId===player.publicId,remainingMs:r.expiresAt-now}:{}),ready:false};
+}
+async function towerSignalAction(env,uid,body){
+ const db=env.DB,row=await getShared(db),p=await getPublicPlayer(db,uid),w=row.world,me=p.personal.player,now=Date.now(),v=towerSignalView(w,me,now),op=body.operation;
+ const conflict=msg=>Object.assign(Error(msg),{status:409});
+ if(body.day!==v.day||body.playerRevision!==p.revision)throw conflict("当前游戏日或你的角色位置已变化，请重新同步。");
+ if(!["send","reply","cancel"].includes(op))throw Error("未知灯语操作。");
+ if(v.complete)throw Error("今日双站灯语已经完成。");
+ let peer=null,receipt;
+ if(op==="cancel"){
+  if(v.count!==1||!v.waitingMine||body.token!==v.token)throw conflict("没有你的有效灯语登记。");
+  delete w.towerSignalPending;receipt="已取消灯塔信号。";
+ }else if(op==="send"){
+  if(!v.nearSend)throw Error("请先实际走到星潮灯塔3个合法通行格内。");
+  if(v.count)throw conflict("今日已有等待中的信号，请先同步。");
+  if(!Number.isInteger(body.pattern)||!TOWER_SIGNAL_PATTERNS[body.pattern])throw Error("无效灯语。");
+  w.towerSignalRecords=towerSignalHistory(w);w.towerSignalPending={day:v.day,pattern:body.pattern,waitingId:me.publicId,token:crypto.randomUUID(),expiresAt:now+TOWER_SIGNAL_TTL};
+  receipt="灯语已发出！请在灯塔附近等候另一位旅人在观星台回读（120秒）。";
+ }else{
+  if(!v.nearReply)throw Error("请先实际走到观星台3个合法通行格内。");
+  if(v.count!==1||v.waitingMine||body.token!==v.token)throw conflict("需要另一位旅人的有效灯语登记，请重新同步。");
+  if(body.pattern!==v.pattern)throw Error("回读顺序不对，请将三盏灯从右往左读取再试。");
+  peer=await scenicWaitingPeer(db,uid,w.towerSignalPending.waitingId,now);
+  if(!peer||!landmarkNear(peer,"lighthouse"))throw conflict("灯塔发信旅人已离开或不在线，请等待有效信号。");
+  if(w.towerSignalPending.expiresAt<=Date.now())throw conflict("灯语已过期，请重新同步。");
+  const e=event(w,"festival","两位旅人分别在星潮灯塔和观星台发信、反向回读，完成今日双站灯语。");
+  Object.assign(e,{eventType:"towerSignalCompleted",day:v.day,pattern:v.pattern,participantsCount:2,placeId:"observatory"});
+  w.towerSignalRecords=[{day:v.day,at:e.at,pattern:v.pattern,eventId:e.id,completedIds:[w.towerSignalPending.waitingId,me.publicId]},...towerSignalHistory(w)].slice(0,TOWER_SIGNAL_CAP);delete w.towerSignalPending;
+  receipt="双站灯语成功！双方留下今天的远距联络纪念。";
+ }
+ const extra=peer?" AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=? AND active_at_ms>=?)":"";
+ const result=await db.prepare("UPDATE public_worlds SET revision=revision+1,state_json=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM public_players WHERE user_id=? AND revision=?)"+extra).bind(JSON.stringify(w),row.revision,uid,p.revision,...(peer?[peer.user_id,peer.revision,Date.now()-PRESENCE_TTL_MS]:[])).run();
+ if(result.meta.changes!==1)throw conflict("小镇或旅人位置刚刚变化，请同步重试。");
+ return publicResponse(env,uid,{receipt});
+}
 // One consent-based shared seat memory per town-day. Raw participant IDs,
 // waiting seat ID and first sitter's private receipt stay server-only.
 const BENCH_PAIR_TTL=60000,BENCH_PAIR_CAP=28;
@@ -534,6 +585,7 @@ function parcelAction(w,data,shared,target=null){
 function playerView(shared,p,includeSharedEvents=true){
  const w={...shared,player:{...p.player},quest:{...p.quest},seq:p.seq};
  w.lantern=lanternView(shared,p.player.publicId);delete w.lanternContributors;
+ w.towerSignal=towerSignalView(shared,p.player);delete w.towerSignalPending;delete w.towerSignalRecords;
  w.scenicPair=scenicPairView(shared,p.player.publicId);delete w.scenicPairRecord;delete w.scenicAlbumRecords;
  w.benchPair=benchPairView(shared,p.player.publicId);delete w.benchPairPending;delete w.benchPairRecords;
  w.butterflyPair=butterflyPairView(shared,p.player.publicId);delete w.butterflyPairPending;delete w.butterflyPairRecords;
@@ -589,6 +641,9 @@ function publicCoopSignals(w,visitors,now=Date.now(),benchVerified=false){
  const bench=w.benchPairPending,sitter=peer(bench?.waitingId);
  if(benchVerified&&valid(bench)&&bench.day===day&&Object.hasOwn(REST_BENCHES,bench.bench)&&visitorSeatedBench(sitter)?.id===bench.bench&&w.benchDoneDay!==day)
   out.push({kind:"bench",placeId:bench.bench,remainingMs:bench.expiresAt-now});
+ const tower=w.towerSignalPending,sender=peer(tower?.waitingId);
+ if(tower?.day===day&&w.towerSignalDoneDay!==day&&typeof tower.token==="string"&&Number.isSafeInteger(tower.expiresAt)&&tower.expiresAt>now&&tower.expiresAt-now<=TOWER_SIGNAL_TTL&&Number.isInteger(tower.pattern)&&TOWER_SIGNAL_PATTERNS[tower.pattern]&&sender&&landmarkNear(sender,"lighthouse"))
+  out.push({kind:"tower-signal",placeId:"observatory",remainingMs:tower.expiresAt-now});
  const puzzle=lightPuzzleRecord(w,now),host=peer(puzzle?.starId);
  if(puzzle?.phase==="waiting"&&valid(puzzle)&&host&&landmarkNear(host,"plaza"))
   out.push({kind:"light-puzzle",placeId:"plaza",remainingMs:puzzle.expiresAt-now});
@@ -602,10 +657,10 @@ function lightPuzzleMapSnapshot(w,now){
 async function presenceCoopSignals(db,uid,visitors,now){
  // Project only the small waiting records from the shared JSON, not a full
  // world read/migration or a second expensive path search on every heartbeat.
- const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp,json_extract(state_json,'$.benchPairPending') AS bench,json_extract(state_json,'$.benchPairRecords[0].day') AS benchDoneDay FROM public_worlds WHERE id=?").bind(1).first();
+ const r=await db.prepare("SELECT json_extract(state_json,'$.minute') AS minute,json_extract(state_json,'$.seq') AS seq,json_extract(state_json,'$.scenicPairRecord') AS scenic,json_extract(state_json,'$.butterflyPairPending') AS butterfly,json_extract(state_json,'$.butterflyPairRecords') AS butterflyRecords,json_extract(state_json,'$.travelerBoardRecord') AS board,json_extract(state_json,'$.lightPuzzleRecord') AS puzzle,json_extract(state_json,'$.residentLampGame') AS residentLamp,json_extract(state_json,'$.benchPairPending') AS bench,json_extract(state_json,'$.benchPairRecords[0].day') AS benchDoneDay,json_extract(state_json,'$.towerSignalPending') AS towerSignal,json_extract(state_json,'$.towerSignalRecords[0].day') AS towerSignalDoneDay FROM public_worlds WHERE id=?").bind(1).first();
  if(!r)return {signals:[],lightPuzzleMap:null,residentLampLive:null,worldMinute:null};
  const parse=x=>{try{return JSON.parse(x)}catch{return null}};
- const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle),benchPairPending:parse(r.bench),benchDoneDay:r.benchDoneDay};
+ const w={minute:r.minute,seq:r.seq,scenicPairRecord:parse(r.scenic),butterflyPairPending:parse(r.butterfly),butterflyPairRecords:parse(r.butterflyRecords)||[],travelerBoardRecord:parse(r.board),lightPuzzleRecord:parse(r.puzzle),benchPairPending:parse(r.bench),benchDoneDay:r.benchDoneDay,towerSignalPending:parse(r.towerSignal),towerSignalDoneDay:r.towerSignalDoneDay};
  // Verify the ORIGINAL registered seat, not merely a current seated boolean.
  // This extra minimal read is used only for another live matching sitter.
  const bench=w.benchPairPending,day=Math.floor(w.minute/1440),sitter=visitors.find(v=>v.id==="remote-"+bench?.waitingId);
@@ -657,6 +712,7 @@ async function publicResponse(env,uid,extra={}){
  const path=butterflyPairMeetupPath(world.player,peer,point);
  world.butterflyPair.ready=path?.length===0;world.butterflyPair.approachSteps=path?.length??null;
  }
+ if(world.towerSignal.count===1&&!world.towerSignal.waitingMine&&world.towerSignal.nearReply){const peer=await scenicWaitingPeer(db,uid,row.world.towerSignalPending.waitingId,Date.now());world.towerSignal.ready=!!peer&&landmarkNear(peer,"lighthouse");}
  world.scenicPair.meetup=await scenicMeetupStatus(db,uid,row.world,p.personal.player,world.scenicPair,Date.now());
  if(world.benchPair.count===1&&!world.benchPair.waitingMine&&benchPairSeat(row.world,p.personal)?.id===world.benchPair.bench)world.benchPair.ready=!!(await benchPairPeer(db,uid,row.world,Date.now()));
  return {world,revision:row.revision,playerRevision:p.revision,worldMode:"public",model:await modelDetails(env,uid,"public"),...extra};
@@ -689,6 +745,7 @@ async function publicAction(env,uid,body){
  const db=env.DB,type=body.type;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});
  if(type==="homeRest")throw Error("共享小镇不允许单人跳过夜晚。请切换个人小镇。");
  if(type==="lantern")return lightLantern(env,uid,body);
+ if(type==="towerSignal")return towerSignalAction(env,uid,body);
  if(type==="scenicPair")return scenicPairAction(env,uid,body);
  if(type==="benchPair")return benchPairAction(env,uid,body);
  if(type==="butterflyPair")return butterflyPairAction(env,uid,body);

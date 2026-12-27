@@ -1,3 +1,6 @@
+// Fictional remote lantern signal: the receiving tower reads the three symbols in reverse.
+const TOWER_SIGNAL_PATTERNS=Object.freeze([["星","月","浪"],["月","浪","星"],["浪","星","月"]].map(p=>Object.freeze(p)));
+const TOWER_SIGNAL_GLYPHS=Object.freeze({"星":"✦","月":"☾","浪":"≈"});
 // Shared tile geography. Existing v0.2 locations and walkable coordinates stay valid.
 const MAP_CONFIG={
  width:68,height:42,
