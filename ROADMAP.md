@@ -584,3 +584,5 @@
 - **v0.264.0 银杏手记精准季节召回**：参考 [AI Town 的状态与记忆检索分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创将指定季节、缺失事实、当前观察和总览分开，规则和真实模型采用同一可核验记录；在第23天准确找回第1天原始亲历。下一轮优先不同NPC互动或地图活动。
 
 - **v0.265.0 F键对象互动补充**：参考 [Lookup Anything 对象级快捷查看](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创在无合法附近地标时复用现有真实采集和长椅互动范围、对象状态与原卡片，保持原地标优先且不开启任何自动拾取或坐姿。下一轮优先不同居民行为或地图玩法。
+
+- **v0.266.0 居民银杏见闻分享**：参考 [AI Town 状态、代理和对话分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 的观察记忆](https://github.com/joonspk-research/generative_agents)，原创在已有自然对话中共享汐舟实际四季记录，保留来源、听者与对话凭证，不强行移动或创造亲历。后续优先不同地图或联机活动。

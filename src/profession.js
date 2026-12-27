@@ -976,6 +976,25 @@ function parkSeasonHistory(w,n=w?.npcs?.find(n=>n.id==="xi")){
  }
  return out.sort((a,b)=>a.at-b.at);
 }
+// The first two spoken lines establish who actually shared and who only heard.
+function parkSeasonShareLines(w,season,listenerId){
+ const listener=w.npcs?.find(n=>n.id===listenerId&&n.id!=="xi"),spec=Object.hasOwn(PARK_SEASONS,season)?PARK_SEASONS[season]:null;
+ if(!listener||!spec)return [];
+ return [{id:"xi",text:listener.name+"，我在银杏公园亲自记录了"+spec.title+"。"+spec.note},{id:listenerId,text:"谢谢汐舟的分享！这是你的亲身见闻，我只是听你讲述。"}];
+}
+function parkSeasonShares(w){
+ if(!parkSeasonOpen(w))return [];
+ const notes=parkSeasonHistory(w),seen=new Set(),out=[];
+ for(const r of Array.isArray(w.parkSeasonShares)?w.parkSeasonShares:[]){
+  if(!r||typeof r!=="object")continue;
+  const note=notes.find(n=>n.eventId===r.noteId&&n.season===r.season),lines=parkSeasonShareLines(w,r.season,r.listenerId);
+  if(!note||!lines.length||seen.has(r.noteId)||!Number.isSafeInteger(r.eventId)||r.eventId<=r.noteId||r.eventId>w.seq||r.eventId>=1000000000||!Number.isSafeInteger(r.openedAt)||r.openedAt<note.at||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at-r.openedAt>60||r.at>w.minute||r.placeId!==null&&!Object.hasOwn(MAP_CONFIG.places,r.placeId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.openedAt!==r.openedAt||e.location!==r.placeId||e.parkSeasonShare?.noteId!==r.noteId||e.parkSeasonShare?.listenerId!==r.listenerId||e.parkSeasonShare?.season!==r.season||!lines.every((l,i)=>e.dialogue?.[i]?.id===l.id&&e.dialogue[i].text===l.text&&e.dialogue[i].at===r.openedAt&&e.dialogue[i].source==="rule")))continue;
+  seen.add(r.noteId);out.push({noteId:r.noteId,season:r.season,listenerId:r.listenerId,eventId:r.eventId,openedAt:r.openedAt,at:r.at,placeId:r.placeId});
+ }
+ return out.sort((a,b)=>a.at-b.at).slice(0,4);
+}
 function parkSeasonAt(w,n){
  const p=MAP_CONFIG.places.park,c=climateAt(w.minute);
  return !!(n?.id==="xi"&&parkSeasonOpen(w)&&parkSeasonCondition(w.minute)&&n.x===p.x&&n.y===p.y&&n.location==="park"&&!n.destination&&!n.recovery&&n.action==="socialize"&&n.goal===p.name+" · "+parkSeasonGoal(c.season)&&w.hobbyTrip?.id!==n.id&&!w.conversation?.participants.some(r=>r.id===n.id)&&!parkSeasonHistory(w,n).some(r=>r.season===c.season));

@@ -1855,6 +1855,28 @@ function recordHobbyShare(w,session,e){
  const {lines,...facts}=actual,n=w.npcs.find(n=>n.id===facts.npcId);
  e.hobbyShare=facts;n.lastHobbyShare={...facts,eventId:e.id,openedAt:session.openedAt,at:e.at};
 }
+// Use an existing genuine rule conversation, never a new forced meeting.
+// Existing weather, invitations and special social activities have priority.
+function parkSeasonShareCandidate(w,session,a,b){
+ const xi=a.id==="xi"?a:b.id==="xi"?b:null,listener=xi===a?b:a;
+ if(!xi||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule")||["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion","hobbyShare"].some(k=>session[k]))return null;
+ const shares=parkSeasonShares(w),note=parkSeasonHistory(w,xi).find(r=>r.at<=session.openedAt&&!shares.some(s=>s.noteId===r.eventId));
+ if(!note)return null;
+ const lines=parkSeasonShareLines(w,note.season,listener.id);
+ return lines.length?{noteId:note.eventId,season:note.season,listenerId:listener.id,lines}:null;
+}
+function recordParkSeasonShare(w,session,e){
+ const r=session.parkSeasonShare;if(!r||e.source!=="rule"||session.dialogue.length<2||e.at-session.openedAt>60)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const fact=parkSeasonShareCandidate(w,session,a,b);
+ if(!fact||fact.noteId!==r.noteId||fact.season!==r.season||fact.listenerId!==r.listenerId||!fact.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const rows=parkSeasonShares(w);
+ e.parkSeasonShare={noteId:r.noteId,season:r.season,listenerId:r.listenerId};
+ e.evidenceIds=[...new Set([r.noteId,...e.evidenceIds])].slice(0,3);
+ const snapshot=w.npcs.find(n=>n.id==="xi")?.memory.find(m=>m.eventId===r.noteId)?.sourceSnapshot;
+ if(snapshot)e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.noteId)].slice(0,3);
+ w.parkSeasonShares=[...rows,{...e.parkSeasonShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
+}
 function followUp(session,a,b,w){
  const topic=session.topic;
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -1910,6 +1932,7 @@ function closeConversation(w,reason){
  const key=pairKey(...session.participants.map(p=>p.id));
  if(w.friendMeeting?.key===key)delete w.friendMeeting;
  const sources=new Set(session.dialogue.map(l=>l.source)),origin=sources.size>1?"mixed":sources.has("ai")?"ai":"rule";
+ if(session.parkSeasonShare&&!session.topic.label.includes("银杏见闻分享"))session.topic.label+=" · 银杏见闻分享";
  const e=event(w,"social",session.locationLabel+" · "+session.topic.label+" · "+session.dialogue.map(l=>l.name+"：“"+l.text+"”").join(" "));
  Object.assign(e,{dialogue:session.dialogue,location:session.location,locationLabel:session.locationLabel,source:origin,sessionId:session.id,topicLabel:session.topic.label,evidenceIds:session.topic.evidenceIds,evidenceSnapshots:w.events.filter(x=>session.topic.evidenceIds.includes(x.id)).map(eventSnapshot).slice(0,3),openedAt:session.openedAt,closeReason:reason,...(Number.isSafeInteger(session.continuityProtectedTicks)&&session.continuityProtectedTicks>0&&session.continuityProtectedTicks<=2?{continuityProtectedTicks:session.continuityProtectedTicks}:{}),...(session.farewellEncounter?{farewellEncounter:session.farewellEncounter}:{}),...(session.meetingEventId?{meetingEventId:session.meetingEventId}:{}),...(["ai","need","aspiration"].includes(session.meetingOrigin)?{meetingOrigin:session.meetingOrigin}:{})});
  if(session.fairExchange){
@@ -1962,7 +1985,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2032,6 +2055,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
   const h=hobbyShareCandidate(w,session,a,b);
   if(h){const {lines:spoken,...facts}=h;session.hobbyShare=facts;session.topic={...session.topic,label:session.topic.label+" · 爱好分享"};lines=spoken;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const share=parkSeasonShareCandidate(w,session,a,b);
+  if(share){const {lines:spoken,...facts}=share;session.parkSeasonShare=facts;session.topic={...session.topic,label:session.topic.label+" · 银杏见闻分享",evidenceIds:[...new Set([facts.noteId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3365,6 +3392,13 @@ function recordChat(w,n,result,question,source,candidates=[]){
 function ruleReply(w,n,q){
  const parkSeason=parkSeasonChatContext(w,n,q);
  if(parkSeason){
+  if(parkSeason.mode==="sharing"){
+   const rows=parkSeason.shares;
+   const descriptions=rows.slice(-3).map(r=>clockDisplay(r.at)+"，"+(n.id==="xi"?"我向"+r.listenerName+"分享了亲历的":"汐舟向我分享了他的亲历")+"银杏手记「"+r.title+"」。"+(n.id==="xi"?"":"这是听闻，不是我自己观察的。"));
+   if(parkSeason.missing.length)descriptions.push("尚无与我相关的"+parkSeason.missing.map(r=>r.title).join("、")+"分享记录。");
+   if(rows.length>3)descriptions.unshift("共有 "+rows.length+" 次分享，完整记录见居民档案。");
+   return {reply:descriptions.join(" ")||"目前没有与我相关的实际银杏见闻分享记录。",evidenceIds:rows.slice(-3).map(r=>r.eventId)};
+  }
   if(!parkSeason.participant)return {reply:"银杏四季手记由汐舟记录，请问他本人。",evidenceIds:[]};
   if(parkSeason.mode==="current")return {reply:parkSeason.current==="observing"?"我正在银杏公园停留观察"+parkSeason.currentSeason.title+"，尚未完成这次记录。":parkSeason.current==="walking"?"我正在前往银杏公园，计划观察"+parkSeason.currentSeason.title+"，尚未完成这次记录。":"我现在没有在进行新的银杏手记观察。",evidenceIds:[]};
   const rows=parkSeason.records,describe=r=>clockDisplay(r.at)+"，我在银杏公园亲自记录"+PARK_SEASONS[r.season].title+"："+PARK_SEASONS[r.season].note;

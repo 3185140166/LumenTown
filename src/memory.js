@@ -341,6 +341,11 @@ function parkSeasonIntent(q){
  return {mode:live?"current":seasons.length?"specific":"overview",seasons:live?[]:seasons};
 }
 function parkSeasonChatContext(w,n,q){
+ if(/银杏见闻分享|银杏手记分享|听过.*银杏手记/.test(q)){
+  const seasons={spring:/春天|春季|春日|春芽/,summer:/夏天|夏季|夏日|绿荫/,autumn:/秋天|秋季|秋日|金叶/,winter:/冬天|冬季|冬日|冬枝/},requested=Object.keys(seasons).filter(id=>seasons[id].test(q));
+  const shares=parkSeasonShares(w).filter(r=>(n.id==="xi"||r.listenerId===n.id)&&(!requested.length||requested.includes(r.season))).map(r=>({...r,title:PARK_SEASONS[r.season].title,listenerName:w.npcs.find(x=>x.id===r.listenerId).name,role:n.id==="xi"?"speaker":"listener",text:(n.id==="xi"?"我亲历后分享给邻居":"汐舟向我分享，听闻而非亲历")+"银杏手记「"+PARK_SEASONS[r.season].title+"」（原始亲历 #"+r.noteId+"）"}));
+  return {mode:"sharing",participant:n.id==="xi"||shares.length>0,records:[],shares,requested:requested.map(season=>({season,title:PARK_SEASONS[season].title})),missing:requested.filter(season=>!shares.some(r=>r.season===season)).map(season=>({season,title:PARK_SEASONS[season].title}))};
+ }
  const intent=parkSeasonIntent(q);if(!intent)return null;
  const participant=n.id==="xi",history=participant?parkSeasonHistory(w,n):[],requested=intent.seasons.map(season=>({season,title:PARK_SEASONS[season].title}));
  const selected=intent.mode==="current"?[]:intent.mode==="specific"?history.filter(r=>intent.seasons.includes(r.season)):history;
@@ -350,7 +355,7 @@ function parkSeasonChatContext(w,n,q){
 function chatMemorySelection(w,n,q){
  const parkSeason=parkSeasonChatContext(w,n,q);
  if(parkSeason){
-  const candidates=parkSeason.records.map(r=>({eventId:r.eventId,at:r.at,type:"parkSeason",text:r.text}));
+  const candidates=(parkSeason.mode==="sharing"?parkSeason.shares:parkSeason.records).map(r=>({eventId:r.eventId,at:r.at,type:parkSeason.mode==="sharing"?"parkSeasonShare":"parkSeason",text:r.text}));
   return {candidates,relevantMemories:candidates,todayActivity:null,parkSeason};
  }
 
