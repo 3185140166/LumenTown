@@ -590,3 +590,5 @@
 - **v0.267.0 三处户外野餐手册**：参考 [Luanti Minetest Game 食物物品](https://github.com/luanti-org/minetest_game/blob/master/mods/default/craftitems.lua) 与 [Lookup Anything 情境物品信息](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创实际地图长椅静坐、游戏天气与时间、个人库存明确享用和独立纪念册；不新增数值优势，公共世界不保存个人餐点数据。下一轮优先居民活动或有实际参与的多人玩法。
 
 - **v0.268.0 居民真实同路回放**：参考 [AI Town 引擎权威状态及客户端渲染分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Colyseus 状态同步](https://github.com/colyseus/colyseus)，原创使用既有同步微步足迹判断实际同路片段，地图中提供双路线逐格及连续回放，无新行为或事件。下一轮优先不同实体协作或真实职业活动。
+
+- **v0.269.0 野餐时机与天气预报**：参考 [Lookup Anything 游戏状态就绪时间](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创使用小镇真实日历和最早完成判断坐下前/后的夜晚边界；不扩大行为资格，独立风景和同坐不受影响。下一轮优先实际NPC自主活动或不同联机玩法。

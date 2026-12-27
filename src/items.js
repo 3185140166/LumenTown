@@ -615,6 +615,21 @@ function picnicCondition(minute){
  if(!Number.isSafeInteger(minute)||minute<0)return false;
  const c=climateAt(minute);return !c.night&&["clear","cloud"].includes(c.weather);
 }
+// A start is useful only if the earliest possible finish is still in the
+// same clear/cloud daylight window. Forecasts do not reserve a seat or meal.
+function picnicWindowFits(startAt){
+ const finishAt=startAt+REST_BENCH_MINUTES;
+ return picnicCondition(startAt)&&picnicCondition(finishAt)&&Math.floor(startAt/1440)===Math.floor(finishAt/1440);
+}
+function picnicNextStart(minute){
+ if(!Number.isSafeInteger(minute)||minute<0)return null;
+ const day=Math.floor(minute/1440);
+ for(let i=0;i<=7;i++){
+  const start=Math.max(minute,(day+i)*1440+360);
+  if(picnicWindowFits(start))return start;
+ }
+ return null;
+}
 function picnicHistory(w){
  const rows=[],seen=new Set();
  for(const r of Array.isArray(w.player?.picnicNotes)?w.player.picnicNotes:[]){
@@ -629,10 +644,10 @@ function picnicHistory(w){
 function picnicView(w){
  const history=picnicHistory(w),active=restBenchCurrent(w),held=PICNIC_ITEMS.map(id=>({id,count:collectionCount(w.player?.inventory?.[id])})).filter(r=>r.count>0&&r.count<=ITEMS[r.id].max);
  return {history,count:history.length,total:3,active,held,benches:Object.values(REST_BENCHES).map(b=>{
-  const record=history.find(r=>r.benchId===b.id),seated=active?.id===b.id,remaining=seated?Math.max(0,active.startedAt+REST_BENCH_MINUTES-w.minute):0;
-  const suitable=seated&&picnicCondition(w.minute)&&picnicCondition(active.startedAt)&&Math.floor(active.startedAt/1440)===Math.floor(w.minute/1440);
-  const status=record?"recorded":!seated?"seat":!suitable?"weather":remaining?"wait":!held.length?"empty":"ready";
-  return {id:b.id,record:record||null,seated,remaining,status,canEnjoy:status==="ready"};
+  const record=history.find(r=>r.benchId===b.id),seated=active?.id===b.id,startAt=seated?active.startedAt:w.minute,earliestAt=startAt+REST_BENCH_MINUTES,remaining=seated?Math.max(0,earliestAt-w.minute):REST_BENCH_MINUTES;
+  const suitable=picnicCondition(w.minute)&&picnicCondition(startAt)&&Math.floor(startAt/1440)===Math.floor(w.minute/1440),fits=picnicWindowFits(startAt),nextStartAt=picnicNextStart(w.minute);
+  const status=record?"recorded":!seated?(!suitable?"seatWeather":!fits?"seatLate":"seat"):!suitable?"weather":!fits?"late":remaining?"wait":!held.length?"empty":"ready";
+  return {id:b.id,record:record||null,seated,remaining,earliestAt,nextStartAt,status,canEnjoy:status==="ready"};
  })};
 }
 

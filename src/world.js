@@ -654,6 +654,7 @@ function picnicAction(w,data){
  if(b.record)throw Error("这处野餐已收录，不会重复消耗餐点。");
  if(!b.seated||v.active.startId!==data.startId)throw Error("请先实际坐在对应长椅，当前静坐必须保持不变。");
  if(b.status==="weather")throw Error("仅可在同一游戏日晴天或多云的白天野餐。夜晚、雨雪或跨日请等待合适时段重新坐下。");
+ if(b.status==="late")throw Error("天黑前来不及野餐，餐点不会消耗；仍可继续静坐记录风景。");
  if(b.status==="wait")throw Error("请连续坐满30游戏分钟再享用。");
  const item=v.held.find(r=>r.id===id);
  if(!b.canEnjoy||!item)throw Error("背包里没有这份餐点。");
