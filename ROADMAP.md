@@ -614,3 +614,5 @@
 - **v0.279.0 居民随身简餐**：参考 [Agora 自主需求与饮食](https://github.com/nicolagheza/Agora) 和 [Generative Agents 日程及生活需求](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py)，原创用现有每日家庭简餐做可选实际打包与条件食用，不增食物、不改变原有每日上限，缓解远离主要面包供应的三位居民严重饥饿。14游戏日对照饱腹归零时段208→193、低饱腹681→640，44份家庭餐及42次职业完成保持。后续优先真实远郊居民的邻里社交需要。
 
 - **v0.280.0 月湾邻里午休续谈**：参考 [AI Town 真实接近与会话](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Agora 社交需求](https://github.com/nicolagheza/Agora)，原创对已发生的码头真实问候，在满足空闲、低社交和实际同场时只延续一次30分钟短谈，补充15而非重复完整会话收益。14日自然对照双方归零社交603→513，低社交时段不变，双人28及全镇133次职业完成相同；与随身简餐共同开启归零时段483、无重复家庭餐。后续优先不同居民自主行为或有实际参与的地图活动。
+
+- **v0.281.0 居民观察镜头可见性**：参考 [Godot Camera2D](https://docs.godotengine.org/en/4.5/classes/class_camera2d.html) 的目标镜头与真实屏幕区分，以及 [MDN scrollIntoView](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView) 的可见性原则，原创针对实际画布而非包含大量卡片的旧容器进行最小范围滚动，双栏独立左栏、整页显式观察才跳回游戏现场；新增就近「返回旅人」。复现旧画布部分在屏幕外，实测新版日程、居民定位、真实会话及整页档案均可完整观察且不移动玩家。下一轮优先地图场景真实变化或不同居民实际活动。

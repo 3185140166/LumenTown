@@ -174,15 +174,15 @@ function layoutHarness({wide=true,loaded=true,storedFlow=false,storedFeed=false}
  const code=client.slice(client.indexOf("const DESKTOP_LAYOUT_QUERY"),client.indexOf("function renderClimate(")),classes=new Set(),storage=new Map(),calls=[],buttonAttrs={},feedAttrs={};
  if(storedFlow)storage.set("lumen-desktop-flow","1");if(storedFeed)storage.set("lumen-feed-collapsed","1");
  const button={classList:{toggle(){}},setAttribute:(k,v)=>buttonAttrs[k]=v,textContent:"",title:""},feed={setAttribute:(k,v)=>feedAttrs[k]=v,textContent:"",title:""};
- const content={scrollTop:1337},frame={getBoundingClientRect:()=>({top:200,bottom:700}),scrollIntoView:o=>calls.push(o)};
- const head={getBoundingClientRect:()=>({bottom:145})},pane={getBoundingClientRect:()=>({top:88,bottom:890}),querySelector:s=>s===".mapframe"?frame:head};
+ const content={scrollTop:1337},frame={getBoundingClientRect:()=>({top:200,bottom:700})};
+ const head={getBoundingClientRect:()=>({bottom:145})},hud={getBoundingClientRect:()=>({top:180,bottom:200})},pane={scrollTop:500,getBoundingClientRect:()=>({top:88,bottom:890}),querySelector:s=>s===".map-hud"?hud:head};
  const strip={scrollLeft:0,getBoundingClientRect:()=>({left:875,right:1338}),querySelector:()=>({getBoundingClientRect:()=>({left:1350,right:1410})})},resident={querySelector:()=>strip};
  const tabNodes=[["people","residents"],["house","living"],["coop","multiplayer"]].map(([tab,group])=>({dataset:{tab,group},classList:{toggle(){}},setAttribute(){}}));
- const ctx=vm.createContext({W:loaded?{}:null,tab:"people",worldMode:"private",renderPanel(){},pollPresence(){},pollPublicChat(){},window:{matchMedia:()=>({matches:wide})},
+ const ctx=vm.createContext({W:loaded?{}:null,tab:"people",worldMode:"private",renderPanel(){},pollPresence(){},pollPublicChat(){},window:{matchMedia:()=>({matches:wide}),innerHeight:800,scrollBy:o=>calls.push(o)},
   sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},document:{body:{classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k)}},querySelectorAll:s=>s==="[data-tab]"?tabNodes:[]},
-  $:id=>({layoutToggle:button,feedToggle:feed,content,mapPane:pane,residentPanel:resident})[id]
+  $:id=>({layoutToggle:button,feedToggle:feed,content,mapPane:pane,map:frame,residentPanel:resident})[id]
  });
- vm.runInContext(code,ctx);return {ctx,run:s=>vm.runInContext(s,ctx),classes,storage,calls,buttonAttrs,feedAttrs,button,feed,content,frame,strip};
+ vm.runInContext(code,ctx);return {ctx,run:s=>vm.runInContext(s,ctx),classes,storage,calls,buttonAttrs,feedAttrs,button,feed,content,frame,strip,pane,hud};
 }
 test("desktop dual pane and collapsed feed preferences stay local and mobile remains natural flow",()=>{
  const a=layoutHarness();assert.equal(a.run("desktopSplitLayout()"),true);
@@ -192,11 +192,28 @@ test("desktop dual pane and collapsed feed preferences stay local and mobile rem
  const mobile=layoutHarness({wide:false});assert.equal(mobile.run("desktopSplitLayout()"),false);const pending=layoutHarness({loaded:false});assert.equal(pending.run("desktopSplitLayout()"),false);
 });
 test("actual desktop controller reveals clipped map frame only on demand and resets only switched tab scroll",()=>{
- const h=layoutHarness();h.run("revealMapForMove()");assert.equal(h.calls.length,0);
- h.frame.getBoundingClientRect=()=>({top:60,bottom:660});h.run("revealMapForMove()");assert.equal(h.calls.length,1);assert.equal(h.calls[0].block,"nearest");
+ const h=layoutHarness();h.run("revealMapForMove()");assert.equal(h.calls.length,0);assert.equal(h.pane.scrollTop,500);
+ h.frame.getBoundingClientRect=()=>({top:60,bottom:660});h.run("revealMapForMove()");assert.equal(h.pane.scrollTop,407);assert.equal(h.calls.length,0);
  h.run('setTab("people")');assert.equal(h.content.scrollTop,1337);
  h.run('setTab("house")');assert.equal(h.content.scrollTop,0);assert.equal(h.strip.scrollLeft,0);
- h.run("applyDesktopLayout(true)");h.content.scrollTop=500;h.run('setTab("coop");revealMapForMove()');assert.equal(h.content.scrollTop,500);assert.equal(h.calls.length,1);
+ h.run("applyDesktopLayout(true)");h.content.scrollTop=500;h.run('setTab("coop");revealMapForMove()');assert.equal(h.content.scrollTop,500);assert.equal(h.calls.length,0);
+});
+test("explicit resident observation reveals actual canvas and nearby HUD in split or flow without touching player or right pane",()=>{
+ const h=layoutHarness();h.frame.getBoundingClientRect=()=>({top:-305,bottom:278});h.hud.getBoundingClientRect=()=>({top:-345,bottom:-307});
+ h.run("revealMapForObservation()");assert.equal(h.pane.scrollTop,2);assert.equal(h.content.scrollTop,1337);assert.equal(h.calls.length,0);
+ const m=layoutHarness({wide:false});m.frame.getBoundingClientRect=()=>({top:-450,bottom:100});m.hud.getBoundingClientRect=()=>({top:-490,bottom:-452});m.run("revealMapForMove()");assert.equal(m.calls.length,0);m.run("revealMapForObservation()");assert.equal(m.calls[0].top,-498);assert.equal(m.calls[0].behavior,"instant");assert.equal(m.pane.scrollTop,500);
+ // Very tall preceding cards or a narrow viewport must not pull the map out of view.
+ h.frame.getBoundingClientRect=()=>({top:180,bottom:680});h.hud.getBoundingClientRect=()=>({top:-1200,bottom:-1000});const before=h.pane.scrollTop;h.run("revealMapForObservation()");assert.equal(h.pane.scrollTop,before);
+ assert.equal(h.run("mapRevealDelta({top:400,bottom:1300},153,882)"),247);assert.equal(h.run("mapRevealDelta({top:153,bottom:1053},153,882)"),0);
+ const pending=layoutHarness({loaded:false});pending.run("revealMapForObservation()");assert.equal(pending.calls.length,0);assert.equal(pending.pane.scrollTop,500);
+});
+test("resident profile and conversation observation share explicit camera reveal route; passive updates never scroll",()=>{
+ const ctx=vm.createContext({W:{npcs:[{id:"bai"},{id:"xi"}],player:{x:12,y:12}},selected:"bai",draft:"typed",mapView:"overview",observedConversation:null,renderPos:{},T:32,events:[],setView:(...args)=>ctx.events.push(["view",...args]),setTab:n=>ctx.events.push(["tab",n]),renderUI:()=>ctx.events.push(["render"]),revealMapForObservation:()=>ctx.events.push(["reveal"]),conversationObservation:(_w,_p,id)=>id===1?{ids:["xi","bai"]}:null});
+ vm.runInContext(piece("function observeResident(","function observedRoute("),ctx);
+ ctx.observeResident("unknown");assert.equal(ctx.events.length,0);ctx.observeResident("xi");assert.equal(ctx.selected,"xi");assert.deepEqual(ctx.events,[["view","resident"],["tab","people"],["reveal"]]);assert.equal(ctx.W.player.x,12);assert.equal(ctx.W.player.y,12);
+ ctx.events.length=0;ctx.observeLiveConversation(1);assert.deepEqual(ctx.events,[["view","resident",null,1],["render"],["reveal"]]);
+ ctx.events.length=0;ctx.mapView="resident";ctx.observedConversation=1;ctx.observeLiveConversation(1);assert.deepEqual(ctx.events,[["view","follow"],["render"],["reveal"]]);
+ assert.doesNotMatch(piece("function updateObserverHUD(","for(const [key,id] of Object.entries(VIEW_BUTTONS))"),/revealMap|scrollIntoView|scrollBy/);assert.match(client,/\$\("observerReturn"\)\.onclick=\(\)=>\{setView\("follow"\);renderUI\(\);revealMapForObservation\(\)\}/);
 });
 test("desktop independent scroll styles are scoped to nonpending wide layout, with aspect-safe map and accessible controls",()=>{
  const html=readFileSync("src/index.html","utf8");

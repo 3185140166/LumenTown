@@ -314,11 +314,29 @@ function applyFeedLayout(collapsed,{persist=false}={}){
  const button=$("feedToggle");button.textContent=feedCollapsed?"展开":"收起";button.setAttribute("aria-expanded",String(!feedCollapsed));button.title=feedCollapsed?"展开世界动态":"收起世界动态以扩大居民面板";
  if(persist){try{sessionStorage.setItem("lumen-feed-collapsed",feedCollapsed?"1":"0")}catch{}}
 }
-function revealMapForMove(){
- if(!desktopSplitLayout())return;
- const pane=$("mapPane"),frame=pane.querySelector(".mapframe"),box=frame.getBoundingClientRect(),area=pane.getBoundingClientRect(),head=pane.querySelector(".panelhead")?.getBoundingClientRect();
- if(box.top<(head?.bottom??area.top)+2||box.bottom>area.bottom-2)frame.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+// Explicit camera actions reveal the *canvas*, not a potentially tall container
+// full of unrelated cards. Only the map pane scrolls in split layout.
+function mapRevealDelta(target,top,bottom){
+ if(bottom<=top||target.bottom<=target.top)return 0;
+ if(target.bottom-target.top>bottom-top)return target.top<top-2||target.top>top+2?target.top-top:0;
+ if(target.top<top-2)return target.top-top;
+ if(target.bottom>bottom+2)return target.bottom-bottom;
+ return 0;
 }
+function revealMap({flow=false}={}){
+ if(!W)return;
+ const split=desktopSplitLayout();if(!split&&!flow)return;
+ const pane=$("mapPane"),canvasBox=$("map").getBoundingClientRect(),hud=pane.querySelector(".map-hud")?.getBoundingClientRect();
+ const area=split?pane.getBoundingClientRect():{top:0,bottom:window.innerHeight},head=split?pane.querySelector(".panelhead")?.getBoundingClientRect():null;
+ const top=Math.max(area.top,head?.bottom??area.top)+8,bottom=area.bottom-8;
+ // Include the nearby camera HUD when both fit. Never sacrifice the canvas
+ // to a long expanded card or a very short viewport.
+ const target={top:hud&&canvasBox.bottom-Math.min(canvasBox.top,hud.top)<=bottom-top?Math.min(canvasBox.top,hud.top):canvasBox.top,bottom:canvasBox.bottom};
+ const delta=mapRevealDelta(target,top,bottom);if(Math.abs(delta)<1)return;
+ if(split)pane.scrollTop+=delta;else window.scrollBy({top:delta,behavior:"instant"});
+}
+function revealMapForMove(){revealMap()}
+function revealMapForObservation(){revealMap({flow:true})}
 // One category is visible at a time; shortcuts and map links use the same
 // selection path, so the highlighted category always matches actual content.
 const lastCategoryTab=new Map();
@@ -2069,7 +2087,7 @@ document.querySelectorAll("[data-park-season-open]").forEach(b=>b.onclick=()=>{i
 document.querySelectorAll("[data-park-season-place]").forEach(b=>b.onclick=()=>openPlaceGuide("park"));
 document.querySelectorAll("[data-hobby-profile]").forEach(b=>b.onclick=()=>{const n=W?.npcs.find(n=>n.id===b.dataset.hobbyProfile);if(!n)return;selected=n.id;draft="";const kind=b.dataset.hobbyActivity;setTab(kind==="artView"?"memory":"people");if(kind==="artView"){const id=Number(b.dataset.hobbyEvent);[...$("content").querySelectorAll(".mems .stamp")].find(el=>el.textContent.includes("事件 #"+id+" ·"))?.closest(".event")?.scrollIntoView({block:"nearest"})}else $("content").querySelector(kind==="sketch"?'[aria-label="绘溪写生画册"]':'[aria-label="居民休闲爱好"]')?.scrollIntoView({block:"nearest"})});
 document.querySelectorAll("[data-guide-observe]").forEach(b=>b.onclick=()=>observeResident(b.dataset.guideObserve));
-document.querySelectorAll("[data-postal-follow]").forEach(b=>b.onclick=()=>{observeResident("post");$("residentLocate").value="post";revealMapForMove()});
+document.querySelectorAll("[data-postal-follow]").forEach(b=>b.onclick=()=>{observeResident("post");$("residentLocate").value="post"});
 document.querySelectorAll("[data-chronicle-locate]").forEach(b=>b.onclick=()=>locateChronicleEvent(Number(b.dataset.chronicleLocate)));
 document.querySelectorAll("[data-history-kind]").forEach(b=>b.onclick=()=>{
  if(!W||busy||playerTraveling()||heldKeys.size)return;
@@ -2097,7 +2115,7 @@ document.querySelectorAll("[data-tower-signal-op]").forEach(b=>b.onclick=()=>{co
 document.querySelectorAll("[data-scenic-go]").forEach(b=>b.onclick=()=>{const v=W?.scenicPair;if(!v||busy||playerTraveling()||heldKeys.size)return;const path=mapLegalRadiusRoute(W.player,sites[v.placeId],3);if(path?.length){setView("follow");act("move",path.at(-1))}});
 document.querySelectorAll("[data-scenic-op]").forEach(b=>b.onclick=()=>{const v=W?.scenicPair;if(!v||busy||playerTraveling()||heldKeys.size)return;if(b.dataset.scenicOp==="approach")setView("follow");act("scenicPair",{day:v.day,operation:b.dataset.scenicOp,token:v.token})});
 
-document.querySelectorAll("[data-observe-npc]").forEach(b=>b.onclick=()=>{if(mapView==="resident"&&observedNPC===b.dataset.observeNpc){setView("follow");renderPanel()}else observeResident(b.dataset.observeNpc)});
+document.querySelectorAll("[data-observe-npc]").forEach(b=>b.onclick=()=>{if(mapView==="resident"&&observedNPC===b.dataset.observeNpc){setView("follow");renderPanel();revealMapForObservation()}else observeResident(b.dataset.observeNpc)});
 document.querySelectorAll("[data-bakery-donation-go]").forEach(b=>b.onclick=()=>{if(!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",{x:sites.bakery.x,y:sites.bakery.y})}});
 document.querySelectorAll("[data-bakery-donate]").forEach(b=>b.onclick=()=>{const v=bakeryDonationView(W);if(!busy&&!playerTraveling()&&!heldKeys.size&&v.eligible)act("bakeryDonate",{day:v.day,quantity:v.quantity})});
 document.querySelectorAll("[data-pantry-go]").forEach(b=>b.onclick=()=>{if(!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",{x:sites.cafe.x,y:sites.cafe.y})}});
@@ -2794,12 +2812,12 @@ function setView(view,focus=null,sessionId=null){
  $("viewLabel").textContent=observedConversation?"居民对话观察":VIEW_LABELS[view];const liveButton=$("conversationStatus")?.querySelector("[data-conversation-observe]");if(liveButton){liveButton.setAttribute("aria-pressed",String(!!observedConversation));liveButton.textContent=observedConversation?"结束对话观察":"观察当前对话"}updateObserverHUD();if(W)updateNearbyHUD();
  document.querySelectorAll("[data-observe-npc]").forEach(b=>{const active=mapView==="resident"&&observedNPC===b.dataset.observeNpc;b.setAttribute("aria-pressed",String(active));b.textContent=active?"结束观察":"观察居民"});
 }
-function observeResident(id){if(!W?.npcs.some(n=>n.id===id))return;selected=id;draft="";setView("resident");setTab("people")}
+function observeResident(id){if(!W?.npcs.some(n=>n.id===id))return;selected=id;draft="";setView("resident");setTab("people");revealMapForObservation()}
 function observeLiveConversation(id){
  if(!W)return;
- if(mapView==="resident"&&observedConversation===id){setView("follow");renderUI();revealMapForMove();return}
+ if(mapView==="resident"&&observedConversation===id){setView("follow");renderUI();revealMapForObservation();return}
  const focus=conversationObservation(W,renderPos,id,T);if(!focus)return;
- selected=focus.ids[0];draft="";setView("resident",null,id);renderUI();revealMapForMove();
+ selected=focus.ids[0];draft="";setView("resident",null,id);renderUI();revealMapForObservation();
 }
 function observedRoute(){
  if(!W||mapView!=="resident"||observedConversation)return null;const n=W.npcs.find(n=>n.id===observedNPC);if(!n)return null;
@@ -2808,7 +2826,7 @@ function observedRoute(){
 }
 function updateObserverHUD(){
  const status=$("observerStatus"),hint=$("placeHint"),pair=observedConversation&&conversationObservation(W,renderPos,observedConversation,T),ob=observedRoute(),active=!!(ob||pair);
- status.hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W),button=$("viewConversation");button.hidden=!current;button.setAttribute("aria-pressed",String(!!pair));button.classList.toggle("active",!!pair);button.textContent=pair?"结束对话观察":"观察对话";
+ status.hidden=!active;$("observerReturn").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W),button=$("viewConversation");button.hidden=!current;button.setAttribute("aria-pressed",String(!!pair));button.classList.toggle("active",!!pair);button.textContent=pair?"结束对话观察":"观察对话";
  const tip=pair?"观察真实对话 · 不移动旅人 · 方向键返回":active?"观察模式 · 点击居民或名字牌切换 · 方向键返回旅行者":mapView==="survey"?"自由视野 · 点击名字牌查看档案 · 地图寻路":"点名字牌查看 · 点角色走近 · 按住方向键移动";
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;
@@ -2817,7 +2835,8 @@ function updateObserverHUD(){
  const cargo=cafeDeliveryVisual(W),postal=ob.id==="post"?currentPostalFrame():null,meal=residentMealVisual(W,W.npcs.find(n=>n.id===ob.id)),message=description+(meal?" · "+meal.label+" · 饱腹 +"+meal.gain+" · #"+meal.eventId:"")+(postal?" · 邮路 "+postal.count+"/2站 · "+(postal.issued?"镇报已发行":postal.phase==="travel"?"尚未抵达":postal.phase==="work"?"实际工作":"非邮路工作"):"")+(cargo?.phase==="transit"&&cargo.carrierId===ob.id?" · "+cargo.label+" · 尚未卸货 #"+cargo.eventId:"");
  if(status.textContent!==message)status.textContent=message;
 }
-for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>{setView(key);revealMapForMove()};
+for(const [key,id] of Object.entries(VIEW_BUTTONS))$(id).onclick=()=>{setView(key);if(key==="resident"||key==="follow")revealMapForObservation();else revealMapForMove()};
+$("observerReturn").onclick=()=>{setView("follow");renderUI();revealMapForObservation()};
 $("viewConversation").onclick=()=>{const c=conversationObservation(W);if(c)observeLiveConversation(c.id)};
 $("miniToggle").onclick=()=>setMiniVisible($("miniPanel").hidden);
 const miniCanvas=$("miniMap"),miniCtx=miniCanvas.getContext("2d");miniCtx.imageSmoothingEnabled=false;
