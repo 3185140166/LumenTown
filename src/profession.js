@@ -51,6 +51,44 @@ function fireflyOutingUnlocked(w){
  if(w.communityGarden?.harvestEventId||!w.player&&w.communityGardenRecord&&communityGardenView(w,null).harvestEventId)return true;
  return !!w.player&&!w.player.publicId&&natureHistory(w.player).some(r=>r.id===GARDEN_FIREFLY_NOTE.id&&r.at<=w.minute);
 }
+// A completed shared installation inspires one genuine midday studio study.
+// This alters only Hui's leisure block, not work, rest or recovery priorities.
+const FLOWER_STUDY_GOAL="彩云画室 · 月铃花台配色写生";
+const FLOWER_STUDY_TEXT="绘溪在彩云画室真正闲暇停留30分钟，完成月铃花台金紫配色写生。";
+function flowerStandCompletion(w){
+ if(!w||w.player&&!w.player.publicId)return null;
+ const v=w.flowerStand?.complete?w.flowerStand:!w.player&&w.flowerStandRecords?flowerStandView(w,null):null;
+ return v?.complete&&Number.isSafeInteger(v.completedAt)&&v.completedAt<=w.minute&&Number.isSafeInteger(v.completedEventId)&&v.completedEventId>0&&v.completedEventId<1000000000?{at:v.completedAt,eventId:v.completedEventId}:null;
+}
+function flowerStudyWindow(minute){return Number.isSafeInteger(minute)&&minute>=0&&minute%1440>=720&&minute%1440<840&&forestHobbyWeather(minute);}
+function residentFlowerStandStudy(w){
+ const board=flowerStandCompletion(w),n=w?.npcs?.find(n=>n.id==="hui");if(!board||!n)return null;
+ for(const m of n.memory||[]){
+  const at=m?.at;
+  if(m?.type!=="flowerStandStudy"||m.placeId!=="atelier"||m.minutes!==30||!Number.isSafeInteger(m.eventId)||m.eventId<=board.eventId||m.eventId>=1000000000||!Number.isSafeInteger(at)||at>w.minute||at-30<board.at||
+  !flowerStudyWindow(at-30)||!flowerStudyWindow(at)||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot?.at!==at||m.sourceSnapshot?.text!==FLOWER_STUDY_TEXT||m.evidenceIds?.length!==1||m.evidenceIds[0]!==board.eventId)continue;
+  const e=w.events?.find(e=>e.id===m.eventId);
+  if(e&&(e.eventType!=="flowerStandStudy"||e.npcId!=="hui"||e.placeId!=="atelier"||e.at!==at||e.minutes!==30||e.evidenceIds?.[0]!==board.eventId||e.x!==MAP_CONFIG.places.atelier.x||e.y!==MAP_CONFIG.places.atelier.y))continue;
+  return {eventId:m.eventId,at,boardId:board.eventId,weather:climateAt(at).weather,sourceSnapshot:m.sourceSnapshot};
+ }
+ return null;
+}
+function flowerStandStudyPlanned(w,minute){
+ const board=flowerStandCompletion(w);if(!board||residentFlowerStandStudy(w)||!flowerStudyWindow(minute))return false;
+ const noon=Math.floor(minute/1440)*1440+720;
+ return board.at<noon;
+}
+function residentFlowerStudyAt(w,n){
+ const p=MAP_CONFIG.places.atelier;
+ return !!(n?.id==="hui"&&flowerStandStudyPlanned(w,w.minute)&&n.location==="atelier"&&n.x===p.x&&n.y===p.y&&n.action==="wander"&&n.goal===FLOWER_STUDY_GOAL&&!n.destination&&!n.recovery&&
+  professionView(w,n).complete&&residentSatiety(n)>30&&n.energy>=35&&!w.conversation?.participants.some(r=>r.id===n.id)&&w.hobbyTrip?.id!==n.id);
+}
+function flowerStudyQuery(q){return /花台写生|月铃花台见闻|绘溪.{0,8}花台配色/.test(String(q));}
+function flowerStudyRecalls(w,n,q){
+ if(!flowerStudyQuery(q))return null;
+ const r=n.id==="hui"?residentFlowerStandStudy(w):null;
+ return r?[{eventId:r.eventId,at:r.at,type:"flowerStandStudy",text:"我在彩云画室实际闲暇停留半小时，观察已共同完成的月铃花台并记录金紫配色草图。（公共花台 #"+r.boardId+"；本人写生 #"+r.eventId+"）"}]:[];
+}
 function residentRoutineAt(n,minute,world){
  const day=Math.floor(minute/1440),m=minute-day*1440,schedule=Object.hasOwn(SCHEDULES,n?.id)?SCHEDULES[n.id]:CUSTOM_SCHEDULE;
  const index=schedule.findIndex((row,i)=>m>=row[0]*60&&m<(schedule[i+1]?.[0]??24)*60);
@@ -61,6 +99,7 @@ function residentRoutineAt(n,minute,world){
  if(n?.id==="lan"&&start===18&&c.season==="summer"&&c.seasonDay===1&&["clear","cloud"].includes(c.weather)&&fireflyOutingUnlocked(world)){place=basePlace="garden";action=baseAction="wander";task="夏夜花园散步，等候萤火"}
  // Returning from actual valley sketching is part of the same optional
  // outing; the 14–16 leisure block becomes return-to-studio, never forced work.
+ if(n?.id==="hui"&&start===12&&flowerStandStudyPlanned(world,minute)){place=basePlace="atelier";action=baseAction="wander";task="月铃花台配色写生";}
  if(n?.id==="hui"&&start===14&&world&&residentValleyVisit(world,n)?.at>=day*1440){place=basePlace="atelier";task="溪谷写生后回画室整理灵感";}
  let goal=MAP_CONFIG.places[place].name+" · "+(task||({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[action]));
  if(["rain","snow"].includes(c.weather)&&OUTDOOR_LEISURE.has(place)&&["wander","socialize"].includes(action)){
@@ -664,6 +703,7 @@ function residentActivityVisual(w,n,visual,tile=32){
    w.conversation?.participants?.some(p=>p.id===n.id)||!Number.isFinite(visual.x)||!Number.isFinite(visual.y)||
    Math.abs(visual.x-(n.x*tile+tile/2))>1||Math.abs(visual.y-(n.y*tile+tile/2))>1)return null;
  if(["mi","lan"].includes(n.id)&&bakeryLabActive(w))return {kind:"hobby-lan",label:"面包坊共同研方",icon:"📝",professional:true};
+ if(n.id==="hui"&&residentFlowerStudyAt(w,n))return {kind:"hobby-hui",label:"月铃花台配色写生",icon:"🎨",professional:false};
  if(n.id==="qing"&&orchardWeatherAt(w,n))return {kind:"hobby-cheng",label:"果园气象观察",icon:"📝",professional:true};
  if(n.id==="xi"&&harborSamplingActive(w,n))return {kind:"harbor-sampling",label:"码头试钓 · 观察后放流",icon:"🎣",professional:true};
  const spec=professionSpec(n),atJob=n.id==="post"?!!postalStationAt(n):professionAt(n,spec);
