@@ -2059,6 +2059,31 @@ function recordParkSeasonShare(w,session,e){
  if(snapshot)e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.noteId)].slice(0,3);
  w.parkSeasonShares=[...rows,{...e.parkSeasonShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}];
 }
+function starShareOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||starShareOpen(shared))throw Error("夜铃星谱分享牌已经开放或操作无效。");
+ if(!landmarkNear(w.player,"observatory"))throw Error("请实际走到观星台3个合法通行格内。");
+ shared.starShareOpenedAt=shared.minute;return "已开放夜铃星谱分享牌，等待真实邻里交流。";
+}
+function starShareCandidate(w,session,a,b){
+ if(!starShareOpen(w)||session.openedAt<w.starShareOpenedAt||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule")||
+ ["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion","hobbyShare","parkSeasonShare"].some(k=>session[k]))return null;
+ const ye=a.id==="ye"?a:b.id==="ye"?b:null,listener=ye===a?b:a;if(!ye)return null;
+ const done=starShareHistory(w),r=residentStarNotebook(w).find(r=>r.at<=session.openedAt&&!done.some(s=>s.id===r.id));
+ if(!r)return null;
+ const source=ye.memory.find(m=>m.type==="residentStarObserved"&&m.eventId===r.eventId)?.sourceSnapshot,lines=starShareLines(w,r.id,listener.id);
+ return source&&lines.length?{id:r.id,noteId:r.eventId,listenerId:listener.id,snapshot:source,lines}:null;
+}
+function recordStarShare(w,session,e){
+ const r=session.starShare;if(!r||e.source!=="rule"||session.dialogue.length<2||e.at-session.openedAt>60)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=starShareCandidate(w,session,a,b);
+ if(!actual||actual.id!==r.id||actual.noteId!==r.noteId||actual.listenerId!==r.listenerId||
+ !actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const rows=starShareHistory(w);e.starShare={id:r.id,noteId:r.noteId,listenerId:r.listenerId};
+ e.evidenceIds=[...new Set([r.noteId,...e.evidenceIds])].slice(0,3);
+ e.evidenceSnapshots=[actual.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.noteId)].slice(0,3);
+ w.starShareRecords=[...rows,{...e.starShare,eventId:e.id,openedAt:session.openedAt,at:e.at,placeId:session.location}].slice(0,4);
+}
 function cafeStoryOpenAction(w,data,shared=w){
  if(data.operation!=="open"||cafeStoryOpen(shared))throw Error("午后故事桌已开放或操作无效。");
  if(!w.player||(mapRoute(w.player,PLACES.cafe)?.length??Infinity)>3)throw Error("请实际走到云朵咖啡馆3个合法通行格内。");
@@ -2078,6 +2103,7 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.starShare)return [{id:"ye",text:"这些星谱是我自己实地研读留下的笔记。"}, {id:session.starShare.listenerId,text:"我会记得这次分享，但不会把它当成自己的观测。"}];
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
  if(session.aquariumExchange)return [{id:session.aquariumExchange.npcId,text:"小镇的展柜又有新故事了。希望大家也能去看看。"},{id:session.aquariumExchange.otherId,text:"好呀。我们下次见面再聊。"}];
  // Preserve model dialogue, explicit AI invitations, weather and unrelated topics.
@@ -2186,7 +2212,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordCafeStory(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2262,6 +2288,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
   const share=parkSeasonShareCandidate(w,session,a,b);
   if(share){const {lines:spoken,...facts}=share;session.parkSeasonShare=facts;session.topic={...session.topic,label:session.topic.label+" · 银杏见闻分享",evidenceIds:[...new Set([facts.noteId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const share=starShareCandidate(w,session,a,b);
+  if(share){const {lines:spoken,...facts}=share;session.starShare=facts;session.topic={...session.topic,label:session.topic.label+" · 星谱分享",evidenceIds:[...new Set([facts.noteId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3820,6 +3850,9 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ const starShares=starShareRecalls(w,n,q);
+ if(starShares)return {reply:starShares.length?starShares.map(r=>r.text).join(" "):"我没有可核实的夜铃星谱分享记录；不把未发生的交流当成亲历。",evidenceIds:starShares.map(r=>r.eventId)};
+
  const walk=residentWalkDayChatContext(w,n,q);
  if(walk)return {reply:walk.days.length?walk.days.map(r=>"第"+r.day+"天："+(r.steps===null?"尚无可核实记录":("实际步行 "+r.steps+" 格，"+r.movingHalfHours+" 个时段有移动"))+"（已观测 "+r.observedHalfHours+"/"+r.elapsedHalfHours+" 个已过半小时时段）。").join(" ")+" 未观测不等于没走路，计划路线不计。":"昨天还没有可核实的步行记录。",evidenceIds:[]};
 

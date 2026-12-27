@@ -593,7 +593,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["reading","月影阅读护照","发现 · 探索","explore","#libraryTrail","图书馆 借书 读书 还书 原创 书籍"],
  ["stamps","星灯旅行图鉴","发现 · 探索","explore","#travelPassportGuide","印章 盖章 地标 收藏"],
  ["nature","自然观察手册","发现 · 自然观察","nature","#natureGuide","天气 景象 季节 观察"],
- ["stars","四季星图观测","发现 · 自然观察","nature","#starChartPanel","观星 星座 天文 望远镜"],
+ ["stars","四季星图观测","发现 · 自然观察","nature","#starChartPanel","观星 星座 天文 望远镜 星谱分享 夜铃见闻"],
  ["tideSurvey","潮岸双潮相测绘","发现 · 自然观察","nature","#tideSurveyPanel","潮汐 潮尺 涨潮 退潮 芦苇滩 测绘 报告 码头"],
  ["bottle","潮岸漂流札记","发现 · 自然观察","nature","#driftBottlePanel","漂流瓶 退潮 芦苇滩"],
  ["fair","四季风物册","发现 · 四季风物","fair","","节日 集市 季节 特产"],

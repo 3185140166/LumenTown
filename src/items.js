@@ -893,6 +893,39 @@ function residentStarNotebook(w){
  }
  return rows.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);
 }
+// Night Bell may share her own existing public observation in a genuine
+// conversation; the listener heard a story and did not observe a constellation.
+function starShareOpen(w){return Number.isSafeInteger(w?.starShareOpenedAt)&&w.starShareOpenedAt>=0&&w.starShareOpenedAt<=w.minute;}
+function starShareLines(w,id,listenerId){
+ const spec=STAR_CHARTS.find(s=>s.id===id),listener=w.npcs?.find(n=>n.id===listenerId&&n.id!=="ye");
+ return spec&&listener?[{id:"ye",text:"我在晴朗夜晚的观星台亲自记录了《"+spec.title+"》星谱。"},
+  {id:listener.id,text:"谢谢夜铃！这是你的亲身见闻，我只是听你讲述。"}]:[];
+}
+function starShareHistory(w){
+ if(!starShareOpen(w))return [];
+ const notes=residentStarNotebook(w),seen=new Set(),ids=new Set(),out=[];
+ for(const r of Array.isArray(w.starShareRecords)?w.starShareRecords:[]){
+  if(!r||typeof r!=="object")continue;
+  const note=notes.find(n=>n.id===r.id&&n.eventId===r.noteId),spoken=starShareLines(w,r.id,r.listenerId);
+  if(!note||!spoken.length||seen.has(r.id)||ids.has(r.eventId)||!Number.isSafeInteger(r.eventId)||r.eventId<=r.noteId||r.eventId>=1000000000||Number.isSafeInteger(w.seq)&&r.eventId>w.seq||
+   !Number.isSafeInteger(r.openedAt)||r.openedAt<Math.max(note.at,w.starShareOpenedAt)||!Number.isSafeInteger(r.at)||r.at<r.openedAt||r.at-r.openedAt>60||r.at>w.minute||
+   r.placeId!==null&&!Object.hasOwn(MAP_CONFIG.places,r.placeId))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.openedAt!==r.openedAt||e.location!==r.placeId||e.starShare?.id!==r.id||e.starShare?.noteId!==r.noteId||e.starShare?.listenerId!==r.listenerId||
+   !spoken.every((l,i)=>e.dialogue?.[i]?.id===l.id&&e.dialogue[i].text===l.text&&e.dialogue[i].at===r.openedAt&&e.dialogue[i].source==="rule")))continue;
+  seen.add(r.id);ids.add(r.eventId);out.push({id:r.id,noteId:r.noteId,listenerId:r.listenerId,eventId:r.eventId,openedAt:r.openedAt,at:r.at,placeId:r.placeId});
+ }
+ return out.sort((a,b)=>a.at-b.at||a.eventId-b.eventId).slice(0,4);
+}
+function starShareQuery(q){return /星谱分享|星图见闻分享|听过.*星谱/.test(String(q));}
+function starShareRecalls(w,n,q){
+ if(!starShareQuery(q))return null;
+ const titles=STAR_CHARTS.filter(s=>String(q).includes(s.title)||String(q).includes(s.title.replace(/星图|星座|星谱/g,"")));
+ return starShareHistory(w).filter(r=>(n.id==="ye"||r.listenerId===n.id)&&(!titles.length||titles.some(s=>s.id===r.id))).map(r=>{
+  const title=STAR_CHARTS.find(s=>s.id===r.id).title,name=w.npcs.find(n=>n.id===r.listenerId).name;
+  return {eventId:r.eventId,at:r.at,type:"starShare",text:(n.id==="ye"?"我向"+name+"分享了自己在晴夜实际记录的《"+title+"》星谱。":"我听夜铃分享了《"+title+"》星谱；这是她的亲历，不是我的亲自观测。")+"（夜铃本人星谱 #"+r.noteId+"；实际交流 #"+r.eventId+"）"};
+ });
+}
 // A discussion compares two independently earned star charts, not a
 // fabricated joint observation. The resident must actually be present.
 function starReadingHistory(w){

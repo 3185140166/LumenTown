@@ -673,3 +673,6 @@
 
 
 - **v0.303**：参考 [FLARE 的配方原料与背包堆叠约束](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创彩云画室的双花手作礼物，连接已有种植与育种、手作、居民礼物偏好及长期图鉴；服务端校验真实消耗、同场合法道路与并发，同一场景浏览器实际完成制作和赠礼，0 API。
+
+
+- **v0.304**：参考 [AI Town 既有会话及持久记忆注入](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创夜铃基于真正独立星谱的自然邻里讲述、听者非亲历凭证和精准免费证据检索；28日自然4/4，未开放0，逐居民实际位置与需求等原状态一致；浏览器实地开放并验证规则会话、个人档隔离，0 API。

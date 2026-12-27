@@ -186,6 +186,7 @@ function remember(n,e,summary){
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
   if(e.bulletinExchange&&["post",e.bulletinExchange.listenerId].includes(n.id))m.bulletinExchange={...e.bulletinExchange};
   if(e.hobbyShare&&[e.hobbyShare.npcId,e.hobbyShare.listenerId].includes(n.id))m.hobbyShare=structuredClone(e.hobbyShare);
+  if(e.starShare&&["ye",e.starShare.listenerId].includes(n.id))m.starShare={...e.starShare};
  }else if(e.eventType==="starLinkCompleted"){Object.assign(m,{type:"starLink",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds?.slice(0,1)||[]});
  }else if(e.eventType==="playerChat")m.type="playerChat";
  else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});
@@ -404,6 +405,9 @@ function friendshipArchiveReply(ctx){
  return {reply:ctx.records.map(desc).join(" ")+(ctx.matchedCount>ctx.records.length?" 其余匹配可在友情纪事查看。":"")+delta(r),evidenceIds:ctx.records.map(r=>r.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ const starShares=starShareRecalls(w,n,q);
+ if(starShares)return {candidates:starShares,relevantMemories:starShares,todayActivity:null};
+
  if(/九灯观战|合阵观战|旁观九灯|观战棋局/.test(q)){
   const candidates=residentLampHistory(w).filter(r=>r.watcher?.id===n.id).map(r=>({eventId:r.eventId,at:r.at,type:"lampSpectator",text:"我实际在星灯广场原地旁观了"+r.ids.map(id=>w.npcs.find(n=>n.id===id).name).join("和")+"的完整九灯合作；九盏灯全部亮起，我没有参加翻灯（开始 #"+r.startId+"）。"}));
   return {candidates,relevantMemories:candidates,todayActivity:null};

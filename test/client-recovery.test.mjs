@@ -263,6 +263,7 @@ test("gameplay finder indexes actual panels, keyword rank and world-specific ava
  const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,65);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
  const titles=rows=>JSON.parse(JSON.stringify(rows)).map(r=>r.id);
  assert.equal(titles(ctx.search("月铃花束","public"))[0],"moonBouquet");
+ assert.equal(titles(ctx.search("星谱分享","public"))[0],"stars");
  assert.equal(titles(ctx.search("东溪定向漫跑","public"))[0],"east");
  assert.equal(titles(ctx.search("野餐","private"))[0],"picnic");
  for(const term of ["星灯邮袋接力","邮袋","接力"]){assert.equal(titles(ctx.search(term,"public"))[0],"postRelay");assert.equal(ctx.search(term,"private")[0].available,false);}
