@@ -582,3 +582,5 @@
 - **v0.263.0 附近地标 F 键交互**：参考 [Lookup Anything 的上下文快捷查看](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创依据权威玩家位置与合法三格范围自动出现快捷卡，键盘或触控均只查看地点、不自动交易或移动。下一轮优先不同地图活动或NPC生活。
 
 - **v0.264.0 银杏手记精准季节召回**：参考 [AI Town 的状态与记忆检索分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创将指定季节、缺失事实、当前观察和总览分开，规则和真实模型采用同一可核验记录；在第23天准确找回第1天原始亲历。下一轮优先不同NPC互动或地图活动。
+
+- **v0.265.0 F键对象互动补充**：参考 [Lookup Anything 对象级快捷查看](https://github.com/Pathoschild/StardewMods/blob/develop/LookupAnything/docs/README.md)，原创在无合法附近地标时复用现有真实采集和长椅互动范围、对象状态与原卡片，保持原地标优先且不开启任何自动拾取或坐姿。下一轮优先不同居民行为或地图玩法。

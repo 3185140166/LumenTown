@@ -708,16 +708,22 @@ function updateNearbyTravelerHUD(){
  const html=rows.map(v=>'<button type="button" data-nearby-wave="'+esc(v.id)+'" '+(locked?"disabled":"")+' aria-label="向附近旅人 '+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+' 挥手">👋 '+esc(v.name)+' <span>· '+v.distance+'格 · #'+esc(v.id.slice(-4).toUpperCase())+'</span></button>').join("")+'<button type="button" data-nearby-players>玩家列表</button>';
  if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players")}
 }
-function openNearbyLandmark(id){
- if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyLandmarkView(W).some(r=>r.id===id))return false;
- openPlaceGuide(id);return true;
+function openNearbyLandmark(id,kind="landmark"){
+ if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyInteractionView(W).some(r=>r.id===id&&r.kind===kind))return false;
+ if(kind==="landmark")openPlaceGuide(id);
+ else if(kind==="gather"){setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})}
+ else if(kind==="bench"){setTab("explore");$("restBench-"+id)?.scrollIntoView({block:"nearest"})}
+ else return false;
+ return true;
 }
 function updateNearbyLandmarkHUD(){
  const bar=$("nearbyLandmarkBar"),host=$("nearbyLandmarkChips");if(!bar||!host)return;
- const rows=nearbyLandmarkView(W),locked=nearbyLocked();
+ const rows=nearbyInteractionView(W),locked=nearbyLocked(),landmark=rows[0]?.kind==="landmark";
  bar.hidden=mapView==="resident"||!rows.length;
- const markup=bar.hidden?"":rows.map((r,i)=>'<button type="button" data-nearby-landmark="'+esc(r.id)+'" '+(locked?"disabled":"")+' aria-label="查看附近地标 '+esc(r.name)+'">'+esc(r.icon)+' '+esc(r.name)+' <span>'+r.distance+'格'+(i===0?" · F":"")+(r.stamped?" · ✓ 已盖章":" · 未盖章")+'</span></button>').join("");
- if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-nearby-landmark]").forEach(b=>b.onclick=()=>openNearbyLandmark(b.dataset.nearbyLandmark))}
+ $("nearbyLandmarkTitle").textContent=landmark?"附近地标":"附近互动";
+ bar.setAttribute("aria-label",landmark?"附近地标快捷交互":"附近对象快捷交互");
+ const markup=bar.hidden?"":rows.map((r,i)=>{const label=r.kind==="landmark"?"地标":r.kind==="bench"?"长椅":"采集点",status=r.kind==="landmark"?r.stamped?"✓ 已盖章":"未盖章":r.status;return '<button type="button" data-nearby-landmark="'+esc(r.id)+'" data-nearby-kind="'+r.kind+'" '+(locked?"disabled":"")+' aria-label="查看附近'+label+' '+esc(r.name)+'">'+esc(r.icon)+' '+esc(r.name)+(r.kind==="gather"?"采集点":"")+' <span>'+r.distance+'格'+(i===0?" · F":"")+' · '+esc(status)+'</span></button>'}).join("");
+ if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-nearby-landmark]").forEach(b=>b.onclick=()=>openNearbyLandmark(b.dataset.nearbyLandmark,b.dataset.nearbyKind))}
 }
 function updateNearbyHUD(){
  updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();updateNearbyLandmarkHUD();
@@ -3268,7 +3274,7 @@ document.addEventListener("keydown",e=>{
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();
  if(key==="e"){if(!nearbyLocked()){const first=nearbyResidentView(W)[0];if(first){e.preventDefault();if(!e.repeat)openQuickResident(first.id)}}return;}
- if(key==="f"){if(!nearbyLocked()){const first=nearbyLandmarkView(W)[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id)}}return;}
+ if(key==="f"){if(!nearbyLocked()){const first=nearbyInteractionView(W)[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id,first.kind)}}return;}
  const d=DIRECTIONS[key];if(!d)return;
  e.preventDefault();if(e.repeat)return;startDirection(key,d);
 });

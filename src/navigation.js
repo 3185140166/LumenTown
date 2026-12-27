@@ -484,6 +484,16 @@ function nearbyLandmarkView(w){
   return [{id,name:point.name,icon:PLACE_GUIDES[id].icon,distance:path.length,stamped:visited.has(id)}];
  }).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
 }
+// Keep landmark F precedence; actual material interaction zones and exact
+// bench tiles fill the gaps between landmark centers. No transactions here.
+function nearbyInteractionView(w){
+ const places=nearbyLandmarkView(w);
+ if(places.length)return places.map(r=>({...r,kind:"landmark"}));
+ const p=w?.player;if(!p||!mapPassable(p.x,p.y))return [];
+ const rest=restBenchView(w),benches=rest.benches.filter(b=>b.near).map(b=>({kind:"bench",id:b.id,name:b.name,icon:"🪑",distance:0,status:rest.active?.id===b.id?(rest.active.relax?"小憩中":rest.active.ready?"可以记录":"静坐中"):b.record?"已记录 · 可小憩":"可坐下"}));
+ const materials=gatherView(w).filter(r=>r.near).map(r=>({kind:"gather",id:r.id,name:ITEMS[r.item].name,icon:ITEMS[r.item].icon,distance:mapRoute(p,r).length,status:r.record?"今日已采集":r.full?"背包已满":r.available?"可采集":"暂未开放"})).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
+ return [...benches,...materials];
+}
 function placeGuide(w,id){
  if(!w?.player||!Object.hasOwn(MAP_CONFIG.places,id)||!Object.hasOwn(PLACE_GUIDES,id))return null;
  const p=MAP_CONFIG.places[id],path=mapRoute(w.player,p),meta=PLACE_GUIDES[id];
