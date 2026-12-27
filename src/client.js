@@ -2076,6 +2076,29 @@ function starLinkHTML(n){
  return '<section class="starlink-card" aria-label="星灯连线"><div class="row"><h3>✦ 星灯连线</h3><span class="pill">'+esc(status)+'</span></div><p class="tiny">你落星✦，居民落月☾。横、竖、斜连成三颗即赢。居民使用免费棋局规则，不调用大模型、不赌星币。</p>'+(r?'<p><b>对手：'+esc(r.name)+'</b> · '+r.moves.length+' / 9 步</p><div class="starlink-grid" role="group" aria-label="三乘三棋盘">'+cells+'</div>':'')+
   '<div class="actions">'+(r?.status==="playing"?'<button data-starlink-cancel="'+r.id+'" '+(locked?"disabled":"")+'>结束未完成对局</button>':'<button class="primary" data-starlink-start="'+esc(n.id)+'" '+(canStart?"":"disabled")+'>'+ (r?.npcId===n.id?"与"+esc(n.name)+"再来一局":"邀请"+esc(n.name)+"下棋")+'</button>')+(r?.status==="playing"&&r.npcId!==n.id?'<button data-starlink-select="'+esc(r.npcId)+'">查看对手'+esc(r.name)+'</button>':'')+'</div>'+(v.reason?'<p class="tiny">'+esc(v.reason)+' 对局独立保存，靠近空闲对手即可继续。</p>':'')+(r?.completedId?'<small>完成凭证 #'+r.completedId+' · 仅自己可见</small>':'')+'</section>';
 }
+// The preview is local to one selected resident and world epoch. An async
+// response for an old resident/world cannot repopulate the new panel.
+let memoryInspectState=null;
+function currentMemoryInspect(){
+ if(!memoryInspectState||memoryInspectState.epoch!==worldEpoch||memoryInspectState.npc!==selected)memoryInspectState={epoch:worldEpoch,npc:selected,query:"",searched:"",pending:false,result:null,error:""};
+ return memoryInspectState;
+}
+function memoryInspectHTML(){
+ const s=currentMemoryInspect(),r=s.result,stale=r&&(r.revision!==rev||worldMode==="public"&&r.playerRevision!==playerRev);
+ const scope=k=>k==="personal"?"本旅人私人记忆":k==="shared"?"共享居民记录":"个人小镇记录";
+ const rows=r?.rows?.map((m,i)=>'<div class="event"><span class="stamp">候选 '+(i+1)+' · #'+m.eventId+' · '+esc(dt(m.at))+' · '+scope(m.scope)+'</span><span class="pill">'+(m.retained?"已保留记忆":"结构化事实")+' · '+esc(m.type)+'</span><div>'+esc(m.text)+'</div></div>').join("")||"";
+ return '<section class="story-journal" id="memoryInspectPanel" aria-label="居民记忆检索预览"><div class="row"><h3>🔎 居民记忆检索预览</h3><span class="pill">只读 · 0 API</span></div><p>输入一个问题，预览真实大模型对话使用的相关证据选择。不会发送聊天、生成回答、写入记忆或消耗额度。</p><form id="memoryInspectForm"><label for="memoryInspectQuery" class="tiny">检索问题</label><div class="chatinput" style="padding:3px 0"><input id="memoryInspectQuery" maxlength="160" placeholder="例如：你今天去了哪里？" value="'+esc(s.query)+'" '+(s.pending?"disabled":"")+'><button type="submit" class="primary" '+(s.pending?"disabled":"")+'>'+(s.pending?"检索中…":"检索证据")+'</button></div></form>'+(s.error?'<p role="alert">'+esc(s.error)+'</p>':"")+(r?'<div class="row"><b>'+esc(r.kind)+' · '+r.count+' 条</b><span class="pill">'+esc(dt(r.minute))+'</span></div><p class="tiny">问题：'+esc(s.searched)+'</p>'+(stale?'<p class="tiny">小镇已推进或存档已变化；下方为上次检索快照，可重新检索。</p>':'')+(rows||'<p>没有找到可核实的候选证据。未保留不等于从未发生，不应编造回忆。</p>')+(r.count>r.rows.length?'<small>显示前 '+r.rows.length+' 条候选。</small>':""):"")+'<small>候选并非模型最终回答。仅检索当前小镇、选中居民和你自己的私人记录。</small></section>';
+}
+async function submitMemoryInspect(){
+ if(!W||tab!=="memory")return;const s=currentMemoryInspect(),q=s.query.trim();if(s.pending)return;
+ if(!q){s.error="请输入要检索的问题。";renderPanel();return}
+ const payload={world:worldMode,npc:selected,query:q};s.pending=true;s.error="";s.result=null;s.searched=q;renderPanel();
+ try{const response=await fetch("/api/memory-inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)}),j=await response.json();
+  if(!response.ok)throw Error(j.error||"检索失败，请重试。");if(j.world!==payload.world||j.npc!==payload.npc||!Number.isSafeInteger(j.minute)||!Array.isArray(j.rows)||!Number.isSafeInteger(j.count))throw Error("检索响应无效。");
+  if(memoryInspectState===s&&worldEpoch===s.epoch&&selected===s.npc)s.result=j;
+ }catch(e){if(memoryInspectState===s&&worldEpoch===s.epoch&&selected===s.npc)s.error=e.message||"暂时无法检索。";}
+ finally{if(memoryInspectState===s&&worldEpoch===s.epoch&&selected===s.npc){s.pending=false;if(tab==="memory")renderPanel()}}
+}
 function renderPanel(){if(!W)return;if(tab==="needs"){renderMealNeeds();return;}if(tab==="players"){renderPlayerPanel();return;}if(tab==="relations"){renderRelationsPanel();return;}if(tab==="journal"){renderLifeJournal();return;}let n=W.npcs.find(n=>n.id===selected);const listScroll=document.querySelector(".npc-list")?.scrollTop||0,contentScroll=$("content").scrollTop;let html="";
 if(tab==="people"){
 html='<div class="profession-overview">今日职业活动 <button data-collection-tab="schedule">查看日程</button><b>'+W.npcs.filter(a=>professionView(W,a).complete).length+' / '+W.npcs.length+' 位居民已完成</b></div><div class="npc-list">'+W.npcs.map(a=>'<button class="resident '+(a.id===selected?"is-selected":"")+'" data-npc="'+esc(a.id)+'"><div class="portrait"><canvas width="56" height="56" data-portrait="'+esc(a.id)+'"></canvas></div><div><b>'+esc(a.name)+' · '+esc(a.role)+'</b><span class="small">'+esc(actionNames[a.action]||a.action)+(/(?:雨天|雪天) ·/.test(a.goal||"")?' · 天气调整':'')+(a.recovery?' · 休整':'')+(professionView(W,a).complete?' · ✓ 职业活动':'')+(moodMeter(a.mood)<35?' · 心情低落':'')+'</span></div><span class="loc">'+esc(npcLocation(a))+'</span></button>').join("")+'</div>';
@@ -2120,12 +2143,13 @@ html=mailboxHTML();
 }else if(tab==="house"){
 html=housingHTML();
 }else if(tab==="memory"){
-html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div><div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(memoryCard).join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><p class="tiny">关键任务、日常委托与会话分别保留，普通观察按近期保留。聊天时根据问题检索相关记忆。</p><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
+html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div>'+memoryInspectHTML()+'<div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(memoryCard).join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><p class="tiny">关键任务、日常委托与会话分别保留，普通观察按近期保留。聊天时根据问题检索相关记忆。</p><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
 }else{html='<div class="journal">'+W.events.slice().reverse().map(eventHTML).join("")+'</div><p class="tiny">AI 行动、规则移动、任务与社交分别标记来源；所有状态由游戏引擎验证后写入存档。</p>'}
 const gameplayFocus=document.activeElement?.getAttribute?.("data-gameplay-focus");
 $("content").innerHTML=html;if(desktopSplitLayout())$("content").scrollTop=contentScroll;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
 if(gameplayFocus){const r=gameplaySearch("",worldMode).find(x=>x.id===gameplayFocus&&x.tab===tab&&x.available),target=r?.selector&&$("content").querySelector(r.selector);if(target){target.setAttribute("tabindex","-1");target.setAttribute("data-gameplay-focus",r.id);target.focus({preventScroll:true})}}
 drawPlacePreview();
+const miForm=$("memoryInspectForm"),miQuery=$("memoryInspectQuery");if(miForm&&miQuery){miQuery.oninput=()=>{currentMemoryInspect().query=miQuery.value};miForm.onsubmit=e=>{e.preventDefault();submitMemoryInspect()};}
 document.querySelectorAll("[data-place-guide]").forEach(b=>b.onclick=()=>openPlaceGuide(b.dataset.placeGuide));
 document.querySelectorAll("[data-season-fair]").forEach(b=>b.onclick=()=>act("seasonFair",{id:b.dataset.seasonFair}));
 document.querySelectorAll("[data-nature-observe]").forEach(b=>b.onclick=()=>act("nature",{id:b.dataset.natureObserve}));

@@ -645,3 +645,6 @@
 
 
 - **v0.292**：参考 [FSM-CitySim 需求状态与持续行为](https://github.com/NicolasCalafiore/FSM-CitySim) 和 [Crittermoor 的居民需求/状态检查](https://github.com/cskwork/crittermoor)，原创将旧持续上涨心情改为现有需求的缓慢游戏内读数、滚动8次权威结算与规则聊天解释；自然14日逐节拍除心情字段外状态完全一致，实测真实用餐后心情恢复及两世界隔离。
+
+
+- **v0.293**：参考 [Generative Agents 检索模块](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 和 [AI Town 记忆架构](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创同一对话证据选择的只读检索预览、事件来源/时间/范围和无证据说明、世界及角色请求代际隔离。浏览器实测私人任务、公共实际抵达、未知拒绝与存档隔离，0 API。不改变既有检索排序、模型提示或生活逻辑。

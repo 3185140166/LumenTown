@@ -9332,3 +9332,29 @@ test("resident mood samples settled actual needs on real free simulation ticks, 
  for(let i=0;i<3*48;i++){advanceLife(w,1000+i*7000);for(const n of w.npcs){const v=residentMoodView(w,n),r=v.last;assert.equal(r.at,w.minute);assert.deepEqual({energy:r.energy,satiety:r.satiety,social:r.social},v.needs);assert.equal(r.after,n.mood);assert.ok(r.after-r.before>=-6&&r.after-r.before<=8);if(r.after<r.before)drops++;if(r.after>r.before)rises++;if(n.lastMeal?.at===w.minute||n.lastSocial?.at===w.minute)evidence++;}}
  assert.ok(drops>0&&rises>0&&evidence>0);assert.ok(w.npcs.some(n=>n.mood<80));assert.equal(w.events.some(e=>e.eventType==="residentMood"),false);
 });
+
+test("resident memory inspect is read-only, snapshots scoped to authenticated traveler, no cross-save evidence or model use",async()=>{
+ const {db,env,call}=cadenceFixture(),url="/api/memory-inspect";
+ const query=(uid,world,npc,query,extra={})=>call(url,uid,{world,npc,query,...extra});
+ const uninit=await query("uninitialized","public","bai","星光故事集");assert.equal(uninit.status,404);
+ assert.equal(await db.prepare("SELECT user_id FROM public_players WHERE user_id=?").bind("uninitialized").first(),null);
+ let a=(await call("/api/state?world=public","owner")).j;
+ const body=(s,type,extras={})=>({world:"public",revision:s.revision,playerRevision:s.playerRevision,type,...extras});
+ let r=await call("/api/action","owner",body(a,"move",{x:5,y:7}));assert.equal(r.status,200);a=r.j;
+ r=await call("/api/action","owner",body(a,"quest",{npc:"bai"}));assert.equal(r.status,200);a=r.j;
+ await call("/api/state?world=public","guest");await call("/api/state","owner");
+ const read=async()=>Promise.all([db.prepare("SELECT * FROM public_players WHERE user_id=?").bind("owner").first(),db.prepare("SELECT * FROM public_players WHERE user_id=?").bind("guest").first(),db.prepare("SELECT * FROM public_worlds WHERE id=1").bind().first(),db.prepare("SELECT * FROM towns WHERE user_id=?").bind("owner").first()]);
+ const before=await read(),orig=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw Error("unexpected model call")};
+ try{
+  const own=await query("owner","public","bai","星光故事集");assert.equal(own.status,200,JSON.stringify(own.j));assert.ok(own.j.rows.some(m=>m.scope==="personal"&&m.eventId>=1000000000&&m.text.includes("故事集")));assert.equal(own.j.revision,a.revision);assert.equal(own.j.playerRevision,a.playerRevision);assert.equal(own.j.minute,a.world.minute);
+  const guest=await query("guest","public","bai","星光故事集",{uid:"owner",userId:"owner"});assert.equal(guest.status,200);assert.ok(!guest.j.rows.some(m=>m.scope==="personal"||m.eventId>=1000000000));
+  const p=await query("owner","private","bai","星光故事集");assert.equal(p.status,200);assert.ok(!p.j.rows.some(m=>m.text.includes("委托旅行者交给橙璃")));
+  const missing=await query("owner","public","bai","ZXQ99381");assert.equal(missing.status,200);assert.equal(missing.j.count,0);assert.deepEqual(missing.j.rows,[]);
+  const archive=await query("owner","public","bai","友情纪事");assert.equal(archive.status,200);assert.equal(archive.j.kind,"友情纪事");assert.equal(archive.j.count,0);
+  const invalid=await query("owner","public","bai","x".repeat(161));assert.equal(invalid.status,400);
+  const wrong=await query("owner","private","nonexistent","星光故事集");assert.equal(wrong.status,404);
+  const unauth=await route(new Request("https://example.test"+url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({world:"public",npc:"bai",query:"星光故事集"})}),env);assert.equal(unauth.status,401);
+  const cross=await route(new Request("https://example.test"+url,{method:"POST",headers:{"content-type":"application/json","origin":"https://other.example","oai-authenticated-user-id":"owner"},body:JSON.stringify({world:"public",npc:"bai",query:"星光故事集"})}),env);assert.equal(cross.status,403);
+  assert.equal(calls,0);assert.deepEqual(await read(),before);
+ }finally{globalThis.fetch=orig}
+});
