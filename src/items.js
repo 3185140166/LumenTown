@@ -55,13 +55,25 @@ function farmSeedView(w){
  const stock=farmSeedStock(w),active=farmSeedDrying(w),path=w.player?mapLegalRadiusRoute(w.player,MAP_CONFIG.places.orchard,3):null,near=path?.length===0;
  return {stock,active,path,near,cap:FARM_SEED_CAP,entries:Object.keys(CROPS).map(id=>({id,count:stock[id],held:collectionCount(w.player?.inventory?.[id]),unlocked:cropUnlocked(w,id),canStart:!active&&near&&cropUnlocked(w,id)&&stock[id]<FARM_SEED_CAP&&collectionCount(w.player?.inventory?.[id])>0})),canCollect:!!(active?.ready&&near&&stock[active.item]<FARM_SEED_CAP&&cropUnlocked(w,active.item))};
 }
+// Forecast the first *complete* half-hour of rain while a crop still had
+// an unused watering window. This derives from the authoritative game clock
+// and calendar and needs no background writes to offline players' saves.
+function farmRainForecast(plantedAt,id){
+ const spec=Object.hasOwn(CROPS,id)?CROPS[id]:null;
+ if(!spec||!Number.isSafeInteger(plantedAt)||plantedAt<0||plantedAt%30!==0||plantedAt>Number.MAX_SAFE_INTEGER-spec.growMinutes)return null;
+ const normal=plantedAt+spec.growMinutes;
+ for(let start=plantedAt;normal-start>30;start+=30){const end=start+30;if(climateAt(start).weather==="rain"&&climateAt(end-1).weather==="rain")return {at:end,readyAt:normal-30};}
+ return null;
+}
 function cropView(w,plot="first"){
  const planted=farmPlotUnlocked(w,plot)?w?.player?.[FARM_PLOTS[plot].key]:null;
  if(!planted||!Object.hasOwn(CROPS,planted.kind)||!Number.isSafeInteger(planted.readyAt)||!Number.isSafeInteger(planted.plantedAt))return {stage:"empty",remaining:0,progress:0};
- const remaining=Math.max(0,planted.readyAt-w.minute),spec=CROPS[planted.kind];
+ const spec=CROPS[planted.kind];
  const watered=Number.isSafeInteger(planted.wateredAt)&&planted.wateredAt>=planted.plantedAt&&planted.wateredAt<=w.minute&&planted.wateredAt<planted.readyAt&&planted.readyAt===planted.plantedAt+spec.growMinutes-30;
- const canWater=planted.wateredAt===undefined&&planted.readyAt===planted.plantedAt+spec.growMinutes&&remaining>30;
- return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/(watered?spec.growMinutes-30:spec.growMinutes)*100))),readyAt:planted.readyAt,watered,canWater};
+ const rainEnabled=planted.rainWater===true,forecast=rainEnabled&&planted.wateredAt===undefined&&planted.readyAt===planted.plantedAt+spec.growMinutes?farmRainForecast(planted.plantedAt,planted.kind):null;
+ const rainWatered=!!forecast&&w.minute>=forecast.at,readyAt=rainWatered?forecast.readyAt:planted.readyAt,remaining=Math.max(0,readyAt-w.minute);
+ const canWater=planted.wateredAt===undefined&&!rainWatered&&planted.readyAt===planted.plantedAt+spec.growMinutes&&remaining>30;
+ return {kind:planted.kind,stage:remaining?"growing":"ready",remaining,progress:Math.max(0,Math.min(100,Math.round((w.minute-planted.plantedAt)/(watered||rainWatered?spec.growMinutes-30:spec.growMinutes)*100))),readyAt,watered,canWater,...(rainEnabled?{rainEnabled,rainWatered,rainAt:rainWatered?forecast.at:null,rainForecast:!rainWatered?forecast:null}:{})};
 }
 
 // Read-only status for the owner's current planted plots. Guidance is always
@@ -96,6 +108,7 @@ function farmStudyCropStatus(w,plot="first",crop=cropView(w,plot)){
  const validWater=Number.isSafeInteger(water)&&water>plant&&(!Number.isSafeInteger(w.seq)||water<=w.seq);
  if(!validPlant||crop.watered&&!validWater)return {state:"legacy",text:"缺少有效播种或浇水凭证；仍可正常收获，本轮不计实习。"};
  if(crop.watered&&validWater)return {state:"watered",text:"实习浇水凭证已齐：成熟后实际收获可计入实习。"};
+ if(crop.rainWatered)return {state:"rain",text:"实际雨水已自然浇灌；正常收获，但本轮不计亲手浇水实习。"};
  if(crop.canWater)return crop.remaining<=60?{state:"urgent",text:"实习需浇水：请在下一生活节拍前浇水。"}:{state:"pending",text:"实习需浇水：请在剩余生长时间超过30游戏分钟时浇水。"};
  return {state:"missed",text:crop.remaining<=30?"已错过实习浇水窗口；仍可正常收获，本轮不计实习。":"本轮无有效实习浇水凭证；仍可正常收获，不计实习。"};
 }

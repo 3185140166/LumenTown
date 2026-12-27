@@ -25,7 +25,7 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
-  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
+  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},farmRainClears:0,clearFarmRainMode(){c.farmRainClears++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
    requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null});
@@ -140,8 +140,8 @@ test("initial retries are capped at three; manual retry cancels and resets the b
 });
 test("failed world switch hides stale state; selecting another world abandons previous retry generation",async()=>{
  const h=harness({storedPause:true});h.responses.push(h.reply({error:"temporary"},503));await h.run('switchWorld("private")');
- assert.equal(h.c.sameRouteClears,1);assert.equal(h.c.houseMoveClears,1);assert.equal(h.c.W,null);assert.equal(h.c.worldMode,"private");assert.equal(h.bodyClasses.has("world-pending"),true);assert.equal(h.node("worldPublic").disabled,false);assert.equal(h.node("coin").textContent,"—");
- assert.equal(h.timeouts.size,1);h.responses.push(h.reply(h.state(6,660,"public")));await h.run('switchWorld("public")');assert.equal(h.c.W.minute,660);assert.equal(h.timeouts.size,0);assert.equal(h.c.sameRouteClears,2);assert.equal(h.c.houseMoveClears,2);
+ assert.equal(h.c.sameRouteClears,1);assert.equal(h.c.houseMoveClears,1);assert.equal(h.c.farmRainClears,1);assert.equal(h.c.W,null);assert.equal(h.c.worldMode,"private");assert.equal(h.bodyClasses.has("world-pending"),true);assert.equal(h.node("worldPublic").disabled,false);assert.equal(h.node("coin").textContent,"—");
+ assert.equal(h.timeouts.size,1);h.responses.push(h.reply(h.state(6,660,"public")));await h.run('switchWorld("public")');assert.equal(h.c.W.minute,660);assert.equal(h.timeouts.size,0);assert.equal(h.c.sameRouteClears,2);assert.equal(h.c.houseMoveClears,2);assert.equal(h.c.farmRainClears,2);
  h.advance(60000);await h.flush();assertRequests(h,["GET /api/state?world=private","GET /api/state?world=public"]);assert.equal(h.run("auto"),null);
 });
 test("hidden and page-suspended boot stops scheduled reads; visibility restores only the pending world",async()=>{

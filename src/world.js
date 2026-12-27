@@ -381,18 +381,20 @@ function farmAction(w,data){
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
  const receipt=text=>{event(w,"farm",text);return text};
  if(op==="plant"||op==="plantSaved"){
+  if(data.rainWater!==undefined&&typeof data.rainWater!=="boolean")throw Error("接雨种植选项无效。");
   if(!cropUnlocked(w,id))throw Error("请先完成青禾的林间育种计划，解锁风铃花种子。");
   if(!farmPlotNear(w,plotId))throw Error("请先前往"+plot.name+"附近。");if(crop.stage!=="empty")throw Error("田地已有作物，请等待成熟并收获。");
   if(op==="plantSaved"){
    if((mapRoute(p,plot)?.length??Infinity)>3)throw Error("请沿合法通行格走到田地附近。");
    const stock=farmSeedStock(w);if(stock[id]<1)throw Error("没有这种已收取的种子包。");p.savedSeeds={...stock,[id]:stock[id]-1};
   }else{if(!Number.isSafeInteger(p.coins)||p.coins<spec.seedCost)throw Error("星币不足，无法购买种子。");p.coins-=spec.seedCost}
-  p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes};
-  const e=event(w,"farm",label+"播种"+item.name+(op==="plantSaved"?"，使用自留种子包 ×1，不花星币，":"，花费 "+spec.seedCost+" 星币，")+spec.growMinutes+" 游戏分钟后成熟。");
-  Object.assign(e,{eventType:"farmPlanted",plotId,itemId:id,...(op==="plantSaved"?{seedSource:"saved"}:{})});p[plot.key].plantEventId=e.id;return e.text;
+  p[plot.key]={kind:id,plantedAt:w.minute,readyAt:w.minute+spec.growMinutes,...(data.rainWater===true?{rainWater:true}:{})};
+  const e=event(w,"farm",label+"播种"+item.name+(op==="plantSaved"?"，使用自留种子包 ×1，不花星币，":"，花费 "+spec.seedCost+" 星币，")+spec.growMinutes+" 游戏分钟后成熟。"+(data.rainWater===true?" 已选择接雨种植：真实降雨半小时后可提前成熟。":""));
+  Object.assign(e,{eventType:"farmPlanted",plotId,itemId:id,...(op==="plantSaved"?{seedSource:"saved"}:{}),...(data.rainWater===true?{rainWater:true}:{})});p[plot.key].plantEventId=e.id;return e.text;
  }
  if(op==="water"){
   if((mapRoute(p,plot)?.length??Infinity)>3)throw Error("请沿可通行路线走到田地3格内。");
+  if(crop.kind===id&&crop.rainWatered)throw Error("本轮已经由实际雨水浇灌，不能重复提前成熟。");
   if(crop.kind!==id||!crop.canWater)throw Error("需要仍有超过30分钟生长时间且尚未浇水的实际作物。");
   const planted=p[plot.key];p[plot.key]={...planted,wateredAt:w.minute,readyAt:planted.readyAt-30};
   const e=event(w,"farm",label+"为"+item.name+"浇水，提前30游戏分钟成熟。");
@@ -405,7 +407,7 @@ function farmAction(w,data){
   const count=bag[id]||0;if(count+spec.yield>item.max)throw Error("背包"+item.name+"容量不足，请先出售。");
   const planted=p[plot.key];recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p[plot.key];
   const e=event(w,"farm",label+"收获"+item.name+" ×"+spec.yield+"，已放入背包。");
-  Object.assign(e,{eventType:"farmHarvested",plotId,itemId:id,quantity:spec.yield});
+  Object.assign(e,{eventType:"farmHarvested",plotId,itemId:id,quantity:spec.yield,...(crop.rainWatered?{rainWateredAt:crop.rainAt,readyAt:crop.readyAt,waterSource:"rain",...(Number.isSafeInteger(planted.plantEventId)&&planted.plantEventId>0&&planted.plantEventId<e.id?{evidenceIds:[planted.plantEventId]}:{})}:{})});
   if(crop.watered&&Number.isSafeInteger(planted.plantEventId)&&Number.isSafeInteger(planted.waterEventId)&&planted.plantEventId<planted.waterEventId&&planted.waterEventId<e.id&&!farmStudyView(w).records.some(r=>r.itemId===id)){
    p.farmStudy={...p.farmStudy,[id]:{itemId:id,plotId,plantedAt:planted.plantedAt,wateredAt:planted.wateredAt,harvestedAt:w.minute,plantEventId:planted.plantEventId,waterEventId:planted.waterEventId,harvestEventId:e.id}};
    e.evidenceIds=[planted.plantEventId,planted.waterEventId];return e.text+" 农事实习手册已收录。";

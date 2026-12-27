@@ -622,3 +622,5 @@
 - **v0.283.0 私人小屋家具直接调整**：参考 [Godot Control 可访问选择与放置](https://docs.godotengine.org/en/stable/classes/class_control.html?highlight=drop) 和 [Luanti Inventory API 概念](https://rubenwardy.com/minetest_modding_book/en/items/inventories.html)，原创键盘/触屏均可两次点击的格子选择、明确移动或交换、服务端同修订校验源/目标，避免满箱和有鱼的水景缸无法换位置。真实物品、金币、家具计数、收据和世界隔离保留。浏览器已验证有效交换、空格移动、取消、跨世界、重新取物及位置禁用，后续优先新的真实 NPC 自主活动。
 
 - **v0.284.0 星灯街角清洁**：参考 [AI Town 路径与真实模拟节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 及 [Generative Agents 格网执行与环境事件](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/reverie.py)，原创四个实际街角纸片格、居民已有路径微步拾取、可共同维护的共享清洁牌和匿名旅人贡献。不增加任务奖励或推断到访，14日31次自然清洁且原生活/需求/133次职业完全不变。下一轮优先另一类原创的自主生活或玩家参与，不重复清洁计数。
+
+- **v0.285.0 农田自然接雨**：参考 [Bloomrise 雨天农事](https://github.com/Ellemire/Bloomrise) 与 [AgriSim 动态天气灌溉](https://github.com/ArshVermaGit/AgriSim)，原创从权威游戏日历、播种时点和实际完整降雨节拍派生私田成熟，避免为每个离线玩家写库，保留一次加速与实习证据、旧档产量。不把预报当成实际发生。真实浏览器雨水萝卜提前30分钟成熟、亲手星莓仍计入实习、另一旅人空田。下一轮优先不同自主居民生活或新的实际多人互动。
