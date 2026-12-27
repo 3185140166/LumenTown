@@ -8287,3 +8287,24 @@ test("gather route overview reports exact legal interaction distance, independen
  const m=rows.find(r=>r.id==="mushroom");assert.equal(m.available,false);assert.ok(m.steps>0);
  const path=nav.mapLegalRadiusRoute(w.player,m,3);movePlayer(w,path.at(-1));const after=nav.gatherTravelView(w).find(r=>r.id==="mushroom");assert.equal(after.steps,0);assert.equal(after.available,false);assert.throws(()=>gatherAction(w,{node:"mushroom"}),/雨天/);assert.equal(w.player.inventory.rainMushroom,undefined);
 });
+
+test("landmark leisure history includes actual market sketch and exhibition viewer, preserves original pond history and evidence after rotation",()=>{
+ const w=initialWorld();for(let i=0;i<109;i++)advanceLife(w,1000+i*7000);
+ assert.equal(landmarkHobbyVisits(w,"pond")[0].eventId,93);
+ for(let i=109;i<158;i++)advanceLife(w,1000+i*7000);
+ const snap=JSON.stringify(w),market=landmarkHobbyVisits(w,"market");
+ assert.equal(JSON.stringify(w),snap);assert.equal(market.length,2);
+ assert.deepEqual(market.map(r=>[r.npcId,r.activity,r.eventId,r.at,r.source,r.exhibitId]),[["mi","artView",467,5100,"event",424],["hui","sketch",274,3390,"memory",undefined]]);
+ assert.match(market[0].label,/现场观画/);assert.match(market[1].label,/现场写生/);
+ assert.deepEqual(landmarkHobbyVisits(w,"observatory"),[]);assert.deepEqual(landmarkHobbyVisits(w,"atelier"),[]);
+ const saved=JSON.parse(snap);saved.events=[];assert.deepEqual(landmarkHobbyVisits(saved,"market"),market.map(r=>({...r,source:"memory"})));
+ saved.minute=5100+7*1440+1;assert.deepEqual(landmarkHobbyVisits(saved,"market"),[]);
+});
+test("art landmark history rejects unverified source, private viewing and artwork location misattribution",()=>{
+ const w=initialWorld();for(let i=0;i<158;i++)advanceLife(w,1000+i*7000);
+ const original=landmarkHobbyVisits(w,"market");movePlayer(w,{x:30,y:10});artistExhibitAction(w,{place:"market",exhibitId:424});
+ assert.deepEqual(landmarkHobbyVisits(w,"market"),original);
+ const a=w.npcs.find(n=>n.id==="hui"),viewer=w.npcs.find(n=>n.id==="mi"),m=viewer.memory.find(m=>m.eventId===467);
+ w.events=[];m.sourceSnapshot.text="听邻居说这幅画很好看。";assert.deepEqual(landmarkHobbyVisits(w,"market").map(r=>r.eventId),[274]);
+ a.memory.find(m=>m.eventId===274).sourceSnapshot.text="计划去画一张草图。";assert.deepEqual(landmarkHobbyVisits(w,"market"),[]);
+});

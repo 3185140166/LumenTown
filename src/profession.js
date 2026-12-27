@@ -774,6 +774,33 @@ function landmarkHobbyVisits(w,place){
   for(const e of events.values())if(e.eventType==="hobbyCompleted"&&e.npcId===n.id&&e.placeId===place&&Array.isArray(e.evidenceIds)&&match(e,e.id,e.at,e.evidenceIds))add(e.id,e.at,e.evidenceIds,"event");
   for(const m of n.memory||[])if((m.type==="hobby"||m.type==="valleySketch"&&n.id==="hui"&&place==="flowerSlope")&&m.placeId===place&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at&&m.sourceSnapshot?.text===expected)add(m.eventId,m.at,m.evidenceIds,"memory");
  }
+ // Art uses existing independently validated artist and viewer receipts. A
+ // sketch's landscape is its actual place; a painting or exhibition is not
+ // another sketch, and a viewer's actual location is the market, not the
+ // landscape depicted. Only firsthand half-hour experiences qualify.
+ const artist=w.npcs?.find(n=>n.id==="hui"),recent=r=>publicId(r?.eventId)&&Number.isSafeInteger(r.at)&&r.at>=30&&r.at<=w.minute&&w.minute-r.at<=7*1440;
+ if(artist&&Object.hasOwn(ARTIST_LANDSCAPES,place)){
+  const site=residentHistorySite(w,"art",place,"study");
+  if(recent(site)){
+   const expected=artist.name+" 在"+MAP_CONFIG.places[place].name+"真正停留半小时，画下写生草图《"+site.subject+"》。";
+   const m=artist.memory?.find(m=>m.type==="artistStudy"&&m.eventId===site.eventId&&m.placeId===place&&m.at===site.at&&m.sourceSnapshot?.text===expected),e=events.get(site.eventId);
+   // The valley sketch is already a hobby receipt; reuse the same event ID
+   // only if the existing stricter hobby validator retained it.
+   if(place==="flowerSlope"?rows.get(site.eventId)?.npcId===artist.id:m&&(!e||e.text===expected)){
+    rows.set(site.eventId,{npcId:artist.id,name:artist.name,place,label:"现场写生 · 《"+site.subject+"》",icon:"🎨",at:site.at,eventId:site.eventId,minutes:30,source:e?"event":"memory",activity:"sketch"});
+   }
+  }
+ }
+ if(place==="market"){
+  const exhibits=artistExhibitHistory(w);
+  for(const n of w.npcs||[])for(const visit of residentArtVisits(w,n,exhibits)){
+   if(!recent(visit))continue;
+   const title=ARTIST_LANDSCAPES[visit.place].title,expected=n.name+" 在晨曦集市实际休闲半小时，观赏了绘溪的《"+title+"》。",e=events.get(visit.eventId);
+   const m=n.memory?.find(m=>m.type==="residentArtViewed"&&m.eventId===visit.eventId&&m.sourceSnapshot?.text===expected);
+   if(!m||e&&e.text!==expected||rows.has(visit.eventId))continue;
+   rows.set(visit.eventId,{npcId:n.id,name:n.name,place,label:"现场观画 · 《"+title+"》",icon:"🖼",at:visit.at,eventId:visit.eventId,minutes:30,source:e?"event":"memory",activity:"artView",exhibitId:visit.exhibitId});
+  }
+ }
  return [...rows.values()].sort((a,b)=>b.at-a.at||b.eventId-a.eventId).slice(0,6);
 }
 

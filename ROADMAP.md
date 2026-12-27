@@ -570,3 +570,5 @@
 - **v0.257.0 地标居民休闲足迹**：参考 [Generative Agents 地点与经历记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 与 [AI Town 事件驱动生活](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创由已有完成凭证反向查看地标休闲史，保留真实证据与地标/居民双向入口。下一轮优先真实居民生活或地图交互。
 
 - **v0.258.0 采集地图与开放时间**：参考 [NPC Map Locations 实际地图标记](https://github.com/bouhm/stardew-valley-mods/blob/main/NPCMapLocations/docs/README.md) 和 [Climate API 季节天气](https://github.com/t-affeldt/climate_api)，原创六节点快捷卡、合法路线与权威采集开放预报，仍需自己走近并明确采集。下一轮优先不同居民自主活动。
+
+- **v0.259.0 地标艺术亲历覆盖**：参考 [Generative Agents 事件与聊天分离的记忆结构](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 和 [AI Town 共享世界与记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，将原有实际写生和现场观画凭证加入已有地标休闲足迹，角色明确、限量、只读。下一轮优先新互动或居民生活。
