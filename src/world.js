@@ -2352,6 +2352,57 @@ function journeyOrigin(w,n,d,source){
  return source==="ai"?"ai":"rule";
 }
 function journeyEventKind(origin){return ["ai","aiMeeting","aiShopping"].includes(origin)?"ai":origin==="unknown"?"journey":"rule"}
+function residentBenchOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||residentBenchOpen(shared))throw Error("居民池畔小憩已经开放或操作无效。");
+ if(!landmarkNear(w.player,"pond"))throw Error("请实际走到星海池塘3个合法通行格内开放居民长椅。");
+ shared.residentBenchOpenedAt=shared.minute;return "已开放居民池畔小憩。空闲居民可自行走到长椅休息，不打断工作。";
+}
+function residentBenchReserved(w,n){
+ return !!(w.conversation?.participants.some(p=>p.id===n.id)||w.friendMeeting?.ids.includes(n.id)||w.socialInvitation?.ids.includes(n.id)||w.hobbyTrip?.id===n.id||w.shoppingTrip?.id===n.id||w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage))||w.residentLampGame?.ids?.includes(n.id));
+}
+function residentBenchPlan(w,plans,source){
+ if(!residentBenchOpen(w))return null;
+ const day=Math.floor(w.minute/1440),b=REST_BENCHES.pond,garden=PLACES.garden,session=w.residentBenchSession;
+ const safe=n=>{
+  const d=plans.find(d=>d.id===n.id),routine=residentRoutineAt(n,w.minute,w),next=residentRoutineAt(n,w.minute+30,w);
+  return source==="rule"&&residentBenchWindow(w.minute)&&residentBenchWindow(w.minute+30)&&!n.destination&&!n.recovery&&!residentBenchReserved(w,n)&&
+   n.energy>=30&&residentSatiety(n)>=38&&residentSocialLevel(n)>=28&&professionView(w,n).complete&&freePlan(d)&&d.destination==="garden"&&routine.place==="garden"&&freePlan(routine)&&next.place==="garden"&&freePlan(next);
+ };
+ if(session){
+  const active=residentBenchActive(w),n=w.npcs.find(n=>n.id===session.npcId);
+  if(active&&n&&safe(n)&&residentRoutineAt(n,w.minute,w).until-w.minute>=60)return {mode:"finish",npcId:n.id,session:active};
+  return {mode:"cancel",npcId:session.npcId,session:active};
+ }
+ if(w.residentBenchAttemptDay===day||residentBenchHistory(w).some(r=>r.day===day)||!residentBenchWindow(w.minute+60))return null;
+ const candidates=w.npcs.filter(n=>Object.hasOwn(SCHEDULES,n.id)&&safe(n)&&n.location==="garden"&&n.x===garden.x&&n.y===garden.y&&freePlan(n)&&n.energy>=35&&n.energy<=75&&residentRoutineAt(n,w.minute,w).until-w.minute>=90)
+  .map(n=>({n,path:pathTo(n,b)})).filter(x=>x.path?.length===NPC_STEP_TILES).sort((a,b)=>a.n.energy-b.n.energy||a.n.id.localeCompare(b.n.id));
+ const c=candidates[0];return c?{mode:"start",npcId:c.n.id,path:c.path}:null;
+}
+function residentBenchMove(w,n,plan){
+ const b=REST_BENCHES.pond,trace=[{x:n.x,y:n.y}];
+ if(plan.mode==="start"){
+  trace.push(...plan.path);n.x=b.x;n.y=b.y;n.location="pond";n.action="rest";n.goal="池畔长椅 · 开始小憩";
+  n.energy=bound(n.energy-3,0,100);n.satiety=bound(residentSatiety(n)-2,0,100);n.socialLevel=bound(residentSocialLevel(n)-(["lan","mi","post","hui"].includes(n.id)?2:1),0,100);n.mood=bound(n.mood+1,0,100);
+  const e=event(w,"hobby",n.name+" 从萤火花园实际步行"+plan.path.length+"格到池畔长椅，坐下开始休息（尚未恢复体力）。");
+  Object.assign(e,{eventType:"residentBenchStarted",npcId:n.id,placeId:"pond",benchId:"pond",x:b.x,y:b.y,steps:plan.path.length,energyBefore:n.energy});
+  w.residentBenchSession={npcId:n.id,benchId:"pond",day:Math.floor(w.minute/1440),startedAt:w.minute,startId:e.id,x:b.x,y:b.y,originX:trace[0].x,originY:trace[0].y,steps:plan.path.length,energyBefore:n.energy};
+  w.residentBenchAttemptDay=w.residentBenchSession.day;return trace;
+ }
+ const r=plan.session;n.action="rest";n.goal="池畔长椅 · 小憩完成";
+ n.energy=bound(n.energy+14,0,100);n.satiety=bound(residentSatiety(n)-1,0,100);n.socialLevel=bound(residentSocialLevel(n)-1,0,100);n.mood=bound(n.mood+1,0,100);
+ const e=event(w,"hobby",n.name+" 在池畔长椅真正静坐30分钟，体力 "+r.energyBefore+" → "+n.energy+"，准备继续原有生活。");
+ Object.assign(e,{eventType:"residentBenchCompleted",npcId:n.id,placeId:"pond",benchId:"pond",x:b.x,y:b.y,minutes:30,energyBefore:r.energyBefore,energyAfter:n.energy,evidenceIds:[r.startId]});
+ const row={...r,at:w.minute,eventId:e.id,energyAfter:n.energy};w.residentBenchRecords=[row,...residentBenchHistory(w)].slice(0,7);delete w.residentBenchSession;
+ remember(n,e,"我从萤火花园走到池畔的实体长椅，实际坐了30分钟，体力由"+r.energyBefore+"恢复到"+n.energy+"。");return trace;
+}
+function residentBenchCancel(w,plan){
+ delete w.residentBenchSession;
+ if(!plan.session)return;
+ const n=w.npcs.find(n=>n.id===plan.npcId);
+ const e=event(w,"hobby",(n?.name||"居民")+" 的池畔小憩因现有生活安排变化而中断，没有计入体力恢复。");
+ Object.assign(e,{eventType:"residentBenchCancelled",npcId:plan.npcId,placeId:"pond",benchId:"pond",evidenceIds:[plan.session.startId]});
+}
+
 function moveNPC(w,n,d,source,homeLunch=false,pantryVisit=false){
  const continuing=n.destination&&LOCS.includes(n.destination)&&distance(n,PLACES[n.destination])>0;
  const recovery=recoveryPlan(w,n);let origin=homeLunch?"homeLunch":pantryVisit?"pantryVisit":journeyOrigin(w,n,d,source);
@@ -3416,8 +3467,9 @@ function trackResidentFootsteps(w,traces,previousMinute){
   n.recentFootsteps=residentRecentTrail(w,n).rows;
  }
 }
-function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans;const harborBreak=harborBreakCandidate(w,plans,source,fallbackIds);if(harborBreak)plans=plans.map(d=>harborBreak.ids.includes(d.id)?{...d,destination:"harbor",action:"socialize",goal:"月湾码头 · 邻里午休短谈",say:""}:d);let previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),residentLampBefore=residentLampActive(w),newsBefore=libraryNewsBefore(w),bookClubBefore=libraryBookClubBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),bakeryLabBefore=bakeryLabActive(w),parkSeasonBefore=parkSeasonAt(w,w.npcs.find(n=>n.id==="xi")),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
- for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
+function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans;const harborBreak=harborBreakCandidate(w,plans,source,fallbackIds);if(harborBreak)plans=plans.map(d=>harborBreak.ids.includes(d.id)?{...d,destination:"harbor",action:"socialize",goal:"月湾码头 · 邻里午休短谈",say:""}:d);const benchPlan=residentBenchPlan(w,plans,source);let previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),residentLampBefore=residentLampActive(w),newsBefore=libraryNewsBefore(w),bookClubBefore=libraryBookClubBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),bakeryLabBefore=bakeryLabActive(w),parkSeasonBefore=parkSeasonAt(w,w.npcs.find(n=>n.id==="xi")),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
+ if(benchPlan?.mode==="cancel")residentBenchCancel(w,benchPlan);
+ for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,benchPlan?.npcId===n.id&&benchPlan.mode!=="cancel"?residentBenchMove(w,n,benchPlan):moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  trackResidentFootsteps(w,traces,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}

@@ -608,6 +608,46 @@ const REST_BENCHES=Object.freeze({
  spring:Object.freeze({id:"spring",x:52,y:10,name:"松泉长椅",short:"松泉",note:"泉水从松影之间流过，清凉而平缓。"}),
  forest:Object.freeze({id:"forest",x:55,y:30,name:"风铃长椅",short:"风铃",note:"林间微风掠过枝叶，风铃轻轻摇曳。"})
 });
+// Optional resident energy break at the actual existing pond bench. Unlike a
+// traveler collectible, this is shared resident life and restores energy only
+// after one full stationary simulation interval.
+function residentBenchOpen(w){return Number.isSafeInteger(w?.residentBenchOpenedAt)&&w.residentBenchOpenedAt>=0&&w.residentBenchOpenedAt<=w.minute;}
+function residentBenchWindow(minute){return Number.isSafeInteger(minute)&&minute>=0&&minute%1440>=480&&minute%1440<1080&&["clear","cloud"].includes(climateAt(minute).weather);}
+function residentBenchStartValid(w,r){
+ const b=REST_BENCHES.pond,origin=MAP_CONFIG.places.garden,id=r?.npcId;
+ if(!residentBenchOpen(w)||!r||!w.npcs?.some(n=>n.id===id)||r.benchId!=="pond"||r.x!==b.x||r.y!==b.y||r.originX!==origin.x||r.originY!==origin.y||r.steps!==5||
+  !Number.isSafeInteger(r.startedAt)||r.startedAt>w.minute||r.startedAt-30<w.residentBenchOpenedAt||r.day!==Math.floor(r.startedAt/1440)||!residentBenchWindow(r.startedAt-30)||!residentBenchWindow(r.startedAt)||
+  !Number.isSafeInteger(r.startId)||r.startId<1||r.startId>=1000000000||r.startId>w.seq||!Number.isInteger(r.energyBefore)||r.energyBefore<32||r.energyBefore>72)return false;
+ const e=w.events?.find(e=>e.id===r.startId);
+ return !e||e.eventType==="residentBenchStarted"&&e.npcId===id&&e.benchId==="pond"&&e.at===r.startedAt&&e.x===b.x&&e.y===b.y&&e.steps===5&&e.energyBefore===r.energyBefore;
+}
+function residentBenchHistory(w,npcId=null){
+ const out=[],days=new Set(),day=Math.floor(w.minute/1440),rows=Array.isArray(w?.residentBenchRecords)?w.residentBenchRecords:[];
+ for(const r of rows){
+  if(!residentBenchStartValid(w,r)||r.day<day-6||days.has(r.day)||r.at!==r.startedAt+30||r.at>w.minute||!residentBenchWindow(r.at)||
+   !Number.isSafeInteger(r.eventId)||r.eventId<=r.startId||r.eventId>=1000000000||r.eventId>w.seq||r.energyAfter!==Math.min(100,r.energyBefore+14))continue;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="residentBenchCompleted"||e.at!==r.at||e.npcId!==r.npcId||e.benchId!=="pond"||e.evidenceIds?.[0]!==r.startId||e.energyBefore!==r.energyBefore||e.energyAfter!==r.energyAfter))continue;
+  days.add(r.day);out.push({...r});
+ }
+ return out.filter(r=>!npcId||r.npcId===npcId).sort((a,b)=>b.at-a.at).slice(0,7);
+}
+function residentBenchActive(w){
+ const r=w?.residentBenchSession,n=w.npcs?.find(n=>n.id===r?.npcId);
+ if(!residentBenchStartValid(w,r)||r.startedAt!==w.minute||!n||n.x!==r.x||n.y!==r.y||n.location!=="pond"||n.action!=="rest"||n.destination||n.recovery||n.energy!==r.energyBefore)return null;
+ return r;
+}
+// Called during canvas frames: validate exact current pose without pathfinding
+// or scanning historical records. A stale session can never seat a walker.
+function residentBenchPose(w,n){
+ if(!residentBenchOpen(w)||!n||n.destination||n.recovery||n.action!=="rest"||n.x!==REST_BENCHES.pond.x||n.y!==REST_BENCHES.pond.y)return false;
+ const r=w.residentBenchSession,last=w.residentBenchRecords?.[0];
+ return !!(r?.npcId===n.id&&r.startedAt===w.minute&&r.benchId==="pond"&&r.energyBefore===n.energy||last?.npcId===n.id&&last.at===w.minute&&last.benchId==="pond"&&last.energyAfter===n.energy&&last.at===last.startedAt+30);
+}
+function residentBenchView(w,npcId=null){
+ const active=residentBenchActive(w),history=residentBenchHistory(w,npcId),day=Math.floor(w.minute/1440);
+ return {opened:residentBenchOpen(w),near:landmarkNear(w.player,"pond"),day,history,active:active&&(!npcId||active.npcId===npcId)?active:null,today:history.find(r=>r.day===day)||null};
+}
+
 const REST_BENCH_MINUTES=30;
 function restBenchHistory(w){
  const p=w?.player,seen=new Set(),out=[];

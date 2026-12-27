@@ -627,3 +627,6 @@
 
 
 - **v0.286.0 星灯邮袋接力**：参考 [Colyseus 权威状态同步](https://docs.colyseus.io/state) 与 [开放源码2D多人赛车的实际检查点](https://github.com/TomDotScott/CPP-Top-Down-Racer)，原创三站分段邮路、两位旅人实际当面交袋、原子位置/在线校验、阶段令牌及匿名个人纪念。双模拟身份浏览器实际领取、走路、现场交接、继续走路、送达并同号确认；未完成、超时与私人世界隔离。下一轮优先不同居民真实自主生活，不重复多人接力。
+
+
+- **v0.287.0 居民池畔小憩**：参考 [Generative Agents 的空间物体与行动执行](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py) 及 [Agora 实际休息与能量需求](https://github.com/nicolagheza/Agora)，原创已有花园→实体长椅五格自主短路、严格生活优先与实际连续坐下后的体力恢复。14日对照两次自然小憩、133次职业及低体力/饱腹/社交指标保持。浏览器真看到蓝团走到长椅、坐姿、61→75和回归花园。后续优先其他真实自主生活或长期可游玩任务，不重复长椅。
