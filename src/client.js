@@ -443,7 +443,7 @@ function fruitQuestHTML(){
  let next=stage==="available"?economyButton("accept","bakery","接取委托"):stage==="accepted"?economyButton("pickup","orchard","领取果篮"):stage==="carrying"?economyButton("deliver","bakery","交付果篮"):'<span class="pill">✓ 奖励已领取</span><button data-open-bag>打开背包与商店</button>';
  return '<div class="quest economy-card"><span class="eyebrow">生活支线 · '+(stage==="complete"?"已完成":stage==="available"?"待接取":"进行中")+'</span><div class="quest-title">🧺 '+FRUIT_ERRAND.title+'</div><p>蜜芽需要果园的新鲜果实来烘焙。柜台全天开放，居民外出也能办理。</p><ol>'+labels.map((label,i)=>'<li class="'+(progress>i?"done":"")+'">'+label+'</li>').join("")+'</ol><div class="row"><b>奖励：'+FRUIT_ERRAND.reward+' 星币（一次性）</b>'+(stage==='complete'?'':questTrackButton('fruit'))+'</div>'+next+'</div>';
 }
-let recipeSourceReturn=null;
+let recipeSourceReturn=null,dailySourceReturn=null;
 function recipeIngredientGuideHTML(recipe){
  const missing=recipeIngredientGuide(W,recipe.output,worldMode==="public"),locked=busy||playerTraveling()||heldKeys.size>0;
  if(!missing.length)return "";
@@ -452,9 +452,9 @@ function recipeIngredientGuideHTML(recipe){
  return '<div class="ingredient-guide" aria-label="'+esc(recipe.name)+'原料指南"><b>🧭 补齐原料</b>'+planHTML+missing.map(m=>'<div class="ingredient-source"><strong>'+esc(ITEMS[m.id].name)+' · 缺 '+m.missing+' 份</strong>'+m.sources.map(src=>'<div><small>'+esc(src.label)+' · '+esc(src.status)+'</small><button data-recipe-source="'+src.kind+'" data-source-recipe="'+recipe.output+'" data-source-item="'+m.id+'" data-source-target="'+src.target+'" '+(locked?"disabled":"")+'>'+esc(src.travel?"前往"+src.label:"查看"+src.label)+'</button></div>').join("")+'</div>').join("")+'<p class="tiny">根据当前存档和世界时间提示；只导航，不自动购买、收获或消耗物品。</p></div>';
 }
 function recipeSourceReturnHTML(){
- const r=recipeSourceReturn;if(!r||r.world!==worldMode||r.tab!==tab||!Object.hasOwn(RECIPES,r.recipe))return "";
+ const daily=dailySourceReturnHTML(),r=recipeSourceReturn;if(!r||r.world!==worldMode||r.tab!==tab||!Object.hasOwn(RECIPES,r.recipe))return daily;
  const recipe=RECIPES[r.recipe],missing=recipeIngredientGuide(W,r.recipe,worldMode==="public").find(m=>m.id===r.item);
- return '<section class="collection-overview recipe-return"><div class="row"><b>🧭 正在寻料：'+esc(recipe.name)+'</b><button data-return-recipe="'+r.recipe+'">返回'+esc(recipe.name)+'配方</button></div><small>'+esc(ITEMS[r.item].name)+' · '+(missing?"还缺 "+missing.missing+" 份":"✓ 原料已齐")+'</small></section>';
+ return daily+'<section class="collection-overview recipe-return"><div class="row"><b>🧭 正在寻料：'+esc(recipe.name)+'</b><button data-return-recipe="'+r.recipe+'">返回'+esc(recipe.name)+'配方</button></div><small>'+esc(ITEMS[r.item].name)+' · '+(missing?"还缺 "+missing.missing+" 份":"✓ 原料已齐")+'</small></section>';
 }
 function returnToRecipe(key){
  if(!Object.hasOwn(RECIPES,key))return;
@@ -464,8 +464,13 @@ async function goRecipeSource(b){
  if(!W||busy||playerTraveling()||heldKeys.size)return;
  const key=b.dataset.sourceRecipe,id=b.dataset.sourceItem,src=recipeIngredientGuide(W,key,worldMode==="public").find(m=>m.id===id)?.sources.find(a=>a.kind===b.dataset.recipeSource&&a.target===b.dataset.sourceTarget);
  if(!src)return;
- const targetTab={farm:"farm",fish:"fish",gather:"house",chest:"house",shop:"bag",basket:"coop"}[src.kind];
+ const targetTab=itemSourceTab(src);
  recipeSourceReturn={world:worldMode,tab:targetTab,recipe:key,item:id};
+ await openItemSource(src,id);
+}
+function itemSourceTab(src){return {farm:"farm",fish:"fish",gather:"house",chest:"house",shop:"bag",basket:"coop",recipe:"bag"}[src.kind]}
+async function openItemSource(src,id){
+ const targetTab=itemSourceTab(src);if(!targetTab)return;
  if(src.kind==="farm")farmPlot=src.target;
  setTab(targetTab);
  if(src.kind==="farm"){if(src.travel)await goFarm("plot");}
@@ -474,6 +479,22 @@ async function goRecipeSource(b){
  else if(src.kind==="chest"){if(src.travel)await goHouse("cottage");document.querySelector(".chest-card")?.scrollIntoView({block:"nearest"});}
  else if(src.kind==="shop"){if(src.travel)await goExplore("bakery");$("recipeShop")?.scrollIntoView({block:"nearest"});}
  else if(src.kind==="basket"&&worldMode==="public"){if(src.travel){const path=mapLegalRadiusRoute(W.player,TRAVELER_BASKET,3);if(path?.length){setView("follow");await act("move",path.at(-1))}}document.querySelector('[data-basket-op="take"][data-basket-item="'+id+'"]')?.scrollIntoView({block:"nearest"});}
+ else if(src.kind==="recipe")document.querySelector('[data-recipe-card="'+src.target+'"]')?.scrollIntoView({block:"start"});
+}
+function dailySourceReturnHTML(){
+ const r=dailySourceReturn,d=dailyView(W);if(!r||!d||r.world!==worldMode||r.day!==d.day||r.id!==d.id||d.status==="complete")return "";
+ return '<section class="collection-overview recipe-return" aria-label="委托寻物进度"><div class="row"><b>🧭 日常委托 · '+esc(d.name)+'</b><button data-return-daily>返回今日委托</button></div><small>'+esc(ITEMS[d.item].name)+' · '+(d.held>0?"✓ 已备齐，仍须实际交付":"还缺 1 份")+' · 今日尚余 '+d.remaining+' 游戏分钟</small></section>';
+}
+function dailySupplyHTML(w){
+ const v=dailySupplyGuide(w,worldMode==="public");if(!v)return "";
+ const locked=busy||playerTraveling()||heldKeys.size>0;
+ return '<div class="ingredient-guide" aria-label="日常委托寻物指南"><b>🧭 委托寻物指南</b><p class="tiny">今日尚余 '+v.remaining+' 游戏分钟。'+(v.ready?(v.status==="accepted"?"✓ 背包已备齐；仍须实际交付。":"✓ 背包已备齐；仍须接取并实际交付。"):"按当前背包、储藏、库存及成熟时间提示来源，不保证能在午夜前交付。")+'</p>'+(v.ready?"":v.sources.map(s=>'<div class="ingredient-source"><div><small>'+esc(s.label)+' · '+esc(s.status)+(s.canSupplyToday?' · 现有条件可准备':' · 仍需等待或确认条件')+'</small><button data-daily-source="'+s.kind+'" data-daily-target="'+esc(s.target)+'" data-daily-day="'+v.day+'" data-daily-id="'+v.id+'" '+(locked?"disabled":"")+'>'+esc(s.travel?"前往"+s.label:"查看"+s.label)+'</button></div></div>').join(""))+'<small>只导航，不代为播种、购买、领取、制作或交付。</small></div>';
+}
+async function goDailySource(b){
+ if(!W||busy||playerTraveling()||heldKeys.size)return;
+ const v=dailySupplyGuide(W,worldMode==="public");if(!v||v.day!==Number(b.dataset.dailyDay)||v.id!==b.dataset.dailyId)return;
+ const src=v.sources.find(s=>s.kind===b.dataset.dailySource&&s.target===b.dataset.dailyTarget);if(!src)return;
+ dailySourceReturn={world:worldMode,day:v.day,id:v.id};await openItemSource(src,v.item);
 }
 function recipeHTML(bag,recipe){
  const item=ITEMS[recipe.output],state=recipeStatus(bag,recipe),at=["tea","cafe"].includes(recipe.place)?(!playerTraveling()&&landmarkNear(W.player,recipe.place)):economyNear(recipe.place);
@@ -1347,7 +1368,7 @@ function dailyQuestHTML(){
  const d=dailyView(W);if(!d)return "";
  const npc=W.npcs.find(n=>n.id===d.npc),item=ITEMS[d.item],nearNPC=npc&&isNear(npc)&&!playerTraveling(),status={available:"待接取",accepted:"进行中",complete:"今日已完成"}[d.status];
  const available=d.status==="available",done=d.status==="complete",ready=d.held>0,next=plannedDailyRequest(W,d.day+1);
- return '<section class="quest daily-card"><div class="row"><span class="eyebrow">第 '+(d.day+1)+' 天 · 居民日常委托</span><span class="pill">'+status+'</span></div><h3 class="quest-title">'+esc(d.name)+'</h3><p>'+esc(d.reason)+'</p>'+(d.origin==="ai"?'<p class="tiny">✦ AI 自主委托 · 真实发布计划 #'+esc(d.planningEventId)+'</p>':"")+'<div class="daily-item"><span class="item-icon">'+item.icon+'</span><div><b>需要 '+item.name+' ×1</b><p>目前持有 '+d.held+' · '+(done?"已完成交付":ready?"原料齐全":"需要获取")+'</p></div></div><p>委托居民：'+esc(d.npcName)+' · '+(npc?esc(npcLocation(npc)):"未知")+'<br>奖励 '+d.reward+' 星币、好感 +'+d.relation+'（上限 100）</p><div class="actions">'+(done?'<span class="pill">✓ 今日奖励已领取</span>':available?'<button class="primary" data-daily-action="accept" data-day="'+d.day+'" data-request="'+d.id+'" '+(busy?"disabled":"")+'>接取今日委托</button>':questTrackButton("daily")+'<button data-daily-go '+(busy||playerTraveling()?"disabled":"")+'>前往委托居民</button><button class="primary" data-daily-action="deliver" data-day="'+d.day+'" data-request="'+d.id+'" '+(busy||!nearNPC||!ready?"disabled":"")+'>交付'+item.name+' ×1</button>')+(!done?'<button data-collection-tab="'+d.tab+'">获取委托物品</button>':"")+'</div><p class="tiny">'+(done?"明天 00:00 游戏时间刷新。":"每天 00:00 游戏时间换新委托，未完成的旧委托到期；没有预扣物品。交付时必须在居民 3 格内。")+'</p>'+(next?'<div class="event"><span class="stamp">明日 AI 委托预告 · #'+esc(next.planningEventId)+'</span><b>'+esc(next.name)+'</b><p>需要 '+esc(ITEMS[next.item].name)+' ×1 · 明日 00:00 开放</p></div>':"")+'</section>';
+ return '<section class="quest daily-card" id="dailySupplyQuest"><div class="row"><span class="eyebrow">第 '+(d.day+1)+' 天 · 居民日常委托</span><span class="pill">'+status+'</span></div><h3 class="quest-title">'+esc(d.name)+'</h3><p>'+esc(d.reason)+'</p>'+(d.origin==="ai"?'<p class="tiny">✦ AI 自主委托 · 真实发布计划 #'+esc(d.planningEventId)+'</p>':"")+'<div class="daily-item"><span class="item-icon">'+item.icon+'</span><div><b>需要 '+item.name+' ×1</b><p>目前持有 '+d.held+' · '+(done?"已完成交付":ready?"原料齐全":"需要获取")+'</p></div></div><p>委托居民：'+esc(d.npcName)+' · '+(npc?esc(npcLocation(npc)):"未知")+'<br>奖励 '+d.reward+' 星币、好感 +'+d.relation+'（上限 100）</p><div class="actions">'+(done?'<span class="pill">✓ 今日奖励已领取</span>':available?'<button class="primary" data-daily-action="accept" data-day="'+d.day+'" data-request="'+d.id+'" '+(busy?"disabled":"")+'>接取今日委托</button>':questTrackButton("daily")+'<button data-daily-go '+(busy||playerTraveling()?"disabled":"")+'>前往委托居民</button><button class="primary" data-daily-action="deliver" data-day="'+d.day+'" data-request="'+d.id+'" '+(busy||!nearNPC||!ready?"disabled":"")+'>交付'+item.name+' ×1</button>')+(!done?'<button data-collection-tab="'+d.tab+'">获取委托物品</button>':"")+'</div><p class="tiny">'+(done?"明天 00:00 游戏时间刷新。":"每天 00:00 游戏时间换新委托，未完成的旧委托到期；没有预扣物品。交付时必须在居民 3 格内。")+'</p>'+dailySupplyHTML(W)+(next?'<div class="event"><span class="stamp">明日 AI 委托预告 · #'+esc(next.planningEventId)+'</span><b>'+esc(next.name)+'</b><p>需要 '+esc(ITEMS[next.item].name)+' ×1 · 明日 00:00 开放</p></div>':"")+'</section>';
 }
 function dailyResidentHTML(n){
  const d=dailyView(W);if(!d||d.npc!==n.id||d.status==="complete")return "";
@@ -1973,6 +1994,8 @@ document.querySelectorAll("[data-orchard-retail]").forEach(b=>b.onclick=()=>act(
 document.querySelectorAll("[data-bakery-retail-go]").forEach(b=>b.onclick=()=>{if(!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",{x:sites.bakery.x,y:sites.bakery.y})}});
 document.querySelectorAll("[data-bakery-retail]").forEach(b=>b.onclick=()=>{if(!busy&&!playerTraveling()&&!heldKeys.size&&bakeryRetailView(W).eligible)act("bakeryRetail",{day:bakeryRetailView(W).day,quantity:1})});
 
+document.querySelectorAll("[data-daily-source]").forEach(b=>b.onclick=()=>goDailySource(b));
+document.querySelectorAll("[data-return-daily]").forEach(b=>b.onclick=()=>{dailySourceReturn=null;setTab("quests");$("dailySupplyQuest")?.scrollIntoView({block:"nearest"})});
 document.querySelectorAll("[data-recipe-source]").forEach(b=>b.onclick=()=>goRecipeSource(b));
 document.querySelectorAll("[data-return-recipe]").forEach(b=>b.onclick=()=>returnToRecipe(b.dataset.returnRecipe));
 document.querySelectorAll("[data-market-order-recipe]").forEach(b=>b.onclick=()=>{setTab("bag");document.querySelector('[data-recipe-card="'+b.dataset.marketOrderRecipe+'"]')?.scrollIntoView({block:"nearest"})});

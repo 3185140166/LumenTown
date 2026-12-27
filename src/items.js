@@ -139,9 +139,12 @@ function recipeStatus(bag,recipe){
 // A read-only ingredient guide is derived from actual personal inventory,
 // crop/line receipts and current game conditions. No automatic transactions.
 function recipeIngredientGuide(w,key,publicWorld=false){
- const recipe=Object.hasOwn(RECIPES,key)?RECIPES[key]:null;if(!recipe||!w?.player)return [];
+ const recipe=Object.hasOwn(RECIPES,key)?RECIPES[key]:null;return recipe?itemAcquisitionGuide(w,recipe.inputs,publicWorld):[];
+}
+function itemAcquisitionGuide(w,requirements,publicWorld=false){
+ if(!w?.player)return [];
  const p=w.player,bag=p.inventory||{},house=houseView(w),line=fishingView(w),basket=publicWorld&&p.publicId?travelerBasketView(w):null,untilMidnight=1440-w.minute%1440;
- return recipeStatus(bag,recipe).missing.map(([id,count])=>{
+ return Object.entries(requirements).filter(([id,count])=>(bag[id]||0)<count).map(([id,count])=>{
   const held=collectionCount(bag[id]),missing=count-held,sources=[];
   if(house.chestPlaced&&house.storage[id]>0)sources.push({kind:"chest",target:"cottage",label:"小屋储藏箱",status:"箱内 "+house.storage[id]+" 份 · 取出后才能制作",travel:true,canSupplyToday:house.storage[id]>=missing});
   const shared=basket?.entries.find(e=>e.id===id);
@@ -1576,6 +1579,21 @@ function dailyView(w){
  const status=saved?.day===day&&saved.id===spec.id&&["accepted","complete"].includes(saved.status)?saved.status:"available";
  const npc=w.npcs?.find(n=>n.id===spec.npc),held=w.player.inventory?.[spec.item]||0;
  return {...spec,day,status,held,npcName:npc?.name||"",remaining:(day+1)*1440-w.minute};
+}
+
+// Read-only preparation advice for today's real commission. A source may
+// supply a required item, but delivery still requires acceptance and actual
+// proximity to the moving resident before midnight.
+function dailySupplyGuide(w,publicWorld=false){
+ const d=dailyView(w);if(!d||d.status==="complete")return null;
+ const ready=collectionCount(w.player.inventory?.[d.item])>=1;
+ const sources=ready?[]:itemAcquisitionGuide(w,{[d.item]:1},publicWorld)[0]?.sources||[];
+ const recipe=Object.hasOwn(RECIPES,d.item)?RECIPES[d.item]:null;
+ if(!ready&&recipe){
+  const missing=recipeStatus(w.player.inventory,recipe).missing;
+  sources.push({kind:"recipe",target:d.item,label:recipe.name+"配方",status:missing.length?"还缺 "+missing.map(([id,n])=>ITEMS[id].name+" ×"+Math.max(0,n-collectionCount(w.player.inventory?.[id]))).join("、")+" · 查看原料指南":"原料已齐 · 到"+recipe.station+"明确制作",travel:false,canSupplyToday:!missing.length});
+ }
+ return {day:d.day,id:d.id,status:d.status,item:d.item,ready,remaining:d.remaining,sources:sources.map(s=>({...s,canSupplyToday:s.kind==="basket"?!!s.travel:!!s.canSupplyToday}))};
 }
 
 // A permanent, one-time personal story chapter, not a rotating daily request.
