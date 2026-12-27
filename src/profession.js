@@ -324,6 +324,39 @@ function residentRecentTrail(w,n){
  }
  return {rows,steps:rows.reduce((sum,r)=>sum+r.points.length-1,0),minutes:rows.length*30};
 }
+// Seven game days including today, one bounded slot per actual half-hour.
+// The slot belongs to its starting day, including 23:30 -> midnight.
+// "." means unobserved, "0" means observed without a change of grid.
+const RESIDENT_WALK_DAYS=7,RESIDENT_WALK_SLOTS=48,RESIDENT_WALK_EMPTY=".".repeat(RESIDENT_WALK_SLOTS);
+function residentWalkDayRecords(w,n){
+ const minute=w?.minute;if(!Number.isSafeInteger(minute)||minute<0)return [];
+ const today=Math.floor(minute/1440),raw=Array.isArray(n?.walkDayRecords)?n.walkDayRecords.slice(-RESIDENT_WALK_DAYS):[],counts=new Map(),out=[];
+ for(const r of raw)if(Number.isSafeInteger(r?.day))counts.set(r.day,(counts.get(r.day)||0)+1);
+ for(const r of raw){
+  if(!Number.isSafeInteger(r?.day)||r.day<Math.max(0,today-RESIDENT_WALK_DAYS+1)||r.day>today||counts.get(r.day)!==1||typeof r.slots!=="string"||!/^[.0-5]{48}$/.test(r.slots)||!/[0-5]/.test(r.slots))continue;
+  const elapsed=Math.min(48,Math.floor((minute-r.day*1440)/30));
+  if(/[0-5]/.test(r.slots.slice(elapsed)))continue;
+  out.push({day:r.day,slots:r.slots});
+ }
+ return out.sort((a,b)=>a.day-b.day);
+}
+function residentWalkDayMetrics(day,slots,minute){
+ const elapsed=Math.max(0,Math.min(48,Math.floor((minute-day*1440)/30))),observed=[...slots].filter(s=>s!==".").length,moving=[...slots].filter(s=>s>="1"&&s<="5").length;
+ return {day,slots,elapsed,observed,moving,steps:[...slots].reduce((sum,s)=>sum+(s==="."?0:Number(s)),0),complete:elapsed===48&&observed===48};
+}
+function residentWalkDayView(w,n){
+ const minute=w?.minute,today=Math.floor(minute/1440);
+ if(!Number.isSafeInteger(minute)||minute<0)return {today:null,history:[]};
+ const stored=residentWalkDayRecords(w,n);
+ const days=Array.from({length:Math.min(today+1,RESIDENT_WALK_DAYS)},(_,i)=>today-i).map(day=>residentWalkDayMetrics(day,stored.find(r=>r.day===day)?.slots||RESIDENT_WALK_EMPTY,minute));
+ return {today:days[0],history:days};
+}
+function residentWalkDayQuery(q){return /^(?:你)?(?:今天|今日|昨天|昨日|过去七天|最近七天|近7天|最近7天)?(?:实际)?(?:走了(?:多远|多少格|多少步)|步行(?:了多少格|了多远|记录|日历|距离)|步行日历)[？?。!！]*$/.test(String(q).trim())}
+function residentWalkDayChatContext(w,n,q){
+ if(!residentWalkDayQuery(q))return undefined;
+ const v=residentWalkDayView(w,n),past=/昨天|昨日/.test(q),week=/七天|7天|日历/.test(q),days=week?v.history:past?v.history.slice(1,2):v.history.slice(0,1);
+ return {days:days.map(d=>({day:d.day+1,steps:d.observed?d.steps:null,observedHalfHours:d.observed,elapsedHalfHours:d.elapsed,movingHalfHours:d.observed?d.moving:null})),definition:"仅实际合法移动格数，未观测不等于0，不把计划或游戏分钟当成步数。"};
+}
 // Count each actual arrival step in a recent validated NPC trace; the
 // colour represents distinct residents, not simultaneous crowd density.
 function residentFootfall(w,minutes=180){

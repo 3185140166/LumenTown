@@ -3562,10 +3562,22 @@ function trackResidentFootsteps(w,traces,previousMinute){
   n.recentFootsteps=residentRecentTrail(w,n).rows;
  }
 }
+function trackResidentWalkDays(w,previousMinute){
+ if(!Number.isSafeInteger(previousMinute)||previousMinute<0||previousMinute%30||w.minute!==previousMinute+30)return;
+ const day=Math.floor(previousMinute/1440),slot=(previousMinute%1440)/30;
+ for(const n of w.npcs){
+  const row=residentRecentTrail(w,n).rows.at(-1);
+  if(!row||row.at!==w.minute)continue;
+  const records=residentWalkDayRecords(w,n),old=records.find(r=>r.day===day)||{day,slots:RESIDENT_WALK_EMPTY};
+  if(old.slots[slot]!==".")continue;
+  const next={day,slots:old.slots.slice(0,slot)+(row.points.length-1)+old.slots.slice(slot+1)};
+  n.walkDayRecords=[...records.filter(r=>r.day!==day),next].sort((a,b)=>a.day-b.day).slice(-RESIDENT_WALK_DAYS);
+ }
+}
 function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,protectedWorkIds=[],audit=null){const pantry=pantryVisitPlans(w,normalizeDecisions(w,{decisions}),homeLunchId);if(pantry.id&&!fallbackIds.includes(pantry.id))fallbackIds.push(pantry.id);let plans=pantry.plans;const harborBreak=harborBreakCandidate(w,plans,source,fallbackIds);if(harborBreak)plans=plans.map(d=>harborBreak.ids.includes(d.id)?{...d,destination:"harbor",action:"socialize",goal:"月湾码头 · 邻里午休短谈",say:""}:d);const benchPlan=residentBenchPlan(w,plans,source);let previousMinute=w.minute,previous=climateAt(w.minute),startSeq=w.seq,nightBefore=nightRestDay(w.minute)===null?new Map():new Map(w.npcs.map(n=>[n.id,residentNightRestAt(w,n)])),festivalBefore=fairResidentBefore(w),residentLampBefore=residentLampActive(w),newsBefore=libraryNewsBefore(w),bookClubBefore=libraryBookClubBefore(w),starBefore=residentStarAt(w,w.npcs.find(n=>n.id==="ye")),orchardWeatherBefore=orchardWeatherAt(w,w.npcs.find(n=>n.id==="qing")),harborSampleBefore=harborSamplingActive(w),artistBefore=artistRestingPlace(w,w.npcs.find(n=>n.id==="hui")),exhibitBefore=artistExhibitAt(w,w.npcs.find(n=>n.id==="hui")),artVisitorBefore=new Set(w.artistExhibits?.length?w.npcs.filter(n=>residentArtAt(w,n)).map(n=>n.id):[]),forestBefore=new Map(w.npcs.map(n=>[n.id,forestRestingPlace(w,n)])),bakeryLabBefore=bakeryLabActive(w),parkSeasonBefore=parkSeasonAt(w,w.npcs.find(n=>n.id==="xi")),coastBefore=new Map(w.npcs.map(n=>[n.id,coastRestingPlace(w,n)])),aquariumBefore=new Set(w.aquarium?.length?w.npcs.filter(n=>aquariumResidentAt(w,n)).map(n=>n.id):[]),fireflyBefore=new Set(natureCondition(GARDEN_FIREFLY_NOTE,w.minute)?w.npcs.filter(n=>fireflyResidentAt(w,n)).map(n=>n.id):[]),hobbyWasAt=hobbyAt(w,w.npcs.find(n=>n.id===w.hobbyTrip?.id),w.hobbyTrip);startResidentAspirations(w);w.minute+=30;w.turn++;const ledger=npcLedgerDay(w,previousMinute),traces=new Map();
  if(benchPlan?.mode==="cancel")residentBenchCancel(w,benchPlan);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,benchPlan?.npcId===n.id&&benchPlan.mode!=="cancel"?residentBenchMove(w,n,benchPlan):moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
- trackResidentFootsteps(w,traces,previousMinute);streetCareTick(w,traces,previousMinute);
+ trackResidentFootsteps(w,traces,previousMinute);trackResidentWalkDays(w,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
@@ -3757,6 +3769,9 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ const walk=residentWalkDayChatContext(w,n,q);
+ if(walk)return {reply:walk.days.length?walk.days.map(r=>"第"+r.day+"天："+(r.steps===null?"尚无可核实记录":("实际步行 "+r.steps+" 格，"+r.movingHalfHours+" 个时段有移动"))+"（已观测 "+r.observedHalfHours+"/"+r.elapsedHalfHours+" 个已过半小时时段）。").join(" ")+" 未观测不等于没走路，计划路线不计。":"昨天还没有可核实的步行记录。",evidenceIds:[]};
+
  if(/星莓简食|果园简食/.test(q)){
   const rows=residentFruitHistory(w).filter(r=>n.id==="qing"||r.buyerId===n.id).slice(0,3);
   return {reply:rows.length?rows.map(r=>clockDisplay(r.at)+"，"+(n.id==="qing"?"我在果园向"+(w.npcs.find(x=>x.id===r.buyerId)?.name||"居民")+"售出1份星莓，收到2星币，保留了面包坊供货。":"我在果园用自己的2星币向青禾购买并吃掉1份星莓，饱腹从"+r.satietyBefore+"恢复到"+r.satietyAfter+"。")).join(" "):"我近7个游戏日没有实际参与过果园星莓简食交易。",evidenceIds:rows.map(r=>r.eventId)};

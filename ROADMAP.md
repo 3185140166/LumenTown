@@ -656,3 +656,5 @@
 - **v0.295**：参考 [Generative Agents 真实附近感知](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 和 [AI Town 状态与角色活动分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创三人实际同场观战候选、两端/完整微步与成功棋局证据、观战而非参赛的记忆及地图标记。14日实际5份观战，原工作、用餐、社交、解谜及每个模拟节拍的运动/需求保持，API0。
 
 - **v0.296**：参考 [Archipelago 的 Stardew Valley 博物馆收藏设计](https://github.com/ArchipelagoMW/Archipelago/blob/main/worlds/stardew_valley/docs/en_Stardew%20Valley.md) 与 [Colyseus 权威多人状态](https://github.com/colyseus/colyseus)，原创两位旅人凭独立实地观测依次共绘四季星图。8个公共槽位、SVG展板、私密凭证及原子提交；双模拟身份浏览器实地完成春铃，个人档隔离，API0。
+
+- **v0.297**：参考 [AI Town 的实际位置更新及引擎存档](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的历史模拟回放](https://github.com/joonspk-research/generative_agents)，原创七日NPC真实路径格数与半小时色带。旧档缺失不补写、午夜边界、实况与免费问答一致，历史展开不因节拍更新消失，API0。

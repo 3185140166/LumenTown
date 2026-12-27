@@ -628,6 +628,7 @@ const GAMEPLAY_INDEX=Object.freeze([
  ["residentFruit","居民果园星莓简食","经营 · 经济","market","#residentFruitPanel","果园 青禾 绘溪 星莓 饥饿 自主 交易 简食"],
  ["market","居民经济与交易","经营 · 经济","market","","职业 交易 钱包 面包"],
  ["people","居民档案与对话","人物 · 居民","people","","NPC 角色 聊天 送礼 故事"],
+ ["residentWalkDay","居民七日步行日历","人物 · 日程","schedule","#residentWalkDayPanel","NPC 足迹 步数 通勤 实际步行 观察 行走"],
  ["schedule","居民日程","人物 · 日程","schedule","","NPC 职业 活动 行程"],
  ["streetCare","星灯街角清洁","发现 · 探索","explore","#streetCarePanel","纸片 环境 清理 清扫 街道 居民 自主"],
  ["harborBreak","月湾午休续谈","人物 · 需求","needs","#harborBreakPanel","汐舟 夜铃 港湾 码头 社交 问候 陪伴"],
