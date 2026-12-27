@@ -99,7 +99,7 @@ flowchart TD
 
 ## 🛠️ 参与贡献
 
-欢迎提出 Issue、功能建议和 Pull Request。提交前运行：
+欢迎提出 Issue、功能建议和 Pull Request。请先阅读 [贡献指南](CONTRIBUTING.md)，游戏问题可使用 [中文反馈表单](https://github.com/3185140166/LumenTown/issues/new?template=bug_report.yml)，无需提交真实存档或密钥。提交前运行：
 
 ```bash
 npm run security:check

@@ -254,6 +254,24 @@ function fishingView(w){
  return {stage:remaining?"waiting":"ready",spot:line.spot,item:id,remaining,readyAt:line.readyAt,...(line.bait?{bait:line.bait}:{}),progress:Math.max(0,Math.min(100,Math.round((w.minute-line.startedAt)/duration*100)))};
 }
 
+// A bounded, private catch journal: only new authoritative casts and reels
+// qualify, not inventory from gifts, shared baskets, old saves or NPC fishing.
+const FISH_JOURNAL_CAP=12;
+function fishJournalHistory(w){
+ const seen=new Set(),casts=new Set(),rows=[];
+ for(const r of Array.isArray(w?.player?.fishJournal)?w.player.fishJournal:[]){
+  if(!r||!fishSpotSpec(r.item,r.spot)||!Number.isSafeInteger(r.castId)||r.castId<=0||!Number.isSafeInteger(r.eventId)||r.eventId<=r.castId||seen.has(r.eventId)||casts.has(r.castId)||!Number.isSafeInteger(r.castAt)||r.castAt<0||!Number.isSafeInteger(r.readyAt)||!Number.isSafeInteger(r.at)||r.at<r.readyAt||r.at>w.minute||!fishAvailableAt(r.item,r.castAt,r.spot)||fishWaitMinutes(r.item,r.bait)===null||r.readyAt!==r.castAt+fishWaitMinutes(r.item,r.bait))continue;
+  const cast=w.events?.find(e=>e.id===r.castId),caught=w.events?.find(e=>e.id===r.eventId);
+  if(cast&&(cast.eventType!=="fishCast"||cast.placeId!==r.spot||cast.itemId!==r.item||cast.at!==r.castAt||cast.bait!==r.bait)||caught&&(caught.eventType!=="fishCaught"||caught.placeId!==r.spot||caught.itemId!==r.item||caught.at!==r.at||caught.quantity!==1||caught.bait!==r.bait||caught.journalCastId!==r.castId))continue;
+  seen.add(r.eventId);casts.add(r.castId);rows.push({spot:r.spot,item:r.item,castId:r.castId,castAt:r.castAt,readyAt:r.readyAt,eventId:r.eventId,at:r.at,...(r.bait?{bait:r.bait}:{})});
+ }
+ return rows.sort((a,b)=>b.eventId-a.eventId).slice(0,FISH_JOURNAL_CAP);
+}
+function fishJournalView(w){
+ const rows=fishJournalHistory(w);
+ return {rows,cap:FISH_JOURNAL_CAP,spots:Object.keys(FISHING).map(spot=>({spot,count:rows.filter(r=>r.spot===spot).length})),species:new Set(rows.map(r=>r.item)).size};
+}
+
 // Presence only exposes the spot of an active, locally tended fish line.
  // No caught species, timing, bait, inventory, receipts or private player data.
 function visitorFishingSpot(v){

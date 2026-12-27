@@ -462,13 +462,16 @@ function fishAction(w,data){
    }
    p.fishing={spot:data.spot,item:id,startedAt:w.minute,readyAt:w.minute+duration,...(data.bait?{bait:data.bait}:{})};
    const text=receipt("在"+spot.name+"选择"+item.name+"抛竿，"+(data.bait?"使用星莓 ×1 作鱼饵，":"")+duration+" 游戏分钟后咬钩。",{eventType:"fishCast",placeId:data.spot,itemId:id,...(data.bait?{bait:data.bait,baitQuantity:1}:{})});
+   p.fishing.journalCastId=w.seq;
    if(p.fishTour){const v=fishTourView(w),entry=v.entries.find(r=>r.spot===data.spot&&r.item===id&&!r.record);if(v.status==="active"&&entry&&(mapRoute(p,spot)?.length??Infinity)<=3){p.fishing.tourCast={acceptedId:v.acceptedEventId,eventId:w.seq,x:p.x,y:p.y};w.events.at(-1).tourAcceptedId=v.acceptedEventId;}}
    return text;
   }
   const rawLine=p.fishing,tourCast=rawLine.tourCast,v=p.fishTour?fishTourView(w):null,castEvent=tourCast?w.events.find(e=>e.id===tourCast.eventId):null;
   const castProof=v?.status==="active"&&tourCast?.acceptedId===v.acceptedEventId&&Number.isSafeInteger(tourCast.eventId)&&tourCast.eventId>v.acceptedEventId&&v.entries.some(r=>r.spot===data.spot&&r.item===id&&!r.record)&&rawLine.startedAt>=v.acceptedAt&&(!castEvent||castEvent.eventType==="fishCast"&&castEvent.placeId===data.spot&&castEvent.itemId===id&&castEvent.at===rawLine.startedAt&&castEvent.tourAcceptedId===v.acceptedEventId)&&(mapRoute({x:tourCast.x,y:tourCast.y},spot)?.length??Infinity)<=3&&(mapRoute(p,spot)?.length??Infinity)<=3;
+  const journalCastId=rawLine.journalCastId,journalCast=w.events.find(e=>e.id===journalCastId),journalProof=Number.isSafeInteger(journalCastId)&&journalCastId>0&&journalCastId<=w.seq&&(!journalCast||journalCast.eventType==="fishCast"&&journalCast.placeId===data.spot&&journalCast.itemId===id&&journalCast.at===rawLine.startedAt&&journalCast.bait===line.bait)&&!fishJournalHistory(w).some(r=>r.castId===journalCastId);
   recordCollection(p,id,1);p.inventory={...bag,[id]:count+1};delete p.fishing;
-  const text=receipt("钓到"+item.name+" ×1，已放入背包！",{eventType:"fishCaught",placeId:data.spot,itemId:id,quantity:1,...(line.bait?{bait:line.bait}:{}),...(castProof?{tourCastId:tourCast.eventId,tourAcceptedId:v.acceptedEventId}:{})});
+  const text=receipt("钓到"+item.name+" ×1，已放入背包！",{eventType:"fishCaught",placeId:data.spot,itemId:id,quantity:1,...(line.bait?{bait:line.bait}:{}),...(castProof?{tourCastId:tourCast.eventId,tourAcceptedId:v.acceptedEventId}:{}),...(journalProof?{journalCastId}:{})});
+  if(journalProof)p.fishJournal=[{spot:data.spot,item:id,castId:journalCastId,castAt:rawLine.startedAt,readyAt:rawLine.readyAt,eventId:w.seq,at:w.minute,...(line.bait?{bait:line.bait}:{})},...fishJournalHistory(w)].slice(0,FISH_JOURNAL_CAP);
   if(castProof){
    const r={spot:data.spot,item:id,castId:tourCast.eventId,castAt:rawLine.startedAt,readyAt:rawLine.readyAt,eventId:w.seq,at:w.minute,castX:tourCast.x,castY:tourCast.y,x:p.x,y:p.y,...(line.bait?{bait:line.bait}:{})};
    p.fishTour={...p.fishTour,records:[...v.records,r]};

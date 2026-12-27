@@ -558,3 +558,5 @@
 - **v0.251.0 长椅自由小憩与星羽雀陪伴**：参考 [Pets Enhanced](https://github.com/SunkenLace/PetsEnhancedMod) 的旅行伙伴互动和 [Petz](https://github.com/toddllm/petz) 的跟随/停留姿态，原创复用三张真实长椅，将已收录后自由小憩与首次观景证据分开，保留公共坐姿同步、私有历史和星羽雀实际坐下动画。后续优先不同居民自主活动或多人玩法。
 
 - **v0.252.0 居民真实爱好分享**：参考 [Generative Agents 经历检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py) 与 [AI Town 对话、真实世界及记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创基于完整休闲凭证的自然邻里分享，明确听者与亲历者，单次去重、实际会话结束才归档，保留原有高优先级话题、事件和互动证据计数。下一轮优先新区域活动或多人合作。
+
+- **v0.253.0 私人垂钓日志**：参考 [Tide 2 钓鱼日志](https://github.com/Lightning-64/Tide-2) 与 [Fishing Logbook](https://www.curseforge.com/stardewvalley/mods/fishing-logbook)，原创真实抛竿和收竿双凭证、气候/潮汐/鱼饵/等待详情、最近12份私人记录与三钓点统计。另按 [GitHub Issue Forms](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms) 新增中文安全反馈表单与贡献指南。后续优先新的居民自主活动或多人合作。
