@@ -1001,6 +1001,34 @@ function lampPatrolView(w){
  return {night,reports,complete,checks,count:checks.length,reportRoute,reportReady:night!==null&&reportRoute?.length===0,entries:LAMP_PATROL.map(p=>{const record=checks.find(r=>r.id===p.id),route=night!==null&&!complete&&!record&&w.player?mapLegalRadiusRoute(w.player,p,1):null;return {...p,record,route,ready:route?.length===0}})};
 }
 function bridgeWalkLane(p){return p&&Number.isInteger(p.x)&&[20,21,22,23].includes(p.y)?MAP_CONFIG.bridges.findIndex(x=>p.x>=x&&p.x<x+3):-1}
+// A fictional, discrete water-ripple game. No real-world throwing physics.
+const RIVER_SKIP_SITES=Object.freeze([{id:"west",name:"西岸浅湾",x:4,y:20},{id:"middle",name:"中段长滩",x:25,y:20},{id:"east",name:"东境窄溪",x:58,y:23}].map(Object.freeze));
+const RIVER_SKIP_STYLES=Object.freeze({short:Object.freeze([1,1,1]),medium:Object.freeze([2,2,1,1]),long:Object.freeze([4,3,2,1,1])});
+const RIVER_SKIP_NAMES=Object.freeze({short:"轻档",medium:"中档",long:"长档"});
+function riverSkipSimulation(id,direction,style){
+ const s=RIVER_SKIP_SITES.find(r=>r.id===id);
+ if(!s||!["east","west"].includes(direction)||typeof style!=="string"||!Object.hasOwn(RIVER_SKIP_STYLES,style))return null;
+ const basin=MAP_CONFIG.river.find(([a,b,c,d])=>s.x>=a&&s.x<=c&&(s.y===b-1||s.y===d+1));
+ if(!basin)return null;
+ const [a,b,c,d]=basin,sign=direction==="east"?1:-1,points=[];let x=s.x;
+ for(const [i,gap] of RIVER_SKIP_STYLES[style].entries()){
+  x+=gap*sign;const y=(s.y===b-1?i%2===0?b:d:i%2===0?d:b);
+  // Stop at the *first* boundary, even when a following tile across a bridge is water.
+  if(x<a||x>c||mapPassable(x,y))break;points.push({x,y});
+ }
+ const distance=points.length?Math.abs(points.at(-1).x-s.x):0;
+ return {points,distance,score:points.length*10+distance,count:points.length};
+}
+function riverSkipRecord(w,id,key){
+ const r=w?.player?.riverSkipScores?.[id]?.[key],s=RIVER_SKIP_SITES.find(v=>v.id===id);
+ if(!r||!s||r.id!==id||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>w.seq||r.x!==s.x||r.y!==s.y)return null;
+ const result=riverSkipSimulation(id,r.direction,r.style);if(!result||r.score!==result.score)return null;
+ const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="riverSkip"||e.at!==r.at||e.siteId!==id||e.direction!==r.direction||e.style!==r.style||e.score!==result.score||e.playerX!==s.x||e.playerY!==s.y))return null;
+ return {id:r.id,at:r.at,eventId:r.eventId,direction:r.direction,style:r.style,x:r.x,y:r.y,...result};
+}
+function riverSkipView(w){
+ return RIVER_SKIP_SITES.map(s=>({...s,route:w?.player?mapRoute(w.player,s):null,ready:w?.player?.x===s.x&&w?.player?.y===s.y,last:riverSkipRecord(w,s.id,"last"),best:riverSkipRecord(w,s.id,"best")}));
+}
 // The east-valley route is scored by real legal grid steps, not elapsed
 // real time. Checkpoints can be visited in any order; the start is exact.
 const EAST_RUN_START="spring",EAST_RUN_POINTS=Object.freeze(["flowerSlope","waveDeck","forest"]);

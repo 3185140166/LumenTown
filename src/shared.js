@@ -803,6 +803,7 @@ async function publicAction(env,uid,body){
   w.player.name=name;w.player.style=body.style;
  }
  else if(type==="lampPatrol"){if(body.revision!==row.revision)throw Object.assign(Error("夜巡时段已变化，请同步。"),{status:409});extra.receipt=lampPatrolAction(w,body);}
+ else if(type==="riverSkip")extra.receipt=riverSkipAction(w,body);
  else if(type==="eastRun")extra.receipt=eastRunAction(w,body);
  else if(type==="bridgeWalkOpen")extra.receipt=bridgeWalkOpenAction(w,body);
  else if(type==="travelBookmark")extra.receipt=travelBookmarkAction(w,body);

@@ -566,6 +566,7 @@ function currentLightPuzzleMap(snapshot,now){
 // Read-only gameplay finder. Curated locations point at existing panels;
 // never generate a route, dispatch a world action, or reveal puzzle answers.
 const GAMEPLAY_INDEX=Object.freeze([
+ ["riverSkip","河岸水漂挑战","发现 · 探索","explore","#riverSkipPanel","河流 水漂 水花 休闲 小游戏 分数"],
  ["east","东溪定向漫跑","发现 · 探索","explore",'[aria-label="东溪定向漫跑"]',"跑步 越野 步数 路线 挑战"],
  ["night","星灯夜巡","发现 · 探索","explore",'[aria-label="星灯夜巡"]',"巡灯 夜间 街灯 工坊"],
  ["bridges","五桥漫游","发现 · 探索","explore",'[aria-label="五桥漫游"]',"桥 跨河 步行"],

@@ -105,6 +105,18 @@ function recordBridgeWalk(w,from,path){
  if(rows.length)w.player.bridgeWalkStamps=rows;
  if(pending)w.player.bridgeWalkPending=pending;else delete w.player.bridgeWalkPending;
 }
+function riverSkipAction(w,data){
+ const s=RIVER_SKIP_SITES.find(r=>r.id===data.id),result=riverSkipSimulation(data.id,data.direction,data.style),p=w.player;
+ if(!s||!result)throw Error("无效的水漂站点、方向或档位。");
+ if(p.x!==s.x||p.y!==s.y||!mapPassable(p.x,p.y))throw Error("请实际站在对应河岸水漂起点格。");
+ const best=riverSkipRecord(w,s.id,"best"),e=event(w,"explore","旅人在"+s.name+"完成一次格网水漂："+result.count+"次水花，"+result.score+"分。");
+ Object.assign(e,{eventType:"riverSkip",siteId:s.id,direction:data.direction,style:data.style,score:result.score,playerX:p.x,playerY:p.y});
+ const r={id:s.id,at:w.minute,eventId:e.id,direction:data.direction,style:data.style,score:result.score,x:p.x,y:p.y};
+ // Only bounded current/best receipts are retained; no cumulative spam or reward.
+ const saved=Object.fromEntries(RIVER_SKIP_SITES.flatMap(s=>{const l=riverSkipRecord(w,s.id,"last"),b=riverSkipRecord(w,s.id,"best");return l&&b?[[s.id,{last:l,best:b}]]:[]}));
+ saved[s.id]={last:r,best:!best||result.score>best.score?r:best};p.riverSkipScores=saved;
+ return "实际水花 "+result.count+" 次 · "+result.score+" 分"+(!best||result.score>best.score?" · 新个人最佳！":"。");
+}
 function eastRunAction(w,data){
  const a=eastRunActive(w),start=MAP_CONFIG.places[EAST_RUN_START],p=w.player;
  if(data.operation==="cancel"){if(!a||data.startId!==a.startId)throw Error("当前没有这轮定向漫跑。");delete p.eastRun;return "已结束本轮，个人最佳成绩保留。"}
