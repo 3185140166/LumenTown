@@ -2,6 +2,7 @@
 let adventurePanelOpen=false,adventureSelected=null,adventurePending=null,adventureEffect=null,adventurePanelContext=null;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
 let adventureMapWorld=null,adventureMapView=null;
+const adventureMotion=new Map();
 function adventureContextCurrent(c){return !!c&&c.epoch===worldEpoch&&c.mode===worldMode}
 function adventureUILocked(){
  return !W||document.hidden||!gameShellActive()||mapView!=="follow"||!!gameDrawer||busy||!!adventurePending||playerTraveling()||heldKeys.size>0||!!keyPosition||$("quickDialog").open||$("newDialog").open||!!gameFarmContext||!!gameFishContext||!!gameCookContext;
@@ -23,7 +24,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;
+ closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMotion.clear();
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
 }
@@ -53,8 +54,8 @@ async function runAdventureAction(c,op,id){
 }
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- const m=ADVENTURE_MONSTERS[key],z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="plaza"?MAP_CONFIG.places.plaza:null;
- const target=m||z&&Object.values(ADVENTURE_MONSTERS).find(m=>m.zone===z.id);
+ const monsters=adventureView(W).monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="plaza"?MAP_CONFIG.places.plaza:null;
+ const target=m||z&&monsters.find(m=>m.zone===z.id&&m.alive)||z&&monsters.find(m=>m.zone===z.id);
  const path=target?mapLegalRadiusRoute(W.player,target,1):place?mapRoute(W.player,place):null;
  if(!path)return false;
  if(target)adventureSelected=target.id;else adventureSelected=null;
@@ -101,7 +102,7 @@ function updateAdventureHUD(){
  const visible=!adventurePanelOpen&&!gameDrawer&&mapView==="follow"&&!$("quickDialog").open&&!$("newDialog").open&&!gameFarmContext&&!gameFishContext&&!gameCookContext;
  const m=visible?adventureTargetModel(W,v,adventureSelected):null;
  hud.hidden=!m;document.body.classList.toggle("game-combat-active",!!m);if(!m)return;
- $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · 野外 PvE";$("combatDismiss").hidden=!adventureSelected;
+ $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+(m.behavior==="patrolling"?"巡逻中":m.behavior==="engaged"?"交战中":"重生等待");$("combatDismiss").hidden=!adventureSelected;
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
  const primary=!m.alive?"等待重生":v.level<m.level?"等级不足":!m.near?"靠近小怪":"⚔ 攻击 · Space";
  const enable=!locked&&(m.near?m.eligible:m.alive&&v.level>=m.level),body=$("combatBody");
@@ -170,7 +171,7 @@ function drawAdventureMonster(g,m,x,y,now){
 }
 function adventureMonsterAt(px,py){
  if(!W||!gameShellActive()||mapView==="resident")return null;
- return (adventureMapView||adventureView(W))?.monsters.find(m=>Math.abs(px-(m.x*T+16))<=16&&Math.abs(py-(m.y*T+16))<=16)||null;
+ return (adventureMapView||adventureView(W))?.monsters.find(m=>{const pos=adventureRenderPosition(m,performance.now());return Math.abs(px-pos.x)<=16&&Math.abs(py-pos.y)<=16})||null;
 }
 function drawAdventureEquipped(g,x,y,size,pose,now){
  const v=adventureMapWorld===W?adventureMapView:null;if(!v?.zone||!gameShellActive()||pose?.seated)return;
@@ -181,9 +182,23 @@ function drawAdventureEquipped(g,x,y,size,pose,now){
  if(active&&!reducedMotion.matches){g.translate(2,0);g.rotate(.45)}
  rect(g,7,1,3,5,"#71533e");rect(g,7,0,5,2,"#e1b875");rect(g,9,-5,3,6,blade);rect(g,10,-8,3,4,edge);rect(g,11,-9,2,2,edge);g.restore();
 }
+function adventureRenderPosition(m,now){
+ const pos=adventureMotion.get(m.id),x=m.x*T+16,y=m.y*T+16;
+ if(!pos||reducedMotion.matches)return {x,y};
+ const t=Math.max(0,Math.min(1,(now-pos.start)/260));return {x:pos.x+(x-pos.x)*t,y:pos.y+(y-pos.y)*t};
+}
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){clearAdventureMapLabels();return}
- if(adventureMapWorld!==W){adventureMapWorld=W;adventureMapView=adventureView(W)}
+ if(adventureMapWorld!==W){
+  const previous=adventureMapView,next=adventureView(W);
+  for(const m of next.monsters){
+   const old=previous?.monsters.find(p=>p.id===m.id);
+   if(old&&old.alive&&m.alive&&Math.abs(old.x-m.x)+Math.abs(old.y-m.y)===1)
+    adventureMotion.set(m.id,{...adventureRenderPosition(old,now),start:now});
+   else if(!old||old.x!==m.x||old.y!==m.y||old.alive!==m.alive)adventureMotion.delete(m.id);
+  }
+  adventureMapWorld=W;adventureMapView=next;
+ }
  const v=adventureMapView;if(!v)return;
  for(const z of Object.values(ADVENTURE_ZONES)){
   const x=z.minX*T,y=z.minY*T,ww=(z.maxX-z.minX+1)*T,hh=(z.maxY-z.minY+1)*T;
@@ -194,16 +209,16 @@ function drawAdventureMap(now){
   adventureMapPosition(el,x+ww/2,y+7,12);
  }
  for(const m of v.monsters){
-  const x=m.x*T+16,y=m.y*T+16;
+  const {x,y}=adventureRenderPosition(m,now);
   if(m.alive)drawAdventureMonster(ctx,m,x,y,now);else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
-  const name=m.alive?m.name+" · Lv."+m.level:m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp:"查看"+m.name+"重生 "+m.remaining+"分";
+  const name=m.alive?m.name+" · Lv."+m.level+(m.behavior==="engaged"?" ⚔":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp:"查看"+m.name+"重生 "+m.remaining+"分";
   if(el.textContent!==name)el.textContent=name;if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);
   el.classList.toggle("selected",adventureSelected===m.id);el.classList.toggle("resting",!m.alive);adventureMapPosition(el,x,y-20,12);
  }
  const a=adventureEffect;if(!a||!adventureContextCurrent(a)||now-a.start>800)return;
- const m=ADVENTURE_MONSTERS[a.target],progress=Math.min(1,(now-a.start)/800),x=m.x*T+16,y=m.y*T+16,dy=reducedMotion.matches?0:Math.round(progress*14);
+ const m=ADVENTURE_MONSTERS[a.target],progress=Math.min(1,(now-a.start)/800),x=(Number.isInteger(a.x)?a.x:m.x)*T+16,y=(Number.isInteger(a.y)?a.y:m.y)*T+16,dy=reducedMotion.matches?0:Math.round(progress*14);
  if(a.defeat)return;
  ctx.save();ctx.globalAlpha=1-progress*.8;ctx.strokeStyle=a.power?"#ffe18b":"#fff0bd";ctx.lineWidth=a.power?5:3;ctx.beginPath();ctx.arc(x,y,(a.power?22:15)+progress*6,-1.8,1);ctx.stroke();ctx.fillStyle="#ffde9c";ctx.strokeStyle="#352f2a";ctx.lineWidth=3;ctx.font="bold 13px sans-serif";ctx.textAlign="center";const damage="-"+a.damage;ctx.strokeText(damage,x,y-23-dy);ctx.fillText(damage,x,y-23-dy);
  if(a.counter){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.fillStyle="#ffb1a3";ctx.strokeText("-"+a.counter,p.x,p.y-23-dy);ctx.fillText("-"+a.counter,p.x,p.y-23-dy)}ctx.restore();

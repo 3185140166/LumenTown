@@ -6,7 +6,7 @@ import vm from "node:vm";
 import {initialWorld,pathTo,movePlayer,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
-const go=(w,id)=>movePlayer(w,ADVENTURE_MONSTERS[id]);
+const go=(w,id)=>movePlayer(w,find(w,id));
 const strike=(w,id,now)=>adventureAction(w,{operation:"strike",target:id,damage:999,level:99,xp:99999,coins:99999},now);
 const defeat=(w,id,now)=>{go(w,id);let result;for(let i=0;i<30;i++){result=strike(w,id,now+=600);if(result.adventureEffect.victory)return now;if(result.relocated)throw Error("defeated in fixture")}throw Error("combat never finished")};
 
@@ -115,4 +115,32 @@ test("battle shortcuts preserve native focused controls, default-prevented event
  assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(seen,[["strike","moss1"],["powerStrike","moss1"]]);
  assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.equal(seen.length,2);
  c.adventurePanelOpen=true;c.document.activeElement=button;assert.deepEqual(key("escape",button),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["close"]);
+});
+
+
+test("all eight wild monsters patrol actual adjacent, distinct and passable tiles on the world clock",()=>{
+ const w=initialWorld(),origin=structuredClone(w),positions=new Map();
+ for(let step=0;step<=4;step++){
+  w.minute=480+step*30;const view=adventureView(w,100000),next=new Set();
+  for(const m of view.monsters){
+   const prev=positions.get(m.id),z=ADVENTURE_ZONES[m.zone];
+   assert.equal(m.behavior,"patrolling");assert.ok(m.x>=z.minX&&m.x<=z.maxX&&m.y>=z.minY&&m.y<=z.maxY);
+   assert.ok(pathTo(w.player,m)?.length>0);
+   assert.ok(!next.has(m.x+","+m.y));next.add(m.x+","+m.y);
+   if(prev)assert.equal(pathTo(prev,m)?.length,1);
+   if(step===4)assert.deepEqual([m.x,m.y],[ADVENTURE_MONSTERS[m.id].x,ADVENTURE_MONSTERS[m.id].y]);
+   positions.set(m.id,m);
+  }
+ }
+ w.minute=480;assert.deepEqual(w,origin);
+});
+
+test("moving target range is authoritative, injured targets hold position and respawn resumes patrol",()=>{
+ let w=initialWorld();w.minute=540;movePlayer(w,ADVENTURE_MONSTERS.moss1);
+ const moving=find(w,"moss1");assert.deepEqual([moving.x,moving.y],[55,26]);assert.equal(moving.near,false);
+ assert.throws(()=>strike(w,"moss1",100000),/相邻/);assert.equal(adventureState(w).hp,36);
+ go(w,"moss1");strike(w,"moss1",100000);w.minute+=30;
+ w=JSON.parse(JSON.stringify(w));const hurt=find(w,"moss1");assert.deepEqual([hurt.x,hurt.y],[55,26]);assert.equal(hurt.behavior,"engaged");assert.equal(hurt.currentHP,6);
+ const win=strike(w,"moss1",100600);assert.equal(win.adventureEffect.victory,true);assert.deepEqual([win.adventureEffect.x,win.adventureEffect.y],[55,26]);
+ w.minute+=30;const dead=find(w,"moss1");assert.equal(dead.alive,false);assert.deepEqual([dead.x,dead.y],[55,26]);w.minute+=30;assert.equal(find(w,"moss1").behavior,"patrolling");assert.equal(find(w,"moss1").currentHP,12);
 });
