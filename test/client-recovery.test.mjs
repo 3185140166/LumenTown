@@ -640,3 +640,19 @@ test("quest next-step direction follows the legal path, not the direct target ac
  c.updateQuestStep(null);assert.equal(el.hidden,true);assert.equal(el.textContent,"");assert.equal(el.getAttribute("aria-label"),undefined);
  assert.match(readFileSync("src/index.html","utf8"),/id="navStep" hidden/);assert.match(client,/updateQuestStep\(gameShellActive\(\)\?questStepHint\(W\?\.player,nav.path,mapView,walk\|\|busy,visible\):null\)/);
 });
+
+test("district-specific pine, ginkgo and broadleaf tree art keeps the original sprite bounds and seasonal silhouettes",()=>{
+ const c=vm.createContext({T:32});vm.runInContext(piece("const LAND_PALETTES=","// Original low-resolution facade emblems:"),c);
+ assert.equal(c.treeKind(54*32,20*32-7),"pine");assert.equal(c.treeKind(4*32,27*32-9),"ginkgo");assert.equal(c.treeKind(23*32,17*32-9),"broadleaf");
+ const signatures=new Set();
+ for(const kind of ["pine","ginkgo","broadleaf"]){
+  const all={};for(const season of ["spring","summer","autumn","winter"]){const a=c.treeArtRects(kind,season,0);all[season]=a;
+   assert.ok(a.length>=13);for(const r of a){assert.ok([r.x,r.y,r.w,r.h].every(Number.isInteger));assert.ok(r.x>=1&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=37);assert.match(r.color,/^#[a-f0-9]{6}$/);}
+  }
+  signatures.add(JSON.stringify(all.spring.filter(r=>r.part!=="trunk"&&r.part!=="highlight").map(r=>[r.x,r.y,r.w,r.h])));
+  assert.notDeepEqual(all.spring.map(r=>r.color),all.autumn.map(r=>r.color));assert.notDeepEqual(all.autumn.map(r=>r.color),all.winter.map(r=>r.color));
+  assert.ok(all.winter.some(r=>r.color==="#e1eef1"));
+ }
+ assert.equal(signatures.size,3);assert.notDeepEqual(c.treeArtRects("broadleaf","spring",0),c.treeArtRects("broadleaf","spring",2));
+ assert.match(client,/for\(const r of treeArtRects\(kind,mapArtSeason,variant\)\)rect\(ctx,x\+r.x,y\+r.y/);
+});

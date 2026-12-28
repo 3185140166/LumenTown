@@ -2950,7 +2950,43 @@ const LAND_PALETTES={
  winter:{grass:["#c4d8d8","#d4e3e4","#bdd2d8","#e0e8e4"],leaf:["#43676b","#557781","#7896a0","#a5c1c6","#e1eef1","#657e87"],tuft:"#9ebdc2",petal:"#effafa"}
 };
 let mapArtSeason="spring";
-function tree(x,y){const colors=LAND_PALETTES[mapArtSeason].leaf;rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,colors[0]);rect(ctx,x+1,y+10,30,11,colors[1]);rect(ctx,x+8,y,18,22,colors[2]);rect(ctx,x+4,y+7,25,10,colors[3]);rect(ctx,x+10,y+3,10,4,colors[4]);rect(ctx,x+2,y+15,7,5,colors[5])}
+// Three recognizable original tree silhouettes in the existing 32 x 37
+// paint footprint. Species follows its map district, not player state.
+function treeKind(x,y){
+ const tx=Math.round(x/T),ty=Math.round(y/T);
+ if(tx>=49&&tx<=59&&ty>=1&&ty<=34)return "pine";
+ if(tx>=2&&tx<=11&&ty>=23&&ty<=31)return "ginkgo";
+ return "broadleaf";
+}
+const TREE_DISTRICT_INKS={
+ pine:{spring:["#234c42","#2c6550","#387959","#508a64","#79aa78"],summer:["#204d38","#2b6741","#3a7d4c","#4a9255","#6ca56a"],autumn:["#345345","#43694c","#577b52","#718c60","#97a873"],winter:["#395d61","#4b7277","#6b9295","#94b4b4","#e1eef1"]},
+ ginkgo:{spring:["#455f3e","#5e8244","#7b9b4c","#a2b962","#c6d47a"],summer:["#3e603a","#518040","#739c4d","#92b35a","#b8d16e"],autumn:["#866236","#ac8138","#d1a747","#e6bb55","#f4d888"],winter:["#567072","#6d8888","#95abab","#b3c9c8","#e5eeea"]}
+};
+function treeArtRects(kind,season,variant=0){
+ const land=LAND_PALETTES[season]||LAND_PALETTES.spring,ink=TREE_DISTRICT_INKS[kind]?.[season]||land.leaf,out=[],add=(part,x,y,w,h,color)=>out.push({part,x,y,w,h,color});
+ add("trunk",11,22,10,15,"#5b4936");add("trunk",14,25,4,10,"#9a7853");add("trunk",11,34,10,2,"#745a3f");
+ if(kind==="pine"){
+  // Tiered needles run down to the trunk; each step remains pixel aligned.
+  for(const [x,y,w,h] of [[13,0,6,5],[10,5,12,5],[7,10,18,5],[4,15,24,5],[2,20,28,7]])add("pine",x,y,w,h,ink[0]);
+  for(const [x,y,w,h] of [[14,2,4,5],[11,7,10,4],[8,12,16,5],[5,17,22,4],[7,22,19,3]])add("needles",x,y,w,h,ink[2]);
+  for(const [x,y,w] of [[14,2,4],[11,7,7],[8,12,12],[5,17,15],[7,22,13]])add("highlight",x,y,w,2,ink[season==="winter"?4:3]);
+  add("needles",17,11,5,4,ink[1]);add("needles",20,20,8,5,ink[1]);
+ }else if(kind==="ginkgo"){
+  add("fan",4,8,24,14,ink[0]);add("fan",1,10,30,8,ink[1]);add("fan",7,3,18,20,ink[1]);add("fan",10,0,12,21,ink[2]);add("fan",3,5,10,10,ink[2]);add("fan",20,5,9,10,ink[2]);
+  add("highlight",9,2,7,5,ink[3]);add("highlight",4,6,8,3,ink[3]);add("highlight",18,6,9,5,ink[3]);add("highlight",11,10,10,4,ink[4]);
+  add("fan",7,18,18,4,ink[1]);add("highlight",15,18,2,3,ink[3]);
+ }else{
+  add("crown",5,5,25,19,ink[0]);add("crown",1,10,30,11,ink[1]);add("crown",8,0,18,22,ink[2]);add("crown",4,7,25,10,ink[3]);add("highlight",10,3,10,4,ink[4]);add("crown",2,15,7,5,ink[5]);
+  add("crown",5,20,23,6,ink[0]);add("crown",8,19,18,3,ink[2]);add("highlight",6+variant%3*4,8,6,3,ink[4]);add("highlight",21,12,5,3,ink[2]);
+ }
+ if(season==="winter"&&kind!=="pine"){
+  add("snow",10,1,12,3,"#e1eef1");add("snow",5,7,10,3,"#d2e4e4");add("snow",20,8,7,3,"#e1eef1");
+ }else if(season==="spring"&&kind==="broadleaf"&&variant%3===0){
+  add("bloom",8,8,3,2,"#e8bfc0");add("bloom",23,12,3,2,"#f0d3c6");
+ }
+ return out;
+}
+function tree(x,y){const kind=treeKind(x,y),variant=Math.abs(Math.round(x/T)*19+Math.round(y/T)*31)%7;for(const r of treeArtRects(kind,mapArtSeason,variant))rect(ctx,x+r.x,y+r.y,r.w,r.h,r.color)}
 
 // Original low-resolution facade emblems: a book, mug, flower, basket,
 // cog, loaf, star, palette, envelope and teapot. No text baked into tiles.

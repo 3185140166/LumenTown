@@ -732,3 +732,5 @@
 - **v1.1.5**：参考 [Phaser Camera](https://docs.phaser.io/api-documentation/class/cameras-scene2d-camera) 和 [Godot Camera2D](https://docs.godotengine.org/en/4.0/classes/class_camera2d.html) 镜头缩放，游戏主地图三档跟随视距、Z键、手机独立按钮；真实桌面三档、持续走路、刷新与手机画布390×739布局验证。
 
 - **v1.1.6**：参考 [Godot 视口与画布坐标转换](https://docs.godotengine.org/en/stable/tutorials/2d/2d_transforms.html)，任务方向与目标是否在视野内分离，直接从原合法导航第一格取方向与剩余步数，保留地图金色路径；手机与桌面真实绕池、视野外、到达清除验证。
+
+- **v1.1.7**：参考 [Luanti 开源树种与自然材质](https://github.com/luanti-org/minetest_game/blob/master/mods/default/nodes.lua) 的地区辨识思路，原创东境松树、银杏公园和阔叶树季节像素轮廓；共享春日森林实际到达盖章、个人秋季样本银杏近景、独立存档切换验证，未复制素材。
