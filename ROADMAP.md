@@ -30,6 +30,8 @@
 
 **v1.4.1**：参考 [FLARE 小地图发布记录](https://github.com/flareteam/flare-game/releases) 的敌人与居民分层标记、[RPG-JS 实时地图实体状态](https://github.com/RSamaium/RPG-JS/blob/v5/docs/gui/engine-injection.md)，在已有小地图增加实际个人怪物位置和战斗状态，保持按需开启且不改变控制方式。
 
+**v1.4.2**：参考 [FLARE 交易与出售价格设定](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [RPG-JS 地图商店事件](https://github.com/RSamaium/RPG-JS) 的本地交易机制，真正接通掉落→集市星币→工坊装备的循环。原创固定低价、一份明确交易、当前锻造需求提示与个人存档隔离。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

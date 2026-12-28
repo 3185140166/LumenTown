@@ -1,7 +1,7 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
-const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢"},wing:{name:"夜林薄翼",icon:"🪽"},shard:{name:"潮晶碎片",icon:"💎"}});
+const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4}});
 const ADVENTURE_ZONES=Object.freeze({
  grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
  dusk:Object.freeze({id:"dusk",name:"暮影林地",x:56,y:33,minX:53,maxX:58,minY:32,maxY:35,level:2,color:"#c9b9df"}),
@@ -153,7 +153,7 @@ function adventureZoneAt(p){
 }
 function adventureView(w,now=Date.now()){
  const s=adventureState(w);if(!s)return null;
- const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
+ const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearMarket=adventureNear(w.player,MAP_CONFIG.places.market,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
  const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
@@ -161,7 +161,12 @@ function adventureView(w,now=Date.now()){
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
- return {...s,...stats,zone,nearWorkshop,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear};
+ // Items remain the original personal adventure loot, not general inventory.
+ const sellChoices=Object.entries(ADVENTURE_LOOT).map(([id,spec])=>{
+  const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
+  return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
+ });
+ return {...s,...stats,zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
@@ -200,6 +205,13 @@ function adventureAction(w,data,now=Date.now()){
    return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,defeat:true,power},relocated:true});
   }
   s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false};return commit((power?"蓄力斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP",{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power}});
+ }
+ if(op==="sellLoot"){
+  const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item);
+  if(!item?.canSell)throw Error("请实际到晨曦集市3个合法格内，并持有可出售的战利品。");
+  s.loot[item.id]--;p.coins+=item.salePrice;
+  const receipt="出售"+item.name+" ×1，获得 "+item.salePrice+" 星币。";
+  const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureLootSale",itemId:item.id,quantity:1,coins:item.salePrice});return commit(receipt);
  }
  if(op==="buy"||op==="forge"){
   const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);

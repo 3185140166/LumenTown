@@ -234,3 +234,38 @@ test("adventure minimap draws scaled zone boxes and state-specific diamonds at a
  ctx.drawAdventureMiniMap(g,{zones:[ADVENTURE_ZONES.grove],markers:[{x:53,y:25,state:"active"},{x:54,y:26,state:"returning"},{x:58,y:24,state:"idle"}]},272,168,68*32,42*32,32);
  assert.deepEqual(calls[0],["box",208,96,28,20]);assert.deepEqual(calls[1],["top",214,98.9]);assert.ok(calls.some(c=>c[0]==="fill"&&c[1]==="#ff765e"));assert.ok(calls.some(c=>c[0]==="stroke"&&c[1]==="#b8ebba"));assert.ok(calls.some(c=>c[0]==="fill"&&c[1]==="#f5b658"));assert.equal(calls.filter(c=>c[0]==="fill").length,2);
 });
+
+test("market loot trade requires actual legal arrival, consumes exactly one authentic material, and reports future forging needs",()=>{
+ const w=initialWorld();assert.equal(adventureView(w).sellChoices.find(g=>g.id==="mossGel").craftNeed,3);
+ go(w,"moss1");strike(w,"moss1",100000);strike(w,"moss1",100600);assert.equal(adventureState(w).loot.mossGel,1);
+ const prior=structuredClone(w);assert.throws(()=>adventureAction(w,{operation:"sellLoot",item:"mossGel",quantity:99,price:999},100600),/集市/);assert.deepEqual(w,prior);
+ movePlayer(w,{x:29,y:8});const view=adventureView(w);assert.equal(view.nearMarket,true);assert.equal(view.sellChoices.find(g=>g.id==="mossGel").canSell,true);assert.equal(view.sellChoices.find(g=>g.id==="wing").craftNeed,2);
+ const before={kills:view.kills,xp:view.xp,hp:view.hp,coins:w.player.coins,inventory:structuredClone(w.player.inventory)};
+ const result=adventureAction(w,{operation:"sellLoot",item:"mossGel",quantity:99,price:999},101200);assert.match(result.receipt,/星莓|星苔/);assert.match(result.receipt,/2 星币/);
+ assert.equal(w.player.coins,before.coins+2);assert.equal(adventureState(w).loot.mossGel,0);assert.equal(adventureState(w).kills,before.kills);assert.equal(adventureState(w).xp,before.xp);assert.equal(adventureState(w).hp,before.hp);assert.deepEqual(w.player.inventory,before.inventory);
+ assert.throws(()=>adventureAction(w,{operation:"sellLoot",item:"mossGel"},101800),/持有/);assert.throws(()=>adventureAction(w,{operation:"sellLoot",item:"__proto__"},101800),/持有/);
+ const events=w.events.filter(e=>e.eventType==="adventureLootSale");assert.equal(events.length,1);assert.deepEqual([events[0].itemId,events[0].quantity,events[0].coins],["mossGel",1,2]);assert.equal(adventureState(JSON.parse(JSON.stringify(w))).loot.mossGel,0);
+});
+
+test("local market shortcut preserves produce sale priority and never appears without actual loot or legal range",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),rows=[{id:"market-shop",entry:"sell:starberry"},{id:"market",kind:"landmark"}],ctx=vm.createContext({MAP_CONFIG:{places:{market:{x:29,y:8}}},adventureNear,adventureView,mapRoute:pathTo});
+ vm.runInContext(source.slice(source.indexOf("function adventureMarketRows("),source.indexOf("function openAdventurePanel(")),ctx);
+ assert.equal(ctx.adventureMarketRows(w,rows),rows);go(w,"moss1");strike(w,"moss1",100000);strike(w,"moss1",100600);assert.equal(ctx.adventureMarketRows(w,rows),rows);
+ movePlayer(w,{x:29,y:8});let list=ctx.adventureMarketRows(w,rows);assert.equal(list[0],rows[0]);assert.equal(list[1].entry,"adventure:market");assert.equal(list[2],rows[1]);assert.equal(list[1].status,"持有 1 份");
+ const order=[{id:"market-shop",entry:"order"},rows[1]];assert.equal(ctx.adventureMarketRows(w,order)[0].entry,"adventure:market");
+ adventureAction(w,{operation:"sellLoot",item:"mossGel"},101200);assert.equal(ctx.adventureMarketRows(w,rows),rows);
+});
+
+test("public D1 loot selling is atomic for one real earned material and private to the individual save",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,state,world,type,data)=>call(uid,world,{revision:state.revision,playerRevision:state.playerRevision,type,...data});
+ try{
+  let a=(await call("seller")).j,b=(await call("other")).j;
+  a=(await act("seller",a,"public","move",{x:53,y:26})).j;a=(await act("seller",a,"public","adventure",{operation:"strike",target:"moss1"})).j;now+=600;a=(await act("seller",a,"public","adventure",{operation:"strike",target:"moss1"})).j;
+  assert.equal(a.world.player.coins,33);assert.equal(adventureState(a.world).loot.mossGel,1);a=(await act("seller",a,"public","move",{x:29,y:8})).j;b=(await act("other",b,"public","move",{x:29,y:8})).j;
+  const input={operation:"sellLoot",item:"mossGel",quantity:999,salePrice:999},attempts=await Promise.all([act("seller",a,"public","adventure",input),act("seller",a,"public","adventure",input)]);
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);a=attempts.find(r=>r.status===200).j;assert.equal(a.world.player.coins,35);assert.equal(adventureState(a.world).loot.mossGel,0);assert.equal(a.model.used,0);
+  const rejected=await act("other",b,"public","adventure",input);assert.notEqual(rejected.status,200);assert.equal((await call("other")).j.world.player.coins,30);assert.equal((await call("seller","private")).j.world.player.coins,30);
+ }finally{Date.now=origNow}
+});
