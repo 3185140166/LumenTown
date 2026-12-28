@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -154,4 +154,65 @@ test("local adventure workshop entry uses legal range and real purchasable or cr
  adventureAction(w,{operation:"buy",item:"ironSword"},100000);assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可购买 1 件");
  w.player.adventure={...adventureState(w),xp:24,loot:{mossGel:3,wing:1,shard:0}};assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可打造 1 件");
  movePlayer(w,{x:40,y:8});assert.equal(ctx.adventureWorkshopRows(w,rows),rows);
+});
+
+
+test("wild chase is triggered only by a real attack and follows legal accepted steps; safe retreat returns without reward",()=>{
+ let w=initialWorld();movePlayer(w,{x:53,y:25});
+ assert.equal(find(w,"moss1").behavior,"patrolling");const passive=movePlayerPath(w,{steps:[{x:53,y:24}]});assert.equal(passive.adventureMovement,undefined);assert.equal(adventureState(w).hp,36);
+ movePlayer(w,{x:53,y:25});strike(w,"moss1",100000);
+ const prior=structuredClone(w);assert.throws(()=>movePlayerPath(w,{steps:[{x:53,y:24},{x:50,y:24}]}),/不可通行/);assert.deepEqual(w,prior);
+ const chase=movePlayerPath(w,{steps:[{x:53,y:24},{x:52,y:24}]});
+ assert.deepEqual(chase.adventureMovement.routes.moss1,[{x:53,y:25},{x:53,y:24}]);assert.deepEqual(chase.adventureMovement.disengaged,[]);
+ const hunted=find(w,"moss1");assert.equal(hunted.behavior,"pursuing");assert.equal(hunted.currentHP,6);assert.deepEqual([hunted.x,hunted.y],[53,24]);assert.ok(hunted.near);assert.equal(adventureState(w).hp,33);
+ const route=adventureView(w).retreatPath;assert.ok(route?.length);assert.equal(route.length,1);assert.equal(route[0].y,23);
+ const escaped=movePlayer(w,route.at(-1));assert.deepEqual(escaped.adventureMovement.disengaged,["moss1"]);assert.equal(adventureView(w).zone,null);assert.equal(adventureView(w).retreatPath,null);assert.equal(adventureState(w).hp,33);assert.equal(w.player.coins,30);assert.equal(adventureState(w).xp,0);assert.equal(adventureState(w).kills,0);
+ let m=find(w,"moss1");assert.equal(m.behavior,"returning");assert.equal(m.currentHP,12);assert.equal(m.available,false);const returnStart={x:m.x,y:m.y};
+ w=JSON.parse(JSON.stringify(w));movePlayer(w,returnStart);assert.throws(()=>strike(w,"moss1",101000),/归位/);
+ let count=0;
+ while(m.behavior==="returning"&&count++<20){w.minute+=30;let next=find(w,"moss1");assert.ok(adventureDistance(m,next)<=1);assert.ok(adventureTerritory(ADVENTURE_MONSTERS.moss1,next));m=next}
+ assert.equal(m.behavior,"patrolling");assert.equal(m.currentHP,12);assert.deepEqual([m.x,m.y],[adventurePatrol(ADVENTURE_MONSTERS.moss1,w.minute).x,adventurePatrol(ADVENTURE_MONSTERS.moss1,w.minute).y]);
+ assert.equal(adventureState(w).hp,33);assert.equal(w.events.filter(e=>e.eventType==="adventureVictory").length,0);
+});
+
+test("all territories are disjoint and connected; return plans use actual adjacent paths to scheduled patrol points",()=>{
+ const count={};for(const zone of Object.values(ADVENTURE_ZONES)){
+  for(let y=zone.minY;y<=zone.maxY;y++)for(let x=zone.minX;x<=zone.maxX;x++){
+   const p={x,y},id=adventureTerritoryOwner(zone.id,p);if(!id)continue;
+   const m=ADVENTURE_MONSTERS[id];if(!adventureTerritory(m,p))continue;
+   count[id]=(count[id]||0)+1;assert.ok(adventureTerritoryRoute(m,m,p));
+   assert.equal(Object.values(ADVENTURE_MONSTERS).filter(q=>adventureTerritory(q,p)).length,1);
+   for(let phase=0;phase<4;phase++){
+    const minute=480+phase*30,plan=adventureReturnPlan(m,p,minute);assert.ok(plan);assert.ok(plan.path.length<=(plan.end-minute)/30);
+    let prior=p;for(const q of plan.path){assert.equal(adventureDistance(prior,q),1);assert.ok(adventureTerritory(m,q));prior=q}
+    assert.deepEqual(prior,adventurePatrol(m,plan.end));const record={hp:m.hp,x,y,returnMinute:minute};
+    assert.deepEqual(adventureReturning(m,record,minute)?.position,p);assert.equal(adventureReturning(m,record,plan.end),null);
+   }
+  }
+ }assert.equal(Object.keys(count).length,8);assert.ok(Object.values(count).every(n=>n>=4));
+ const w=initialWorld();assert.equal(adventureRetreatPath(w.player),null);
+});
+
+test("public API returns personal chase path and retreat receipt without leaking to another account or private save",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,state,world,type,data)=>call(uid,world,{revision:state.revision,playerRevision:state.playerRevision,type,...data});
+ try{
+  let a=(await call("chaser")).j,b=(await call("other")).j;
+  const to={x:53,y:25};a=(await act("chaser",a,"public","move",to)).j;b=(await act("other",b,"public","move",to)).j;
+  const hit=await act("chaser",a,"public","adventure",{operation:"strike",target:"moss1"});assert.equal(hit.status,200);a=hit.j;
+  const steps=[{x:53,y:24},{x:52,y:24}],moved=await act("chaser",a,"public","movePath",{steps,adventureMovement:{disengaged:["moss2"]}});assert.equal(moved.status,200);a=moved.j;
+  assert.deepEqual(a.adventureMovement.routes.moss1,[{x:53,y:25},{x:53,y:24}]);assert.deepEqual(a.adventureMovement.disengaged,[]);assert.deepEqual(a.path,steps);
+  const neutral=await act("other",b,"public","movePath",{steps});assert.equal(neutral.status,200);assert.equal(neutral.j.adventureMovement,undefined);assert.equal(find(neutral.j.world,"moss1").behavior,"patrolling");assert.equal(find(neutral.j.world,"moss1").currentHP,12);assert.equal(adventureState(neutral.j.world).hp,36);assert.ok(neutral.j.world.visitors.every(p=>!("adventure" in p)));
+  const exit=await act("chaser",a,"public","move",{x:52,y:23});assert.equal(exit.status,200);assert.deepEqual(exit.j.adventureMovement.disengaged,["moss1"]);assert.equal(find(exit.j.world,"moss1").behavior,"returning");assert.equal(adventureState(exit.j.world).hp,33);assert.equal(exit.j.world.player.coins,30);
+  const personal=(await call("chaser","private")).j;assert.equal(find(personal.world,"moss1").behavior,"patrolling");assert.equal(adventureState(personal.world).hp,36);assert.equal(exit.j.model.used,0);
+ }finally{Date.now=origNow}
+});
+
+test("client animation consumes only actual contiguous chase receipt ending at authoritative position",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),context=vm.createContext({T:32,adventureTerritory,adventureDistance,ADVENTURE_MONSTERS});
+ vm.runInContext(source.slice(source.indexOf("function adventureVisualRoute("),source.indexOf("function drawAdventureMap(")),context);
+ const old={...ADVENTURE_MONSTERS.moss1,alive:true},m={...old,x:53,y:24},step=[{x:53,y:25},{x:53,y:24}];
+ assert.deepEqual(JSON.parse(JSON.stringify(context.adventureVisualRoute(old,m,step))),[{x:1712,y:848},{x:1712,y:816},{x:1712,y:784}]);
+ assert.equal(context.adventureVisualRoute(old,m,[{x:52,y:25}]),null);assert.equal(context.adventureVisualRoute(old,m,[{x:53,y:25}]),null);assert.equal(context.adventureVisualRoute(old,m,[{x:54,y:26},{x:55,y:26},{x:55,y:27}]),null);
 });
