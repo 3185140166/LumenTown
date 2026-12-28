@@ -529,7 +529,7 @@ test("immersive shell moves original controls once, restores their anchors for p
  const near=add("nearbyBar","",pane);for(const id of ["nearbyLandmarkBar","nearbyTravelerBar","visitorMeetup","eventMapFocus","notice"])add(id,"",pane);
  const save=add("save","tag",header),model=add("modelTag","tag",header),foot=add("foot","foot",body);
  const settings=add("gameSettingsDrawer","",body);for(const id of ["gameSettingWorld","gameSettingCamera","gameSettingTravel","gameSettingSocial","gameSettingAdvanced"]){const group=add(id,"",settings);add(id+"Rows","game-setting-content",group)}
- for(const id of ["gameQuestHUD","gameInteraction","gameFollow","gameOverview","gameMini","miniPanel","gameReturn","gameWorldLabel","gameNews","gameSettingsOpen"])add(id);
+ for(const id of ["gameQuestHUD","gameInteraction","gameFollow","gameOverview","gameMini","gameZoom","miniPanel","gameReturn","gameWorldLabel","gameNews","gameSettingsOpen"])add(id);
  const tabs=["people","bag","quests","explore","players"].map(id=>{const n=add("dock-"+id);n.dataset.gameTab=id;return n});
  const sub=add("tab-place");sub.dataset={tab:"place",group:"discover"};
  const original=[...pane.children],originalHeader=[...header.children];
@@ -608,4 +608,22 @@ test("pond bank is one continuous water body, with dry legal bank centers and se
   assert.equal(a.some(r=>r.kind==="lily"),season!=="winter");assert.equal(a.some(r=>r.color==="#f6bac2"),season==="summer");assert.equal(a.some(r=>r.color==="#dce6e0"),season==="winter");
  }
  assert.match(client,/for\(const a of pondArtRects\(mapArtSeason\)\)rect\(ctx,10\*T\+a.x,14\*T\+a.y/);
+});
+
+test("game view distance cycles locally without disturbing follow, resident observation, other modes or drawer",()=>{
+ const nodes=new Map(),writes=[],attrs=[],c=vm.createContext({gameMounted:true,W:{},gameDrawer:null,mapView:"follow",sessionStorage:{getItem:()=>"invalid",setItem:(k,v)=>writes.push([k,v])},$:(id)=>{if(!nodes.has(id))nodes.set(id,{hidden:true,setAttribute:(k,v)=>attrs.push([id,k,v])});return nodes.get(id)},updateCamera:()=>writes.push("camera")});
+ vm.runInContext(piece("function gameShellActive()","function relocateGameNode(")+piece("function updateGameCameraButtons()","function updateGameDrawer()"),c);
+ const run=x=>vm.runInContext(x,c),btn=()=>nodes.get("gameZoom");
+ run("updateGameCameraButtons()");assert.equal(btn().textContent,"视距 · 标准");assert.equal(btn().disabled,false);
+ assert.equal(run("cycleGameZoom()"),true);assert.equal(btn().textContent,"视距 · 近");assert.equal(c.mapView,"follow");
+ assert.equal(run("cycleGameZoom()"),true);assert.equal(btn().textContent,"视距 · 远");assert.equal(run("cycleGameZoom()"),true);assert.equal(btn().textContent,"视距 · 标准");
+ for(const width of [390,1363,5120]){const values=[0,1,2].map(i=>c.gameZoomScale(width,i));assert.ok(values[0]<values[1]&&values[1]<values[2]);for(const zoom of values){const cam=c.gameFollowCamera({x:1216,y:700},width,739,2176,1344,zoom);assert.ok(cam.x>=0&&cam.x+width/cam.scale<=2176+1e-8&&cam.y+739/cam.scale<=1344+1e-8);}}
+ c.mapView="resident";assert.equal(run("cycleGameZoom()"),true);assert.equal(c.mapView,"resident");
+ c.gameDrawer="settings";assert.equal(run("cycleGameZoom()"),false);c.gameDrawer=null;
+ for(const view of ["overview","survey","forest"]){c.mapView=view;run("updateGameCameraButtons()");assert.equal(btn().disabled,true);assert.equal(run("cycleGameZoom()"),false);assert.equal(c.mapView,view);}
+ c.mapView="follow";c.W=null;assert.equal(run("cycleGameZoom()"),false);
+ assert.deepEqual(writes.filter(x=>Array.isArray(x)).map(x=>x[1]),["2","0","1","2"]);assert.ok(writes.filter(x=>x==="camera").length===4);
+ const html=readFileSync("src/index.html","utf8");assert.equal((html.match(/id="gameZoom"/g)||[]).length,1);assert.match(html,/body\.game-shell #gameZoom\{position:absolute;top:35px;right:0/);
+ assert.match(client,/gameFollowCamera\(p,canvas.width,canvas.height,ground.width,ground.height,gameZoomScale\(canvas.width,gameZoomIndex\)\)/);
+ assert.match(client,/key==="z"\).*?cycleGameZoom/);
 });

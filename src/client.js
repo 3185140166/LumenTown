@@ -3676,7 +3676,7 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
   const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?63:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
   if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera({x,y},canvas.width,canvas.height,ground.width,ground.height,Math.max(scale,Math.min(1.35,canvas.width/(32*T))));
   else camera={x:clamp(x-canvas.width/scale/2,0,(forest||far?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
- }else if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera(p,canvas.width,canvas.height,ground.width,ground.height);
+ }else if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera(p,canvas.width,canvas.height,ground.width,ground.height,gameZoomScale(canvas.width,gameZoomIndex));
  else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
@@ -4278,6 +4278,7 @@ document.addEventListener("keydown",e=>{
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();
  if(gameShellActive()&&key==="escape"){e.preventDefault();openGameDrawer("settings");$("gameSettingsClose").focus({preventScroll:true});return;}
+ if(gameShellActive()&&key==="z"){if(gameZoomAvailable()){e.preventDefault();if(!e.repeat)cycleGameZoom()}return;}
  if(gameShellActive()&&key==="i"){e.preventDefault();if(!e.repeat){setTab("bag");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(gameShellActive()&&key==="j"){e.preventDefault();if(!e.repeat){setTab("quests");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(key==="e"){if(!nearbyLocked()){const first=nearbyResidentView(W)[0];if(first){e.preventDefault();if(!e.repeat)openQuickResident(first.id)}}return;}
@@ -4293,6 +4294,15 @@ setInterval(keyboardTick,105);
 // guarantee that a pending save/legacy workbench restores the original DOM.
 
 function gameShellActive(){return gameMounted&&!!W}
+const GAME_ZOOM_STEPS=Object.freeze([{name:"远",factor:.8},{name:"标准",factor:1},{name:"近",factor:1.4}]);
+let gameZoomIndex=1;
+try{const pref=sessionStorage.getItem("lumen-game-zoom");if(["0","1","2"].includes(pref))gameZoomIndex=Number(pref)}catch{}
+function gameZoomScale(width,index){
+ const step=GAME_ZOOM_STEPS[index]||GAME_ZOOM_STEPS[1];
+ return (width<600?1.35:1.5)*step.factor;
+}
+function gameZoomAvailable(){return gameShellActive()&&["follow","resident"].includes(mapView)}
+
 function gameFollowCamera(p,width,height,worldWidth,worldHeight,zoom=width<600?1.35:1.5){
  const scale=Math.max(zoom,width/worldWidth,height/worldHeight);
  return {x:Math.max(0,Math.min(worldWidth-width/scale,p.x-width/scale/2)),
@@ -4314,6 +4324,16 @@ function updateGameCameraButtons(){
  $("gameFollow").setAttribute("aria-pressed",String(mapView==="follow"));
  $("gameOverview").setAttribute("aria-pressed",String(mapView==="overview"));
  $("gameMini").setAttribute("aria-expanded",String(!$("miniPanel").hidden));
+ const z=$("gameZoom"),step=GAME_ZOOM_STEPS[gameZoomIndex],next=GAME_ZOOM_STEPS[(gameZoomIndex+1)%GAME_ZOOM_STEPS.length];
+ z.disabled=!gameZoomAvailable();z.textContent="视距 · "+step.name;
+ z.setAttribute("aria-label",z.disabled?"跟随或观察时可调整视距":"当前视距："+step.name+"；切换至"+next.name+"（Z）");
+ z.title=z.disabled?"跟随旅行者或观察居民时可调节":"点击或按 Z 切换远景、标准、近景";
+}
+function cycleGameZoom(){
+ if(!gameZoomAvailable()||gameDrawer)return false;
+ gameZoomIndex=(gameZoomIndex+1)%GAME_ZOOM_STEPS.length;
+ try{sessionStorage.setItem("lumen-game-zoom",String(gameZoomIndex))}catch{}
+ updateGameCameraButtons();updateCamera();return true;
 }
 function updateGameDrawer(){
  const body=document.body,open=gameDrawer==="menu"||gameDrawer==="news";
@@ -4376,6 +4396,7 @@ function wireGameShell(){
  $("gameFollow").onclick=()=>{closeGameDrawer();setView("follow");canvas.focus({preventScroll:true})};
  $("gameOverview").onclick=()=>{closeGameDrawer();setView("overview");canvas.focus({preventScroll:true})};
  $("gameMini").onclick=()=>{setMiniVisible($("miniPanel").hidden);updateGameCameraButtons()};
+ $("gameZoom").onclick=()=>{if(cycleGameZoom())canvas.focus({preventScroll:true})};
  for(const b of document.querySelectorAll("[data-game-tab]"))b.onclick=()=>{const name=b.dataset.gameTab;if(gameDrawer==="menu"&&gameDrawerTab===name){closeGameDrawer({focus:true});return}setTab(name);$("gameMenuClose").focus({preventScroll:true})};
  $("gameNews").onclick=()=>{if(gameDrawer==="news"){closeGameDrawer({focus:true});return}openGameDrawer("news");$("gameMenuClose").focus({preventScroll:true})};
  $("gameSettingsOpen").onclick=()=>{if(gameDrawer==="settings"){closeGameDrawer({focus:true});return}openGameDrawer("settings");$("gameSettingsClose").focus({preventScroll:true})};
