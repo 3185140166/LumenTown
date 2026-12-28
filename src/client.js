@@ -963,9 +963,12 @@ function gameCookModel(w,place="cafe"){
   return {recipe:r.output,text:item.icon+" 熬制 "+item.name+" ×"+r.quantity,ingredients,held:bag[r.output]||0,gain:TRAVELER_MEALS[r.output],enabled,detail:state.full?"成品背包已满":state.missing.length?"缺少原料":"原料齐全 · 免费"};
  });
  choices.sort((a,b)=>Number(b.enabled)-Number(a.enabled));
- return {title:MAP_CONFIG.places.cafe.name,ready:choices.filter(a=>a.enabled).length,choices};
+ const pantry=cafePantryView(w),r=pantry.record,recipient=r?.npcId&&w.npcs?.find(n=>n.id===r.npcId);
+ const pantryChoices=pantry.entries.filter(e=>e.held>0).map(e=>({id:e.id,name:ITEMS[e.id].name,icon:ITEMS[e.id].icon,held:e.held,gain:e.gain,eligible:e.eligible}));
+ return {title:MAP_CONFIG.places.cafe.name,ready:choices.filter(a=>a.enabled).length,choices,pantry:{day:pantry.day,choices:pantryChoices,reason:pantry.reason,status:r?.mealEventId&&recipient?recipient.name+" 已实际取用 "+ITEMS[r.itemId].name:pantry.stock?"等待居民取用 "+ITEMS[r.itemId].name:pantry.reason||"餐架空置"}};
 }
 function gameCookAllowed(v,id){return !!v?.choices.some(a=>a.recipe===id&&a.enabled)}
+function gamePantryAllowed(v,id,day){return !!v?.pantry&&v.pantry.day===day&&v.pantry.choices.some(a=>a.id===id&&a.eligible)}
 function closeGameCook({focus=false}={}){
  const host=$("gameCookPanel"),had=!!gameCookContext;gameCookContext=null;
  if(host){host.hidden=true;host.renderedHTML=null;host.querySelector(".game-cook-body").replaceChildren()}
@@ -982,14 +985,20 @@ async function runGameCook(c,id){
  gameCookPending=c;updateGameCookHUD();
  try{return await act("economy",{operation:"craft",recipe:id})}finally{if(gameCookPending===c)gameCookPending=null;updateGameCookHUD()}
 }
+async function runGamePantry(c,id,day){
+ if(c!==gameCookContext||!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()||busy||gameCookPending||!gamePantryAllowed(gameCookModel(W,c.place),id,day))return false;
+ gameCookPending=c;updateGameCookHUD();
+ try{return await act("cafePantryDonate",{day,quantity:1,item:id})}finally{if(gameCookPending===c)gameCookPending=null;updateGameCookHUD()}
+}
 function updateGameCookHUD(){
  const host=$("gameCookPanel"),c=gameCookContext;if(!host||!c)return;
  if(!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()){closeGameCook();return}
  const v=gameCookModel(W,c.place);if(!v){closeGameCook();return}
  const locked=busy||!!gameCookPending,body=host.querySelector(".game-cook-body");host.hidden=false;document.body.classList.add("game-cook-open");
  $("gameCookTitle").textContent=v.title;$("gameCookStatus").textContent="可制作 "+v.ready+" 道 · 仅消耗原料，不另收星币";
- const markup='<div class="game-farm-actions seed-choices">'+v.choices.map(a=>'<button type="button" data-cook-recipe="'+esc(a.recipe)+'" '+(!a.enabled||locked?"disabled":"")+'><b>'+esc(a.text)+'</b><small>'+a.ingredients.map(i=>esc(i.name)+" "+i.have+"/"+i.needed).join(" · ")+'</small><small>'+esc(a.detail)+" · 成品 "+a.held+(a.gain?" · 饱腹+"+a.gain:"")+'</small></button>').join("")+'</div>';
- if(host.renderedHTML!==markup){const prior=document.activeElement,focusRecipe=body.contains(prior)?prior.dataset.cookRecipe:null;host.renderedHTML=markup;body.innerHTML=markup;body.querySelectorAll("[data-cook-recipe]").forEach(b=>b.onclick=()=>runGameCook(c,b.dataset.cookRecipe));if(focusRecipe){const next=[...body.querySelectorAll("button")].find(b=>b.dataset.cookRecipe===focusRecipe&&!b.disabled);(next||$("gameCookClose")).focus({preventScroll:true})}}
+ const pantry=v.pantry,pantryMarkup='<section class="game-cook-pantry" aria-label="爱心餐架"><small><b>♡ 爱心餐架</b> · '+esc(pantry.status)+'</small>'+(!pantry.reason&&pantry.choices.length?'<div class="game-farm-actions seed-choices">'+pantry.choices.map(a=>'<button type="button" data-cook-pantry="'+esc(a.id)+'" data-pantry-day="'+pantry.day+'" '+(!a.eligible||locked?"disabled":"")+'><b>'+esc(a.icon+" 存放"+a.name+" ×1")+'</b><small>背包 '+a.held+' · 饱腹+'+a.gain+'</small></button>').join("")+'</div><small>居民实际到店才会取用，每镇每天最多一份。</small>':'')+'</section>';
+ const markup=pantryMarkup+'<div class="game-farm-actions seed-choices">'+v.choices.map(a=>'<button type="button" data-cook-recipe="'+esc(a.recipe)+'" '+(!a.enabled||locked?"disabled":"")+'><b>'+esc(a.text)+'</b><small>'+a.ingredients.map(i=>esc(i.name)+" "+i.have+"/"+i.needed).join(" · ")+'</small><small>'+esc(a.detail)+" · 成品 "+a.held+(a.gain?" · 饱腹+"+a.gain:"")+'</small></button>').join("")+'</div>';
+ if(host.renderedHTML!==markup){const prior=document.activeElement,focusRecipe=body.contains(prior)?prior.dataset.cookRecipe:null,focusPantry=body.contains(prior)?prior.dataset.cookPantry:null;host.renderedHTML=markup;body.innerHTML=markup;body.querySelectorAll("[data-cook-recipe]").forEach(b=>b.onclick=()=>runGameCook(c,b.dataset.cookRecipe));body.querySelectorAll("[data-cook-pantry]").forEach(b=>b.onclick=()=>runGamePantry(c,b.dataset.cookPantry,Number(b.dataset.pantryDay)));if(focusRecipe||focusPantry){const next=[...body.querySelectorAll("button")].find(b=>!b.disabled&&(focusRecipe?b.dataset.cookRecipe===focusRecipe:b.dataset.cookPantry===focusPantry));(next||$("gameCookClose")).focus({preventScroll:true})}}
  $("gameCookMore").disabled=locked;$("gameCookMore").onclick=()=>{if(c!==gameCookContext||!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()||busy||gameCookPending)return;closeGameCook();setTab("bag");focusJourneyElement($("content").querySelector('[data-recipe-card="riverSoup"]'))};
 }
 function openNearbyLandmark(id,kind="landmark"){

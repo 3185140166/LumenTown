@@ -812,8 +812,8 @@ test("direct cast dispatches only current context and one explicit choice even w
 });
 
 test("direct café model reports actual ingredient quantities, capacity and every existing café recipe",()=>{
- const c=vm.createContext({TRAVELER_MEALS:{riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80,nightEelStew:85}});
- vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+piece("function gameCookModel(","function closeGameCook("),c);
+ const c=vm.createContext({TRAVELER_MEALS:{honeyBread:40,riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80,nightEelStew:85}});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+"function cafePantryRecord("+readFileSync("src/npc-market.js","utf8").split("function cafePantryRecord(")[1].split("// One real ingredient")[0]+"\n"+piece("function gameCookModel(","function closeGameCook("),c);
  const w={player:{x:19,y:7,coins:30,inventory:{sunroot:2,silverfish:1}}};const before=structuredClone(w);
  const v=c.gameCookModel(w,"cafe");assert.equal(v.ready,1);assert.equal(v.choices.length,5);assert.equal(v.choices[0].recipe,"riverSoup");assert.equal(v.choices[0].gain,65);assert.deepEqual(JSON.parse(JSON.stringify(v.choices[0].ingredients.map(i=>[i.id,i.have,i.needed]))),[["silverfish",1,1],["sunroot",2,1]]);
  assert.equal(c.gameCookAllowed(v,"riverSoup"),true);assert.equal(c.gameCookAllowed(v,"mushroomSoup"),false);assert.deepEqual(w,before);
@@ -825,4 +825,20 @@ test("direct cook dispatch guards current local context and pending, never sends
  const session=c.gameCookContext;assert.equal(await c.runGameCook({...session},"riverSoup"),false);assert.equal(await c.runGameCook(session,"moonBouquet"),false);
  const p=c.runGameCook(session,"riverSoup");assert.equal(await c.runGameCook(session,"riverSoup"),false);
  c.resolve(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["economy",{operation:"craft",recipe:"riverSoup"}]]);assert.equal(c.gameCookPending,null);
+});
+
+test("direct café pantry uses genuine held meals, daily shared state and actual consumption proof",()=>{
+ const c=vm.createContext({TRAVELER_MEALS:{honeyBread:40,riverSoup:65,mushroomSoup:55}});
+ const market=readFileSync("src/npc-market.js","utf8");vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+market.slice(market.indexOf("function cafePantryRecord("),market.indexOf("// One real ingredient"))+"\n"+piece("function gameCookModel(","function closeGameCook("),c);
+ const w={minute:480,player:{x:19,y:7,inventory:{riverSoup:1,sunroot:2}},npcs:[{id:"blue",name:"蓝团"}]};
+ let v=c.gameCookModel(w);assert.equal(v.pantry.status,"餐架空置");assert.deepEqual(JSON.parse(JSON.stringify(v.pantry.choices.map(e=>e.id))),["riverSoup"]);assert.equal(c.gamePantryAllowed(v,"riverSoup",0),true);assert.equal(c.gamePantryAllowed(v,"sunroot",0),false);assert.equal(c.gamePantryAllowed(v,"riverSoup",1),false);
+ w.cafePantry={day:0,at:420,eventId:1,itemId:"riverSoup"};v=c.gameCookModel(w);assert.match(v.pantry.status,/等待居民取用/);assert.equal(c.gamePantryAllowed(v,"riverSoup",0),false);
+ Object.assign(w.cafePantry,{mealAt:450,mealEventId:2,npcId:"blue"});v=c.gameCookModel(w);assert.equal(v.pantry.status,"蓝团 已实际取用 暖湾鱼汤");assert.equal(c.gamePantryAllowed(v,"riverSoup",0),false);
+ w.minute=1500;v=c.gameCookModel(w);assert.equal(c.gamePantryAllowed(v,"riverSoup",1),true);w.player.x=12;w.player.y=12;assert.equal(c.gameCookModel(w),null);
+});
+test("direct pantry dispatch requires current day, eligible food and single request",async()=>{
+ const calls=[],c=vm.createContext({gameCookContext:{place:"cafe",epoch:1,mode:"public"},gameCookPending:null,worldEpoch:1,worldMode:"public",W:{},busy:false,gameFarmBlocked:()=>false,gameFarmContextMatches:(s,e,m)=>s.epoch===e&&s.mode===m,gameCookModel:()=>({pantry:{day:3,choices:[{id:"riverSoup",eligible:true}]}}),gamePantryAllowed:(v,id,day)=>v.pantry.day===day&&v.pantry.choices.some(a=>a.id===id&&a.eligible),updateGameCookHUD(){},act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>c.resolve=resolve)}});
+ vm.runInContext(piece("async function runGamePantry(","function updateGameCookHUD("),c);
+ const session=c.gameCookContext;assert.equal(await c.runGamePantry({...session},"riverSoup",3),false);assert.equal(await c.runGamePantry(session,"riverSoup",2),false);assert.equal(await c.runGamePantry(session,"sunroot",3),false);
+ const p=c.runGamePantry(session,"riverSoup",3);assert.equal(await c.runGamePantry(session,"riverSoup",3),false);c.resolve(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["cafePantryDonate",{day:3,quantity:1,item:"riverSoup"}]]);assert.equal(c.gameCookPending,null);
 });
