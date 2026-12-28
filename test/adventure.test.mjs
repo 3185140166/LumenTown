@@ -457,3 +457,24 @@ test("next-target dispatch only passes the currently matching explicit target to
  ctx.hidden=false;ctx.next=null;assert.equal(await ctx.runAdventureNext(context,"moss1","moss2"),false);assert.deepEqual(calls,[]);
  ctx.next={id:"moss2"};assert.equal(await ctx.runAdventureNext(context,"moss1","moss2"),true);assert.deepEqual(calls,["moss2"]);
 });
+
+test("craft material guidance derives real missing quantity, level gate, nearest live eligible source, and stops when held or owned",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({mapLegalRadiusRoute,ADVENTURE_ZONES});
+ vm.runInContext(source.slice(source.indexOf("function adventureCraftSource("),source.indexOf("function adventureCraftSourceHTML(")),ctx);
+ const w=initialWorld(),view=()=>adventureView(w),plan=(g,l)=>ctx.adventureCraftSource(w,view(),g,l);
+ let s=plan("forestBlade","mossGel");assert.equal(s.missing,3);assert.equal(s.status,"ready");assert.match(s.detail,/风铃林外缘/);
+ assert.equal(plan("forestBlade","wing").status,"locked");assert.match(plan("forestBlade","wing").detail,/Lv.2/);assert.equal(plan("crystalArmor","shard").status,"locked");assert.equal(plan("woodSword","mossGel"),null);
+ const v=view(),before=structuredClone(w),expected=v.monsters.filter(m=>m.loot==="mossGel"&&m.available).map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];assert.equal(s.id,expected.m.id);assert.equal(s.distance,expected.path.length);assert.deepEqual(w,before);
+ for(const m of v.monsters.filter(m=>m.loot==="mossGel")){m.available=false;m.behavior="returning"}assert.equal(ctx.adventureCraftSource(w,v,"forestBlade","mossGel").status,"waiting");
+ let now=defeat(w,"moss1",100000);assert.equal(plan("forestBlade","mossGel").missing,2);now=defeat(w,"moss2",now);assert.equal(plan("forestBlade","wing").status,"ready");now=defeat(w,"moss3",now);assert.equal(plan("forestBlade","mossGel"),null);
+ now=defeat(w,"bat1",now);assert.equal(plan("forestBlade","wing"),null);movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"forestBlade"},now);assert.equal(plan("forestBlade","mossGel"),null);
+});
+
+test("material source dispatch revalidates exact gear/material/source in current open panel and delegates only travel",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],c={epoch:1,mode:"public",workshop:true},ctx=vm.createContext({W:{},adventureContextCurrent:x=>x?.epoch===1,adventureUILocked:()=>false,adventurePanelOpen:true,adventurePanelContext:c,adventureView:()=>({nearWorkshop:ctx.near}),near:true,adventureCraftSource:()=>ctx.source,source:{status:"ready",id:"moss1"},adventureTravel:async(c,id)=>{calls.push(id);return true}});
+ vm.runInContext(source.slice(source.indexOf("async function runAdventureCraftSource("),source.indexOf("function adventurePanelHTML(")),ctx);
+ assert.equal(await ctx.runAdventureCraftSource({...c},"forestBlade","mossGel","moss1"),false);
+ assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss2"),false);ctx.near=false;assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),false);ctx.near=true;
+ ctx.source=null;assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),false);assert.deepEqual(calls,[]);ctx.source={status:"ready",id:"moss1"};
+ assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),true);assert.deepEqual(calls,["moss1"]);
+});

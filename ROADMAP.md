@@ -46,6 +46,8 @@
 
 **v1.4.9**：参考 [FLARE 掉落尸体与敌人目标生命周期](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)、[RPGJS 合法障碍绕行](https://docs.rpgjs.dev/api/movemanager)，把主动结束一场战斗后的下一只真实活怪选择与合法路线接到现场 HUD，不连续攻击、不强制移动。
 
+**v1.4.10**：参考 [FLARE 原生锻造与掉落定义](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [JS-Dungeon 敌人掉落与锻造链](https://github.com/DarioFGonzalez/JS-Dungeon)，原创按实际库存缺口、级别和野怪当前位置提供材料来源路标，连接现有工坊与野外玩法而不复制代码或素材。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|
