@@ -198,6 +198,13 @@ function travelBookmarkAction(w,data){
 }
 function questAction(w,npcId){const q=w.quest,n=w.npcs.find(a=>a.id===npcId);if(!n||!near(w,n))throw Error("走到居民身边再完成任务");if(q.status==="available"&&n.id===q.from){q.status="accepted";let e=event(w,"quest","白曦借出《星光故事集》，委托旅行者交给橙璃。");e.eventType="questAccepted";remember(n,e);changeRelationship(n,"player",5);return}
 if(q.status==="accepted"&&n.id===q.to){q.status="complete";w.player.coins+=20;const e=event(w,"quest","旅行者把《星光故事集》送给了橙璃，获得 20 星币。");e.eventType="questCompleted";for(const a of w.npcs){remember(a,e,a.id===q.from?"旅行者完成了我委托的送书任务。":a.id===q.to?"旅行者把白曦的《星光故事集》送给了我。":"听说旅行者把《星光故事集》送给了橙璃。");changeRelationship(a,"player",a.id===q.to?15:5)}return}throw Error("这位居民没有可执行的任务")}
+// Persist only the first validated receipt of each life milestone, alongside
+// the original successful action in the same authenticated save transaction.
+function recordJourneyProof(w,e){
+ const next=journeyEventProof(w,e);if(!next)return;
+ const current=journeyProofs(w);if(current[next.kind])return;
+ w.player.journeyProofs={...current,[next.kind]:next};
+}
 // Commit discovery only after the action is validated and before inventory changes.
 function recordCollection(p,id,count=0,giftedId=null){
  const h=collectionHistory(p);
@@ -217,7 +224,7 @@ function marketOrderAction(w,data){
  const text="向晨曦集市交付"+ITEMS[v.item].name+" ×1，获得 "+v.price+" 星币。";
  p.inventory=next;p.coins+=v.price;
  const e=event(w,"economy",text);Object.assign(e,{eventType:"marketOrderDelivered",placeId:"market",itemId:v.item,quantity:1,price:v.price});
- p.marketOrders=[{day:v.day,item:v.item,price:v.price,at:e.at,eventId:e.id},...v.history].slice(0,7);
+ p.marketOrders=[{day:v.day,item:v.item,price:v.price,at:e.at,eventId:e.id},...v.history].slice(0,7);recordJourneyProof(w,e);
  return text;
 }
 // A one-time delivery and shop loop. The legacy book quest is untouched.
@@ -279,7 +286,7 @@ function economyAction(w,data){
   const points=giftPoints(n,data.item),favorite=item.favorites?.includes(n.id),before=n.relationships.player||0;changeRelationship(n,"player",points);
   const text="赠送"+n.name+item.name+" ×1"+(favorite?"（喜欢的礼物）":"")+"，好感 +"+(n.relationships.player-before)+"。";
   recordCollection(p,null,0,n.id);p.fruitErrand=stage;p.inventory=next;
-  const e=event(w,"economy",text);Object.assign(e,{eventType:"playerGift",npcId:n.id,itemId:data.item,quantity:1,affinityGained:n.relationships.player-before});
+  const e=event(w,"economy",text);Object.assign(e,{eventType:"playerGift",npcId:n.id,itemId:data.item,quantity:1,affinityGained:n.relationships.player-before});recordJourneyProof(w,e);
   if(data.item==="windflower"){
    const story=n.id==="qing"?forestStoryView(w):null,completed=story?.status==="complete"&&n.memory.some(m=>m.type==="story"&&m.storyId===story.id&&m.storyStatus==="complete"&&m.eventId===story.completionEventId);
    const reaction=completed?"谢谢你带来风铃花！我们一起完成的育种调查终于开花了。":favorite?"谢谢你带来风铃花！我特别喜欢这个品种。":"谢谢你送来的风铃花，我很喜欢这份心意。";
@@ -424,6 +431,7 @@ function farmAction(w,data){
   const planted=p[plot.key];recordCollection(p,id,spec.yield);p.inventory={...bag,[id]:count+spec.yield};delete p[plot.key];
   const e=event(w,"farm",label+"收获"+item.name+" ×"+spec.yield+"，已放入背包。");
   Object.assign(e,{eventType:"farmHarvested",plotId,itemId:id,quantity:spec.yield,...(crop.rainWatered?{rainWateredAt:crop.rainAt,readyAt:crop.readyAt,waterSource:"rain",...(Number.isSafeInteger(planted.plantEventId)&&planted.plantEventId>0&&planted.plantEventId<e.id?{evidenceIds:[planted.plantEventId]}:{})}:{})});
+  recordJourneyProof(w,e);
   if(crop.watered&&Number.isSafeInteger(planted.plantEventId)&&Number.isSafeInteger(planted.waterEventId)&&planted.plantEventId<planted.waterEventId&&planted.waterEventId<e.id&&!farmStudyView(w).records.some(r=>r.itemId===id)){
    p.farmStudy={...p.farmStudy,[id]:{itemId:id,plotId,plantedAt:planted.plantedAt,wateredAt:planted.wateredAt,harvestedAt:w.minute,plantEventId:planted.plantEventId,waterEventId:planted.waterEventId,harvestEventId:e.id}};
    e.evidenceIds=[planted.plantEventId,planted.waterEventId];return e.text+" 农事实习手册已收录。";
@@ -434,7 +442,7 @@ function farmAction(w,data){
   at(PLACES[FARM.market],"晨曦集市");const count=bag[id]||0;
   if(count<1)throw Error("背包中没有"+item.name+"。");
   const next={...bag};if(count===1)delete next[id];else next[id]=count-1;
-  recordCollection(p);p.inventory=next;p.coins+=item.sellPrice;return receipt("出售"+item.name+" ×1，获得 "+item.sellPrice+" 星币。");
+  recordCollection(p);p.inventory=next;p.coins+=item.sellPrice;const e=event(w,"farm","出售"+item.name+" ×1，获得 "+item.sellPrice+" 星币。");Object.assign(e,{eventType:"farmSold",placeId:"market",itemId:id,quantity:1,price:item.sellPrice});recordJourneyProof(w,e);return e.text;
  }
  throw Error("未知农田操作。");
 }
@@ -486,7 +494,7 @@ function fishAction(w,data){
  if(data.quantity!==undefined&&data.quantity!==1)throw Error("钓鱼或售卖数量无效。");
  if(data.bait!==undefined&&(op!=="cast"||data.bait!=="starberry"))throw Error("鱼饵无效。");
  const at=(point,name)=>{if(distance(p,point)>3)throw Error("请先前往"+name+"附近。")};
- const receipt=(text,fields={})=>{Object.assign(event(w,"fish",text),fields);return text};
+ const receipt=(text,fields={})=>{const e=Object.assign(event(w,"fish",text),fields);recordJourneyProof(w,e);return text};
  if(op==="cancel"){
   if(line.stage==="idle")throw Error("当前没有鱼线。");
   delete p.fishing;return receipt("已收起鱼线，没有获得鱼。"+(line.bait?"已使用的星莓鱼饵不会返还。":""));
@@ -1409,7 +1417,7 @@ function houseAction(w,data){
   if(typeof data.item!=="string"||!Object.hasOwn(FURNITURE,data.item))throw Error("家具种类无效。");
   if(h.placements[key])throw Error("这里已有家具，请先收回。");
   if(h.available[data.item]<1)throw Error("储物箱没有可摆放的家具。");
-  h.placements[key]=data.item;return receipt("布置"+FURNITURE[data.item].name+"。");
+  h.placements[key]=data.item;const text=receipt("布置"+FURNITURE[data.item].name+"。"),e=w.events.at(-1);Object.assign(e,{eventType:"furniturePlaced",placeId:HOUSE.location,itemId:data.item,cell:key});recordJourneyProof(w,e);return text;
  }
  throw Error("未知小屋操作。");
 }

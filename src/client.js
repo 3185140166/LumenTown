@@ -200,18 +200,18 @@ function renderPlayerPanel(){
  if(log.renderedHTML!==messages){log.renderedHTML=messages;const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<40;log.innerHTML=messages;if(nearBottom)log.scrollTop=log.scrollHeight}
 }
 
-function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","postcard","home","forest","off"].includes(s)?s:"book"}catch{return "book"}}
+function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","postcard","home","forest","journey","journey-farm","journey-fish","off"].includes(s)?s:"journey"}catch{return "journey"}}
 let trackedQuest=loadQuestTracking(),navCache=null,navKey="",wasWalking=false,guideWorld=null,guideCache=new Map();
-function currentQuestGuide(id){if(W!==guideWorld){guideWorld=W;guideCache=new Map()}if(!guideCache.has(id))guideCache.set(id,["postcard","home","forest"].includes(id)?advancedStoryGuide(W,id):{target:questTarget(W,id)});return guideCache.get(id)}
+function currentQuestGuide(id){if(W!==guideWorld){guideWorld=W;guideCache=new Map()}if(!guideCache.has(id))guideCache.set(id,journeyTrack(id)?travelerJourneyGuide(W,id):["postcard","home","forest"].includes(id)?advancedStoryGuide(W,id):{target:questTarget(W,id)});return guideCache.get(id)}
 function playerTraveling(){return visualTravel(W?.player,renderPos.player,(walkRoutes.player||[]).length,!!keyPosition||keyboardSending,T)}
 function navigation(){if(!W)return null;const target=currentQuestGuide(trackedQuest)?.target;const k=target?[trackedQuest,W.player.x,W.player.y,target.x,target.y,target.label].join("|"):"none";if(k!==navKey){navKey=k;navCache=questRoute(W,trackedQuest)}return navCache}
 function trackQuest(id){trackedQuest=id;navKey="";try{sessionStorage.setItem("lumen-track-"+worldMode,id)}catch{}updateNavigation();if(tab==="quests")renderPanel()}
 function questTrackButton(id){return '<button data-track-quest="'+id+'"'+(id==="home"?' aria-label="追踪砾石故事"':id==="postcard"?' aria-label="追踪绘溪故事"':id==="forest"?' aria-label="追踪东境育种"':"")+' aria-pressed="'+(trackedQuest===id)+'" class="'+(trackedQuest===id?"active":"")+'">'+(trackedQuest===id?"正在追踪":"地图追踪")+'</button>'}
-function openTrackedObjective(){const guide=currentQuestGuide(trackedQuest),t=guide?.target;if(t?.kind==="book"||t?.tab==="people"){selected=t.id;draft="";setTab("people")}else if(t)setTab(t.tab||"quests");else if(guide?.wait)setTab(guide.wait.tab)}
+function openTrackedObjective(){const guide=currentQuestGuide(trackedQuest),t=guide?.target;if(journeyTrack(trackedQuest)){openJourneyEntry(t||guide?.wait);return}if(t?.kind==="book"||t?.tab==="people"){selected=t.id;draft="";setTab("people")}else if(t)setTab(t.tab||"quests");else if(guide?.wait)setTab(guide.wait.tab)}
 async function goTracked(){
  if(!W||busy||keyPosition||playerTraveling())return;
  const nav=navigation();if(!nav||!nav.path){if(currentQuestGuide(trackedQuest)?.wait)openTrackedObjective();return}
- openTrackedObjective();
+ if(journeyTrack(trackedQuest)){if(!nav.path.length){openTrackedObjective();return}}else openTrackedObjective();
  if(!nav.path.length){show("已在任务目标附近");return}
  if(mapView==="resident")setView("follow");
  // Route preview ends at the closest legal tile within interaction range.
@@ -1644,7 +1644,7 @@ function housingHTML(){
  }
  const moveBar='<div class="house-move-bar"><div class="row"><button class="'+(houseTool==="move"?"active":"")+'" data-house-tool="move" aria-pressed="'+(houseTool==="move")+'" '+(!canMove||!h.count?"disabled":"")+'>移动／交换家具</button>'+(moveSource?'<button id="cancelHouseMove">取消选择</button>':"")+'</div><p class="tiny" role="status">'+(moveSource?"已选 "+FURNITURE[moveSource.item].name+"（第 "+(moveSource.y+1)+" 行第 "+(moveSource.x+1)+" 格）。点击空格移动，点击不同家具交换；金框是所选家具。":houseTool==="move"?"点击要移动的家具，再选择目的格。": "实地回到小屋后可直接移动或交换已布置家具，不必清空箱子或水景缸。")+'</p></div>';
  const shop=Object.entries(FURNITURE).filter(([,item])=>!item.inputs).map(([id,item])=>'<div class="furniture-shop-item">'+furnitureArt(id)+'<div><b>'+item.name+'</b><p>'+item.description+'<br>储物 '+h.available[id]+' · 已拥有 '+h.owned[id]+'/'+item.max+'</p></div><button data-house-buy="'+id+'" '+(allow&&atShop&&W.player.coins>=item.price&&h.owned[id]<item.max?"":"disabled")+' aria-label="购买'+item.name+'">'+item.price+' 星币</button></div>').join("");
- return recipeSourceReturnHTML()+workshopCircuitHTML(W)+travelPetHTML(W)+gatheringHTML()+'<section class="house-card"><div class="row"><div><span class="eyebrow">属于你的私人空间</span><h3>我的星灯小屋</h3></div><span class="pill">'+h.count+' 件家具</span></div><p>每个角色免费拥有一间独立小屋。房门和床固定，其他格子可以自由布置。</p><div class="room-wall" aria-hidden="true"><span class="room-window"></span><span class="room-clock">✦</span><span class="room-window"></span></div>'+homePortraitWallHTML(W,photos)+(starRiddleView(W).complete?'<div class="story-journal home-certificate"><b>🏅 星轨寻谜证书</b><small>星灯广场 · 完成 #'+starRiddleView(W).completionEventId+' · '+esc(dt(starRiddleView(W).completedAt))+'</small></div>':"")+(homeStory.status==="complete"?'<div class="story-journal home-certificate"><b>🏅 齿轮工坊家园认证</b><small>砾石颁发 · 完成 #'+homeStory.completionEventId+' · '+esc(dt(homeStory.completedAt))+'</small></div>':"")+moveBar+'<div class="house-room" role="group" aria-label="小屋地板，五列四行">'+cells.join("")+ '</div>'+homeRestHTML()+'<div class="actions"><button data-house-go="cottage" '+(allow?"":"disabled")+'>前往居民小屋</button></div><p class="house-status">'+(walk?"正在行走":atHome?(houseTool==="move"?"已到小屋附近 · 可直接移动或交换家具":"已到小屋附近 · 选择家具，然后点击空格"): "到居民小屋 3 格内即可布置")+'</p><h4>布置工具</h4><div class="house-tools">'+Object.entries(FURNITURE).map(([id,item])=>'<button data-house-tool="'+id+'" aria-pressed="'+(houseTool===id)+'" class="'+(houseTool===id?"active":"")+'" '+(h.available[id]?"":"disabled")+'>'+item.name+' ×'+h.available[id]+'</button>').join("")+'<button data-house-tool="remove" aria-pressed="'+(houseTool==="remove")+'" class="'+(houseTool==="remove"?"active":"")+'">收回家具</button></div><p class="tiny">'+(houseTool==="move"?"移动工具已开启，箱子、鱼和纪念品随家具保留。":houseTool==="remove"?"点击已摆放的家具即可收回，不会丢失。":Object.hasOwn(FURNITURE,houseTool||"")?"当前选择："+FURNITURE[houseTool].name:"先在工坊购买或制作家具，再选择布置工具。")+'</p></section>'+medalShelfHTML(medals)+homeAquariumHTML(tank)+chestHTML(h)+kitchenHTML(h)+'<section class="house-card furniture-shop"><div class="row"><h3>齿轮工坊 · 家具</h3><span class="pill">'+W.player.coins+' 星币</span></div>'+shop+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊</button></div><p class="tiny">'+(atShop?"已到工坊附近，可以购买家具。":"到工坊 3 格内购买；普通家具最多3件，储藏箱与料理台各最多1件。")+'</p></section>';
+ return recipeSourceReturnHTML()+workshopCircuitHTML(W)+travelPetHTML(W)+gatheringHTML()+'<section class="house-card"><div class="row"><div><span class="eyebrow">属于你的私人空间</span><h3>我的星灯小屋</h3></div><span class="pill">'+h.count+' 件家具</span></div><p>每个角色免费拥有一间独立小屋。房门和床固定，其他格子可以自由布置。</p><div class="room-wall" aria-hidden="true"><span class="room-window"></span><span class="room-clock">✦</span><span class="room-window"></span></div>'+homePortraitWallHTML(W,photos)+(starRiddleView(W).complete?'<div class="story-journal home-certificate"><b>🏅 星轨寻谜证书</b><small>星灯广场 · 完成 #'+starRiddleView(W).completionEventId+' · '+esc(dt(starRiddleView(W).completedAt))+'</small></div>':"")+(homeStory.status==="complete"?'<div class="story-journal home-certificate"><b>🏅 齿轮工坊家园认证</b><small>砾石颁发 · 完成 #'+homeStory.completionEventId+' · '+esc(dt(homeStory.completedAt))+'</small></div>':"")+moveBar+'<div class="house-room" role="group" aria-label="小屋地板，五列四行">'+cells.join("")+ '</div>'+homeRestHTML()+'<div class="actions"><button data-house-go="cottage" '+(allow?"":"disabled")+'>前往居民小屋</button></div><p class="house-status">'+(walk?"正在行走":atHome?(houseTool==="move"?"已到小屋附近 · 可直接移动或交换家具":Object.hasOwn(FURNITURE,houseTool)&&h.available[houseTool]>0?"已选择"+FURNITURE[houseTool].name+" · 点击空格摆放":"已到小屋附近 · 选择家具，然后点击空格"): "到居民小屋 3 格内即可布置")+'</p><h4>布置工具</h4><div class="house-tools">'+Object.entries(FURNITURE).map(([id,item])=>'<button data-house-tool="'+id+'" aria-pressed="'+(houseTool===id)+'" class="'+(houseTool===id?"active":"")+'" '+(h.available[id]?"":"disabled")+'>'+item.name+' ×'+h.available[id]+'</button>').join("")+'<button data-house-tool="remove" aria-pressed="'+(houseTool==="remove")+'" class="'+(houseTool==="remove"?"active":"")+'">收回家具</button></div><p class="tiny">'+(houseTool==="move"?"移动工具已开启，箱子、鱼和纪念品随家具保留。":houseTool==="remove"?"点击已摆放的家具即可收回，不会丢失。":Object.hasOwn(FURNITURE,houseTool||"")?"当前选择："+FURNITURE[houseTool].name:"先在工坊购买或制作家具，再选择布置工具。")+'</p></section>'+medalShelfHTML(medals)+homeAquariumHTML(tank)+chestHTML(h)+kitchenHTML(h)+'<section class="house-card furniture-shop"><div class="row"><h3>齿轮工坊 · 家具</h3><span class="pill">'+W.player.coins+' 星币</span></div>'+shop+'<div class="actions"><button data-house-go="workshop" '+(allow?"":"disabled")+'>前往齿轮工坊</button></div><p class="tiny">'+(atShop?"已到工坊附近，可以购买家具。":"到工坊 3 格内购买；普通家具最多3件，储藏箱与料理台各最多1件。")+'</p></section>';
 }
 async function goHouse(place){
  if(!W||busy||playerTraveling()||![HOUSE.location,HOUSE.shop].includes(place))return;
@@ -1657,6 +1657,45 @@ function currentOpportunityView(w,fresh=false){
  if(fresh||opportunityCacheWorld!==w){const field=destinationDistanceField(w.player);opportunityCache=todayOpportunityView(w,t=>destinationFieldPath(field,t));opportunityCacheWorld=w}
  return opportunityCache;
 }
+
+function travelerJourneyHTML(w){
+ const v=travelerJourneyView(w);if(!v)return "";
+ const track=journeyTrack(trackedQuest)?trackedQuest:"journey",guide=travelerJourneyGuide(w,track,v),g=guide?.target||guide?.wait,walking=playerTraveling(),active=journeyTrack(trackedQuest);
+ const stage=v.next?.chapter??3,cards=v.chapters.map((c,i)=>'<div class="journey-chapter '+(c.count===c.total?"complete":i===stage?"current":"")+'"><span>'+["✦","🌿","💝","🏡"][i]+'</span><strong>'+esc(c.name)+'</strong><small>'+c.count+'/'+c.total+'</small></div>').join("");
+ const rows=v.steps.map(s=>'<li class="'+(s.done?"journey-done":"")+'"><span>'+ (s.done?"✓":s.icon)+'</span><div><b>'+esc(s.title)+'</b><small>'+esc(s.detail)+'</small></div></li>').join("");
+ const choices=!v.complete&&(v.next.id==="produce"||/^(farm|fish):/.test(g?.entry||""))?'<div class="journey-choices" role="group" aria-label="我的生活方式"><button type="button" data-journey-track="journey-farm" aria-pressed="'+(track==="journey-farm")+'"><b>🌱 农田生活</b><small>播种、浇水、成熟、出售</small></button><button type="button" data-journey-track="journey-fish" aria-pressed="'+(track==="journey-fish")+'"><b>🎣 水岸生活</b><small>免费抛竿、收竿、出售</small></button></div>':"";
+ const path=guide?.target?mapLegalRadiusRoute(w.player,guide.target,3):null;
+ const state=g?esc(g.label):"暂时没有可用目标",detail=guide?.target?(g.detail||"实地到达后互动")+(path?.length?" · "+path.length+"格":path?.length===0?" · 已到附近":" · 当前不可达"):g?.detail||"自由探索小镇";
+ const button=guide?.target?(path?.length?"前往下一步":"打开实际互动"):guide?.wait?.entry==="today"?"查看今日可玩":"查看当前活动";
+ return '<section class="journey-card" id="travelerJourneyPanel" aria-label="星灯旅人成长旅程"><div class="journey-header"><h3>✧ 我的成长旅程</h3><span class="pill">'+v.count+'/'+v.total+' 里程</span></div><p class="journey-intro">'+(v.complete?"你已经在星灯小镇安了家，接下来由你决定想过怎样的生活。":"从初次到访到拥有自己的生活与家。不必按固定顺序，只记录真正完成的事。")+'</p><div class="journey-progress" role="progressbar" aria-label="成长旅程进度" aria-valuenow="'+v.count+'" aria-valuemin="0" aria-valuemax="'+v.total+'"><i style="width:'+(100*v.count/v.total)+'%"></i></div><div class="journey-chapters">'+cards+'</div><div class="journey-next"><span class="eyebrow">'+(v.complete?"现在 · 自由生活":"下一步 · "+esc(v.chapters[stage].name))+'</span><h4>'+state+'</h4><p>'+esc(detail)+'</p>'+choices+'<div class="actions"><button class="primary" data-journey-go '+(busy||walking||heldKeys.size||!g||!!guide.target&&path===null?"disabled":"")+'>'+button+'</button><button data-journey-track="'+(active?"off":"journey")+'" aria-pressed="'+active+'">'+(active?"暂停地图指引":"地图追踪成长旅程")+'</button></div></div><details class="journey-checklist"><summary>📔 七个生活里程 · '+v.count+'/'+v.total+'</summary><ol>'+rows+'</ol></details><small>没有额外积分、重复奖励或 API 消耗；现有任务、收入、赠礼、家具和个人存档仍按原规则。其他任务和完整玩法仍可自由使用。</small></section>';
+}
+function focusJourneyElement(el){
+ if(!el)return;el.setAttribute("tabindex","-1");el.focus({preventScroll:true});el.scrollIntoView({block:"start",behavior:"instant"});
+}
+function openJourneyEntry(entry){
+ if(!W||!entry)return false;const key=entry.entry||"",split=key.split(":"),id=split[1];
+ if(split[0]==="resident"){
+  closeGameDrawer({focus:true});
+  if(openQuickResident(id)){if(travelerJourneyView(W).next?.id==="gift"&&$("quickGiftDetails"))$("quickGiftDetails").open=true;return true}
+  selected=id;draft="";setTab("people");return true;
+ }
+ if(split[0]==="place"){openPlaceGuide(id);return true}
+ if(split[0]==="farm"&&Object.hasOwn(FARM_PLOTS,id)){farmPlot=id;setTab("farm");focusJourneyElement($("content").querySelector(".farm-card"));return true}
+ if(split[0]==="fish"&&Object.hasOwn(FISHING,id)){setTab("fish");focusJourneyElement($("fishSpot-"+id));return true}
+ if(split[0]==="sell"){setTab(entry.tab);const b=$("content").querySelector('[data-'+(entry.tab==="farm"?"farm":"fish")+'-action="sell"][data-item="'+id+'"]');focusJourneyElement(b?.closest(".inventory-item")||b);return true}
+ if(key==="order"){setTab("market");focusJourneyElement($("content").querySelector('[aria-label="每日料理订单"]'));return true}
+ if(key==="bread"){setTab("bag");focusJourneyElement($("recipeShop"));return true}
+ if(key==="furniture-shop"){setTab("house");focusJourneyElement($("content").querySelector('[data-house-buy="plant"]')?.closest(".furniture-shop-item"));return true}
+ if(split[0]==="furnish"){if(Object.hasOwn(FURNITURE,id)&&houseView(W).available[id]>0){houseTool=id;houseMoveSelection=null}setTab("house");focusJourneyElement($("content").querySelector(".house-room"));return true}
+ if(key==="today"){setTab("quests");focusJourneyElement($("todayOpportunityPanel"));return true}
+ setTab(entry.tab||"quests");focusJourneyElement($("travelerJourneyPanel"));return true;
+}
+function wireTravelerJourney(){
+ const card=$("travelerJourneyPanel");if(!card)return;
+ card.querySelectorAll("[data-journey-track]").forEach(b=>b.onclick=()=>{if(!W)return;const track=b.dataset.journeyTrack;if(!journeyTrack(track)&&track!=="off")return;trackQuest(track);});
+ card.querySelector("[data-journey-go]")?.addEventListener("click",()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;if(!journeyTrack(trackedQuest))trackQuest("journey");goTracked()});
+}
+
 function todayOpportunityHTML(w){
  const v=currentOpportunityView(w),expanded=opportunityExpanded.has(worldMode),rows=v.rows.slice(0,expanded?v.count:8),locked=busy||playerTraveling()||heldKeys.size>0;
  const markup=rows.map(r=>'<article class="town-letter" aria-label="'+esc(r.title)+'"><div class="row"><b>'+esc(r.icon)+' '+esc(r.title)+'</b><span class="pill">'+esc(r.timing)+'</span></div><p>'+esc(r.detail)+'</p><small>'+(r.target?esc(r.target.label)+' · '+(r.near?"已在3个合法格内":(r.steps<=12?"短程 · ":"")+"沿合法道路 "+r.steps+" 格")+(r.target.moving?' · 居民仍在移动，抵达后需重新确认':''):"无须移动，可在玩法中直接操作")+'</small><div class="actions">'+(r.steps>0?'<button class="primary" data-opportunity-go="'+esc(r.id)+'" '+(locked?"disabled":"")+'>前往 · '+r.steps+' 格</button>':'')+'<button data-opportunity-open="'+esc(r.id)+'">打开玩法</button></div></article>').join("");
@@ -2296,7 +2335,7 @@ html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(
 }else if(tab==="coop"){
 html=flowerStandHTML()+postRelayHTML()+recipeSourceReturnHTML()+towerSignalHTML()+readerShelfHTML(W)+starAtlasHTML(W)+lightPuzzleHTML()+travelerBoardHTML()+scenicPairHTML()+benchPairHTML()+butterflyPairHTML()+communitySoupHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
 }else if(tab==="quests"){
-let q=W.quest;html=todayOpportunityHTML(W)+'<div class="quest" id="mainQuestPanel"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+starRiddleHTML()+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+forestStoryQuestHTML()+soupStoryQuestHTML()+districtStoryHTML(W)+fishTourQuestLink(W)+fruitQuestHTML()+dailyQuestHTML();
+let q=W.quest;html=travelerJourneyHTML(W)+todayOpportunityHTML(W)+'<div class="quest" id="mainQuestPanel"><span class="eyebrow">主线任务 · '+({available:"待接取",accepted:"进行中",complete:"已完成"}[q.status])+'</span><div class="quest-title">📖 '+esc(q.title)+'</div><p>白曦想把自己珍藏的故事集借给橙璃。先找到白曦，再把书交给橙璃。</p><ol><li class="'+(q.status!=="available"?"done":"")+'">找到白曦，接受委托</li><li class="'+(q.status==="complete"?"done":"")+'">到橙璃当前所在位置交付</li><li class="'+(q.status==="complete"?"done":"")+'">获得星币、好感与长期记忆</li></ol><div class="row"><b>奖励：20 星币</b>'+(q.status==="complete"?"":questTrackButton("book"))+(q.status==="complete"?"<span class='pill'>✓ 已领取</span>":'<button id="questGo">找到目标居民</button>')+'</div></div><p class="tiny">完成任务后，所有居民会记录真实发生的事件。你可以在记忆面板查看，也可询问 NPC 是否还记得你的帮助。</p>'+starRiddleHTML()+tourHTML()+storyQuestHTML()+postcardQuestHTML()+homeStoryQuestHTML()+forestStoryQuestHTML()+soupStoryQuestHTML()+districtStoryHTML(W)+fishTourQuestLink(W)+fruitQuestHTML()+dailyQuestHTML();
 }else if(tab==="schedule"){
 html=residentScheduleHTML(W);
 }else if(tab==="market"){
@@ -2329,11 +2368,13 @@ html=housingHTML();
 html='<div class="row"><h3 style="margin:0">居民记忆</h3><span class="pill">'+esc(n.name)+'</span></div><div class="actions">'+W.npcs.map(a=>'<button data-npc="'+esc(a.id)+'" class="'+(a.id===selected?"active":"")+'">'+esc(a.name)+'</button>').join("")+'</div>'+memoryInspectHTML()+'<div class="mems">'+(n.memory.length?n.memory.slice().reverse().map(memoryCard).join(""):'<div class="empty">目前还没有记忆。推进生活、完成任务或与居民聊天，将产生可检索的长期记忆。</div>')+'</div><p class="tiny">关键任务、日常委托与会话分别保留，普通观察按近期保留。聊天时根据问题检索相关记忆。</p><h4 style="margin-bottom:6px">社交关系</h4><div class="tiny">旅行者：'+(n.relationships.player||0)+W.npcs.filter(a=>a.id!==n.id).map(a=>'<br>'+esc(a.name)+'：'+(n.relationships[a.id]||0)).join("")+'</div>';
 }else{html='<div class="journal">'+W.events.slice().reverse().map(eventHTML).join("")+'</div><p class="tiny">AI 行动、规则移动、任务与社交分别标记来源；所有状态由游戏引擎验证后写入存档。</p>'}
 const gameplayFocus=document.activeElement?.getAttribute?.("data-gameplay-focus");
+const journeyActive=document.activeElement?.closest?.("#travelerJourneyPanel")?document.activeElement:null,journeyFocused=journeyActive?.dataset?.journeyTrack??(journeyActive?.hasAttribute("data-journey-go")?"go":null),journeyExpanded=!!$("travelerJourneyPanel")?.querySelector(".journey-checklist")?.open;
 captureWorkshopCircuitFocus();
 
-$("content").innerHTML=html;if(desktopSplitLayout())$("content").scrollTop=contentScroll;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
+$("content").innerHTML=html;if(desktopSplitLayout()||gameShellActive())$("content").scrollTop=contentScroll;if(document.querySelector(".npc-list"))document.querySelector(".npc-list").scrollTop=listScroll;
 if(gameplayFocus){const r=gameplaySearch("",worldMode).find(x=>x.id===gameplayFocus&&x.tab===tab&&x.available),target=r?.selector&&$("content").querySelector(r.selector);if(target){target.setAttribute("tabindex","-1");target.setAttribute("data-gameplay-focus",r.id);target.focus({preventScroll:true})}}
 restoreWorkshopCircuitFocus();
+const newJourney=$("travelerJourneyPanel");if(newJourney){if(journeyExpanded)newJourney.querySelector(".journey-checklist").open=true;if(journeyFocused!==null){const b=journeyFocused==="go"?newJourney.querySelector("[data-journey-go]"):[...newJourney.querySelectorAll("[data-journey-track]")].find(b=>b.dataset.journeyTrack===journeyFocused);if(b&&!b.disabled)b.focus({preventScroll:true})}}
 drawPlacePreview();
 document.querySelectorAll("[data-walk-atlas-toggle]").forEach(b=>b.onclick=()=>setWalkAtlasMode(!walkAtlasMode));
 const miForm=$("memoryInspectForm"),miQuery=$("memoryInspectQuery");if(miForm&&miQuery){miQuery.oninput=()=>{currentMemoryInspect().query=miQuery.value};miForm.onsubmit=e=>{e.preventDefault();submitMemoryInspect()};}
@@ -2472,6 +2513,7 @@ document.querySelectorAll("[data-economy-go]").forEach(b=>b.onclick=()=>{const p
 document.querySelectorAll("[data-share-meal]").forEach(b=>b.onclick=()=>{const n=W?.npcs.find(n=>n.id===b.dataset.shareMeal),item=b.dataset.mealItem;if(!busy&&!playerTraveling()&&shareMealView(W,n,item).eligible)act("shareMeal",{npc:n.id,item})});
 document.querySelectorAll("[data-open-kitchen]").forEach(b=>b.onclick=()=>{setTab("house");$("homeKitchen")?.scrollIntoView({block:"nearest"})});
 document.querySelectorAll("[data-economy]").forEach(b=>b.onclick=()=>act("economy",{operation:b.dataset.economy,item:b.dataset.item||"honeyBread",recipe:b.dataset.recipe,station:b.dataset.station,npc:selected}));
+wireTravelerJourney();
 document.querySelectorAll("[data-track-quest]").forEach(b=>b.onclick=()=>trackQuest(trackedQuest===b.dataset.trackQuest?"off":b.dataset.trackQuest));
 document.querySelectorAll("[data-open-farm]").forEach(b=>b.onclick=()=>setTab("farm"));
 if($("riddleGuessPlace"))$("riddleGuessPlace").onchange=e=>{riddleGuessPlace=e.target.value;renderPanel()};
@@ -3839,15 +3881,16 @@ function drawObservedRoute(){
 }
 function updateNavigation(){
  const nav=navigation(),marker=$("questMarker"),title=$("navGoal"),status=$("navStatus"),go=$("navGo");
- const target=nav?.target,wait=currentQuestGuide(trackedQuest)?.wait,walk=playerTraveling();
+ const target=nav?.target,guide=currentQuestGuide(trackedQuest),wait=guide?.wait,walk=playerTraveling();
+ const labelNode=$("navLabel");if(labelNode){const text=journeyTrack(trackedQuest)&&guide?"成长旅程 · "+guide.chapter+" "+guide.count+"/"+guide.total:"任务导航";if(labelNode.textContent!==text)labelNode.textContent=text;$("gameQuestHUD").dataset.inactive=String(trackedQuest==="off")}
  const label=target?target.label:wait?wait.label:trackedQuest==="off"?"未追踪任务":W?"当前任务已完成或暂无目标":"正在加载目标…";
  if(title.textContent!==label)title.textContent=label;
- const desc=!target?(wait?wait.detail:"在任务栏选择地图追踪"):walk?"正在行走 · 到达后再操作":nav.path===null?"暂无可通行路线":!nav.path.length?"已在目标 3 格内":"步行 "+nav.path.length+" 格 · 路线随目标更新";
+ const desc=!target?(wait?wait.detail:"在任务栏选择地图追踪"):walk?"正在行走 · 到达后再操作":nav.path===null?"暂无可通行路线":!nav.path.length?(target.detail||"已在目标 3 格内"):"步行 "+nav.path.length+" 格 · 路线随目标更新";
 
  go.disabled=(!target&&!wait)||!!target&&!nav.path||busy||walk;
- const goText=wait?"查看指引":target&&!nav.path?.length?"查看任务":"前往目标";if(go.textContent!==goText)go.textContent=goText;
+ const goText=wait?(wait.entry==="today"?"今日可玩":"查看指引"):target&&!nav.path?.length?(journeyTrack(trackedQuest)?"开始互动":"查看任务"):"前往目标";if(go.textContent!==goText)go.textContent=goText;
  $("navClear").disabled=trackedQuest==="off";
- for(const id of ["book","fruit","daily","story","postcard","home","forest"]) {const b=$({book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory",postcard:"navPostcard",home:"navHome",forest:"navForest"}[id]);const pressed=String(trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}const guide=currentQuestGuide(id);b.disabled=!guide?.target&&!guide?.wait}
+ for(const id of ["journey","book","fruit","daily","story","postcard","home","forest"]) {const b=$({journey:"navJourney",book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory",postcard:"navPostcard",home:"navHome",forest:"navForest"}[id]);const pressed=String(id==="journey"?journeyTrack(trackedQuest):trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}const guide=currentQuestGuide(id);b.disabled=!guide?.target&&!guide?.wait}
  if(!target){marker.hidden=true;if(status.textContent!==desc)status.textContent=desc;return}
  // Actual moving NPC sprite is the visual anchor; route uses latest server tile.
  const p=W?.npcs.some(n=>n.id===target.id)?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
@@ -3859,7 +3902,7 @@ function updateNavigation(){
  if(marker.style.left!==left)marker.style.left=left;if(marker.style.top!==top)marker.style.top=top;
  const text="! "+target.label;if(marker.textContent!==text)marker.textContent=text;
 }
-$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navStory").onclick=()=>trackQuest("story");$("navPostcard").onclick=()=>trackQuest("postcard");$("navHome").onclick=()=>trackQuest("home");$("navForest").onclick=()=>trackQuest("forest");$("navClear").onclick=()=>trackQuest("off");
+$("navJourney").onclick=()=>trackQuest(journeyTrack(trackedQuest)?trackedQuest:"journey");$("navBook").onclick=()=>trackQuest("book");$("navFruit").onclick=()=>trackQuest("fruit");$("navDaily").onclick=()=>trackQuest("daily");$("navStory").onclick=()=>trackQuest("story");$("navPostcard").onclick=()=>trackQuest("postcard");$("navHome").onclick=()=>trackQuest("home");$("navForest").onclick=()=>trackQuest("forest");$("navClear").onclick=()=>trackQuest("off");
 $("navGo").onclick=goTracked;$("questMarker").onclick=goTracked;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 let waterMotion=true;try{waterMotion=sessionStorage.getItem("lumen-water-motion")!=="0"}catch{}

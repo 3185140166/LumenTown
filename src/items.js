@@ -548,6 +548,68 @@ function starterView(w){
  return {steps,count,total:steps.length,complete:count===steps.length,next:steps.find(x=>!x.done)||null};
 }
 
+
+// A connected, voluntary life journey. The old quests/commerce remain the
+// authority; these five first-event receipts only index real personal actions.
+// No XP currency, synthetic rewards, or inferred harvest from purchased goods.
+const JOURNEY_PROOF_TYPES=Object.freeze({farmHarvested:"harvest",fishCaught:"catch",farmSold:"sale",fishSold:"sale",marketOrderDelivered:"sale",playerGift:"gift",furniturePlaced:"furnish"});
+function journeyEventProof(w,e){
+ if(!w?.player||!e||!Object.hasOwn(JOURNEY_PROOF_TYPES,e.eventType)||!Number.isSafeInteger(e.id)||e.id<=0||e.id>w.seq||
+  w.player.publicId&&e.id<=1000000000||!Number.isSafeInteger(e.at)||e.at<0||e.at>w.minute)return null;
+ const kind=JOURNEY_PROOF_TYPES[e.eventType],itemId=e.itemId;
+ if(typeof itemId!=="string")return null;
+ if(kind==="harvest"&&(!Object.hasOwn(CROPS,itemId)||!Object.hasOwn(FARM_PLOTS,e.plotId)||e.quantity!==CROPS[itemId].yield))return null;
+ if(kind==="catch"&&(!fishSpotSpec(itemId,e.placeId)||e.quantity!==1))return null;
+ if(kind==="sale"){
+  if(e.placeId!=="market"||e.quantity!==1||!Number.isSafeInteger(e.price)||e.price<=0)return null;
+  if(e.eventType==="farmSold"&&(!Object.hasOwn(CROPS,itemId)||e.price!==ITEMS[itemId].sellPrice)||e.eventType==="fishSold"&&(!Object.hasOwn(FISH_SPECIES,itemId)||e.price!==ITEMS[itemId].sellPrice)||e.eventType==="marketOrderDelivered"&&(marketOrderSpec(Math.floor(e.at/1440))?.item!==itemId||marketOrderSpec(Math.floor(e.at/1440))?.price!==e.price))return null;
+ }
+ if(kind==="gift"&&(!Object.hasOwn(ITEMS,itemId)||!ITEMS[itemId].gift||typeof e.npcId!=="string"||!w.npcs?.some(n=>n.id===e.npcId)||e.quantity!==1))return null;
+ if(kind==="furnish"&&(!Object.hasOwn(FURNITURE,itemId)||e.placeId!==HOUSE.location||typeof e.cell!=="string"||!/^\d,\d$/.test(e.cell)||Object.hasOwn(HOUSE.reserved,e.cell)||Number(e.cell[0])>=HOUSE.width||Number(e.cell[2])>=HOUSE.height))return null;
+ return {kind,eventType:e.eventType,eventId:e.id,at:e.at,itemId,
+  ...(kind==="harvest"?{plotId:e.plotId,quantity:e.quantity}:kind==="catch"?{placeId:e.placeId,quantity:1}:kind==="sale"?{placeId:e.placeId,quantity:1,price:e.price}:kind==="gift"?{npcId:e.npcId,quantity:1}:{placeId:e.placeId,cell:e.cell})};
+}
+function journeyProofs(w){
+ const raw=w?.player?.journeyProofs,out={};
+ for(const key of ["harvest","catch","sale","gift","furnish"]){
+  const r=raw?.[key],proof=r&&journeyEventProof(w,{...r,id:r.eventId});
+  if(!proof||proof.kind!==key||JSON.stringify(proof)!==JSON.stringify(r))continue;
+  const event=w.events?.find(e=>e.id===r.eventId);if(event&&JSON.stringify(journeyEventProof(w,event))!==JSON.stringify(proof))continue;
+  out[key]=proof;
+ }
+ return out;
+}
+function journeyTrack(track){return ["journey","journey-farm","journey-fish"].includes(track)}
+function travelerJourneyView(w){
+ if(!w?.player)return null;
+ const p=w.player,proofs=journeyProofs(w),stamp=explorationHistory(p)[0],status=w.quest?.status;
+ // Legacy records can support progress, without inventing an event number
+ // for old generic gift history or currently placed furniture.
+ const personalId=id=>Number.isSafeInteger(id)&&id>0&&id<=w.seq&&(!p.publicId||id>1000000000);
+ const oldFarm=farmStudyRecords(w).find(r=>personalId(r.harvestEventId));
+ const oldFish=fishJournalHistory(w).find(r=>personalId(r.eventId));
+ const oldGift=collectionHistory(p).gifted.find(id=>w.npcs?.some(n=>n.id===id)),h=houseView(w),oldFurniture=Object.values(h.placements)[0];
+ const oldOrder=marketOrderView(w).history.find(r=>personalId(r.eventId));
+ const harvest=proofs.harvest||(oldFarm?{itemId:oldFarm.itemId,eventId:oldFarm.harvestEventId,at:oldFarm.harvestedAt}:null);
+ const fish=proofs.catch||(oldFish?{itemId:oldFish.item,eventId:oldFish.eventId,at:oldFish.at}:null);
+ const sale=proofs.sale||(oldOrder?{itemId:oldOrder.item,eventId:oldOrder.eventId,at:oldOrder.at,price:oldOrder.price}:null);
+ const gift=proofs.gift||(oldGift?{npcId:oldGift}:null),furnish=proofs.furnish||(oldFurniture?{itemId:oldFurniture}:null);
+ const byId=id=>w.npcs?.find(n=>n.id===id)?.name||"居民";
+ const steps=[
+ {id:"stamp",chapter:0,title:"在小镇留下第一枚印章",icon:"✦",done:!!stamp,detail:stamp?MAP_CONFIG.places[stamp.id].name+" · #"+stamp.eventId:"走到星灯广场或其他地标3格以内盖章。"},
+ {id:"accept",chapter:0,title:"认识白曦",icon:"📖",done:["accepted","complete"].includes(status),detail:"亲自走近白曦，接受送书委托。"},
+ {id:"deliver",chapter:0,title:"送达星光故事集",icon:"📬",done:status==="complete",detail:"把书交给橙璃，获得原任务的20星币。"},
+ {id:"produce",chapter:1,title:"靠双手取得第一份收获",icon:"🌱",done:!!(harvest||fish),detail:harvest?ITEMS[harvest.itemId].name+" · 实际收获 #"+harvest.eventId:fish?ITEMS[fish.itemId].name+" · 实际鱼获 #"+fish.eventId:"任选播种并收获，或免费抛竿等到咬钩后收竿。"},
+ {id:"sale",chapter:2,title:"赚到第一份生活收入",icon:"🪙",done:!!sale,detail:sale?ITEMS[sale.itemId].name+" · 实际出售 +"+sale.price+"星币 #"+sale.eventId:"把一份作物、鱼获或现有料理订单交到晨曦集市，取得原规则收入。"},
+ {id:"gift",chapter:2,title:"送出一份邻里心意",icon:"💝",done:!!gift,detail:gift?byId(gift.npcId)+(gift.itemId?" · "+ITEMS[gift.itemId].name+" #"+gift.eventId:" · 已有赠礼记录"):"带一份可赠送的生活物品，亲自走近一位居民后送礼。"},
+ {id:"furnish",chapter:3,title:"把第一件家具摆进小屋",icon:"🏡",done:!!furnish,detail:furnish?FURNITURE[furnish.itemId].name+(furnish.eventId?" · 布置 #"+furnish.eventId:" · 已在屋中布置"):"在齿轮工坊购买或制作家具，再回到自己的小屋实际摆放。"}
+ ];
+ const chapterSpecs=[["初到星灯","结识两位居民，再开始自己的生活。"],["第一份收获","自由选择农田或水岸，实际得到物品。"],["交换与友谊","出售物品与赠礼，进入小镇的经济与人际关系。"],["温暖的家","把赚来的星币或采集材料用于小屋。"]];
+ const chapters=chapterSpecs.map(([name,description],i)=>{const rows=steps.filter(s=>s.chapter===i);return {id:i,name,description,count:rows.filter(s=>s.done).length,total:rows.length,steps:rows}});
+ const count=steps.filter(s=>s.done).length,next=steps.find(s=>!s.done)||null;
+ return {steps,chapters,count,total:steps.length,next,complete:!next,harvest,fish,sale,gift,furnish};
+}
+
 // Personal travel passport. No legacy visits are inferred from current position.
 // Compact personal walk coverage. Coordinates come only from accepted paths,
 // not sight radius, route suggestions, map clicks or reconstructed old saves.

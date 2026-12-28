@@ -151,8 +151,79 @@ function advancedStoryGuide(w,track){
  if(!bag.starberry)return farm("去农田准备星莓");
  return place("cottage","回小屋冲泡星莓茶","house");
 }
+
+// Read-only chapter navigation. It follows actual plot/line readiness,
+// current inventory and current NPC position; a route never spends currency.
+function travelerJourneyGuide(w,track="journey",v=travelerJourneyView(w)){
+ if(!v)return null;
+ const p=w.player,step=v.next?.id,group=v.next?.chapter??3;
+ const summary={count:v.count,total:v.total,chapter:v.complete?"自由生活":v.chapters[group].name,chapterIndex:group};
+ const target=(id,pos,label,tab,entry,detail="")=>mapPassable(pos?.x,pos?.y)?{...summary,target:{kind:"journey",id,x:pos.x,y:pos.y,label,name:pos.name||label,radius:3,legal:true,tab,entry,detail}}:null;
+ const place=(id,label,tab,entry,detail)=>target(id,MAP_CONFIG.places[id],label,tab,entry,detail);
+ const wait=(label,detail,tab,entry)=>({...summary,wait:{label,detail,tab,entry}});
+ const held=id=>collectionCount(p.inventory?.[id]),hasSale=Object.keys(CROPS).find(id=>held(id)>0)||Object.keys(FISH_SPECIES).find(id=>held(id)>0),cropRows=Object.keys(FARM_PLOTS).filter(id=>farmPlotUnlocked(w,id)).map(id=>({id,...cropView(w,id)}));
+ const line=fishingView(w),fishReady=line.stage==="ready",cropReady=cropRows.find(r=>r.stage==="ready"),growing=cropRows.find(r=>r.stage==="growing"),cheapSeed=Object.keys(CROPS).filter(id=>cropUnlocked(w,id)).some(id=>p.coins>=CROPS[id].seedCost||farmSeedStock(w)[id]>0);
+ const pref=track==="journey-farm"?"farm":track==="journey-fish"?"fish":null;
+ function farmGuide(){
+  const r=cropReady||growing||cropRows[0],plot=FARM_PLOTS[r?.id];
+  if(!r||!plot)return null;
+  const name=r.kind?ITEMS[r.kind].name:"种子",key="farm:"+r.id;
+  if(r.stage==="ready"){
+   if(held(r.kind)+CROPS[r.kind].yield>ITEMS[r.kind].max)return place("market","先出售"+name+"腾出背包","farm","sell:"+r.kind,"作物已成熟，出售一份后再收获。");
+   return target(r.id,plot,"收获"+name,"farm",key,"作物实际成熟，可收获"+CROPS[r.kind].yield+"份。");
+  }
+  if(r.stage==="growing"){
+   if(r.canWater)return target(r.id,plot,"为"+name+"浇水","farm",key,"免费提前30游戏分钟成熟。");
+   return wait("等待"+name+"成熟","还有"+r.remaining+"游戏分钟；可以自由探索或选择水岸。","farm",key);
+  }
+  return cheapSeed?target(r.id,plot,"到晨露果园播种","farm",key,"选择日光萝卜3星币或星莓4星币；按实际时间成熟。"):null;
+ }
+ function fishGuide(){
+  if(line.stage==="waiting")return wait("等候"+ITEMS[line.item].name+"咬钩","还有"+line.remaining+"游戏分钟；可以自由探索。","fish","fish:"+line.spot);
+  if(fishReady){
+   if(held(line.item)>=ITEMS[line.item].max)return place("market","先出售鱼获腾出背包","fish","sell:"+line.item,"鱼已咬钩，出售一条后回到原钓点。");
+   return target(line.spot,FISHING[line.spot],"回到钓点收竿","fish","fish:"+line.spot,"鱼已实际咬钩。");
+  }
+  if(held("silverfish")>=ITEMS.silverfish.max)return place("market","先出售星池银鱼","fish","sell:silverfish","背包已满，腾出空间后可免费抛竿。");
+  return target("pond",FISHING.pond,"到星海池塘免费抛竿","fish","fish:pond","普通星池银鱼全天可钓，无需购买鱼竿。");
+ }
+ function production(){
+  if(pref==="fish")return fishGuide();
+  if(pref==="farm")return farmGuide()||fishGuide();
+  if(cropReady)return farmGuide();
+  if(fishReady||line.stage==="waiting")return fishGuide();
+  if(growing)return farmGuide();
+  return farmGuide()||fishGuide();
+ }
+ if(v.complete)return wait("自由生活 · 7/7","成长旅程全部完成；打开今日可玩清单，自由选择活动。","quests","today");
+ if(step==="stamp")return place("plaza","为星灯广场盖章","place","place:plaza","到广场3个合法通行格内，留下旅行印章。");
+ if(step==="accept"||step==="deliver"){
+  const n=w.npcs.find(n=>n.id===(step==="accept"?w.quest.from:w.quest.to));
+  return target(n?.id,n,step==="accept"?"找白曦接取故事集":"找橙璃交付故事集","people","resident:"+n?.id,"走近实际居民后操作。")||wait("等待居民出现","当前无可用居民目标。","quests","journey");
+ }
+ if(step==="produce")return production();
+ if(step==="sale"){
+  const order=marketOrderView(w);
+  if(hasSale)return place("market","出售"+ITEMS[hasSale].name+"赚取星币",Object.hasOwn(CROPS,hasSale)?"farm":"fish","sell:"+hasSale,"背包已有可售物品，出售只消耗1份。");
+  if(order.held&&!order.receipt)return place("market","交付今日料理订单","market","order","背包已有真实订单物品。");
+  return production();
+ }
+ if(step==="gift"){
+  const item=Object.keys(ITEMS).find(id=>ITEMS[id].gift&&held(id)>0);
+  if(!item)return p.coins>=ITEMS.honeyBread.price?place("bakery","准备一份蜜果面包","bag","bread","购买需3星币，也可赠送自己的收获。"):hasSale?place("market","出售物品准备礼物",Object.hasOwn(CROPS,hasSale)?"farm":"fish","sell:"+hasSale,"先取得至少3星币购买蜜果面包。"):production();
+  const choices=(w.npcs||[]).flatMap(n=>(n.relationships?.player||0)<100&&mapPassable(n.x,n.y)?[{n,path:mapLegalRadiusRoute(p,n,3)}]:[]).filter(r=>r.path!==null).sort((a,b)=>a.path.length-b.path.length||a.n.id.localeCompare(b.n.id));
+  const n=choices[0]?.n;
+  return target(n?.id,n,"给"+n?.name+"送一份"+ITEMS[item].name,"people","resident:"+n?.id,"背包已有礼物；走近后由你明确赠送。")||wait("暂无可达居民","可先探索小镇，等待居民到可达区域。","people","people");
+ }
+ const house=houseView(w),item=Object.keys(FURNITURE).find(id=>house.available[id]>0);
+ if(item)return place("cottage","回小屋布置"+FURNITURE[item].name,"house","furnish:"+item,"家具已拥有，无需再次购买。");
+ if(p.coins>=FURNITURE.plant.price)return place("workshop","到齿轮工坊购买第一件家具","house","furniture-shop","例如月芽盆栽4星币；你可以自由选购。");
+ return hasSale?place("market","出售物品攒够家具费用",Object.hasOwn(CROPS,hasSale)?"farm":"fish","sell:"+hasSale,"最便宜的月芽盆栽4星币。"):production();
+}
+
 function questTarget(w,track){
  if(!w?.player)return null;
+ if(journeyTrack(track))return travelerJourneyGuide(w,track)?.target||null;
  if(["postcard","home","forest"].includes(track))return advancedStoryGuide(w,track)?.target||null;
  if(track==="book"){
   const q=w.quest;if(!q||!["available","accepted"].includes(q.status))return null;

@@ -11,7 +11,7 @@
 | 阶段 | 体验目标 | 验收 |
 | --- | --- | --- |
 | v1.0（本次） | 地图成为主画面、默认镜头跟随、沉浸 HUD 与可关闭的游戏手册/设置 | 桌面、手机地图约88%视口；真实移动、NPC和地标互动、菜单、旧布局与切档 |
-| 后续一：游戏循环 | 新旅人从接取送书、探索地标到第一种实际生活活动，任务和成长进程逐步引导而非一次展示70种玩法 | 完成一轮真实采集/种植/交易/交付，可自然发现下一步；不强制消耗API |
+| v1.1（本次）：游戏循环 | 新旅人从接取送书、探索地标到第一种实际生活活动，任务和成长进程逐步引导而非一次展示70种玩法 | 实际四章七里程、种植与水岸分支、真实出售/赠礼/安家，完成后进入自由生活；无额外API |
 | 后续二：地图与美术 | 街区视觉主题、建筑识别、像素细节、设施内部交互与昼夜环境层次 | 地图中自然辨认目标、按需进入交互画面；保持合法通行与旧存档 |
 | 后续三：居民与联机 | 更丰富的 NPC 可见互动、关系和任务链，旅人合作目标融入场景 | 实际靠近与到达、事件凭证、联机各自进度和隐私、规则模式完整可玩 |
 
@@ -718,3 +718,5 @@
 - **v0.317**：参考 [Pipe Puzzle 的转动连接与流动反馈](https://github.com/GameHelix/pipe_puzzle) 和 [AI Town 的权威输入验证](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创工坊九格传动拼图，确定性每日布局、真实完整路径校验、个人进度和一次性星币、键盘与实际地图交互。128日验证可解，浏览器真实10次旋转完成及跨档隔离。
 
 - **v1.0.0**：参考 [AI Town 共享权威引擎和呈现分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 空间感知](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py)，重构地图优先主界面与按需上下文交互。统一原始游戏控件、响应式相机、7项底部菜单和5组设置，按实际浏览器桌面87.9%/手机87.6%画面验收，不改服务器存档或模型预算。
+
+- **v1.1.0**：参考 [NPC 世界内获取任务和分阶段目标](https://github.com/fauxdetox/Rejects-Quest-Mod) 与 [Luanti 农作物实际生长](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua)，以原有权威动作和最小个人凭证串起七项成长、农田/水岸选择、地图动态下一步、实际交易与安家、今日自由生活；不增加资源或API。桌面完整0→7、手机真实农田档6→7、跨档独立。
