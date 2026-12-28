@@ -498,3 +498,56 @@ test("workshop puzzle keyboard focus survives busy background renders and never 
  doc.activeElement=panel.cell;run("captureWorkshopCircuitFocus()");panel=make(true);doc.activeElement=body;c.busy=true;run("restoreWorkshopCircuitFocus()");c.worldEpoch++;panel=make();c.busy=false;run("captureWorkshopCircuitFocus();restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,body);
  doc.activeElement=panel.cell;run("captureWorkshopCircuitFocus()");panel=make(true);doc.activeElement=body;run("restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,panel);
 });
+
+test("game-first follow camera fills responsive viewport with uniform scale and legal world bounds",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function gameFollowCamera(","function relocateGameNode("),c);
+ for(const [width,height] of [[1363,823],[390,739],[2560,1340],[5120,2880]])for(const [x,y] of [[16,16],[1100,670],[2160,1328]]){
+  const v=c.gameFollowCamera({x,y},width,height,2176,1344);
+  assert.ok(v.scale>=1.35&&Number.isFinite(v.scale));assert.ok(v.x>=0&&v.y>=0);
+  assert.ok(v.x+width/v.scale<=2176+1e-8&&v.y+height/v.scale<=1344+1e-8);
+  assert.ok(x>=v.x&&x<=v.x+width/v.scale&&y>=v.y&&y<=v.y+height/v.scale);
+  assert.equal(v.ox,0);assert.equal(v.oy,0);
+ }
+});
+test("immersive shell moves original controls once, restores their anchors for pending and legacy, and keeps drawers local",()=>{
+ const classes=new Set(),nodes=new Map(),changes=[],storage=new Map(),attrs=new Map();
+ class Node {
+  constructor(id,cls=""){this.id=id;this.className=cls;this.children=[];this.parentNode=null;this.hidden=false;this.dataset={};this.textContent="";this.classList={toggle:(k,v)=>v?classes.add(k):classes.delete(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}}
+  insertBefore(n,b){if(n.parentNode){const a=n.parentNode.children;a.splice(a.indexOf(n),1)}const i=b?this.children.indexOf(b):this.children.length;assert.ok(i>=0);this.children.splice(i,0,n);n.parentNode=this;return n}
+  remove(){const a=this.parentNode.children;a.splice(a.indexOf(this),1);this.parentNode=null}
+  get parentElement(){return this.parentNode}
+  matches(selector){return selector.split(",").some(x=>x[0]==="#"?this.id===x.slice(1):x[0]==="."&&this.className.split(" ").includes(x.slice(1)))}
+  querySelector(s){return this.children.find(x=>x.matches(s))}
+  getBoundingClientRect(){return {width:1363,height:823}}
+  setAttribute(k,v){attrs.set(this.id+"."+k,v)}
+  focus(){changes.push("focus:"+this.id)}
+ }
+ const add=(id,cls="",parent=null)=>{const n=new Node(id,cls);nodes.set(id,n);if(parent)parent.insertBefore(n,null);return n};
+ const body=add("body"),header=add("header","",body),pane=add("mapPane","",body),head=add("head","panelhead",pane),world=add("world","world-switch",pane),load=add("worldLoadCard","",pane),guide=add("starterJournal","",pane);
+ const frame=add("frame","mapframe",pane),box=add("box","mapbox",frame),canvas=add("map","",box);canvas.width=768;canvas.height=608;
+ const quest=add("questNav","",pane),main=add("navMain","nav-main",quest),nav=add("navGo","",main);
+ const near=add("nearbyBar","",pane);for(const id of ["nearbyLandmarkBar","nearbyTravelerBar","visitorMeetup","eventMapFocus","notice"])add(id,"",pane);
+ const save=add("save","tag",header),model=add("modelTag","tag",header),foot=add("foot","foot",body);
+ const settings=add("gameSettingsDrawer","",body);for(const id of ["gameSettingWorld","gameSettingCamera","gameSettingTravel","gameSettingSocial","gameSettingAdvanced"]){const group=add(id,"",settings);add(id+"Rows","game-setting-content",group)}
+ for(const id of ["gameQuestHUD","gameInteraction","gameFollow","gameOverview","gameMini","miniPanel","gameReturn","gameWorldLabel","gameNews","gameSettingsOpen"])add(id);
+ const tabs=["people","bag","quests","explore","players"].map(id=>{const n=add("dock-"+id);n.dataset.gameTab=id;return n});
+ const sub=add("tab-place");sub.dataset={tab:"place",group:"discover"};
+ const original=[...pane.children],originalHeader=[...header.children];
+ const ctx=vm.createContext({W:{},worldMode:"public",gamePreferred:true,gameMounted:false,gameDrawer:null,gameDrawerTab:null,gameAnchors:[],tab:"people",mapView:"overview",canvas,ctx:{imageSmoothingEnabled:true},sessionStorage:{setItem:(k,v)=>storage.set(k,v)},document:{body,createComment:()=>new Node("anchor"),querySelector:()=>foot,querySelectorAll:s=>s==="[data-game-tab]"?tabs:s==="[data-tab]"?[sub]:[]},$:id=>nodes.get(id),
+  setView:view=>{ctx.mapView=view;changes.push(view)},updateCamera:()=>changes.push("camera"),releaseKeys:()=>changes.push("release")});
+ vm.runInContext(piece("function gameShellActive()","function wireGameShell()"),ctx);const run=x=>vm.runInContext(x,ctx);
+ run("syncGameShell()");assert.ok(classes.has("game-shell"));assert.equal(ctx.mapView,"follow");assert.equal(canvas.width,1363);assert.equal(canvas.height,823);assert.equal(ctx.ctx.imageSmoothingEnabled,false);
+ assert.equal(world.parentNode.id,"gameSettingWorldRows");assert.equal(head.parentNode.id,"gameSettingCameraRows");assert.equal(quest.parentNode.id,"gameSettingTravelRows");assert.equal(nav.parentNode,main);assert.equal(main.parentNode.id,"gameQuestHUD");assert.equal(near.parentNode.id,"gameInteraction");
+ const count=ctx.gameAnchors.length;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,count);
+ run('openGameDrawer("menu","place")');assert.equal(attrs.get("dock-explore.aria-expanded"),"true");assert.ok(classes.has("game-menu-open"));run('openGameDrawer("settings")');assert.equal(attrs.get("dock-explore.aria-expanded"),"false");assert.ok(classes.has("game-settings-open"));run("closeGameDrawer({focus:true})");assert.equal(ctx.gameDrawer,null);assert.ok(!classes.has("game-settings-open"));assert.equal(changes.at(-1),"focus:map");
+ ctx.W=null;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,0);assert.deepEqual(pane.children,original);assert.deepEqual(header.children,originalHeader);assert.equal(main.parentNode,quest);assert.equal(foot.parentNode,body);assert.equal(canvas.width,768);assert.equal(canvas.height,608);assert.ok(!classes.has("game-shell"));
+ ctx.W={};ctx.worldMode="private";run("syncGameShell()");assert.equal(nodes.get("gameWorldLabel").textContent,"个人");run("setGamePreference(false)");assert.equal(storage.get("lumen-game-shell"),"0");assert.equal(nodes.get("gameReturn").hidden,false);assert.deepEqual(pane.children,original);run("setGamePreference(true)");assert.equal(storage.get("lumen-game-shell"),"1");assert.ok(classes.has("game-shell"));assert.equal(nodes.get("gameReturn").hidden,true);
+});
+test("game shell HTML has single authoritative gameplay controls and responsive scene and dock",()=>{
+ const html=readFileSync("src/index.html","utf8");
+ for(const id of ["map","worldPublic","worldPrivate","step","modeAI","content","navGo","gameDock","gameCamera","gameSettingsDrawer","gameMenuClose","gameReturn"])assert.equal((html.match(new RegExp('id="'+id+'"',"g"))||[]).length,1);
+ assert.match(html,/grid-template-rows:54px minmax\(0,1fr\) auto/);assert.match(html,/body\.game-shell #map\{width:100%;height:100%;aspect-ratio:auto/);
+ assert.match(html,/body\.game-shell\.game-menu-open/);assert.match(html,/body\.game-shell\.game-settings-open/);assert.match(html,/@media\(max-width:680px\)/);
+ assert.match(client,/if\(typeof ResizeObserver==="function"\)new ResizeObserver\(resizeGameViewport\)/);assert.match(client,/gameDrawer.*e\.key==="Escape"/);
+ assert.doesNotMatch(piece("function gameShellActive()","function wireGameShell()"),/fetch\(|act\(|localStorage/);
+});

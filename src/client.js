@@ -1,4 +1,7 @@
 const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
+let gamePreferred=true,gameMounted=false,gameDrawer=null,gameDrawerTab=null;
+try{gamePreferred=sessionStorage.getItem("lumen-game-shell")!=="0"}catch{}
+const gameAnchors=[];
 let farmPlot="first",farmRainMode=false,guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let riddleGuessPlace="plaza",parcelRecipient="",parcelItem="";
 let scheduleOffset=0,scheduleHour="now",bookmarkDraft="";
@@ -230,6 +233,7 @@ function worldName(){return worldMode==="public"?"共享小镇":"个人小镇"}
 function renderWorldLoad(){
  const pending=!W;
  document.body.classList.toggle("world-pending",pending);$("worldLoadCard").hidden=!pending;
+ if(typeof syncGameShell==="function")syncGameShell();
  if(!pending)return;
  $("worldLoadTitle").textContent=worldLoadPhase==="blocked"?worldName()+"尚未打开":worldLoadPhase==="retry"?worldName()+"正在重连":"正在打开"+worldName();
  $("worldLoadText").textContent=worldLoadDetail||(worldLoadPhase==="loading"?"正在读取云端存档，请稍等。":"请检查连接后点击重试。");
@@ -322,7 +326,7 @@ async function getState(){
 async function act(type,data={}){if(!W||busy)return false;if((type==="move"||type==="movePath"||type==="meetup"||type==="friendshipApproach"||type==="hobbySignalApproach"||type==="courierApproach"||(type==="postRelay"||type==="scenicPair"||type==="travelerBoard"||type==="butterflyPair")&&data.operation==="approach")&&mapView==="resident")setView("follow");if(type==="move"||type==="meetup"||type==="friendshipApproach"||type==="hobbySignalApproach"||type==="courierApproach"||(type==="postRelay"||type==="scenicPair"||type==="travelerBoard"||type==="butterflyPair")&&data.operation==="approach")revealMapForMove();if(type!=="movePath"&&keyPosition){show("请先松开方向键，等待移动同步。");return false;}busy=true;setControls();$("save").textContent="保存中…";try{const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,revision:rev,playerRevision:playerRev,world:worldMode,...data})});const j=await r.json();if(!r.ok){if(r.status===429&&(type==="aiStep"||type==="chat"&&mode==="ai")){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());mode="rule";stopPlanTimer();renderUI();setControls();show("今日模型额度已用尽，切回免费模拟。",true);return false}if(r.status===409){const latest=await fetch("/api/state?world="+worldMode);if(latest.ok)apply(await latest.json());if(type==="ruleStep"&&data.automatic)return true}if(type==="aiStep"||type==="chat"&&mode==="ai"){mode="rule";stopPlanTimer()}throw Error(j.error||"操作失败")}apply(j);if(type==="aiStep"&&j.usage){reportPlanOutcome(j);}else if(j.skipped&&type==="aiStep"){show(j.skipped)}else if(j.usage){show("真实模型返回 · "+(j.usage.total??"未知")+" tokens"+(model.quotaReached?" · 已达上限，切回免费模式":""));}else if(type==="quest")show(W.quest.status==="complete"?"任务完成！获得 20 星币":"任务已接受：找到橙璃归还故事集");else if((type==="meetup"||type==="forestInvite"||type==="localHobbyInvite"||type==="hobbyCompanion"||type==="hobbySignalApproach"||type==="economy"||type==="marketOrder"||type==="shareMeal"||type==="travelerCompany"||type==="farm"||type==="fish"||type==="gather"||type==="aquariumDonate"||type==="trailInstall"||type==="house"||type==="pet"||type==="daily"||type==="lantern"||type==="story"||type==="explore"||type==="tour"||type==="starRiddle"||type==="libraryTrail"||type==="libraryNewsDiscussion"||type==="nature"||type==="starChart"||type==="tideSurvey"||type==="tideLesson"||type==="seasonFair"||type==="mail"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="travelerBasket"||type==="communityGarden"||type==="courier"||type==="courierApproach"||type==="postalReview"||type==="professionWitness"||type==="scenicPair"||type==="postRelay"||type==="towerSignal"||type==="coastMosaic"||type==="travelBookmark"||type==="travelerParcel"||type==="communitySoup"||type==="artistExhibit"||type==="fishTour"||type==="harborWatch"||type==="orchardWeatherOpen"||type==="portableRationOpen"||type==="harborBreakOpen"||type==="streetCare"||type==="residentBenchOpen"||type==="residentFruitOpen"||type==="workshopFollowupOpen"||type==="harborWitness"||type==="travelerBoard"||type==="homeRest"||type==="restBench"||type==="lampPatrol"||type==="riverSkip"||type==="butterfly"||type==="butterflyPair"))show(j.receipt||"已完成交易");else if(type==="create")show("新居民已经入住！");$("save").textContent="云端存档已同步";return true}catch(e){show(e.message,true);$("save").textContent="未执行该操作";return false}finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}}
 const DESKTOP_LAYOUT_QUERY="(min-width: 911px) and (min-height: 560px)";
 let desktopFlow=false,feedCollapsed=false;try{desktopFlow=sessionStorage.getItem("lumen-desktop-flow")==="1";feedCollapsed=sessionStorage.getItem("lumen-feed-collapsed")==="1"}catch{}
-function desktopSplitLayout(){return !desktopFlow&&!!W&&window.matchMedia(DESKTOP_LAYOUT_QUERY).matches}
+function desktopSplitLayout(){return !(typeof gameShellActive==="function"&&gameShellActive())&&!desktopFlow&&!!W&&window.matchMedia(DESKTOP_LAYOUT_QUERY).matches}
 function applyDesktopLayout(flow,{persist=false}={}){
  desktopFlow=!!flow;document.body.classList.toggle("desktop-flow",desktopFlow);
  const button=$("layoutToggle");button.classList.toggle("active",!desktopFlow);button.setAttribute("aria-pressed",String(!desktopFlow));button.textContent=desktopFlow?"整页视图":"双栏视图";button.title=desktopFlow?"切换为地图与居民独立滚动":"切换为整页滚动";
@@ -344,6 +348,7 @@ function mapRevealDelta(target,top,bottom){
 }
 function revealMap({flow=false}={}){
  if(!W)return;
+ if(typeof gameShellActive==="function"&&gameShellActive()){closeGameDrawer({focus:true});return;}
  const split=desktopSplitLayout();if(!split&&!flow)return;
  const pane=$("mapPane"),canvasBox=$("map").getBoundingClientRect(),hud=pane.querySelector(".map-hud")?.getBoundingClientRect();
  const area=split?pane.getBoundingClientRect():{top:0,bottom:window.innerHeight},head=split?pane.querySelector(".panelhead")?.getBoundingClientRect():null;
@@ -373,8 +378,10 @@ function setCategory(group){
  const saved=lastCategoryTab.get(group);setTab(entries.find(b=>b.dataset.tab===saved)?.dataset.tab||entries[0].dataset.tab);
 }
 function setTab(name){
- const changed=tab!==name;if(!syncTabSelection(name))return;tab=name;renderPanel();
- if(changed&&desktopSplitLayout())$("content").scrollTop=0;
+ const changed=tab!==name;if(!syncTabSelection(name))return;tab=name;
+ if(typeof gameShellActive==="function"&&gameShellActive())openGameDrawer("menu",name);
+ renderPanel();
+ if(changed&&(desktopSplitLayout()||typeof gameShellActive==="function"&&gameShellActive()))$("content").scrollTop=0;
  if(tab==="players"){pollPresence();pollPublicChat()}
 }
 function renderClimate(){
@@ -961,6 +968,7 @@ function updateExplorationHUD(){
 function openPlaceGuide(id){
  if(!W||!Object.hasOwn(sites,id))return;
  guidePlace=id;$("placeSelect").value=id;setTab("place");
+ if(typeof gameShellActive==="function"&&gameShellActive()){const card=$("placePreview")?.closest(".place-card");if(card){card.setAttribute("tabindex","-1");card.scrollIntoView({block:"start"});card.focus({preventScroll:true})}}
 }
 function readerShelfHTML(w=W){
  if(worldMode!=="public"||!w?.readerShelf)return "";
@@ -3278,7 +3286,7 @@ function updateMapLabels(){
 }
 const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",farEast:"viewFarEast",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与南境潮岸",forest:"东境森林与松语泉",farEast:"远东溪谷 · 晴岚花坡与望涛木台",resident:"居民观察模式",survey:"自由观察视野"};
 function setMiniVisible(show){
- $("miniPanel").hidden=!show;$("miniToggle").setAttribute("aria-expanded",String(show));$("miniToggle").classList.toggle("active",show);lastMiniDraw=-Infinity;
+ $("miniPanel").hidden=!show;if(typeof updateGameCameraButtons==="function")updateGameCameraButtons();$("miniToggle").setAttribute("aria-expanded",String(show));$("miniToggle").classList.toggle("active",show);lastMiniDraw=-Infinity;
 }
 function cameraCenter(){return {x:camera.x+(canvas.width/2-camera.ox)/camera.scale,y:camera.y+(canvas.height/2-camera.oy)/camera.scale}}
 function setView(view,focus=null,sessionId=null){
@@ -3289,6 +3297,7 @@ function setView(view,focus=null,sessionId=null){
  if(view==="resident"){if(!W?.npcs.some(n=>n.id===selected))return;observedNPC=selected}else observedNPC=null;
  observedConversation=view==="resident"&&sessionId&&conversationObservation(W,renderPos,sessionId,T)?sessionId:null;
  mapView=view;observerKey="";observerCache=null;
+ if(typeof updateGameCameraButtons==="function")updateGameCameraButtons();
  for(const [key,id] of Object.entries(VIEW_BUTTONS)){const b=$(id);const active=view===key&&!(key==="resident"&&observedConversation);b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active))}
  $("viewLabel").textContent=observedConversation?"居民对话观察":VIEW_LABELS[view];const liveButton=$("conversationStatus")?.querySelector("[data-conversation-observe]");if(liveButton){liveButton.setAttribute("aria-pressed",String(!!observedConversation));liveButton.textContent=observedConversation?"结束对话观察":"观察当前对话"}updateObserverHUD();if(W)updateNearbyHUD();
  document.querySelectorAll("[data-observe-npc]").forEach(b=>{const active=mapView==="resident"&&observedNPC===b.dataset.observeNpc;b.setAttribute("aria-pressed",String(active));b.textContent=active?"结束观察":"观察居民"});
@@ -3450,8 +3459,10 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
  else if(mapView==="survey")camera=surveyCamera(surveyCenter,surveyZoom,ground.width,ground.height,canvas.width,canvas.height);
  else if(["east","south","forest","farEast"].includes(mapView)){
   const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?63:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
-  camera={x:clamp(x-canvas.width/scale/2,0,(forest||far?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
- }else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
+  if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera({x,y},canvas.width,canvas.height,ground.width,ground.height,Math.max(scale,Math.min(1.35,canvas.width/(32*T))));
+  else camera={x:clamp(x-canvas.width/scale/2,0,(forest||far?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
+ }else if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera(p,canvas.width,canvas.height,ground.width,ground.height);
+ else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
 const actorLabels=new Map();
@@ -4047,8 +4058,12 @@ for(const b of touchButtons){
 $("touchToggle").onclick=()=>{showTouchControls($("touchControls").hidden);if(!$("touchControls").hidden)revealMapForMove()};
 showTouchControls(window.matchMedia("(pointer: coarse)").matches||window.matchMedia("(max-width: 600px)").matches);
 document.addEventListener("keydown",e=>{
+ if(W&&gameShellActive()&&gameDrawer&&!$("newDialog").open&&!$("quickDialog").open){if(e.key==="Escape"){e.preventDefault();closeGameDrawer({focus:true});}return;}
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();
+ if(gameShellActive()&&key==="escape"){e.preventDefault();openGameDrawer("settings");$("gameSettingsClose").focus({preventScroll:true});return;}
+ if(gameShellActive()&&key==="i"){e.preventDefault();if(!e.repeat){setTab("bag");$("gameMenuClose").focus({preventScroll:true})}return;}
+ if(gameShellActive()&&key==="j"){e.preventDefault();if(!e.repeat){setTab("quests");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(key==="e"){if(!nearbyLocked()){const first=nearbyResidentView(W)[0];if(first){e.preventDefault();if(!e.repeat)openQuickResident(first.id)}}return;}
  if(key==="f"){if(!nearbyLocked()){const first=nearbyInteractionView(W)[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id,first.kind)}}return;}
  const d=DIRECTIONS[key];if(!d)return;
@@ -4057,5 +4072,99 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("keyup",e=>stopDirection(e.key.toLowerCase()));
 window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
 setInterval(keyboardTick,105);
+
+// The same real game controls are moved, not duplicated. Comment anchors
+// guarantee that a pending save/legacy workbench restores the original DOM.
+
+function gameShellActive(){return gameMounted&&!!W}
+function gameFollowCamera(p,width,height,worldWidth,worldHeight,zoom=width<600?1.35:1.5){
+ const scale=Math.max(zoom,width/worldWidth,height/worldHeight);
+ return {x:Math.max(0,Math.min(worldWidth-width/scale,p.x-width/scale/2)),
+  y:Math.max(0,Math.min(worldHeight-height/scale,p.y-height/scale/2)),scale,ox:0,oy:0};
+}
+function relocateGameNode(node,target,before=null){
+ if(!node||!target||!node.parentNode)return;
+ const anchor=document.createComment("lumen-original-position");
+ node.parentNode.insertBefore(anchor,node);gameAnchors.push([node,anchor]);target.insertBefore(node,before);
+}
+function resizeGameViewport(){
+ if(!gameMounted)return;
+ const box=canvas.parentElement.getBoundingClientRect(),width=Math.max(1,Math.round(box.width)),height=Math.max(1,Math.round(box.height));
+ if(width===canvas.width&&height===canvas.height||width<20||height<20)return;
+ canvas.width=width;canvas.height=height;ctx.imageSmoothingEnabled=false;updateCamera();
+}
+function updateGameCameraButtons(){
+ if(!gameMounted)return;
+ $("gameFollow").setAttribute("aria-pressed",String(mapView==="follow"));
+ $("gameOverview").setAttribute("aria-pressed",String(mapView==="overview"));
+ $("gameMini").setAttribute("aria-expanded",String(!$("miniPanel").hidden));
+}
+function updateGameDrawer(){
+ const body=document.body,open=gameDrawer==="menu"||gameDrawer==="news";
+ body.classList.toggle("game-menu-open",open);body.classList.toggle("game-news-open",gameDrawer==="news");
+ body.classList.toggle("game-settings-open",gameDrawer==="settings");body.classList.toggle("game-people",gameDrawer==="menu"&&tab==="people");
+ $("gameSettingsDrawer").hidden=gameDrawer!=="settings";
+ for(const b of document.querySelectorAll("[data-game-tab]"))b.setAttribute("aria-expanded",String(gameDrawer==="menu"&&gameDrawerTab===b.dataset.gameTab));
+ $("gameNews").setAttribute("aria-expanded",String(gameDrawer==="news"));
+ $("gameSettingsOpen").setAttribute("aria-expanded",String(gameDrawer==="settings"));
+}
+function openGameDrawer(kind,name=null){
+ if(!gameShellActive())return false;
+ releaseKeys();gameDrawer=kind;const group=[...document.querySelectorAll("[data-tab]")].find(b=>b.dataset.tab===name)?.dataset.group;gameDrawerTab=kind==="menu"?({residents:"people",journey:"quests",living:"bag",discover:"explore",multiplayer:"players"}[group]||name):null;updateGameDrawer();return true;
+}
+function closeGameDrawer({focus=false}={}){
+ if(!gameMounted)return;
+ const was=gameDrawer;gameDrawer=null;gameDrawerTab=null;updateGameDrawer();
+ if(focus&&was)canvas.focus({preventScroll:true});
+}
+function syncGameShell(){
+ const enable=!!W&&gamePreferred;
+ if(enable===gameMounted){if(enable)$("gameWorldLabel").textContent=worldMode==="public"?"共享":"个人";else $("gameReturn").hidden=!W||gamePreferred;return}
+ if(!enable){
+  closeGameDrawer();gameMounted=false;document.body.classList.remove("game-shell");
+  // Reverse moves, including nested questNav child; no new handlers or copies.
+  for(const [node,anchor] of gameAnchors.reverse()){anchor.parentNode.insertBefore(node,anchor);anchor.remove()}
+  gameAnchors.length=0;canvas.width=768;canvas.height=608;ctx.imageSmoothingEnabled=false;
+  $("gameReturn").hidden=!W||gamePreferred;
+  return;
+ }
+ gameMounted=true;document.body.classList.add("game-shell");$("gameReturn").hidden=true;
+ const pane=$("mapPane"),frame=canvas.parentElement.parentElement,interactions=$("gameInteraction");
+ const settings={world:$("gameSettingWorld").querySelector(".game-setting-content"),camera:$("gameSettingCamera").querySelector(".game-setting-content"),travel:$("gameSettingTravel").querySelector(".game-setting-content"),social:$("gameSettingSocial").querySelector(".game-setting-content"),advanced:$("gameSettingAdvanced").querySelector(".game-setting-content")};
+ relocateGameNode($("questNav").querySelector(".nav-main"),$("gameQuestHUD"));
+ for(const id of ["nearbyBar","nearbyLandmarkBar","nearbyTravelerBar","visitorMeetup","eventMapFocus"])relocateGameNode($(id),interactions);
+ relocateGameNode($("notice"),frame);
+ // All diagnostics, optional systems and world controls are retained in Settings.
+ // Mapframe and connection card stay in place; the card is visible during retry.
+ for(const child of [...pane.children])if(child!==frame&&child!==$("worldLoadCard")){
+  const group=child.matches(".world-switch,.mode,.controls,.modelnote")?"world":child.matches(".panelhead,.map-label-controls,.need-map-legend,.climate-forecast,.legend")?"camera":child.matches("#starterJournal,#todayOpportunityOpen,#destinationFinder,#questNav,.travelbar")?"travel":child.matches("#residentLampLiveHUD,#coopSignals,#friendshipGuide,#hobbySignal,#farmGuide,#publicEmoteBar")?"social":"advanced";
+  relocateGameNode(child,settings[group]);
+ }
+ relocateGameNode($("save"),settings.advanced);relocateGameNode($("modelTag"),settings.advanced);
+ relocateGameNode(document.querySelector("body>.foot"),settings.advanced);
+ $("gameWorldLabel").textContent=worldMode==="public"?"共享":"个人";
+ gameDrawer=null;gameDrawerTab=null;updateGameDrawer();setView("follow");resizeGameViewport();updateGameCameraButtons();
+}
+function setGamePreference(enable){
+ gamePreferred=!!enable;try{sessionStorage.setItem("lumen-game-shell",enable?"1":"0")}catch{}
+ syncGameShell();
+ if(gameMounted)canvas.focus({preventScroll:true});else $("gameReturn").focus({preventScroll:true});
+}
+function wireGameShell(){
+ const mapBox=canvas.parentElement;
+ if(typeof ResizeObserver==="function")new ResizeObserver(resizeGameViewport).observe(mapBox);
+ window.addEventListener("resize",resizeGameViewport);
+ $("gameReturn").onclick=()=>setGamePreference(true);
+ $("gameAdvancedToggle").onclick=()=>setGamePreference(false);
+ $("gameMenuClose").onclick=$("gameSettingsClose").onclick=()=>closeGameDrawer({focus:true});
+ $("gameFollow").onclick=()=>{closeGameDrawer();setView("follow");canvas.focus({preventScroll:true})};
+ $("gameOverview").onclick=()=>{closeGameDrawer();setView("overview");canvas.focus({preventScroll:true})};
+ $("gameMini").onclick=()=>{setMiniVisible($("miniPanel").hidden);updateGameCameraButtons()};
+ for(const b of document.querySelectorAll("[data-game-tab]"))b.onclick=()=>{const name=b.dataset.gameTab;if(gameDrawer==="menu"&&gameDrawerTab===name){closeGameDrawer({focus:true});return}setTab(name);$("gameMenuClose").focus({preventScroll:true})};
+ $("gameNews").onclick=()=>{if(gameDrawer==="news"){closeGameDrawer({focus:true});return}openGameDrawer("news");$("gameMenuClose").focus({preventScroll:true})};
+ $("gameSettingsOpen").onclick=()=>{if(gameDrawer==="settings"){closeGameDrawer({focus:true});return}openGameDrawer("settings");$("gameSettingsClose").focus({preventScroll:true})};
+}
+wireGameShell();
+
 applyDesktopLayout(desktopFlow);applyFeedLayout(feedCollapsed);$("feedToggle").onclick=()=>applyFeedLayout(!feedCollapsed,{persist:true});$("layoutToggle").onclick=()=>{applyDesktopLayout(!desktopFlow,{persist:true});if(desktopSplitLayout()){revealMapForMove()}};
 animate();loadPendingWorld();

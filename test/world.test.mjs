@@ -1910,10 +1910,10 @@ function touchFixture(coarse=false){
  const buttons=["arrowup","arrowleft","arrowdown","arrowright"].map(dir=>({dataset:{direction:dir},attrs:{},handlers:{},disabled:false,setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.handlers[k]=f},setPointerCapture(id){this.captured=id}}));
  const controls={hidden:true,querySelectorAll:()=>buttons},toggle={classList:{toggle(){}},setAttribute(){}},doc={hidden:false,handlers:{},addEventListener(k,f){this.handlers[k]=f}},win={handlers:{},matchMedia:q=>({matches:coarse&&q.includes("coarse")}),addEventListener(k,f){this.handlers[k]=f}};
  const context=vm.createContext({document:doc,window:win,$:id=>id==="touchControls"?controls:id==="touchToggle"?toggle:{open:false},setInterval(){},console});
- const text=readFileSync("src/client.js","utf8"),start=text.indexOf("const DIRECTIONS="),end=text.indexOf("applyDesktopLayout(desktopFlow);",start);
- vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0;function setView(v){mapView=v};function updateNearbyHUD(){};function revealMapForMove(){};function nearbyLocked(){return heldKeys.size>0||mapView==="resident"};function nearbyResidentView(){return [{id:"bai"}]};let quickOpened=[],landmarkOpened=[];function openQuickResident(id){quickOpened.push(id)};function nearbyInteractionView(){return [{id:"plaza",kind:"landmark"}]};function openNearbyLandmark(id){landmarkOpened.push(id)};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes,quickOpened:[...quickOpened],landmarkOpened:[...landmarkOpened]});`,context);
+ const text=readFileSync("src/client.js","utf8"),start=text.indexOf("const DIRECTIONS="),end=text.indexOf("// The same real game controls are moved",start);assert.ok(end>start);
+ vm.runInContext(`let W={player:{x:12,y:12}},mapView="resident",heldKeys=new Map(),keyQueue=[],keyPosition=null,keyboardSending=false,busy=false,ticks=0,flushes=0,gameTestActive=false,gameDrawer=null;function gameShellActive(){return gameTestActive};function closeGameDrawer(){gameDrawer=null};function openGameDrawer(kind){gameDrawer=kind};function setView(v){mapView=v};globalThis.configureGameDrawer=(kind)=>{gameTestActive=true;gameDrawer=kind;mapView="follow"};function updateNearbyHUD(){};function revealMapForMove(){};function nearbyLocked(){return heldKeys.size>0||mapView==="resident"};function nearbyResidentView(){return [{id:"bai"}]};let quickOpened=[],landmarkOpened=[];function openQuickResident(id){quickOpened.push(id)};function nearbyInteractionView(){return [{id:"plaza",kind:"landmark"}]};function openNearbyLandmark(id){landmarkOpened.push(id)};`+text.slice(start,end).replace(/async function flushKeyboard\(\)\{[\s\S]*?\n\}/,"function flushKeyboard(){flushes++}").replace(/function keyboardTick\(\)\{[\s\S]*?\n\}/,"function keyboardTick(){ticks++}")+`;globalThis.state=()=>({keys:[...heldKeys.keys()],mapView,ticks,flushes,quickOpened:[...quickOpened],landmarkOpened:[...landmarkOpened],gameDrawer});`,context);
  const send=(i,type,id=5,extra={})=>buttons[i].handlers[type]({pointerId:id,button:0,detail:1,preventDefault(){},...extra});
- return {buttons,controls,toggle,doc,win,send,state:context.state};
+ return {buttons,controls,toggle,doc,win,send,state:context.state,configureGameDrawer:context.configureGameDrawer};
 }
 test("touch controls default on coarse pointer, opt in on desktop; shared held input releases on cancel and hide",()=>{
  const a=touchFixture(true),b=touchFixture();assert.equal(a.controls.hidden,false);assert.equal(b.controls.hidden,true);
@@ -10058,4 +10058,14 @@ test("public workshop puzzle isolates per-traveler boards, rejects concurrent st
  assert.equal(workshopCircuitView(a.world).complete,true);assert.equal(a.world.player.coins,35);assert.equal(a.model.globalUsed,0);
  const b=await state("guest");assert.equal(workshopCircuitView(b.world).record,null);assert.equal(b.world.player.coins,30);assert.ok(!b.world.events.some(e=>e.eventType==="workshopCircuitSolved"));
  assert.equal(workshopCircuitView((await state("owner","private")).world).record,null);
+});
+
+
+test("immersive menu blocks accidental movement and nearby interactions; Escape returns to the actual map controls",()=>{
+ const h=touchFixture();h.configureGameDrawer("menu");
+ let prevented=0;const key=(key)=>h.doc.handlers.keydown({key,target:{tagName:"BUTTON"},preventDefault(){prevented++}});
+ key("d");key("e");key("f");assert.equal(h.state().keys.length,0);assert.equal(h.state().quickOpened.length,0);assert.equal(h.state().landmarkOpened.length,0);assert.equal(h.state().gameDrawer,"menu");
+ key("Escape");assert.equal(h.state().gameDrawer,null);assert.equal(prevented,1);
+ key("e");key("f");assert.deepEqual([...h.state().quickOpened],["bai"]);assert.deepEqual([...h.state().landmarkOpened],["plaza"]);
+ key("d");assert.deepEqual([...h.state().keys],["d"]);h.doc.handlers.keyup({key:"d"});assert.equal(h.state().keys.length,0);
 });
