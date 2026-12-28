@@ -23,6 +23,8 @@
 
 **v1.3.3**：参考 [FLARE 敌人行为属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 中漫游范围、路点及被动战斗模式与 [BrowserQuest 历史浏览器 RPG](https://github.com/mozilla/BrowserQuest) 的权威场景状态。原创按世界时钟的合法闭合路线、受击停步、实际位置攻击判定和可见动作；为后续有范围的追击/脱战打基础，不复制源码或美术。
 
+**v1.3.4**：参考 [RPG-JS](https://github.com/RSamaium/RPG-JS) 的实际地图事件和商店动作，把原装备服务作为齿轮工坊附近的场景内入口；合法抵达后才购买/锻造，保留其他工坊玩法和独立装备手册。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

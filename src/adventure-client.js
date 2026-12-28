@@ -28,11 +28,19 @@ function resetAdventureUI(){
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
 }
-function openAdventurePanel(){
- if(!W||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
+// Only expose a local equipment service after actual legal arrival.
+function adventureWorkshopRows(w,rows){
+ const place=MAP_CONFIG.places.workshop;
+ if(!w?.player||!adventureNear(w.player,place,3))return rows;
+ const v=adventureView(w),ready=v.gearChoices.filter(g=>g.canAcquire),forge=ready.filter(g=>g.materials.length).length;
+ const status=forge?"可打造 "+forge+" 件":ready.length?"可购买 "+ready.length+" 件":"查看装备与恢复药";
+ return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance:mapRoute(w.player,place).length,status,entry:"adventure:workshop"},...rows];
+}
+function openAdventurePanel({workshop=false}={}){
+ if(!W||workshop&&!adventureView(W).nearWorkshop||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
  closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();
  if(mapView!=="follow")setView("follow");
- adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode};updateAdventureHUD();$("adventureClose").focus({preventScroll:true});return true;
+ adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop};updateAdventureHUD();$("adventureClose").focus({preventScroll:true});return true;
 }
 function focusAdventureMonster(id){
  if(!W||!Object.hasOwn(ADVENTURE_MONSTERS,id)||busy||heldKeys.size||keyPosition||playerTraveling()||!gameShellActive()||$("quickDialog").open||$("newDialog").open)return false;
@@ -41,6 +49,7 @@ function focusAdventureMonster(id){
 async function runAdventureAction(c,op,id){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
  const v=adventureView(W);
+ if(c.workshop&&(!adventurePanelOpen||adventurePanelContext!==c||!v.nearWorkshop))return false;
  if((op==="strike"||op==="powerStrike")&&!v.monsters.some(m=>m.id===id&&(op==="powerStrike"?m.powerEligible:m.eligible)))return false;
  if(["buy","forge","equip"].includes(op)){
   const g=v.gearChoices.find(g=>g.id===id);
@@ -62,7 +71,7 @@ async function adventureTravel(c,key){
  closeAdventurePanel();if(!path.length){updateAdventureHUD();return true}
  const {x,y}=path.at(-1);return act("move",{x,y});
 }
-function adventurePanelHTML(v,locked){
+function adventurePanelHTML(v,locked,workshop=false){
  const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP;
  const stats='<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>♥ '+v.hp+'/'+v.maxHP+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div>'+
  adventureProgress(v.hp,v.maxHP,"hp","生命值")+'<div class="adventure-help">'+(v.nextXP===null?"已达最高等级":"经验 "+xp+"/"+total+" · 下一级 Lv."+(v.level+1))+' · 击败 '+v.kills+' 只</div>'+adventureProgress(xp,total,"","等级经验")+'<div class="adventure-help">⚡ 战意 '+v.focus+'/3 · Lv.2 解锁蓄力斩，每次普攻 +1，满3点按 Q 消耗全部战意。</div>';
@@ -74,7 +83,7 @@ function adventurePanelHTML(v,locked){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small></div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return stats+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>')+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button></div></section>'+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -88,11 +97,12 @@ function updateAdventureHUD(){
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
  header.setAttribute("aria-label","打开冒险和装备 "+levelLabel+" · 生命 "+v.hp+"/"+v.maxHP);
  header.disabled=busy||playerTraveling()||heldKeys.size>0||!!keyPosition||$("quickDialog").open||$("newDialog").open;
- if(adventurePanelOpen&&(!adventureContextCurrent(adventurePanelContext)||mapView!=="follow"||gameDrawer||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext||playerTraveling()||heldKeys.size))closeAdventurePanel();
+ if(adventurePanelOpen&&(!adventureContextCurrent(adventurePanelContext)||adventurePanelContext.workshop&&!v.nearWorkshop||mapView!=="follow"||gameDrawer||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext||playerTraveling()||heldKeys.size))closeAdventurePanel();
  const locked=adventureUILocked(),c={epoch:worldEpoch,mode:worldMode};
  if(adventurePanelOpen){
   panel.hidden=false;header.setAttribute("aria-expanded","true");document.body.classList.add("game-adventure-open");
-  const body=$("adventurePanelBody"),markup=adventurePanelHTML(v,locked);
+  const workshop=!!adventurePanelContext.workshop;panel.setAttribute("aria-label",workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
+  const body=$("adventurePanelBody"),markup=adventurePanelHTML(v,locked,workshop);
   if(body.renderedHTML!==markup){const prior=document.activeElement?.dataset,priorOp=prior?.adventureOp,priorItem=prior?.adventureItem,priorTravel=prior?.adventureTravel;const context=adventurePanelContext;body.renderedHTML=markup;body.innerHTML=markup;
    body.querySelectorAll("[data-adventure-op]").forEach(b=>b.onclick=()=>runAdventureAction(context,b.dataset.adventureOp,b.dataset.adventureItem));
    body.querySelectorAll("[data-adventure-travel]").forEach(b=>b.onclick=()=>adventureTravel(context,b.dataset.adventureTravel));
@@ -130,7 +140,7 @@ function adventureNativeFocus(e){
 }
 function handleAdventureKey(key,e){
  if(e.defaultPrevented||!gameShellActive())return false;
- if(key==="escape"&&adventurePanelOpen){e.preventDefault();closeAdventurePanel({focus:true});return true}
+ if((key==="escape"||key==="f"&&adventurePanelContext?.workshop)&&adventurePanelOpen){e.preventDefault();if(key!=="f"||!e.repeat)closeAdventurePanel({focus:true});return true}
  if((key===" "||key==="q")&&!adventurePanelOpen&&!gameDrawer&&!$("gameCombatHUD").hidden){
   if(adventureNativeFocus(e))return false;
   e.preventDefault();if(!e.repeat&&!adventureUILocked()){const m=adventureTargetModel(W,adventureView(W),adventureSelected);if(m&&(key==="q"?m.powerEligible:m.eligible))runAdventureAction({epoch:worldEpoch,mode:worldMode},key==="q"?"powerStrike":"strike",m.id)}return true;

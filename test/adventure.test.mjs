@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -143,4 +143,15 @@ test("moving target range is authoritative, injured targets hold position and re
  w=JSON.parse(JSON.stringify(w));const hurt=find(w,"moss1");assert.deepEqual([hurt.x,hurt.y],[55,26]);assert.equal(hurt.behavior,"engaged");assert.equal(hurt.currentHP,6);
  const win=strike(w,"moss1",100600);assert.equal(win.adventureEffect.victory,true);assert.deepEqual([win.adventureEffect.x,win.adventureEffect.y],[55,26]);
  w.minute+=30;const dead=find(w,"moss1");assert.equal(dead.alive,false);assert.deepEqual([dead.x,dead.y],[55,26]);w.minute+=30;assert.equal(find(w,"moss1").behavior,"patrolling");assert.equal(find(w,"moss1").currentHP,12);
+});
+
+
+test("local adventure workshop entry uses legal range and real purchasable or craftable equipment, preserving prior services",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),rows=[{id:"workshop-shop"},{id:"workshop-puzzle"},{id:"workshop"}],ctx=vm.createContext({MAP_CONFIG:{places:{workshop:{x:36,y:8}}},adventureNear,adventureView,mapRoute:pathTo});
+ vm.runInContext(source.slice(source.indexOf("function adventureWorkshopRows("),source.indexOf("function openAdventurePanel(")),ctx);
+ assert.equal(ctx.adventureWorkshopRows(w,rows),rows);movePlayer(w,{x:36,y:8});
+ const before=structuredClone(w),local=ctx.adventureWorkshopRows(w,rows);assert.equal(local[0].entry,"adventure:workshop");assert.equal(local[0].status,"可购买 2 件");assert.equal(local[0].distance,0);assert.deepEqual([...local.slice(1)],rows);assert.deepEqual(w,before);
+ adventureAction(w,{operation:"buy",item:"ironSword"},100000);assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可购买 1 件");
+ w.player.adventure={...adventureState(w),xp:24,loot:{mossGel:3,wing:1,shard:0}};assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可打造 1 件");
+ movePlayer(w,{x:40,y:8});assert.equal(ctx.adventureWorkshopRows(w,rows),rows);
 });
