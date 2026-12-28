@@ -613,6 +613,8 @@ function nearbyGameInteractionView(w){
   const current=line.spot===id,ready=current&&line.stage==="ready",status=ready?"已咬钩 · 可收竿":current?"等候 "+line.remaining+"分钟":line.stage==="idle"?"选择鱼种":"其他钓点有鱼线";
   add("fish-"+id,spot,spot.name+"钓鱼","🎣",status,"fish","fish:"+id,ready?0:1);
  }
+ const cafeReady=Object.values(RECIPES).filter(r=>r.place==="cafe"&&(()=>{const state=recipeStatus(p.inventory,r);return !state.full&&!state.missing.length})()).length;
+ add("cafe-cook",place.cafe,"咖啡馆料理台","🍲",cafeReady?"可熬制 "+cafeReady+" 道":"查看食材与菜谱","bag","cook:cafe",cafeReady?0:1);
  add("bakery-shop",place.bakery,"面包房商店","🍞",()=>held("honeyBread")>=ITEMS.honeyBread.max?"背包已满":p.coins<ITEMS.honeyBread.price?"星币不足":"面包3星币","bag","bread");
  const sale=Object.keys(CROPS).find(id=>held(id)>0)||Object.keys(FISH_SPECIES).find(id=>held(id)>0);
  add("market-shop",place.market,"晨曦集市","🪙",()=>sale?"可售 "+ITEMS[sale].name:marketOrderView(w).held&&!marketOrderView(w).receipt?"有成品 · 可交订单":"查看今日料理订单",sale?(Object.hasOwn(CROPS,sale)?"farm":"fish"):"market",sale?"sell:"+sale:"order",sale?0:1);

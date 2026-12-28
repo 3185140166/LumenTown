@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id),canvas=$("map");let ctx=canvas.getContex
 let gamePreferred=true,gameMounted=false,gameDrawer=null,gameDrawerTab=null;
 let gameFarmContext=null,gameFarmPending=null,gameFarmFX=null;
 let gameFishContext=null,gameFishPending=null;
+let gameCookContext=null,gameCookPending=null;
 try{gamePreferred=sessionStorage.getItem("lumen-game-shell")!=="0"}catch{}
 const gameAnchors=[];
 let farmPlot="first",farmRainMode=false,guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
@@ -856,7 +857,7 @@ function closeGameFarm({focus=false}={}){
 function gameFarmBlocked(){return document.hidden||!gameShellActive()||mapView!=="follow"||!!gameDrawer||playerTraveling()||heldKeys.size>0||!!keyPosition||$("newDialog").open||$("quickDialog").open}
 function openGameFarm(id){
  if(!gameShellActive()||nearbyLocked()||gameFarmPending||$("newDialog").open||$("quickDialog").open||!gameFarmModel(W,id))return false;
- closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();closeGameDrawer();if(mapView!=="follow")setView("follow");
+ closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();closeGameDrawer();if(mapView!=="follow")setView("follow");
  gameFarmContext={plot:id,epoch:worldEpoch,mode:worldMode};updateGameFarmHUD();
  const host=$("gameFarmPanel");if(host.hidden)return false;
  $("gameFarmClose").focus({preventScroll:true});return true;
@@ -927,7 +928,7 @@ function closeGameFish({focus=false}={}){
 }
 function openGameFish(id){
  if(!gameShellActive()||nearbyLocked()||gameFishPending||$("newDialog").open||$("quickDialog").open||!Object.hasOwn(FISHING,id)||(mapRoute(W.player,FISHING[id])?.length??Infinity)>3)return false;
- closeGameFarm();closeGameFish();closeGameDrawer();if(mapView!=="follow")setView("follow");
+ closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();if(mapView!=="follow")setView("follow");
  if(fishingView(W).stage!=="idle"){updateFishingHUD();const b=$("fishingHUDGo");(b.disabled?$("fishingHUDOpen"):b).focus({preventScroll:true});return true}
  if(!gameFishCastModel(W,id))return false;
  gameFishContext={spot:id,epoch:worldEpoch,mode:worldMode};updateGameFishHUD();
@@ -953,6 +954,44 @@ function updateGameFishHUD(){
  if(host.renderedHTML!==markup){const prior=document.activeElement,focusItem=body.contains(prior)?prior.dataset.fishCastItem:null,focusBait=prior?.dataset?.fishCastBait;host.renderedHTML=markup;body.innerHTML=markup;body.querySelectorAll("[data-fish-cast-item]").forEach(b=>b.onclick=()=>runGameFishCast(c,b.dataset.fishCastItem,b.dataset.fishCastBait||null));if(focusItem){const next=[...body.querySelectorAll("button")].find(b=>b.dataset.fishCastItem===focusItem&&b.dataset.fishCastBait===focusBait&&!b.disabled);(next||$("gameFishClose")).focus({preventScroll:true})}}
  $("gameFishMore").disabled=locked;$("gameFishMore").onclick=()=>{if(c!==gameFishContext||!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()||busy||gameFishPending)return;closeGameFish();setTab("fish");focusJourneyElement($("fishSpot-"+c.spot))};
 }
+// Café cooking is a location-bound choice over the existing recipes, not
+// a second inventory or new economy. Every serving is explicitly selected.
+function gameCookModel(w,place="cafe"){
+ if(place!=="cafe"||!w?.player||(mapRoute(w.player,MAP_CONFIG.places.cafe)?.length??Infinity)>3)return null;
+ const bag=w.player.inventory||{},choices=Object.values(RECIPES).filter(r=>r.place===place).map(r=>{
+  const state=recipeStatus(bag,r),item=ITEMS[r.output],enabled=!state.missing.length&&!state.full,ingredients=Object.entries(r.inputs).map(([id,needed])=>({id,name:ITEMS[id].name,have:bag[id]||0,needed}));
+  return {recipe:r.output,text:item.icon+" 熬制 "+item.name+" ×"+r.quantity,ingredients,held:bag[r.output]||0,gain:TRAVELER_MEALS[r.output],enabled,detail:state.full?"成品背包已满":state.missing.length?"缺少原料":"原料齐全 · 免费"};
+ });
+ choices.sort((a,b)=>Number(b.enabled)-Number(a.enabled));
+ return {title:MAP_CONFIG.places.cafe.name,ready:choices.filter(a=>a.enabled).length,choices};
+}
+function gameCookAllowed(v,id){return !!v?.choices.some(a=>a.recipe===id&&a.enabled)}
+function closeGameCook({focus=false}={}){
+ const host=$("gameCookPanel"),had=!!gameCookContext;gameCookContext=null;
+ if(host){host.hidden=true;host.renderedHTML=null;host.querySelector(".game-cook-body").replaceChildren()}
+ document.body.classList.remove("game-cook-open");if(had&&focus&&gameShellActive())canvas.focus({preventScroll:true});
+}
+function openGameCook(place="cafe"){
+ if(!gameShellActive()||nearbyLocked()||gameCookPending||$("newDialog").open||$("quickDialog").open||!gameCookModel(W,place))return false;
+ closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();if(mapView!=="follow")setView("follow");
+ gameCookContext={place,epoch:worldEpoch,mode:worldMode};updateGameCookHUD();
+ if($("gameCookPanel").hidden)return false;$("gameCookClose").focus({preventScroll:true});return true;
+}
+async function runGameCook(c,id){
+ if(c!==gameCookContext||!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()||busy||gameCookPending||!gameCookAllowed(gameCookModel(W,c.place),id))return false;
+ gameCookPending=c;updateGameCookHUD();
+ try{return await act("economy",{operation:"craft",recipe:id})}finally{if(gameCookPending===c)gameCookPending=null;updateGameCookHUD()}
+}
+function updateGameCookHUD(){
+ const host=$("gameCookPanel"),c=gameCookContext;if(!host||!c)return;
+ if(!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()){closeGameCook();return}
+ const v=gameCookModel(W,c.place);if(!v){closeGameCook();return}
+ const locked=busy||!!gameCookPending,body=host.querySelector(".game-cook-body");host.hidden=false;document.body.classList.add("game-cook-open");
+ $("gameCookTitle").textContent=v.title;$("gameCookStatus").textContent="可制作 "+v.ready+" 道 · 仅消耗原料，不另收星币";
+ const markup='<div class="game-farm-actions seed-choices">'+v.choices.map(a=>'<button type="button" data-cook-recipe="'+esc(a.recipe)+'" '+(!a.enabled||locked?"disabled":"")+'><b>'+esc(a.text)+'</b><small>'+a.ingredients.map(i=>esc(i.name)+" "+i.have+"/"+i.needed).join(" · ")+'</small><small>'+esc(a.detail)+" · 成品 "+a.held+(a.gain?" · 饱腹+"+a.gain:"")+'</small></button>').join("")+'</div>';
+ if(host.renderedHTML!==markup){const prior=document.activeElement,focusRecipe=body.contains(prior)?prior.dataset.cookRecipe:null;host.renderedHTML=markup;body.innerHTML=markup;body.querySelectorAll("[data-cook-recipe]").forEach(b=>b.onclick=()=>runGameCook(c,b.dataset.cookRecipe));if(focusRecipe){const next=[...body.querySelectorAll("button")].find(b=>b.dataset.cookRecipe===focusRecipe&&!b.disabled);(next||$("gameCookClose")).focus({preventScroll:true})}}
+ $("gameCookMore").disabled=locked;$("gameCookMore").onclick=()=>{if(c!==gameCookContext||!gameFarmContextMatches(c,worldEpoch,worldMode)||gameFarmBlocked()||busy||gameCookPending)return;closeGameCook();setTab("bag");focusJourneyElement($("content").querySelector('[data-recipe-card="riverSoup"]'))};
+}
 function openNearbyLandmark(id,kind="landmark"){
  const row=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W)).find(r=>r.id===id&&r.kind===kind);
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!row)return false;
@@ -973,7 +1012,7 @@ function updateNearbyLandmarkHUD(){
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-nearby-landmark]").forEach(b=>b.onclick=()=>openNearbyLandmark(b.dataset.nearbyLandmark,b.dataset.nearbyKind))}
 }
 function updateNearbyHUD(){
- updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();updateNearbyLandmarkHUD();updateGameFarmHUD();updateGameFishHUD();
+ updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();updateNearbyLandmarkHUD();updateGameFarmHUD();updateGameFishHUD();updateGameCookHUD();
  const host=$("nearbyChips");if(!host)return;
  const candidates=nearbyResidentView(W),locked=nearbyLocked();
  const greetings=!locked&&W&&mapView!=="resident"?travelerGreetingHistory(W).filter(r=>candidates.some(n=>n.id===r.npcId)).map(r=>travelerGreetingAnswerView(W,r.npcId)):[];
@@ -1009,7 +1048,7 @@ function clearQuickDrafts(){
 }
 function openQuickResident(id){
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===id))return false;
- if(gameFarmContext)closeGameFarm();if(gameFishContext)closeGameFish();
+ if(gameFarmContext)closeGameFarm();if(gameFishContext)closeGameFish();if(gameCookContext)closeGameCook();
  const saved=quickDrafts.get(id),restored=saved?.epoch===worldEpoch&&saved.mode===worldMode?saved.text:"";
  quickDrafts.delete(id);quickNPC=id;quickSession={npc:id,epoch:worldEpoch,mode:worldMode,interrupted:!!restored,pending:false};
  $("quickInput").value=restored;$("quickStatus").textContent=restored?"已恢复这位居民的未发送草稿；请确认后手动发送。":"";$("quickLog").renderedHTML=null;$("quickContext").renderedHTML=null;$("quickContext").innerHTML="";
@@ -1863,6 +1902,7 @@ function openJourneyEntry(entry){
  }
  if(split[0]==="place"){openPlaceGuide(id);return true}
  if(split[0]==="farm"&&Object.hasOwn(FARM_PLOTS,id)){if(gameShellActive()&&openGameFarm(id))return true;farmPlot=id;setTab("farm");focusJourneyElement($("content").querySelector(".farm-card"));return true}
+ if(split[0]==="cook"&&id==="cafe"){if(gameShellActive()&&openGameCook(id))return true;setTab("bag");focusJourneyElement($("content").querySelector('[data-recipe-card="riverSoup"]'));return true}
  if(split[0]==="fish"&&Object.hasOwn(FISHING,id)){if(gameShellActive()&&openGameFish(id))return true;setTab("fish");focusJourneyElement($("fishSpot-"+id));return true}
  if(split[0]==="sell"){setTab(entry.tab);const b=$("content").querySelector('[data-'+(entry.tab==="farm"?"farm":"fish")+'-action="sell"][data-item="'+id+'"]');focusJourneyElement(b?.closest(".inventory-item")||b);return true}
  if(key==="order"){setTab("market");focusJourneyElement($("content").querySelector('[aria-label="每日料理订单"]'));return true}
@@ -2954,7 +2994,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();gameFarmFX=null;clearQuickDrafts();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -4596,6 +4636,7 @@ document.addEventListener("keydown",e=>{
  if(W&&gameShellActive()&&gameDrawer&&!$("newDialog").open&&!$("quickDialog").open){if(e.key==="Escape"){e.preventDefault();closeGameDrawer({focus:true});}return;}
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();
+ if(gameShellActive()&&key==="escape"&&typeof gameCookContext!=="undefined"&&gameCookContext){e.preventDefault();closeGameCook({focus:true});return;}
  if(gameShellActive()&&key==="escape"&&typeof gameFishContext!=="undefined"&&gameFishContext){e.preventDefault();closeGameFish({focus:true});return;}
  if(gameShellActive()&&key==="escape"&&gameFarmContext){e.preventDefault();closeGameFarm({focus:true});return;}
  if(gameShellActive()&&key==="escape"){e.preventDefault();openGameDrawer("settings");$("gameSettingsClose").focus({preventScroll:true});return;}
@@ -4603,6 +4644,7 @@ document.addEventListener("keydown",e=>{
  if(gameShellActive()&&key==="i"){e.preventDefault();if(!e.repeat){setTab("bag");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(gameShellActive()&&key==="j"){e.preventDefault();if(!e.repeat){setTab("quests");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(key==="e"){if(!nearbyLocked()){const first=nearbyResidentView(W)[0];if(first){e.preventDefault();if(!e.repeat)openQuickResident(first.id)}}return;}
+ if(key==="f"&&gameShellActive()&&typeof gameCookContext!=="undefined"&&gameCookContext){e.preventDefault();if(!e.repeat)closeGameCook({focus:true});return;}
  if(key==="f"&&gameShellActive()&&typeof gameFishContext!=="undefined"&&gameFishContext){e.preventDefault();if(!e.repeat)closeGameFish({focus:true});return;}
  if(key==="f"&&gameShellActive()&&gameFarmContext){e.preventDefault();if(!e.repeat)closeGameFarm({focus:true});return;}
  if(key==="f"){if(!nearbyLocked()){const first=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W))[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id,first.kind)}}return;}
@@ -4669,7 +4711,7 @@ function updateGameDrawer(){
 }
 function openGameDrawer(kind,name=null){
  if(!gameShellActive())return false;
- if(typeof closeGameFarm==="function")closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();releaseKeys();gameDrawer=kind;const group=[...document.querySelectorAll("[data-tab]")].find(b=>b.dataset.tab===name)?.dataset.group;gameDrawerTab=kind==="menu"?({residents:"people",journey:"quests",living:"bag",discover:"explore",multiplayer:"players"}[group]||name):null;updateGameDrawer();return true;
+ if(typeof closeGameFarm==="function")closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();releaseKeys();gameDrawer=kind;const group=[...document.querySelectorAll("[data-tab]")].find(b=>b.dataset.tab===name)?.dataset.group;gameDrawerTab=kind==="menu"?({residents:"people",journey:"quests",living:"bag",discover:"explore",multiplayer:"players"}[group]||name):null;updateGameDrawer();return true;
 }
 function closeGameDrawer({focus=false}={}){
  if(!gameMounted)return;
@@ -4681,7 +4723,7 @@ function syncGameShell(){
  if(enable===gameMounted){if(enable)$("gameWorldLabel").textContent=worldMode==="public"?"共享":"个人";else $("gameReturn").hidden=!W||gamePreferred;return}
  if(!enable){
   if(!W&&typeof updateMapConversationCue==="function")updateMapConversationCue(null,null);
-  if(typeof closeGameFarm==="function")closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();closeGameDrawer();gameMounted=false;document.body.classList.remove("game-shell");
+  if(typeof closeGameFarm==="function")closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();closeGameDrawer();gameMounted=false;document.body.classList.remove("game-shell");
   // Reverse moves, including nested questNav child; no new handlers or copies.
   for(const [node,anchor] of gameAnchors.reverse()){anchor.parentNode.insertBefore(node,anchor);anchor.remove()}
   gameAnchors.length=0;canvas.width=768;canvas.height=608;ctx.imageSmoothingEnabled=false;
@@ -4715,7 +4757,7 @@ function wireGameShell(){
  if(typeof ResizeObserver==="function")new ResizeObserver(resizeGameViewport).observe(mapBox);
  window.addEventListener("resize",resizeGameViewport);
  $("gameReturn").onclick=()=>setGamePreference(true);
- $("gameFarmClose").onclick=()=>closeGameFarm({focus:true});$("gameFishClose").onclick=()=>closeGameFish({focus:true});
+ $("gameFarmClose").onclick=()=>closeGameFarm({focus:true});$("gameFishClose").onclick=()=>closeGameFish({focus:true});$("gameCookClose").onclick=()=>closeGameCook({focus:true});
  $("gameAdvancedToggle").onclick=()=>setGamePreference(false);
  $("gameMenuClose").onclick=$("gameSettingsClose").onclick=()=>closeGameDrawer({focus:true});
  $("gameFollow").onclick=()=>{closeGameDrawer();setView("follow");canvas.focus({preventScroll:true})};

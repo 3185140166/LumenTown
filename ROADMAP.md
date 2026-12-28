@@ -43,6 +43,8 @@
 
 **v1.2.5**：参考 [Ethereal](https://github.com/AntumLuanti/mod-ethereal) 的水域与鱼种限制及 [Gone Fishing](https://github.com/SkyWalker541/Gone-Fishing) 的明确饵具选择和场内操作，原创地图内抛竿选择与已有浮标、原收竿/放流形成一条完整循环；书册仍可按需打开，原规则与各存档保持。
 
+**v1.2.6**：参考 [Farmer’s Delight](https://github.com/vectorwing/FarmersDelight/wiki/Getting-Started) 的实际料理台与多种原料，以及 [Slow Life Farm](https://github.com/paz522/slow-life-farm) 的种植、料理和生活请求连贯设计；在主地图复用现有咖啡馆料理配方和权威动作，不另造库存。桌面和手机实际从种萝卜与钓鱼衔接完成暖汤。
+
 ## 玩家反馈后的计划优先级（2026-12-24 17:24 JST）
 - **v0.2.2 自动生活入口（实现，验证通过）**：首次进入自动启动零成本规则模拟，晨间居民立即外出活动，真实模型仅玩家显式开启；自动推进、刷新暂停、AI 切换已实测。
 - **v0.2.1 寻路与近距离交谈（实现，离线验证通过）**：每轮沿合法路线最多移动五格，途中目的地与行动跨存档继续，先走到两格以内才发生对话；目标与到达事件可见，会话在地图显示提示，批量模型一次调用。

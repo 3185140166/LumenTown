@@ -724,7 +724,7 @@ function quickChatHarness(){
  const nodes=new Map(),events={},calls=[];
  let candidates=[{id:"post"},{id:"hui"}],result=true,resolve=null;
  const get=id=>nodes.get(id)||nodes.set(id,{value:"",textContent:"",innerHTML:"",hidden:false,disabled:false,open:false,focus(){},showModal(){this.open=true},close(){this.open=false;events.close?.()},addEventListener(name,handler){events[name]=handler}}).get(id);
- const context=vm.createContext({quickNPC:null,quickSession:null,quickDrafts:new Map(),worldEpoch:1,worldMode:"public",W:{npcs:[{id:"post"},{id:"hui"}]},gameFarmContext:null,gameFishContext:null,mode:"rule",model:{},selected:"bai",draft:"",
+ const context=vm.createContext({quickNPC:null,quickSession:null,quickDrafts:new Map(),worldEpoch:1,worldMode:"public",W:{npcs:[{id:"post"},{id:"hui"}]},gameFarmContext:null,gameFishContext:null,gameCookContext:null,mode:"rule",model:{},selected:"bai",draft:"",
   $:get,nearbyLocked:()=>false,nearbyResidentView:()=>candidates,renderQuickResident(){context.updateQuickDraftControls(candidates.find(n=>n.id===context.quickNPC))},closeGameFarm(){},setTab(){},act:async(type,data)=>{calls.push({type,data});return result===null?await new Promise(r=>resolve=r):result}});
  vm.runInContext(piece("function quickSessionCurrent(","function renderQuickResident()")+piece('$("quickClose").onclick=closeQuickResident;','$("quickBook").onclick=')+piece('$("quickForm").onsubmit=','function updateStarterHUD()'),context);
  return {get,events,context,calls,setCandidates:v=>candidates=v,setResult:v=>result=v,resolve:v=>resolve(v),open:id=>context.openQuickResident(id),close:()=>context.closeQuickResident(),send:()=>get("quickForm").onsubmit({preventDefault(){}})};
@@ -809,4 +809,20 @@ test("direct cast dispatches only current context and one explicit choice even w
  const session=c.gameFishContext;assert.equal(await c.runGameFishCast({...session},"moonbass","starberry"),false);assert.equal(await c.runGameFishCast(session,"moonbass",null),false);
  const p=c.runGameFishCast(session,"moonbass","starberry");assert.equal(await c.runGameFishCast(session,"moonbass","starberry"),false);
  c.resolve(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["fish",{operation:"cast",spot:"harbor",item:"moonbass",bait:"starberry"}]]);assert.equal(c.gameFishPending,null);assert.equal(c.gameFishContext,null);
+});
+
+test("direct café model reports actual ingredient quantities, capacity and every existing café recipe",()=>{
+ const c=vm.createContext({TRAVELER_MEALS:{riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80,nightEelStew:85}});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+piece("function gameCookModel(","function closeGameCook("),c);
+ const w={player:{x:19,y:7,coins:30,inventory:{sunroot:2,silverfish:1}}};const before=structuredClone(w);
+ const v=c.gameCookModel(w,"cafe");assert.equal(v.ready,1);assert.equal(v.choices.length,5);assert.equal(v.choices[0].recipe,"riverSoup");assert.equal(v.choices[0].gain,65);assert.deepEqual(JSON.parse(JSON.stringify(v.choices[0].ingredients.map(i=>[i.id,i.have,i.needed]))),[["silverfish",1,1],["sunroot",2,1]]);
+ assert.equal(c.gameCookAllowed(v,"riverSoup"),true);assert.equal(c.gameCookAllowed(v,"mushroomSoup"),false);assert.deepEqual(w,before);
+ w.player.inventory.riverSoup=99;assert.equal(c.gameCookAllowed(c.gameCookModel(w),"riverSoup"),false);w.player.x=12;w.player.y=12;assert.equal(c.gameCookModel(w),null);assert.equal(c.gameCookModel(w,"bakery"),null);
+});
+test("direct cook dispatch guards current local context and pending, never sends unavailable recipes",async()=>{
+ const calls=[],c=vm.createContext({gameCookContext:{place:"cafe",epoch:1,mode:"public"},gameCookPending:null,worldEpoch:1,worldMode:"public",W:{},busy:false,gameFarmBlocked:()=>false,gameFarmContextMatches:(s,e,m)=>s.epoch===e&&s.mode===m,gameCookModel:()=>({choices:[{recipe:"riverSoup",enabled:true}]}),gameCookAllowed:(v,i)=>v.choices.some(a=>a.recipe===i&&a.enabled),updateGameCookHUD(){},act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>c.resolve=resolve)}});
+ vm.runInContext(piece("async function runGameCook(","function updateGameCookHUD("),c);
+ const session=c.gameCookContext;assert.equal(await c.runGameCook({...session},"riverSoup"),false);assert.equal(await c.runGameCook(session,"moonBouquet"),false);
+ const p=c.runGameCook(session,"riverSoup");assert.equal(await c.runGameCook(session,"riverSoup"),false);
+ c.resolve(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["economy",{operation:"craft",recipe:"riverSoup"}]]);assert.equal(c.gameCookPending,null);
 });

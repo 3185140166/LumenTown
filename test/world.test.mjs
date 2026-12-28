@@ -10126,6 +10126,8 @@ test("game-first nearby services open real local farm, fish, shops and home whil
  houseAction(w,{operation:"buy",item:"plant"});movePlayer(w,{x:5,y:14});assert.equal(view()[0].entry,"furnish:plant");assert.equal(houseView(w).count,0);
  movePlayer(w,{x:12,y:17});assert.equal(view()[0].entry,"fish:pond");fishAction(w,{operation:"cast",spot:"pond",item:"silverfish"});assert.match(view()[0].status,/等候/);advanceLife(w,16000);assert.match(view()[0].status,/已咬钩/);
  movePlayer(w,{x:12,y:13});assert.ok(!view().some(x=>x.entry==="fish:pond"));assert.equal(fishingView(w).stage,"ready");
+ movePlayer(w,{x:19,y:7});const beforeCafe=JSON.stringify(w);assert.equal(view()[0].entry,"cook:cafe");assert.equal(view()[0].status,"查看食材与菜谱");assert.equal(JSON.stringify(w),beforeCafe);assert.ok(view().some(x=>x.kind==="landmark"&&x.id==="cafe"));
+ w.player.inventory.silverfish=1;w.player.inventory.sunroot=1;assert.equal(view()[0].status,"可熬制 1 道");economyAction(w,{operation:"craft",recipe:"riverSoup"});assert.equal(view()[0].status,"查看食材与菜谱");assert.equal(w.player.inventory.riverSoup,1);
  // In the legacy view F still prioritizes the original landmark/bench.
  movePlayer(w,{x:15,y:17});assert.equal(nav.nearbyInteractionView(w)[0].kind,"bench");assert.ok(view().some(r=>r.entry==="fish:pond"));assert.ok(view().some(r=>r.kind==="bench"));
  assert.deepEqual(JSON.parse(JSON.stringify(nav.nearbyGameInteractionView(null))),[]);
