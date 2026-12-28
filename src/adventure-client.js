@@ -119,6 +119,21 @@ async function runQuickAdventureTraining(s,op){
   return ok;
  }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
 }
+// Read-only comparisons use the authoritative equipped stats. These summaries
+// describe an explicit hypothetical change; buying does not equip anything.
+function adventureGearComparison(v,g){
+ const equipped=ADVENTURE_GEAR[v.gear[g.slot]];
+ if(!equipped||equipped.slot!==g.slot)return "";
+ const weapon=g.slot==="weapon",label=weapon?"攻击":"防御",before=weapon?v.attack:v.defense,delta=weapon?g.attack-equipped.attack:g.defense-equipped.defense;
+ return g.equipped?"当前"+label+" "+before:"换装"+label+" "+before+" → "+(before+delta);
+}
+function adventureCombatForecast(v,m){
+ if(!m?.alive||!m.available||m.behavior==="returning"||!Number.isSafeInteger(m.currentHP)||m.currentHP<1||!Number.isSafeInteger(m.damage)||m.damage<1||!Number.isSafeInteger(m.retaliation)||m.retaliation<1)return null;
+ // Only non-lethal attack rounds incur retaliation. Never predict healing,
+ // level-up recovery, future movement, or an automatically executed strike.
+ const hits=Math.ceil(m.currentHP/m.damage),loss=(hits-1)*m.retaliation,unsafe=loss>=v.hp;
+ return {hits,loss,unsafe,text:"仅普攻预计 "+hits+" 击 · 反击损失 "+loss+" HP"+(unsafe?" · 当前生命不足":"")};
+}
 function adventurePanelHTML(v,locked,workshop=false,market=false){
  if(market){
   const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 未打造装备共需 '+g.craftNeed+' 份':' · 当前装备无此材料需求')+'</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div>').join("");
@@ -133,7 +148,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
   const op=g.owned?"equip":ADVENTURE_GEAR[g.id].materials?"forge":"buy";
   const label=g.equipped?"已装备":g.owned?"装备":op==="forge"?"打造 · "+g.price+"币":"购买 · "+g.price+"币";
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
-  return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small></div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
+  return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small></div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
  return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>')+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button></div></section>'+
@@ -175,7 +190,8 @@ function updateAdventureHUD(){
  if(!$("combatPrimary")){
   body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button>';
  }
- const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命");
+ const estimate=adventureCombatForecast(v,m);
+ const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"");
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}

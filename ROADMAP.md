@@ -36,6 +36,8 @@
 
 **v1.4.4**：参考 [FLARE 的任务日志与实时地图事件](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [RPGJS 地图事件](https://docs.rpgjs.dev/guide/create-event) 的实际接触与明确动作原则，原创将训练阶段接入已有地图导航；按真实怪物位置和合法路线择近，不增加管理界面，不自动攻击。
 
+**v1.4.5**：参考 [FLARE 装备与攻击属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 及 [BrowserQuest 的生命和武器护甲界面](https://github.com/mozilla/BrowserQuest/blob/master/client/index.html)，把属性变化与当前战斗风险放进既有冒险界面，原创按服务器当前实际伤害估算普攻击数和反击损失，而非单纯展示装备面板数值或自动操作。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

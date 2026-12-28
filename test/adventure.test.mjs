@@ -345,3 +345,25 @@ test("tracked adventure map objective only walks or selects a current resident o
  calls.length=0;c.guide={target:{kind:"adventureMonster",id:"moss2"}};await c.goTracked();assert.deepEqual(calls,[["select","moss2"]]);
  calls.length=0;c.guide={wait:{label:"等待"}};c.nav=null;await c.goTracked();assert.deepEqual(calls,[]);
 });
+
+test("gear comparisons show actual total stats before and after explicit equip, not after merely buying",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR});
+ vm.runInContext(source.slice(source.indexOf("function adventureGearComparison("),source.indexOf("function adventurePanelHTML(")),ctx);
+ const w=initialWorld(),view=()=>adventureView(w),gear=id=>view().gearChoices.find(g=>g.id===id),preview=id=>ctx.adventureGearComparison(view(),gear(id));
+ assert.equal(preview("woodSword"),"当前攻击 6");assert.equal(preview("ironSword"),"换装攻击 6 → 9");assert.equal(preview("leather"),"换装防御 1 → 3");
+ movePlayer(w,{x:37,y:8});adventureAction(w,{operation:"buy",item:"ironSword"},100000);assert.equal(preview("ironSword"),"换装攻击 6 → 9");assert.equal(view().attack,6);
+ adventureAction(w,{operation:"equip",item:"ironSword"},100000);assert.equal(view().attack,9);assert.equal(preview("ironSword"),"当前攻击 9");assert.equal(preview("woodSword"),"换装攻击 9 → 6");
+});
+
+test("combat forecast matches actual normal hits and non-lethal retaliation, detects exact lethal threshold, and ignores unavailable targets",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR});
+ vm.runInContext(source.slice(source.indexOf("function adventureCombatForecast("),source.indexOf("function adventurePanelHTML(")),ctx);
+ const w=initialWorld(),m=()=>find(w,"moss1"),f=()=>ctx.adventureCombatForecast(adventureView(w),m());
+ const before=structuredClone(w);assert.deepEqual([f().hits,f().loss,f().unsafe],[2,3,false]);assert.deepEqual(w,before);
+ go(w,"moss1");strike(w,"moss1",100000);assert.deepEqual([f().hits,f().loss,f().unsafe],[1,0,false]);assert.equal(adventureState(w).hp,33);
+ strike(w,"moss1",100600);assert.equal(f(),null);assert.equal(adventureState(w).hp,33);
+ const target={alive:true,available:true,currentHP:13,damage:6,retaliation:4,behavior:"engaged"};
+ assert.equal(ctx.adventureCombatForecast({hp:8},target).unsafe,true);assert.equal(ctx.adventureCombatForecast({hp:9},target).unsafe,false);
+ assert.deepEqual([ctx.adventureCombatForecast({hp:9},target).hits,ctx.adventureCombatForecast({hp:9},target).loss],[3,8]);
+ assert.equal(ctx.adventureCombatForecast({hp:9},{...target,available:false}),null);assert.equal(ctx.adventureCombatForecast({hp:9},{...target,behavior:"returning"}),null);
+});
