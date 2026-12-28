@@ -48,6 +48,8 @@
 
 **v1.4.10**：参考 [FLARE 原生锻造与掉落定义](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [JS-Dungeon 敌人掉落与锻造链](https://github.com/DarioFGonzalez/JS-Dungeon)，原创按实际库存缺口、级别和野怪当前位置提供材料来源路标，连接现有工坊与野外玩法而不复制代码或素材。
 
+**v1.4.11**：参考 [FLARE 格挡技能与冷却](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 和 [GAS SlashRPG 的防御与消耗型能力](https://github.com/iSkippeRua/GAS_SlashRPG)，原创适配现有主动攻击/反击的守势斩；仅当前明确的一击减伤，重用战意和冷却，不新增强制战斗或持久增益。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

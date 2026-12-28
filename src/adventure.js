@@ -227,7 +227,7 @@ function adventureView(w,now=Date.now()){
  const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
-  return {...m,...position,behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  return {...m,...position,behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1,guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
@@ -259,8 +259,8 @@ function adventureAction(w,data,now=Date.now()){
   s.training={...s.training,completionEventId:e.id,completedAt:e.at};remember(n,e,"旅行者在接取训练后实际击败了星苔史莱姆，并亲自回来向我提交训练证明，我已颁发冒险训练认证。");
   return commit("获得初次冒险训练认证！"+t.reward+" 星币、砾石好感 +"+(n.relationships.player-before)+"。");
  }
- if(op==="strike"||op==="powerStrike"){
-  const power=op==="powerStrike";
+ if(op==="strike"||op==="powerStrike"||op==="guardStrike"){
+  const power=op==="powerStrike",guard=op==="guardStrike";
   const m=typeof data.target==="string"&&v.monsters.find(m=>m.id===data.target);
   if(!m||!m.near)throw Error("先走到野外小怪相邻的可通行格。");
   if(!m.alive)throw Error("小怪正在重新出现，请稍候。");
@@ -268,9 +268,10 @@ function adventureAction(w,data,now=Date.now()){
   if(v.level<m.level)throw Error("需要达到 Lv."+m.level+" 再挑战。");
   if(v.cooldown>0)throw Error("攻击冷却中，请稍候。");
   if(power&&(v.level<2||s.focus!==ADVENTURE_FOCUS_MAX))throw Error("蓄力斩需要 Lv.2 并积满3点战意。");
+  if(guard&&(v.level<2||s.focus<1))throw Error("守势斩需要 Lv.2 和至少1点战意。");
   if(!Number.isSafeInteger(now)||now<0)throw Error("攻击时间无效。");
   let hp=Math.max(0,m.currentHP-(power?m.powerDamage:m.damage)),damage=m.currentHP-hp,counter=0;
-  s.focus=power?0:Math.min(ADVENTURE_FOCUS_MAX,s.focus+1);
+  s.focus=power?0:guard?s.focus-1:Math.min(ADVENTURE_FOCUS_MAX,s.focus+1);
   s.lastAttackAt=now;
   if(hp===0){
    if(p.coins>Number.MAX_SAFE_INTEGER-m.coins)throw Error("钱包已满，无法结算。");
@@ -278,22 +279,22 @@ function adventureAction(w,data,now=Date.now()){
    s.loot[m.loot]=Math.min(999,s.loot[m.loot]+m.quantity);p.coins+=m.coins;
    const level=adventureLevel(s.xp),levelUp=level>v.level;s.hp=Math.min(adventureMaxHP(level),s.hp+adventureMaxHP(level)-v.maxHP);
    const actualXP=s.xp-v.xp,actualLoot=s.loot[m.loot]-v.loot[m.loot];
-   const discovering=!s.bestiary[m.kind],receipt=(power?"蓄力斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"")+(discovering?" · 新图鉴收录":"");
+   const discovering=!s.bestiary[m.kind],receipt=(power?"蓄力斩 · ":guard?"守势斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"")+(discovering?" · 新图鉴收录":"");
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureVictory",monsterId:m.id,xp:actualXP,coins:m.coins,loot:m.loot,quantity:actualLoot,level});
    if(discovering)s.bestiary[m.kind]={monsterId:m.id,at:e.at,eventId:e.id};
    if(s.training&&!s.training.defeatEventId&&m.kind==="slime"&&m.zone==="grove"&&e.id>s.training.acceptedEventId)s.training={...s.training,monsterId:m.id,defeatEventId:e.id,defeatedAt:e.at};
-   return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:true,levelUp,power},relocated:false});
+   return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:true,levelUp,power,guard,blocked:0},relocated:false});
   }
-  counter=Math.min(s.hp,m.retaliation);s.hp-=counter;
+  counter=Math.min(s.hp,guard?m.guardCounter:m.retaliation);const blocked=guard?Math.max(0,Math.min(s.hp,m.retaliation)-counter):0;s.hp-=counter;
   if(s.hp<=0){
    // A defeat resets this encounter and returns the traveler to safety, not a
    // fraudulent travel/visit proof. No XP, item, or coin loss and no reward.
    delete s.enemies[m.id];for(const other of Object.values(ADVENTURE_MONSTERS)){const r=s.enemies[other.id];if(r?.hp>0&&r.hp<other.hp)s.enemies[other.id]=adventureReturnRecord(other,r,w.minute)}s.focus=0;s.hp=Math.ceil(v.maxHP/2);p.x=MAP_CONFIG.places.plaza.x;p.y=MAP_CONFIG.places.plaza.y;delete p.restBench;delete p.harborWitnessPending;
    const receipt="你被"+m.name+"击倒，已安全回到星灯广场；保留经验和装备，可在广场休整。";
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
-   return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,defeat:true,power},relocated:true});
+   return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,defeat:true,power,guard,blocked},relocated:true});
   }
-  s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false};return commit((power?"蓄力斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP",{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power}});
+  s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false};return commit((power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP"+(guard?" · 格挡 "+blocked+" HP":"") ,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power,guard,blocked}});
  }
  if(op==="sellLoot"){
   const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item);

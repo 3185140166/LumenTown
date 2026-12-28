@@ -106,14 +106,14 @@ test("Lv.2 charged slash consumes three actual normal-hit focus points, applies 
 
 test("battle shortcuts preserve native focused controls, default-prevented events and actual canvas keys",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a))),seen=[];
- const map={closest:()=>null},button={closest:()=>({tagName:"BUTTON"})},c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{},adventureView:()=>({}),adventureSelected:"moss1",adventureTargetModel:()=>({id:"moss1",eligible:true,powerEligible:true}),worldEpoch:1,worldMode:"public",document:{activeElement:map},runAdventureAction:(ctx,op,id)=>seen.push([op,id]),closeAdventurePanel:()=>seen.push(["close"])});
+ const map={closest:()=>null},button={closest:()=>({tagName:"BUTTON"})},c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{},adventureView:()=>({}),adventureSelected:"moss1",adventureTargetModel:()=>({id:"moss1",eligible:true,powerEligible:true,guardEligible:true}),worldEpoch:1,worldMode:"public",document:{activeElement:map},runAdventureAction:(ctx,op,id)=>seen.push([op,id]),closeAdventurePanel:()=>seen.push(["close"])});
  vm.runInContext(piece("function adventureNativeFocus(","function captureAdventureEffect("),c);
  const key=(k,target=map,opt={})=>{let prevented=0;const event={target,defaultPrevented:false,repeat:false,preventDefault(){prevented++},...opt};return {handled:c.handleAdventureKey(k,event),prevented}};
- for(const k of [" ","q"]){c.document.activeElement=button;assert.deepEqual(key(k,button),{handled:false,prevented:0});assert.deepEqual(key(k,map),{handled:false,prevented:0})}
+ for(const k of [" ","q","g"]){c.document.activeElement=button;assert.deepEqual(key(k,button),{handled:false,prevented:0});assert.deepEqual(key(k,map),{handled:false,prevented:0})}
  c.document.activeElement=map;assert.deepEqual(key(" ",button),{handled:false,prevented:0});
  assert.deepEqual(key(" ",map,{defaultPrevented:true}),{handled:false,prevented:0});assert.equal(seen.length,0);
- assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(seen,[["strike","moss1"],["powerStrike","moss1"]]);
- assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.equal(seen.length,2);
+ assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen,[["strike","moss1"],["powerStrike","moss1"],["guardStrike","moss1"]]);
+ assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.equal(seen.length,3);
  c.adventurePanelOpen=true;c.document.activeElement=button;assert.deepEqual(key("escape",button),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["close"]);
 });
 
@@ -477,4 +477,27 @@ test("material source dispatch revalidates exact gear/material/source in current
  assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss2"),false);ctx.near=false;assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),false);ctx.near=true;
  ctx.source=null;assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),false);assert.deepEqual(calls,[]);ctx.source={status:"ready",id:"moss1"};
  assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),true);assert.deepEqual(calls,["moss1"]);
+});
+
+test("guard strike is explicit level-two focus tradeoff, normal damage and one-round half counter with shared cooldown and no extra loot",()=>{
+ const w=initialWorld(),guard=(id,now)=>adventureAction(w,{operation:"guardStrike",target:id,damage:999,blocked:99},now);
+ go(w,"moss1");assert.throws(()=>guard("moss1",100000),/Lv.2/);
+ let now=defeat(w,"moss1",100000);now=defeat(w,"moss2",now);assert.equal(adventureState(w).focus,3);
+ go(w,"bat1");const m=find(w,"bat1",now+600),before=adventureState(w),cash=w.player.coins;assert.equal(m.guardCounter,3);assert.equal(m.guardEligible,true);
+ const r=guard("bat1",now+=600);assert.equal(r.adventureEffect.damage,m.damage);assert.equal(r.adventureEffect.counter,3);assert.equal(r.adventureEffect.blocked,3);assert.equal(r.adventureEffect.guard,true);assert.equal(adventureState(w).focus,2);assert.equal(adventureState(w).hp,before.hp-3);assert.equal(w.player.coins,cash);
+ const locked=structuredClone(w);assert.throws(()=>strike(w,"bat1",now),/冷却/);assert.throws(()=>adventureAction(w,{operation:"powerStrike",target:"bat1"},now),/冷却/);assert.deepEqual(w,locked);
+ strike(w,"bat1",now+=600);assert.equal(adventureState(w).focus,3);assert.equal(adventureState(w).hp,before.hp-9);const kill=guard("bat1",now+=600);assert.equal(kill.adventureEffect.victory,true);assert.equal(kill.adventureEffect.counter,0);assert.equal(kill.adventureEffect.blocked,0);assert.equal(adventureState(w).focus,2);assert.equal(w.player.coins,cash+4);assert.equal(adventureState(w).loot.wing,1);
+ go(w,"bat2");w.player.adventure.focus=0;const empty=structuredClone(w);assert.throws(()=>guard("bat2",now+600),/战意/);assert.deepEqual(w,empty);
+});
+
+test("public guard strike shares cooldown and player revision; concurrent attempts spend at most one focus",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world=public"),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:"public"})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,s,type,data)=>call(uid,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("guard-user")).j;for(const [id,x,y] of [["moss1",53,26],["moss2",57,24]]){a=(await act("guard-user",a,"move",{x,y})).j;now+=600;a=(await act("guard-user",a,"adventure",{operation:"strike",target:id})).j;now+=600;a=(await act("guard-user",a,"adventure",{operation:"strike",target:id})).j}
+  a=(await act("guard-user",a,"move",{x:56,y:33})).j;now+=600;const before=adventureState(a.world);assert.equal(before.focus,3);
+  const hits=await Promise.all([act("guard-user",a,"adventure",{operation:"guardStrike",target:"bat1"}),act("guard-user",a,"adventure",{operation:"guardStrike",target:"bat1"})]);assert.deepEqual(hits.map(r=>r.status).sort(),[200,409]);a=hits.find(r=>r.status===200).j;
+  assert.equal(a.adventureEffect.counter,3);assert.equal(adventureState(a.world).focus,2);assert.equal(adventureState(a.world).hp,before.hp-3);assert.equal(a.world.player.coins,36);assert.equal(adventureState((await call("other-guard")).j.world).focus,0);assert.equal(a.model.used,0);
+ }finally{Date.now=origNow}
 });
