@@ -91,3 +91,15 @@ test("client target selection uses actual nearby enemy and explicit selection; s
  const p=c.runAdventureAction(s,"strike","moss1");assert.notEqual(c.adventurePending,null);c.adventureUILocked=()=>!!c.adventurePending;assert.equal(await c.runAdventureAction(s,"strike","moss1"),false);
  c.resolve(true);assert.equal(await p,true);assert.equal(c.adventurePending,null);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"strike",target:"moss1"}]]);
 });
+
+test("Lv.2 charged slash consumes three actual normal-hit focus points, applies authoritative bonus and shares cooldown",()=>{
+ const w=initialWorld(),view=(t=100000)=>adventureView(w,t),power=(id,t)=>adventureAction(w,{operation:"powerStrike",target:id,damage:999,focus:999},t);
+ go(w,"moss1");assert.equal(view().focus,0);assert.throws(()=>power("moss1",100000),/Lv.2/);assert.equal(view().focus,0);
+ let now=defeat(w,"moss1",100000);assert.equal(view(now).focus,2);go(w,"moss2");strike(w,"moss2",now+=600);assert.equal(view(now).focus,3);assert.throws(()=>power("moss2",now+=600),/Lv.2/);
+ strike(w,"moss2",now+=600);assert.equal(view(now).level,2);assert.equal(view(now).focus,3);
+ go(w,"bat1");assert.throws(()=>power("bat1",now),/冷却/);const predicted=view(now+600).monsters.find(m=>m.id==="bat1");assert.equal(predicted.damage,7);assert.equal(predicted.powerDamage,12);assert.equal(predicted.powerEligible,true);
+ const before=w.player.coins,r=power("bat1",now+=600);assert.equal(r.adventureEffect.power,true);assert.equal(r.adventureEffect.damage,12);assert.equal(view(now).focus,0);assert.equal(find(w,"bat1",now).currentHP,9);assert.equal(w.player.coins,before);
+ const prior=structuredClone(w);assert.throws(()=>power("bat1",now+600),/战意/);assert.deepEqual(w,prior);
+ strike(w,"bat1",now+=600);assert.equal(view(now).focus,1);strike(w,"bat1",now+=600);assert.equal(view(now).focus,2);assert.equal(w.player.coins,before+4);
+ assert.equal(adventureState(JSON.parse(JSON.stringify(w))).focus,2);
+});
