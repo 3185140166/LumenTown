@@ -3886,6 +3886,7 @@ function drawMiniMap(now){
  if(!W){miniCtx.clearRect(0,0,miniCanvas.width,miniCanvas.height);return}
  if(now-lastMiniDraw<100)return;lastMiniDraw=now;
  const mw=miniCanvas.width,mh=miniCanvas.height;miniCtx.drawImage(ground,0,0,mw,mh);
+ if(typeof updateAdventureMiniMap==="function")updateAdventureMiniMap(miniCtx,W,mw,mh,ground.width,ground.height,T);
  const dot=(n,color,r)=>{
   const p=renderPos[n.id]||{x:n.x*T+16,y:n.y*T+16},x=p.x/ground.width*mw,y=p.y/ground.height*mh;
   if(!Number.isFinite(x)||!Number.isFinite(y))return;

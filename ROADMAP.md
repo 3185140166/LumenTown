@@ -28,6 +28,8 @@
 
 **v1.4（2026-12-29 00:00 JST 大版本）**：调研 [BrowserQuest Mob](https://github.com/mozilla/BrowserQuest/blob/master/server/js/mob.js) 的目标/出生地/脱战返回、[FLARE](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 的被动战斗和独立追击/停止距离，以及 [RPG-JS](https://github.com/RSamaium/RPG-JS/blob/v5/docs/api/client/rpg-client-engine.md) 的服务器验证动作意图、客户端负责视觉表达。旧小怪虽能巡逻，受击后一直停在原格且没有撤退反馈；采用原创按实际玩家步行更新的有界追击与按世界时钟逐格归位，和原有装备、恢复与掉落流程组成可安全来回的战斗体验。保留个人 PvE，未攻击不追、移动不强制扣血、不得进入小镇，不复制他人代码或素材。
 
+**v1.4.1**：参考 [FLARE 小地图发布记录](https://github.com/flareteam/flare-game/releases) 的敌人与居民分层标记、[RPG-JS 实时地图实体状态](https://github.com/RSamaium/RPG-JS/blob/v5/docs/gui/engine-injection.md)，在已有小地图增加实际个人怪物位置和战斗状态，保持按需开启且不改变控制方式。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

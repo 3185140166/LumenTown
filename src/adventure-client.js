@@ -24,7 +24,8 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureMotion.clear();
+ closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
 }
@@ -166,6 +167,44 @@ function captureAdventureEffect(j){
 }
 function clearAdventureMapLabels(){
  for(const el of [...adventureMapLabels.values(),...adventureZoneLabels.values()])el.hidden=true;
+}
+// The optional minimap uses the same current personal adventure snapshot
+// as combat, not decorative spawn points or other travelers' encounters.
+let adventureMiniWorld=null,adventureMiniData=null;
+function adventureMiniMapModel(w){
+ if(!w?.player)return null;
+ const v=adventureView(w);
+ const markers=v.monsters.filter(m=>m.alive).map(m=>({id:m.id,zone:m.zone,x:m.x,y:m.y,state:m.behavior==="returning"?"returning":m.behavior==="engaged"||m.behavior==="pursuing"?"active":"idle"}));
+ const zones=Object.values(ADVENTURE_ZONES).map(z=>({...z,count:markers.filter(m=>m.zone===z.id).length}));
+ const active=markers.filter(m=>m.state==="active").length,returning=markers.filter(m=>m.state==="returning").length;
+ return {markers,zones,active,returning,summary:"野怪 "+markers.length+" · 交战 "+active+" · 归位 "+returning,description:zones.map(z=>z.name+" Lv."+z.level+" "+z.count+"只").join("；")+"；交战 "+active+"只，归位 "+returning+"只"};
+}
+function currentAdventureMiniMap(w){
+ if(adventureMiniWorld!==w){adventureMiniWorld=w;adventureMiniData=adventureMiniMapModel(w)}
+ return adventureMiniData;
+}
+function drawAdventureMiniMap(g,data,mw,mh,worldWidth,worldHeight,tile=32){
+ if(!data)return;
+ const sx=mw/worldWidth,sy=mh/worldHeight;
+ g.save();g.lineWidth=1;
+ for(const z of data.zones){
+  const x=z.minX*tile*sx,y=z.minY*tile*sy,w=(z.maxX-z.minX+1)*tile*sx,h=(z.maxY-z.minY+1)*tile*sy;
+  g.globalAlpha=.20;g.fillStyle=z.color;g.fillRect(x,y,w,h);g.globalAlpha=.90;g.strokeStyle=z.color;g.strokeRect(x+.5,y+.5,w-1,h-1);
+ }
+ g.globalAlpha=1;
+ for(const m of data.markers){
+  const x=(m.x+.5)*tile*sx,y=(m.y+.5)*tile*sy,r=m.state==="active"?3.1:2.4;
+  g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath();
+  g.fillStyle=m.state==="active"?"#ff765e":"#f5b658";g.strokeStyle=m.state==="returning"?"#b8ebba":"#382b2b";
+  if(m.state!=="returning")g.fill();g.stroke();
+ }
+ g.restore();
+}
+function updateAdventureMiniMap(g,w,mw,mh,worldWidth,worldHeight,tile){
+ const data=currentAdventureMiniMap(w);drawAdventureMiniMap(g,data,mw,mh,worldWidth,worldHeight,tile);
+ const summary=$("miniAdventureSummary");if(summary&&data&&summary.textContent!==data.summary)summary.textContent=data.summary;
+ const image=$("miniMap"),label="实时全镇小地图，点击或聚焦后按方向键只移动视野"+(data?"；"+data.description:"");
+ if(image&&image.getAttribute("aria-label")!==label)image.setAttribute("aria-label",label);
 }
 function adventureLabelEntries(){
  return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24}))].filter(a=>!a.el.hidden);

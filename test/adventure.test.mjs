@@ -216,3 +216,21 @@ test("client animation consumes only actual contiguous chase receipt ending at a
  assert.deepEqual(JSON.parse(JSON.stringify(context.adventureVisualRoute(old,m,step))),[{x:1712,y:848},{x:1712,y:816},{x:1712,y:784}]);
  assert.equal(context.adventureVisualRoute(old,m,[{x:52,y:25}]),null);assert.equal(context.adventureVisualRoute(old,m,[{x:53,y:25}]),null);assert.equal(context.adventureVisualRoute(old,m,[{x:54,y:26},{x:55,y:26},{x:55,y:27}]),null);
 });
+
+
+test("adventure minimap uses actual living monster coordinates and status, omits defeated targets and keeps player save isolation",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_ZONES,adventureView});
+ vm.runInContext(source.slice(source.indexOf("function adventureMiniMapModel("),source.indexOf("function currentAdventureMiniMap(")),ctx);
+ let w=initialWorld();w.minute=510;const initial=ctx.adventureMiniMapModel(w);assert.equal(initial.markers.length,8);assert.equal(initial.active,0);assert.deepEqual([initial.markers[0].x,initial.markers[0].y],[54,26]);
+ go(w,"moss1");strike(w,"moss1",100000);const later=ctx.adventureMiniMapModel(w);assert.equal(later.active,1);assert.equal(later.markers[0].state,"active");assert.equal(ctx.adventureMiniMapModel(initialWorld()).active,0);
+ movePlayer(w,{x:53,y:23});const retreat=ctx.adventureMiniMapModel(w);assert.equal(retreat.active,0);assert.equal(retreat.returning,1);assert.equal(retreat.markers[0].state,"returning");
+ w.minute+=120;go(w,"moss1");strike(w,"moss1",100600);strike(w,"moss1",101200);const won=ctx.adventureMiniMapModel(w);assert.equal(won.markers.length,7);assert.ok(won.markers.every(m=>m.id!=="moss1"));assert.equal(won.zones[0].count,2);assert.match(won.description,/风铃林外缘 Lv.1 2只/);assert.equal(ctx.adventureMiniMapModel(null),null);
+});
+
+test("adventure minimap draws scaled zone boxes and state-specific diamonds at actual world tile centers",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function drawAdventureMiniMap("),source.indexOf("function updateAdventureMiniMap(")),ctx);
+ const calls=[],g={save(){},restore(){},fillRect(...a){calls.push(["box",...a])},strokeRect(){},beginPath(){},moveTo(...a){calls.push(["top",...a])},lineTo(){},closePath(){},fill(){calls.push(["fill",this.fillStyle])},stroke(){calls.push(["stroke",this.strokeStyle])}};
+ ctx.drawAdventureMiniMap(g,{zones:[ADVENTURE_ZONES.grove],markers:[{x:53,y:25,state:"active"},{x:54,y:26,state:"returning"},{x:58,y:24,state:"idle"}]},272,168,68*32,42*32,32);
+ assert.deepEqual(calls[0],["box",208,96,28,20]);assert.deepEqual(calls[1],["top",214,98.9]);assert.ok(calls.some(c=>c[0]==="fill"&&c[1]==="#ff765e"));assert.ok(calls.some(c=>c[0]==="stroke"&&c[1]==="#b8ebba"));assert.ok(calls.some(c=>c[0]==="fill"&&c[1]==="#f5b658"));assert.equal(calls.filter(c=>c[0]==="fill").length,2);
+});

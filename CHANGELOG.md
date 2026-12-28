@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1 — 2026-12-29
+- 按需打开的小地图显示三处野区边框及当前个人视角的真实野怪：橙菱巡逻、红菱交战/追击、空心归位。击败后不再显示活怪标记，复生后恢复。保留居民、其他旅人、自身和主视野白框；点击或方向键仍仅移动视野。新增清晰图例、实时数量和无障碍区域说明，切档立即清除旧地图摘要。0额外模型调用。
+
 ## 1.4.0 — 2026-12-29 · 野外动态战斗大版本（00:00 JST）
 - 以 [BrowserQuest 敌人状态](https://github.com/mozilla/BrowserQuest/blob/master/server/js/mob.js)、[FLARE 战斗风格与追击距离](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)、[RPG-JS 服务端动作校验](https://github.com/RSamaium/RPG-JS/blob/v5/docs/api/client/rpg-client-engine.md) 为机制参考，原创实现巡逻→主动挑战→追击→撤退归位→恢复巡逻的完整循环。
 - 8只小怪拥有各自相连且不重叠的合法活动领地；玩家明确攻击后，小怪只根据实际已接受的逐格移动尝试追击，接近便停步，5格追击边界与野区边缘限制确保不会进入小镇。玩家走动不自动受伤，只有主动攻击触发原有反击和奖励；角色等级、战意、装备、个人战斗隔离保留。
