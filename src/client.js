@@ -3977,25 +3977,53 @@ function drawSharedBasket(){
  basketLabel.hidden=tab!=="coop"||sx<8||sx>canvas.width-8||sy<8||sy>canvas.height-12;
  if(!basketLabel.hidden){const title="互助篮 · "+total+"/"+(p.cap*p.items.length);if(basketLabel.textContent!==title)basketLabel.textContent=title;basketLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";basketLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
 }
+// Paint the actual personal crop state, not elapsed wall-clock time.
+// Each cell stays in its original footprint with visible wet soil and four
+// distinct mature silhouettes. Growth art never grants an item or harvest.
+function farmArtPhase(c){
+ if(!c||c.stage==="empty"||!Object.hasOwn(CROPS,c.kind))return "empty";
+ if(c.stage==="ready")return "ready";
+ if(c.stage!=="growing")return "empty";
+ return c.progress<25?"seed":c.progress<65?"sprout":"leaf";
+}
+const FARM_ART_LABELS={empty:"空地",seed:"已播种",sprout:"发芽",leaf:"长叶",ready:"成熟"};
+function farmPlotRects(c){
+ const phase=farmArtPhase(c),wet=c.watered||c.rainWatered,out=[],add=(part,x,y,w,h,color)=>out.push({part,x,y,w,h,color});
+ add("soil",1,1,30,30,"#505335");add("soil",3,3,26,26,wet?"#4a493a":"#735237");
+ for(let j=5;j<29;j+=7){add("furrow",5,j,22,3,wet?"#776b51":"#a1784d");add("furrow",5,j+3,22,1,wet?"#353c32":"#5e462e")}
+ if(wet){add("water",25,4,3,4,"#82d8ed");add("water",24,6,5,2,"#b3eff5")}
+ if(phase==="empty")return out;
+ for(const [x,y] of [[10,16],[21,24]]){
+  if(phase==="seed"){add("seed",x-2,y,4,2,"#d4b17b");add("seed",x-1,y-1,2,1,"#f0d49a");continue}
+  if(phase==="sprout"){add("stem",x-1,y-6,2,7,"#42784b");add("leaf",x-4,y-6,4,3,"#8ec76a");add("leaf",x,y-8,4,4,"#a0d27b");continue}
+  add("stem",x-1,y-10,3,11,"#407e48");add("leaf",x-5,y-7,5,3,"#9bd274");add("leaf",x+1,y-10,5,4,"#73bd64");
+  if(phase!=="ready"){add("leaf",x-3,y-12,5,4,"#8fc36a");continue}
+  const spec=CROPS[c.kind];
+  if(c.kind==="starberry"){
+   add("fruit",x-5,y-5,5,5,spec.color);add("fruit",x+2,y-8,5,5,spec.color);add("fruit",x-1,y-10,4,4,spec.color);
+   add("shine",x-4,y-5,2,2,spec.highlight);add("shine",x+3,y-8,2,2,spec.highlight);
+  }else if(c.kind==="sunroot"){
+   add("root",x-4,y-2,8,4,spec.color);add("root",x-3,y+2,6,3,spec.color);add("root",x-1,y+5,2,1,spec.color);add("shine",x-3,y-1,3,1,spec.highlight);
+  }else if(c.kind==="moonflower"){
+   add("petal",x-5,y-12,10,5,spec.color);add("petal",x-2,y-15,5,11,spec.color);add("petal",x-4,y-14,8,2,spec.highlight);add("petal",x-5,y-10,2,3,spec.highlight);add("center",x-1,y-11,3,3,"#a87945");
+  }else{
+   add("petal",x-4,y-13,8,4,spec.color);add("petal",x-5,y-11,10,4,spec.color);add("petal",x-2,y-14,4,8,spec.highlight);add("center",x-1,y-11,3,3,"#8794bd");add("petal",x+3,y-12,3,3,spec.highlight);
+  }
+ }
+ if(phase==="ready")add("ripe",27,25,2,4,"#ffe5a1");
+ return out;
+}
 function drawFarmPlot(){
  if(!W){boardMapPin.hidden=true;farmLabel.hidden=true;return}
  farmLabel.hidden=true;
  for(const [id,plot] of Object.entries(FARM_PLOTS)){
  if(!farmPlotUnlocked(W,id))continue;
- const x=plot.x*T,y=plot.y*T,c=cropView(W,id),stage=c.stage,spec=CROPS[c.kind];
- rect(ctx,x+1,y+1,30,30,"#505335");rect(ctx,x+4,y+3,24,26,c.watered||c.rainWatered?"#4a493a":"#735237");
- for(let j=5;j<29;j+=7)rect(ctx,x+5,y+j,22,3,c.watered||c.rainWatered?"#776b51":"#a1784d");
- if(c.watered||c.rainWatered){rect(ctx,x+25,y+4,3,4,"#82d8ed");rect(ctx,x+24,y+6,5,2,"#b3eff5")}
- if(stage!=="empty"){
-  for(const [dx,dy] of [[9,10],[21,21]]){
-   rect(ctx,x+dx-1,y+dy-5,3,9,"#407e48");rect(ctx,x+dx-5,y+dy-6,6,4,"#9bd274");rect(ctx,x+dx+1,y+dy-9,6,5,"#73bd64");
-   if(stage==="ready"){rect(ctx,x+dx-4,y+dy-2,6,5,spec.color);rect(ctx,x+dx-2,y+dy-2,2,2,spec.highlight);rect(ctx,x+dx+3,y+dy-7,5,5,spec.color)}
-  }
- }
+ const x=plot.x*T,y=plot.y*T,c=cropView(W,id),stage=c.stage;
+ for(const r of farmPlotRects(c))rect(ctx,x+r.x,y+r.y,r.w,r.h,r.color);
  const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
  if(farmPlot!==id)continue;
  const visible=tab==="farm"&&sx>=10&&sx<=canvas.width-10&&sy>=8&&sy<=canvas.height-20;farmLabel.hidden=!visible;
- if(visible){const t=plot.name+" · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+(stage==="ready"?"成熟":"生长"));if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+ if(visible){const t=plot.name+" · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+FARM_ART_LABELS[farmArtPhase(c)]);if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
  }
 }
 let gatherMapMode=false;

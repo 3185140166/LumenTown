@@ -656,3 +656,19 @@ test("district-specific pine, ginkgo and broadleaf tree art keeps the original s
  assert.equal(signatures.size,3);assert.notDeepEqual(c.treeArtRects("broadleaf","spring",0),c.treeArtRects("broadleaf","spring",2));
  assert.match(client,/for\(const r of treeArtRects\(kind,mapArtSeason,variant\)\)rect\(ctx,x\+r.x,y\+r.y/);
 });
+
+test("farm art uses saved growth phase and water status with four original mature crop shapes in the plot",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function farmArtPhase(","function drawFarmPlot()"),c);c.CROPS={starberry:{color:"#7987d5",highlight:"#c6d7fa"},sunroot:{color:"#ef9e49",highlight:"#ffd093"},moonflower:{color:"#e9c568",highlight:"#fff4b3"},windflower:{color:"#a5b8e3",highlight:"#eee3ff"}};
+ const signatures=new Set();
+ for(const kind of Object.keys(c.CROPS)){
+  for(const [stage,progress,phase] of [["empty",0,"empty"],["growing",0,"seed"],["growing",24,"seed"],["growing",25,"sprout"],["growing",64,"sprout"],["growing",65,"leaf"],["growing",100,"leaf"],["ready",100,"ready"]]){
+   const v={kind,stage,progress},a=c.farmPlotRects(v);assert.equal(c.farmArtPhase(v),phase);
+   const mature=a.filter(r=>["fruit","root","petal","ripe"].includes(r.part));assert.equal(!!mature.length,phase==="ready");
+   if(phase==="ready")signatures.add(JSON.stringify(mature.map(r=>[r.part,r.x,r.y,r.w,r.h])));
+   for(const r of a){assert.ok([r.x,r.y,r.w,r.h].every(Number.isInteger));assert.ok(r.x>=1&&r.y>=1&&r.x+r.w<=31&&r.y+r.h<=31,JSON.stringify({kind,r}));assert.match(r.color,/^#[a-f0-9]{6}$/);}
+   const wet=c.farmPlotRects({...v,watered:true}),rain=c.farmPlotRects({...v,rainWatered:true});assert.deepEqual(wet,rain);assert.ok(wet.some(r=>r.part==="water"));assert.ok(!a.some(r=>r.part==="water"));
+  }
+ }
+ assert.equal(signatures.size,4);assert.equal(c.farmArtPhase({kind:"fake",stage:"ready",progress:100}),"empty");
+ assert.match(client,/for\(const r of farmPlotRects\(c\)\)rect\(ctx,x\+r.x,y\+r.y/);assert.match(client,/c=cropView\(W,id\),stage=c.stage/);
+});

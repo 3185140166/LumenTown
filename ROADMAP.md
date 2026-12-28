@@ -734,3 +734,5 @@
 - **v1.1.6**：参考 [Godot 视口与画布坐标转换](https://docs.godotengine.org/en/stable/tutorials/2d/2d_transforms.html)，任务方向与目标是否在视野内分离，直接从原合法导航第一格取方向与剩余步数，保留地图金色路径；手机与桌面真实绕池、视野外、到达清除验证。
 
 - **v1.1.7**：参考 [Luanti 开源树种与自然材质](https://github.com/luanti-org/minetest_game/blob/master/mods/default/nodes.lua) 的地区辨识思路，原创东境松树、银杏公园和阔叶树季节像素轮廓；共享春日森林实际到达盖章、个人秋季样本银杏近景、独立存档切换验证，未复制素材。
+
+- **v1.1.8**：参考 [Luanti Farming 农作物阶段](https://github.com/luanti-org/minetest_game/wiki/Farming)，原创4种作物与播种/发芽/长叶/成熟像素、湿土水滴，完全映射原 cropView；实际种植收获星莓与日光萝卜，保留真实游戏时钟、经济、产量及存档隔离。
