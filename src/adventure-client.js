@@ -182,6 +182,12 @@ function adventureCombatForecast(v,m){
  const hits=Math.ceil(m.currentHP/m.damage),loss=(hits-1)*m.retaliation,unsafe=loss>=v.hp;
  return {hits,loss,unsafe,text:"仅普攻预计 "+hits+" 击 · 反击损失 "+loss+" HP"+(unsafe?" · 当前生命不足":"")};
 }
+function adventureRewardForecast(w,v,m){
+ const r=adventureVictoryReward(v,m,w?.player?.coins);if(!r)return null;
+ if(!r.canSettle)return {text:"钱包已满，暂无法结算胜利",blocked:true};
+ const capped=r.quantity<m.quantity,loot=ADVENTURE_LOOT[r.loot].name+"×"+r.quantity+(capped?"（容量限制）":"");
+ return {text:"胜利后 +"+r.xp+"经验 · +"+r.coins+"币 · "+loot+(r.levelUp?" · 可升 Lv."+r.level:""),blocked:false,levelUp:r.levelUp};
+}
 function adventureBestiaryHTML(v){
  if(!v)return "";
  const rows=v.rows.map(r=>'<div class="adventure-row"><div><b>'+esc((r.unlocked?"✓ ":"○ ")+r.name)+'</b><small>'+esc(ADVENTURE_ZONES[r.zone].name+" · Lv."+r.level+(r.unlocked?" · 第"+(Math.floor(r.proof.at/1440)+1)+"天已证实击败":" · 尚无击败证明"))+'</small>'+(r.unlocked?'<small>'+esc("HP "+r.hp+" · 攻击 "+r.attack+" · 防御 "+r.defense+" · "+r.loot+" ×"+r.quantity)+'</small>':'')+'</div></div>').join("");
@@ -271,8 +277,8 @@ function updateAdventureHUD(){
  if(!$("combatPrimary")){
   body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button>';
  }
- const estimate=adventureCombatForecast(v,m);
- const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"");
+ const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
+ const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}

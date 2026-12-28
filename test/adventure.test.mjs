@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -537,4 +537,18 @@ test("trainer cue is based on the moving resident and current personal training 
  movePlayer(w,n);assert.equal(cue().near,true);const before=structuredClone(w);assert.equal(cue().near,true);assert.deepEqual(w,before);
  adventureAction(w,{operation:"claimTraining"},now);assert.equal(cue(),null);
  const other=initialWorld();assert.equal(c.adventureTrainerCue(other,"shi").status,"available");delete other.npcs[other.npcs.findIndex(n=>n.id==="shi")];other.npcs=other.npcs.filter(Boolean);assert.equal(c.adventureTrainerCue(other,"shi"),null);
+});
+
+test("conditional victory forecast matches authoritative XP, loot and coin receipt including level boundaries",()=>{
+ const w=initialWorld(),source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureVictoryReward,ADVENTURE_LOOT:{mossGel:{name:"星苔凝胶"},wing:{name:"夜林薄翼"},shard:{name:"潮晶碎片"}}});
+ vm.runInContext(source.slice(source.indexOf("function adventureRewardForecast("),source.indexOf("function adventureBestiaryHTML(")),c);
+ const forecast=id=>{const v=adventureView(w);return adventureVictoryReward(v,find(w,id),w.player.coins)},render=id=>c.adventureRewardForecast(w,adventureView(w),find(w,id));
+ assert.equal(forecast("bat1"),null);assert.equal(render("bat1"),null);
+ const before=structuredClone(w),first=forecast("moss1");assert.deepEqual(first,{xp:12,coins:3,loot:"mossGel",quantity:1,level:1,levelUp:false,canSettle:true});assert.match(render("moss1").text,/胜利后 \+12经验.*星苔凝胶×1/);assert.deepEqual(w,before);
+ let now=defeat(w,"moss1",100000);assert.equal(forecast("moss1"),null);assert.equal(render("moss1"),null);
+ const second=forecast("moss2");assert.equal(second.level,2);assert.equal(second.levelUp,true);assert.match(render("moss2").text,/可升 Lv.2/);
+ now=defeat(w,"moss2",now);const e=w.events.at(-1);assert.equal(e.eventType,"adventureVictory");for(const key of ["xp","coins","loot","quantity","level"])assert.equal(e[key],second[key]);assert.equal(adventureView(w).level,2);
+ w.player.adventure.xp=4560;w.player.adventure.loot.mossGel=999;const cap=forecast("moss3");assert.equal(cap.xp,0);assert.equal(cap.quantity,0);assert.match(render("moss3").text,/\+0经验.*×0（容量限制）/);
+ now=defeat(w,"moss3",now);const max=w.events.at(-1);for(const key of ["xp","coins","loot","quantity","level"])assert.equal(max[key],cap[key]);
+ w.player.coins=Number.MAX_SAFE_INTEGER;assert.equal(forecast("bat1").canSettle,false);assert.equal(render("bat1").blocked,true);assert.match(render("bat1").text,/钱包已满/);
 });

@@ -238,6 +238,12 @@ function adventureView(w,now=Date.now()){
  });
  return {...s,...stats,trainingView:adventureTrainingView(w,s.training),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
+// One capped reward calculation for HUD forecasts and authoritative victory.
+function adventureVictoryReward(v,m,coins){
+ if(!v||!m?.alive||!m.available||m.behavior==="returning")return null;
+ const xp=Math.min(m.xp,adventureXPFor(ADVENTURE_LEVEL_MAX)-v.xp),quantity=Math.min(m.quantity,999-v.loot[m.loot]),level=adventureLevel(v.xp+xp);
+ return {xp,coins:m.coins,loot:m.loot,quantity,level,levelUp:level>v.level,canSettle:Number.isSafeInteger(coins)&&coins>=0&&coins<=Number.MAX_SAFE_INTEGER-m.coins};
+}
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),v=adventureView(w,now),op=data.operation;
@@ -274,11 +280,10 @@ function adventureAction(w,data,now=Date.now()){
   s.focus=power?0:guard?s.focus-1:Math.min(ADVENTURE_FOCUS_MAX,s.focus+1);
   s.lastAttackAt=now;
   if(hp===0){
-   if(p.coins>Number.MAX_SAFE_INTEGER-m.coins)throw Error("钱包已满，无法结算。");
-   s.enemies[m.id]={hp:0,respawnAt:w.minute+ADVENTURE_RESPAWN_MIN,x:m.x,y:m.y};s.xp=Math.min(adventureXPFor(ADVENTURE_LEVEL_MAX),s.xp+m.xp);s.kills=Math.min(999999,s.kills+1);
-   s.loot[m.loot]=Math.min(999,s.loot[m.loot]+m.quantity);p.coins+=m.coins;
-   const level=adventureLevel(s.xp),levelUp=level>v.level;s.hp=Math.min(adventureMaxHP(level),s.hp+adventureMaxHP(level)-v.maxHP);
-   const actualXP=s.xp-v.xp,actualLoot=s.loot[m.loot]-v.loot[m.loot];
+   const reward=adventureVictoryReward(v,m,p.coins);if(!reward?.canSettle)throw Error("钱包已满，无法结算。");
+   s.enemies[m.id]={hp:0,respawnAt:w.minute+ADVENTURE_RESPAWN_MIN,x:m.x,y:m.y};s.xp+=reward.xp;s.kills=Math.min(999999,s.kills+1);
+   s.loot[reward.loot]+=reward.quantity;p.coins+=reward.coins;
+   const {level,levelUp,xp:actualXP,quantity:actualLoot}=reward;s.hp=Math.min(adventureMaxHP(level),s.hp+adventureMaxHP(level)-v.maxHP);
    const discovering=!s.bestiary[m.kind],receipt=(power?"蓄力斩 · ":guard?"守势斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"")+(discovering?" · 新图鉴收录":"");
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureVictory",monsterId:m.id,xp:actualXP,coins:m.coins,loot:m.loot,quantity:actualLoot,level});
    if(discovering)s.bestiary[m.kind]={monsterId:m.id,at:e.at,eventId:e.id};

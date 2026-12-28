@@ -54,6 +54,8 @@
 
 **v1.4.13**：参考 [FLARE NPC 任务标记](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt) 与 [QuestFramework 条件任务](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的场景发现设计，在真实砾石名牌和现有附近交谈中显示当前个人委托阶段，保持玩家明确交互与服务器凭证。
 
+**v1.4.14**：参考 [FLARE 固定掉落与经验表](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [敌人等级经验收益机制](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)，复用已有本地真实固定收益与上限，给现场选择目标时提供显式的胜利条件收益预览。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|
