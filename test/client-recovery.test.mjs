@@ -627,3 +627,16 @@ test("game view distance cycles locally without disturbing follow, resident obse
  assert.match(client,/gameFollowCamera\(p,canvas.width,canvas.height,ground.width,ground.height,gameZoomScale\(canvas.width,gameZoomIndex\)\)/);
  assert.match(client,/key==="z"\).*?cycleGameZoom/);
 });
+
+test("quest next-step direction follows the legal path, not the direct target across water, and hides stale hints",()=>{
+ const el={hidden:true,textContent:"",title:"",attrs:new Map(),getAttribute(k){return this.attrs.get(k)},setAttribute(k,v){this.attrs.set(k,v)},removeAttribute(k){this.attrs.delete(k)}},c=vm.createContext({$:()=>el});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function questStepHint(","function updateNavigation()"),c);
+ const player={x:12,y:16},target={x:12,y:10};c.player=player;c.target=target;
+ const path=vm.runInContext("mapRoute(player,target)",c);assert.ok(path.length>6);assert.ok(path[0].y===16&&Math.abs(path[0].x-12)===1);
+ let hint=c.questStepHint(player,path,"follow",false,false);assert.ok(/下一步向[东西]/.test(hint.text));assert.ok(hint.text.endsWith(path.length+"格"));assert.match(hint.label,/目标在视野外/);
+ c.updateQuestStep(hint);assert.equal(el.hidden,false);assert.equal(el.textContent,hint.text);assert.equal(el.getAttribute("aria-label"),hint.label);
+ const next=path[0],nextHint=c.questStepHint(next,path.slice(1),"follow",false,true);assert.ok(nextHint.text.endsWith((path.length-1)+"格"));assert.doesNotMatch(nextHint.label,/目标在视野外/);
+ for(const [p,v,w] of [[path,"overview",false],[path,"resident",false],[path,"survey",false],[path,"follow",true],[null,"follow",false],[[],"follow",false],[[target],"follow",false]])assert.equal(c.questStepHint(player,p,v,w,true),null);
+ c.updateQuestStep(null);assert.equal(el.hidden,true);assert.equal(el.textContent,"");assert.equal(el.getAttribute("aria-label"),undefined);
+ assert.match(readFileSync("src/index.html","utf8"),/id="navStep" hidden/);assert.match(client,/updateQuestStep\(gameShellActive\(\)\?questStepHint\(W\?\.player,nav.path,mapView,walk\|\|busy,visible\):null\)/);
+});

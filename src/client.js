@@ -4052,6 +4052,23 @@ function drawObservedRoute(){
  ctx.lineJoin="round";ctx.lineCap="round";ctx.strokeStyle="#163b40";ctx.lineWidth=7/camera.scale;ctx.stroke();ctx.strokeStyle="#87e5e4";ctx.lineWidth=3/camera.scale;ctx.setLineDash([7/camera.scale,5/camera.scale]);ctx.stroke();ctx.setLineDash([]);
  const end=points.at(-1);ctx.strokeStyle="#9ceee9";ctx.lineWidth=2/camera.scale;ctx.beginPath();ctx.arc(end.x,end.y,11/camera.scale,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
+// A direction from the real first route tile, not a straight-line
+// compass that might point through a pond or building.
+function questStepHint(player,path,view,walking,visible){
+ if(view!=="follow"||walking||!player||!Array.isArray(path)||!path.length)return null;
+ const first=path[0],dx=first?.x-player.x,dy=first?.y-player.y;
+ const dir=dx===1&&dy===0?["→","东"]:dx===-1&&dy===0?["←","西"]:dx===0&&dy===1?["↓","南"]:dx===0&&dy===-1?["↑","北"]:null;
+ if(!dir)return null;
+ return {text:dir[0]+" 下一步向"+dir[1]+" · "+path.length+"格",label:"沿合法路线下一步向"+dir[1]+"，剩余"+path.length+"格"+(visible?"":"，目标在视野外")};
+}
+function updateQuestStep(hint){
+ const el=$("navStep");
+ if(!el)return;
+ el.hidden=!hint;
+ if(!hint){if(el.textContent)el.textContent="";el.removeAttribute("aria-label");return;}
+ if(el.textContent!==hint.text)el.textContent=hint.text;
+ if(el.getAttribute("aria-label")!==hint.label){el.setAttribute("aria-label",hint.label);el.title=hint.label;}
+}
 function updateNavigation(){
  const nav=navigation(),marker=$("questMarker"),title=$("navGoal"),status=$("navStatus"),go=$("navGo");
  const target=nav?.target,guide=currentQuestGuide(trackedQuest),wait=guide?.wait,walk=playerTraveling();
@@ -4064,12 +4081,13 @@ function updateNavigation(){
  const goText=wait?(wait.entry==="today"?"今日可玩":"查看指引"):target&&!nav.path?.length?(journeyTrack(trackedQuest)?"开始互动":"查看任务"):"前往目标";if(go.textContent!==goText)go.textContent=goText;
  $("navClear").disabled=trackedQuest==="off";
  for(const id of ["journey","book","fruit","daily","story","postcard","home","forest"]) {const b=$({journey:"navJourney",book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory",postcard:"navPostcard",home:"navHome",forest:"navForest"}[id]);const pressed=String(id==="journey"?journeyTrack(trackedQuest):trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}const guide=currentQuestGuide(id);b.disabled=!guide?.target&&!guide?.wait}
- if(!target){marker.hidden=true;if(status.textContent!==desc)status.textContent=desc;return}
+ if(!target){marker.hidden=true;updateQuestStep(null);if(status.textContent!==desc)status.textContent=desc;return}
  // Actual moving NPC sprite is the visual anchor; route uses latest server tile.
  const p=W?.npcs.some(n=>n.id===target.id)?(renderPos[target.id]||{x:target.x*T+16,y:target.y*T+16}):{x:target.x*T+16,y:target.y*T+16};
  const sx=camera.ox+(p.x-camera.x)*camera.scale,sy=camera.oy+(p.y-camera.y)*camera.scale;
  const visible=sx>10&&sx<canvas.width-10&&sy>10&&sy<canvas.height-10;
  marker.hidden=!visible||mapView==="resident";marker.disabled=busy||walk||!nav.path;
+ updateQuestStep(gameShellActive()?questStepHint(W?.player,nav.path,mapView,walk||busy,visible):null);
  const message=desc+(mapView==="resident"?" · 观察中，任务仍保留":!visible&&!walk?" · 目标在视野外":"");if(status.textContent!==message)status.textContent=message;if(!visible)return;
  const half=marker.offsetWidth/(canvas.clientWidth||canvas.width)*canvas.width/2+3;const left=(clamp(sx,Math.min(half,canvas.width/2),Math.max(canvas.width-half,canvas.width/2))/canvas.width*100).toFixed(2)+"%",top=(clamp(sy,canvas.height*0.075,canvas.height)/canvas.height*100).toFixed(2)+"%";
  if(marker.style.left!==left)marker.style.left=left;if(marker.style.top!==top)marker.style.top=top;
