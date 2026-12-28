@@ -2951,6 +2951,93 @@ const LAND_PALETTES={
 };
 let mapArtSeason="spring";
 function tree(x,y){const colors=LAND_PALETTES[mapArtSeason].leaf;rect(ctx,x+11,y+22,10,15,"#5b4936");rect(ctx,x+14,y+25,4,10,"#9a7853");rect(ctx,x+5,y+5,25,19,colors[0]);rect(ctx,x+1,y+10,30,11,colors[1]);rect(ctx,x+8,y,18,22,colors[2]);rect(ctx,x+4,y+7,25,10,colors[3]);rect(ctx,x+10,y+3,10,4,colors[4]);rect(ctx,x+2,y+15,7,5,colors[5])}
+
+// Original low-resolution facade emblems: a book, mug, flower, basket,
+// cog, loaf, star, palette, envelope and teapot. No text baked into tiles.
+const FACADE_EMBLEMS=Object.freeze({
+ library:["011101110","012101210","012101210","012101210","012101210","011101110","000101000"],
+ cafe:["000200200","000020000","011111100","012222110","012222101","001111110","011111100"],
+ cottage:["000300000","003230000","000300000","020202000","002220000","001110000","001110000"],
+ market:["001111100","010000010","111111111","122222221","122121221","012121210","001111100"],
+ workshop:["001101100","010111010","110222011","112212211","110222011","010111010","001101100"],
+ bakery:["001111100","012222210","123232321","122222221","122222221","011111110","000000000"],
+ observatory:["000020000","000020000","020222020","002222200","022232220","002000200","020000020"],
+ atelier:["001111100","013232210","132222231","132212231","122111210","012111100","001100000"],
+ postoffice:["111111111","122222221","112222211","121222121","122121221","122222221","111111111"],
+ tea:["000200000","000020000","001111100","012222110","112222101","011111110","001111100"]
+});
+const FACADE_ACCENTS=Object.freeze({library:"#969fce",cafe:"#ca9870",cottage:"#93bc83",market:"#d5ae69",workshop:"#93b6bd",bakery:"#e9b36f",observatory:"#b1a3df",atelier:"#e0a4c4",postoffice:"#e7b468",tea:"#96c4a0"});
+function facadeBlend(a,b,ratio){
+ const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);
+ return "#"+[16,8,0].map(k=>Math.round(((x>>k)&255)*(1-ratio)+((y>>k)&255)*ratio).toString(16).padStart(2,"0")).join("");
+}
+// Entire added layer fits the existing blocked building footprint, avoiding
+// the illuminated window panes and the central door. Integer pixel rectangles
+// are cached with the seasonal ground, not drawn per animation frame.
+function buildingFacadeRects(w,h,roof,wall,type,season){
+ if(!Object.hasOwn(FACADE_EMBLEMS,type)||!Number.isInteger(w)||w<5||!Number.isInteger(h)||h<3)return [];
+ const ww=w*32,hh=h*32,cx=ww/2,out=[],dark=facadeBlend(roof,"#26363e",.38),light=facadeBlend(roof,"#f9e4b7",.25),trim=facadeBlend(wall,"#7b654d",.28),base=facadeBlend(wall,"#f6ebd6",.33),accent=FACADE_ACCENTS[type];
+ const add=(x,y,width,height,color,kind="texture")=>{
+  if(![x,y,width,height].every(Number.isInteger)||width<=0||height<=0||x<0||y<0||x+width>ww||y+height>hh)return;
+  out.push({x,y,w:width,h:height,color,kind});
+ };
+ // Staggered tiles and a shaded lower eave. Different roof profiles reuse
+ // original roof palettes while adding texture instead of fake geometry.
+ for(let row=0;row<3;row++){
+  const y=11+row*6,offset=row%2?7:0;
+  for(let x=12+offset;x+12<=ww-10;x+=14){
+   add(x,y,12,2,light,"roof");add(x+1,y+4,12,1,dark,"roof");add(x+11,y+2,1,3,dark,"roof");
+  }
+ }
+ add(10,30,ww-20,3,dark,"roof");add(12,33,ww-24,2,trim,"eave");
+ if(["library","cottage","observatory","tea"].includes(type)){
+  // Stepped pediment remains inside roof boundaries.
+  for(let k=0;k<4;k++){add(cx-27-k*6,3+k*4,54+k*12,4,k%2?roof:light,"roof")}
+ }else if(["market","bakery","cafe","postoffice"].includes(type)){
+  add(15,6,ww-30,2,light,"roof");add(21,8,ww-42,2,dark,"roof");
+ }else{
+  for(let x=20;x<ww-16;x+=28)add(x,6,10,3,dark,"roof");
+ }
+ if(season==="winter"){
+  for(let x=12;x<ww-19;x+=17){const y=6+(x%3);add(x,y,13,3,"#dbe9e7","snow");add(x+2,y+3,8,2,"#f1f6ef","snow");}
+ }
+ // Narrow wood/stone pilasters, dado line and subtle masonry accents.
+ // Two original 18x17 window areas remain untouched; their night glows
+ // continue to line up exactly with mapLightAnchors.
+ for(const x of [9,ww-14]){add(x,36,5,hh-52,trim,"wall");add(x+1,37,1,hh-55,base,"wall");}
+ for(let y=62;y<hh-17;y+=13){
+  for(let x=17+(y%2?8:0);x+11<ww-16;x+=19){
+   if(x+11>cx-15&&x<cx+15&&y>=hh-31)continue;
+   add(x,y,11,1,trim,"wall");add(x+1,y+1,9,1,base,"wall");
+  }
+ }
+ // A readable, profession-specific plaque under the roof. The 9x7
+ // hand-authored pixel glyph is distinct even with map labels hidden.
+ add(cx-13,34,26,16,dark,"sign");add(cx-12,33,24,15,"#ead8a7","sign");add(cx-11,34,22,13,"#344945","sign");
+ const glyph=FACADE_EMBLEMS[type],palette={"1":"#ead6a5","2":accent,"3":"#d99082"};
+ for(let y=0;y<glyph.length;y++)for(let x=0;x<glyph[y].length;x++){const c=palette[glyph[y][x]];if(c)add(cx-9+x*2,33+y*2,2,2,c,"glyph");}
+ // Window sills and small architectural details, below the original panes.
+ for(const z of [24,ww-42]){
+  add(z-3,56,24,3,trim,"sill");add(z-2,56,22,1,base,"sill");
+  if(["cafe","cottage","tea","atelier"].includes(type)){
+   add(z-1,60,20,5,"#866247","prop");add(z,60,18,2,"#bc9868","prop");
+   for(let k=0;k<4;k++){add(z+1+k*4,57,3,4,"#578c60","prop");add(z+1+k*4,56,3,2,k%2?accent:"#f1dca4","prop");}
+  }else if(["market","bakery","library"].includes(type)){
+   add(z+1,61,17,8,"#997958","prop");add(z+2,61,15,2,"#cbb185","prop");
+   for(let k=0;k<3;k++)add(z+3+k*5,63,3,5,k%2?accent:trim,"prop");
+  }else if(type==="workshop"){
+   for(let k=0;k<3;k++){add(z+3+k*5,61,3,5,dark,"prop");add(z+3+k*5,61,2,2,accent,"prop");}
+  }else if(type==="observatory"){
+   add(z+7,61,3,3,accent,"prop");add(z+10,64,3,3,light,"prop");
+  }else if(type==="postoffice"){
+   add(z+4,61,10,7,"#b57f50","prop");add(z+5,62,8,2,"#f6e3b1","prop");
+  }
+ }
+ // Door framing and threshold stay inside the blocked footprint.
+ add(cx-12,hh-30,24,2,trim,"door-trim");add(cx-12,hh-28,2,25,trim,"door-trim");add(cx+10,hh-28,2,25,trim,"door-trim");
+ add(cx-13,hh-3,26,2,base,"door-trim");
+ return out;
+}
 function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;
  if(type==="lighthouse"){const cx=xx+ww/2;
   rect(ctx,xx+4,yy+6,ww-8,hh-3,"#777e73");rect(ctx,cx-30,yy+15,60,hh-11,"#ae8266");
@@ -2962,6 +3049,7 @@ function house(x,y,w,h,roof,wall,label,type){let xx=x*T,yy=y*T,ww=w*T,hh=h*T;
   rect(ctx,cx-29,yy+1,58,4,"#a9a38a");return;
  }
 rect(ctx,xx+3,yy+9,ww+5,hh+8,"#345840");rect(ctx,xx+8,yy+26,ww-16,hh-24,wall);rect(ctx,xx+8,yy+hh-15,ww-16,12,"#9d8464");rect(ctx,xx+3,yy+10,ww-6,25,"#293d42");rect(ctx,xx+8,yy+6,ww-16,24,roof);rect(ctx,xx+16,yy+1,ww-32,12,roof);rect(ctx,xx+9,yy+6,ww-18,4,"#d0bfa8");for(let q=14;q<ww-12;q+=13)rect(ctx,xx+q,yy+14,2,15,"rgba(24,33,38,.18)");let doorX=xx+ww/2-10;rect(ctx,doorX,yy+hh-28,20,25,"#4d493c");rect(ctx,doorX+3,yy+hh-24,13,21,"#92754b");rect(ctx,doorX+12,yy+hh-15,2,2,"#f8dc87");for(let z of [xx+24,xx+ww-42]){rect(ctx,z,yy+39,18,17,"#46575d");rect(ctx,z+3,yy+42,12,11,"#d9ecab");rect(ctx,z+8,yy+42,2,11,"#817c60")}
+for(const r of buildingFacadeRects(w,h,roof,wall,type,mapArtSeason))rect(ctx,xx+r.x,yy+r.y,r.w,r.h,r.color);
 if(type==="market"||type==="bakery"||type==="cafe"){const left=xx+ww/2-38,top=yy+48;rect(ctx,left,top,76,12,"#724f41");for(let k=0;k<8;k++)rect(ctx,left+k*9.5,top,9.5,9,k%2===0?roof:"#f1d8a4");rect(ctx,left+2,top+10,72,3,"#a78565")}
 if(type==="workshop"){rect(ctx,xx+ww-37,yy-4,13,20,"#74594c");rect(ctx,xx+ww-40,yy-7,19,5,"#b49276");rect(ctx,xx+15,yy+50,13,12,"#6c777c");rect(ctx,xx+18,yy+53,7,6,"#e6bb82")}
 if(type==="observatory"){const cx=xx+ww/2;rect(ctx,cx-35,yy-6,70,22,"#655f83");rect(ctx,cx-25,yy-16,50,15,"#938ab0");rect(ctx,cx-13,yy-23,26,9,"#beb0cc");rect(ctx,cx+2,yy-20,5,24,"#d9c9e4");rect(ctx,cx-7,yy-14,14,23,"#3c4661")}
@@ -3148,7 +3236,7 @@ let mapView="overview",observedNPC=null,observedConversation=null,observerKey=""
 const mapLabels=Object.entries(sites).map(([id,p])=>{
  const b=MAP_CONFIG.buildings.find(v=>v[7]===id),el=document.createElement("span");
  el.className="map-label"+(b?"":" outdoor");el.textContent=p.name;$("mapLabels").append(el);
- return {el,id,name:p.name,x:b?(b[0]+b[2]/2)*T:p.x*T+16,y:b?b[1]*T+36:p.y*T+34};
+ return {el,id,name:p.name,x:b?(b[0]+b[2]/2)*T:p.x*T+16,y:b?b[1]*T+(id==="lighthouse"?36:14):p.y*T+34};
 });
 let smartLabels=true,lastLabelLayout=-Infinity,mapNeedMode=false,needMapWorld=null,needMapFrame=new Map();
 function currentMapNeeds(){

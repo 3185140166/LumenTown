@@ -722,3 +722,5 @@
 - **v1.1.0**：参考 [NPC 世界内获取任务和分阶段目标](https://github.com/fauxdetox/Rejects-Quest-Mod) 与 [Luanti 农作物实际生长](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua)，以原有权威动作和最小个人凭证串起七项成长、农田/水岸选择、地图动态下一步、实际交易与安家、今日自由生活；不增加资源或API。桌面完整0→7、手机真实农田档6→7、跨档独立。
 
 - **v1.1.1**：参考 [FLARE 场景商人交互](https://github.com/flareteam/flare-engine/blob/master/src/MenuVendor.cpp) 和 [Luanti 农事机制](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua)，把原有农田、鱼线、集市、商店与家园从菜单连接到实际地图位置；动态附近玩法与原地标并列、F直接打开实际控制，真实步行/收竿/出售/播种/浇水及跨档验证。
+
+- **v1.1.2**：参考 [FLARE 开源游戏地图表现](https://github.com/flareteam/flare-game) 和 [Luanti 场景材质](https://github.com/luanti-org/minetest_game/tree/master/mods/default)，原创10种建筑职业图像招牌、屋瓦墙体与冬季雪檐、屋顶中文标签，实现春日近景、全景、冬夜及原移动服务浏览器验证；未复制资产或改变碰撞。

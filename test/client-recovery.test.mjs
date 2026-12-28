@@ -551,3 +551,22 @@ test("game shell HTML has single authoritative gameplay controls and responsive 
  assert.match(client,/if\(typeof ResizeObserver==="function"\)new ResizeObserver\(resizeGameViewport\)/);assert.match(client,/gameDrawer.*e\.key==="Escape"/);
  assert.doesNotMatch(piece("function gameShellActive()","function wireGameShell()"),/fetch\(|act\(|localStorage/);
 });
+
+
+test("original building facade emblems and seasonal roof texture stay within each actual blocked footprint, windows and door",()=>{
+ const c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("const FACADE_EMBLEMS=","function house(")+"\nthis.facades=MAP_CONFIG.buildings.map(b=>({b,spring:buildingFacadeRects(b[2],b[3],b[4],b[5],b[7],'spring'),winter:buildingFacadeRects(b[2],b[3],b[4],b[5],b[7],'winter')}));",c);
+ const signatures=new Set();
+ for(const {b,spring,winter} of c.facades){
+  if(b[7]==="lighthouse"){assert.equal(spring.length,0);assert.equal(winter.length,0);continue;}
+  const ww=b[2]*32,hh=b[3]*32;assert.ok(spring.length>40);assert.ok(winter.length>spring.length);assert.ok(winter.some(r=>r.kind==="snow"));assert.ok(!spring.some(r=>r.kind==="snow"));
+  const sig=JSON.stringify(spring.filter(r=>r.kind==="glyph").map(r=>[r.x-ww/2,r.y,r.w,r.h]));assert.ok(!signatures.has(sig),b[7]);signatures.add(sig);
+  for(const r of [...spring,...winter]){
+   assert.ok([r.x,r.y,r.w,r.h].every(Number.isInteger));assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=ww&&r.y+r.h<=hh);assert.match(r.color,/^#[a-f0-9]{6}$/);
+   for(const z of [24,ww-42])assert.ok(r.x+r.w<=z+3||r.x>=z+15||r.y+r.h<=42||r.y>=53,"window interior: "+b[7]+" "+JSON.stringify(r));
+   assert.ok(r.x+r.w<=ww/2-7||r.x>=ww/2+7||r.y+r.h<=hh-24||r.y>=hh-3,"door interior: "+b[7]+" "+JSON.stringify(r));
+  }
+ }
+ assert.equal(signatures.size,10);
+ assert.match(client,/for\(const r of buildingFacadeRects\(w,h,roof,wall,type,mapArtSeason\)\)rect\(ctx,xx\+r.x,yy\+r.y/);
+ assert.match(client,/id==="lighthouse"\?36:14/);
+});
