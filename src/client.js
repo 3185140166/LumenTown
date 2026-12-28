@@ -3118,6 +3118,31 @@ function pathArtRects(x,y,season){
 // Water art is read from the completed ground, not collision guesses: a
 // visual pond can have walkable banks, while the static boat and bridges
 // must never receive water highlights. Reserve full motion envelopes once.
+// One continuous, stepped shoreline inside the existing 5 x 3 pond
+// footprint. The legal centers of the north/south banks remain visibly dry.
+function pondArtRects(season){
+ const out=[],add=(kind,x,y,w,h,color)=>out.push({kind,x,y,w,h,color});
+ const bank=season==="winter"?"#dce6e0":season==="autumn"?"#a69b79":"#9caf91";
+ for(const [x,y,w,h] of [[36,17,116,5],[32,22,124,10],[12,32,144,5],[3,37,154,23],[1,60,156,4],[3,64,125,10],[8,74,116,4]])add("bank",x,y,w,h,bank);
+ // Outer shallow water, a darker connected basin and inset water highlights.
+ for(const [x,y,w,h] of [[39,21,108,5],[35,26,116,6],[15,32,136,7],[7,39,146,20],[5,59,146,5],[7,64,117,8],[12,72,108,3]])add("shallows",x,y,w,h,"#80b5b7");
+ for(const [x,y,w,h] of [[40,23,104,5],[38,28,110,4],[20,32,127,7],[10,39,140,19],[9,58,138,6],[11,64,110,7]])add("water",x,y,w,h,"#477a93");
+ for(const [x,y,w] of [[44,25,23],[80,29,16],[118,33,20],[24,42,17],[54,47,24],[93,40,15],[123,53,19],[14,62,20],[66,69,17],[102,62,20]])add("ripple",x,y,w,2,"#accdc3");
+ // Stone clusters at the two shoulder tips; reeds and lily pads are small
+ // shoreside scenery, rather than separate square water tiles.
+ for(const [x,y] of [[34,20],[143,27],[7,40],[144,60],[8,70],[116,74]]){
+  add("stone",x,y,6,3,"#6c827b");add("stone",x+1,y,4,1,"#b9c6ae");
+ }
+ for(const [x,y] of [[15,37],[138,43],[22,64]]){
+  add("reed",x,y,2,7,season==="winter"?"#819a91":"#4d7857");add("reed",x+4,y+1,2,7,season==="winter"?"#819a91":"#688c5a");
+  add("reed",x,y-1,2,3,"#a08462");add("reed",x+4,y,2,3,"#a08462");
+ }
+ if(season!=="winter")for(const [x,y] of [[31,49],[110,55]]){
+  add("lily",x,y,8,3,"#729d66");add("lily",x+2,y-2,5,4,"#91b67c");
+  if(season==="summer"){add("lily",x+3,y-3,3,3,"#f6bac2");add("lily",x+4,y-4,1,2,"#f9dfb5")}
+ }
+ return out;
+}
 const WATER_INKS={river:["#417a91","#75b0b4","#8fc6c3","#b5d7cc"],pond:["#477a93","#80b5b7","#accdc3"],spring:["#3c7f92","#9fd1cd","#b8e8df"],sea:["#43869a","#80b7bf","#9dcbd0"]};
 function waterSurfaceTiles(){
  const out=[];for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++)out.push({kind:"river",x,y});
@@ -3134,7 +3159,7 @@ function buildWaterSurfaceAnchors(pixels,width,height){
  };
  for(const t of waterSurfaceTiles()){
   const seed=(t.x*17+t.y*29)%97;if(t.kind==="sea"&&seed%3===0)continue; // leave calm gaps in the open coast
-  const offsets=seed%2?[[4,10],[4,17],[4,5]]:[[4,17],[4,10],[4,5]];
+  const offsets=t.kind==="pond"&&t.y===14?[[4,22]]:t.kind==="pond"&&t.y===16?[[4,0]]:seed%2?[[4,10],[4,17],[4,5]]:[[4,17],[4,10],[4,5]];
   for(const [ox,oy] of offsets){const x=t.x*T+ox,y=t.y*T+oy,w=24,h=10;if(!allowed(t.kind,x,y,w,h))continue;out.push({kind:t.kind,x,y,w,h,seed});break;}
  }return out;
 }
@@ -3183,7 +3208,7 @@ function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)fo
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
 for(const b of MAP_CONFIG.buildings)if(b[7]!=="lighthouse")house(...b);
-for(let y=14;y<=16;y++)for(let x=10;x<=14;x++){if(y===14&&x<11||y===16&&x===14)continue;rect(ctx,x*T+2,y*T+5,T-4,T-3,"#477a93");rect(ctx,x*T+5,y*T+8,T-10,4,"#80b5b7");if(rnd(x,y)>.6)rect(ctx,x*T+12,y*T+20,8,2,"#accdc3")}
+for(const a of pondArtRects(mapArtSeason))rect(ctx,10*T+a.x,14*T+a.y,a.w,a.h,a.color);
 for(let x=16;x<=21;x++){for(let y=12;y<=16;y++){if(x===18&&y===15||pathTile(x,y))continue;let r=rnd(x,y);rect(ctx,x*T+5,y*T+6,22,18,"#527d58");for(let k=0;k<3;k++){rect(ctx,x*T+7+k*6,y*T+(k%2)*6+9,4,4,["#f4bbbd","#eae0a5","#cbb3e0"][Math.floor((r+k*.4)%1*3)]);rect(ctx,x*T+8+k*6,y*T+(k%2)*6+13,2,4,"#346349")}}}
 const fx=12*T+16,fy=9*T+16;rect(ctx,fx-25,fy-15,50,38,"#6e807d");rect(ctx,fx-20,fy-11,40,30,"#a8b4a5");rect(ctx,fx-15,fy-7,30,23,"#79b0ba");rect(ctx,fx-3,fy-17,6,20,"#e4e7ce");rect(ctx,fx-9,fy-15,18,4,"#c2d7cb");
 // Eastern market stalls, orchard rows, southern river and three traversable wooden bridges.

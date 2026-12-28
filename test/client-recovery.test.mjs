@@ -590,3 +590,22 @@ test("connected road textures preserve legal geography with three original surfa
  assert.equal(c.kind(15,21),null);assert.equal(c.kind(5,5),null);
  assert.match(client,/for\(const a of pathArtRects\(x,y,mapArtSeason\)\)rect\(ctx,xx\+a.x,yy\+a.y/);
 });
+
+test("pond bank is one continuous water body, with dry legal bank centers and seasonal decoration",()=>{
+ const c=vm.createContext({T:32,C:68,R:42});vm.runInContext(piece("function pondArtRects(","const WATER_INKS=")+"\nthis.art=pondArtRects;",c);
+ const raster=season=>{const a=c.art(season),p=Array.from({length:96},()=>Array(160).fill("land"));for(const r of a){
+  assert.ok([r.x,r.y,r.w,r.h].every(Number.isInteger));assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=160&&r.y+r.h<=96);
+  for(let y=r.y;y<r.y+r.h;y++)for(let x=r.x;x<r.x+r.w;x++){assert.ok(y>=32&&y<64||y<32&&x>=32||y>=64&&x<128);p[y][x]=r.kind;}
+ }return {a,p}};
+ for(const season of ["spring","summer","autumn","winter"]){
+  const {a,p}=raster(season),isWater=(x,y)=>["shallows","water","ripple"].includes(p[y]?.[x]);
+  // Water at the old internal tile boundaries, with no separated pools.
+  for(const x of [31,32,63,64,95,96,127,128])assert.ok(isWater(x,53),"seam "+x);
+  for(let x=16;x<160;x+=32){assert.equal(p[16][x],"land");assert.equal(p[80][x],"land");}
+  const all=[];for(let y=0;y<96;y++)for(let x=0;x<160;x++)if(isWater(x,y))all.push([x,y]);
+  const seen=new Set(),q=[all[0]];for(let i=0;i<q.length;i++){const [x,y]=q[i],k=x+","+y;if(seen.has(k)||!isWater(x,y))continue;seen.add(k);q.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);}
+  assert.equal(seen.size,all.length);assert.ok(all.length>5000);
+  assert.equal(a.some(r=>r.kind==="lily"),season!=="winter");assert.equal(a.some(r=>r.color==="#f6bac2"),season==="summer");assert.equal(a.some(r=>r.color==="#dce6e0"),season==="winter");
+ }
+ assert.match(client,/for\(const a of pondArtRects\(mapArtSeason\)\)rect\(ctx,10\*T\+a.x,14\*T\+a.y/);
+});
