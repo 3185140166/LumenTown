@@ -445,3 +445,40 @@ test("resident route layer has accessible toggle, read-only observer controls an
  assert.match(draw,/mapView==="resident"/);assert.match(draw,/ctx\.moveTo\(r\.x\*T\+16,r\.y\*T\+16\)/);assert.match(draw,/ctx\.setLineDash/);assert.doesNotMatch(draw,/advanceLife|act\(|fetch\(|sessionStorage|walkRoutes/);
  assert.match(client,/drawResidentTravelLayer\(\);drawNavigationRoute\(\);drawObservedRoute\(\);/);
 });
+
+test("resident live route rows retain exact focused and pointer-target nodes across ticks and expose dynamic step descriptions",()=>{
+ const doc={activeElement:null};let writes=0;
+ class Node{
+  constructor(tag){this.tag=tag;this.parent=null;this.children=[];this.attrs=new Map();this.dataset={};this.style={setProperty:(k,v)=>this.attrs.set(k,v)};this._text="";this.hidden=false}
+  get textContent(){return this._text}set textContent(v){this._text=v;writes++}
+  get childElementCount(){return this.children.length}
+  append(...nodes){for(const n of nodes){n.remove();this.children.push(n);n.parent=this}}
+  remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;if(doc.activeElement===this)doc.activeElement=null}}
+  replaceChildren(){for(const n of [...this.children])n.remove()}
+  contains(n){return n===this||this.children.some(c=>c.contains(n))}
+  setAttribute(k,v){this.attrs.set(k,v)}getAttribute(k){return this.attrs.get(k)??null}
+  focus(options){this.focusOptions=options;doc.activeElement=this}
+ }
+ doc.createElement=tag=>new Node(tag);
+ const list=new Node("div"),label=new Node("b"),toggle=new Node("button"),host=new Node("div"),outside=new Node("input"),observed=[];
+ host.append(label,list);
+ const c=vm.createContext({document:doc,$:id=>({residentTravelLegend:host,residentTravelRows:list,residentTravelToggle:toggle,residentTravelCount:label}[id]),worldEpoch:0,W:{},worldRows:[],observed,observeResident:id=>observed.push(id),residentTravelLayer:()=>c.worldRows});
+ vm.runInContext(piece("let residentTravelMode=","function drawResidentTravelLayer()"),c);const run=x=>vm.runInContext(x,c);
+ const row=(id,steps,place="星灯广场")=>({id,name:id==="post"?"小邮":"绘溪",steps,place,kind:"rule",origin:"规则生活安排"});
+ const update=rows=>{c.worldRows=rows;c.W={};run("updateResidentTravelLegend()")};
+ c.worldRows=[row("post",5),row("hui",7)];run("residentTravelMode=true;updateResidentTravelLegend()");
+ const [post,hui]=list.children;post.focus({preventScroll:true});const initialWrites=writes;
+ update([row("post",5),row("hui",7)]);assert.equal(writes,initialWrites);
+ update([row("hui",3),row("post",5)]);assert.deepEqual(list.children,[post,hui]);assert.equal(doc.activeElement,post);assert.equal(hui.children[1].textContent,"3 格 · 规则生活安排");
+ assert.equal(post.getAttribute("aria-describedby"),post.children[1].id);assert.equal(post.children[1].textContent,"5 格 · 规则生活安排");
+ update([row("hui",2),row("post",4,"星光邮局")]);assert.equal(doc.activeElement,post);assert.match(post.getAttribute("aria-label"),/星光邮局/);assert.equal(post.children[1].textContent,"4 格 · 规则生活安排");
+ // An old pointer-down/keyboard target still identifies the same resident;
+ // even when distances change and the order would otherwise reverse.
+ post.onclick();assert.deepEqual(observed,["post"]);
+ update([row("hui",1)]);assert.equal(doc.activeElement,toggle);assert.equal(toggle.focusOptions.preventScroll,true);assert.deepEqual(list.children,[hui]);post.onclick();assert.deepEqual(observed,["post"]);
+ outside.focus({});update([]);assert.equal(doc.activeElement,outside);assert.equal(list.children[0].textContent,"当前没有可核实的在途居民。");const empty=list.children[0];update([]);assert.equal(list.children[0],empty);
+ update([row("post",6)]);const fresh=list.children[0];assert.notEqual(fresh,post);assert.equal(doc.activeElement,outside);fresh.focus({});
+ c.worldEpoch++;update([row("post",2)]);const otherWorld=list.children[0];assert.notEqual(otherWorld,fresh);assert.equal(doc.activeElement,toggle);fresh.onclick();assert.deepEqual(observed,["post"]);otherWorld.onclick();assert.deepEqual(observed,["post","post"]);
+ otherWorld.focus({});run("residentTravelMode=false;updateResidentTravelLegend()");assert.equal(doc.activeElement,toggle);assert.equal(host.hidden,true);assert.equal(list.children.length,0);otherWorld.onclick();assert.equal(observed.length,2);
+ assert.match(readFileSync("src/index.html","utf8"),/\.resident-route-chip:focus-visible\{outline:2px/);
+});

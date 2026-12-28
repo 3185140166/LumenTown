@@ -3064,12 +3064,47 @@ function currentResidentTravel(){
  if(residentTravelWorld!==W){residentTravelWorld=W;residentTravelRows=residentTravelLayer(W)}
  return residentTravelRows;
 }
+// Keep live route controls keyed by resident ID. Do not replace or reorder
+// surviving buttons on a tick; an in-progress click/keyboard focus must not
+// jump to another moving resident. IDs and handlers never cross world epochs.
+let residentTravelListEpoch=-1,residentTravelEmpty=null;
+const residentTravelButtons=new Map();
 function updateResidentTravelLegend(){
- const host=$("residentTravelLegend");host.hidden=!residentTravelMode||!W;if(host.hidden)return;
- const rows=currentResidentTravel(),label=$("residentTravelCount"),list=$("residentTravelRows"),title=rows.length+" 位居民实际在途 · 剩余共 "+rows.reduce((s,r)=>s+r.steps,0)+" 格";
+ const host=$("residentTravelLegend"),list=$("residentTravelRows"),toggle=$("residentTravelToggle"),visible=!!(residentTravelMode&&W);
+ const focused=()=>list.contains(document.activeElement);
+ if(!visible||residentTravelListEpoch!==worldEpoch){
+  if(focused())toggle.focus({preventScroll:true});
+  if(list.childElementCount)list.replaceChildren();
+  residentTravelButtons.clear();residentTravelEmpty=null;residentTravelListEpoch=worldEpoch;
+ }
+ host.hidden=!visible;if(!visible)return;
+ const rows=currentResidentTravel(),label=$("residentTravelCount"),title=rows.length+" 位居民实际在途 · 剩余共 "+rows.reduce((s,r)=>s+r.steps,0)+" 格";
  if(label.textContent!==title)label.textContent=title;
- const html=rows.length?rows.map(r=>'<button class="resident-route-chip" data-resident-route="'+esc(r.id)+'" style="--route-color:'+TRAVEL_COLORS[r.kind]+'" aria-label="观察在途居民 '+esc(r.name)+' 前往 '+esc(r.place)+'"><b>'+esc(r.name)+' → '+esc(r.place)+'</b><small>'+r.steps+' 格 · '+esc(r.origin)+'</small></button>').join(""):'<small>当前没有可核实的在途居民。</small>';
- if(list.renderedHTML!==html){list.renderedHTML=html;list.innerHTML=html;list.querySelectorAll("[data-resident-route]").forEach(b=>b.onclick=()=>{if(W&&currentResidentTravel().some(r=>r.id===b.dataset.residentRoute))observeResident(b.dataset.residentRoute)})}
+ const active=new Set(rows.map(r=>r.id));
+ for(const [id,entry] of residentTravelButtons)if(!active.has(id)){
+  if(document.activeElement===entry.button)toggle.focus({preventScroll:true});
+  entry.button.remove();residentTravelButtons.delete(id);
+ }
+ if(!rows.length){
+  if(!residentTravelEmpty){residentTravelEmpty=document.createElement("small");residentTravelEmpty.textContent="当前没有可核实的在途居民。";list.append(residentTravelEmpty)}
+  return;
+ }
+ if(residentTravelEmpty){residentTravelEmpty.remove();residentTravelEmpty=null}
+ for(const r of rows){
+  let entry=residentTravelButtons.get(r.id);
+  if(!entry){
+   const b=document.createElement("button"),name=document.createElement("b"),detail=document.createElement("small"),epoch=worldEpoch;
+   b.type="button";b.className="resident-route-chip";b.dataset.residentRoute=r.id;detail.id="resident-route-detail-"+r.id;
+   b.setAttribute("aria-describedby",detail.id);
+   entry={button:b,name,detail,kind:null};residentTravelButtons.set(r.id,entry);b.append(name,detail);list.append(b);
+   b.onclick=()=>{if(residentTravelMode&&W&&epoch===worldEpoch&&residentTravelButtons.get(r.id)?.button===b&&currentResidentTravel().some(r=>r.id===b.dataset.residentRoute))observeResident(b.dataset.residentRoute)};
+  }
+  const name=r.name+" → "+r.place,detail=r.steps+" 格 · "+r.origin,accessible="观察在途居民 "+r.name+" 前往 "+r.place;
+  if(entry.name.textContent!==name)entry.name.textContent=name;
+  if(entry.detail.textContent!==detail)entry.detail.textContent=detail;
+  if(entry.button.getAttribute("aria-label")!==accessible)entry.button.setAttribute("aria-label",accessible);
+  if(entry.kind!==r.kind){entry.kind=r.kind;entry.button.style.setProperty("--route-color",TRAVEL_COLORS[r.kind]||TRAVEL_COLORS.unknown)}
+ }
 }
 $("residentTravelToggle").onclick=()=>{residentTravelMode=!residentTravelMode;const b=$("residentTravelToggle");b.setAttribute("aria-pressed",String(residentTravelMode));b.textContent=residentTravelMode?"居民路线 · 开":"居民路线";updateResidentTravelLegend()};
 function drawResidentTravelLayer(){
