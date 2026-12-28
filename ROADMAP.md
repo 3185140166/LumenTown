@@ -700,3 +700,5 @@
 - **v0.314**：参考 [AI Town 的权威 tick 移动](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，扩展严重饥饿居民的有限长返家行程，实际逐段走路、每步复验、不重复简餐，用餐证据与在途区分。默认14日比较工作/社交/饥饿计数保持，目标长途测试11格真实抵达后5→65；因生活约束取消测试通过。
 
 - **v0.315**：参考 [W3C 键盘焦点持久性](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#discernibleandpredictablekeyboardfocus) 与 [AI Town 权威实时引擎](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，全镇在途路线列表使用稳定居民ID节点，真实节拍不再夺走焦点或改变旧按钮指向；抵达/关闭/切档清理，浏览器自然节拍Tab、Enter、鼠标、其他焦点及玩家坐标验证。
+
+- **v0.316**：参考 [AI Town 权威路径与引擎节拍](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Luanti 局部市场真实库存设计](https://github.com/minetest-mods/commoditymarket)，新增果园可选的严重饥饿自主觅食路线，保留真实供货预留和日限额、在途及取消不虚构交易。实际浏览器11格步行→青禾真实售出→饱腹9→39、双档隔离与0 API；14日自然对照旧摊指标保持，目标场景改善。

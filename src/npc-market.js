@@ -35,6 +35,16 @@ function npcLedgerView(w){
 // The paid meal shares the existing daily autonomous purchase limit.
 const NPC_FRUIT_PRICE=2,NPC_FRUIT_SATIETY=30;
 function residentFruitOpen(w){return Number.isSafeInteger(w?.residentFruitOpenedAt)&&w.residentFruitOpenedAt>=0&&w.residentFruitOpenedAt<=w.minute;}
+// Optional expansion of the existing real fruit stall, not extra inventory.
+function residentFruitVisitOpen(w){return residentFruitOpen(w)&&Number.isSafeInteger(w?.fruitVisitOpenedAt)&&w.fruitVisitOpenedAt>=w.residentFruitOpenedAt&&w.fruitVisitOpenedAt<=w.minute}
+function residentFruitVisitView(w){
+ const r=w?.fruitVisitTrip,n=r&&w.npcs?.find(n=>n.id===r.id);
+ if(!residentFruitVisitOpen(w)||!r||r.day!==Math.floor(w.minute/1440)||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>w.seq||!Number.isSafeInteger(r.workId)||r.workId<=0||r.workId>=r.eventId||!Number.isSafeInteger(r.startedAt)||r.startedAt>w.minute||r.startedAt<w.fruitVisitOpenedAt||
+  !n||n.action!=="walk"||n.destination!=="orchard"||n.routeOrigin!=="fruitVisit")return null;
+ const path=mapRoute(n,MAP_CONFIG.places.orchard);if(!path?.length||path.length>12)return null;
+ const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="residentFruitVisitIntent"||e.npcId!==n.id||e.at!==r.startedAt||e.evidenceIds?.[0]!==r.workId))return null;
+ return {...r,name:n.name,steps:path.length};
+}
 function residentFruitHistory(w){
  if(!residentFruitOpen(w))return [];
  const day=Math.floor(w.minute/1440),seen=new Set(),out=[];
@@ -49,13 +59,18 @@ function residentFruitHistory(w){
   const e=w.events?.find(e=>e.id===r.eventId),work=w.events?.find(e=>e.id===r.workId);
   if(e&&(e.eventType!=="residentFruitMeal"||e.at!==r.at||e.buyerId!==r.buyerId||e.sellerId!=="qing"||e.placeId!=="orchard"||e.itemId!=="starberry"||e.price!==r.price||e.satietyGained!==NPC_FRUIT_SATIETY||e.evidenceIds?.[0]!==r.workId||e.stockBefore!==r.stockBefore||e.stockAfter!==r.stockAfter)||
    work&&(work.eventType!=="professionComplete"||work.npcId!=="qing"||work.placeId!=="orchard"||work.professionDay!==r.day||work.at>r.at))continue;
+  if(r.visitId!==undefined||r.arrivalId!==undefined){
+   if(!Number.isSafeInteger(r.visitId)||!Number.isSafeInteger(r.arrivalId)||r.visitId<=r.workId||r.arrivalId<=r.visitId||r.eventId<=r.arrivalId)continue;
+   const intent=w.events?.find(x=>x.id===r.visitId),arrival=w.events?.find(x=>x.id===r.arrivalId);
+   if(e&&(e.evidenceIds?.[1]!==r.visitId||e.evidenceIds?.[2]!==r.arrivalId)||intent&&(intent.eventType!=="residentFruitVisitIntent"||intent.npcId!==r.buyerId||intent.evidenceIds?.[0]!==r.workId||intent.at>r.at)||arrival&&(arrival.eventType!=="arrival"||arrival.npcId!==r.buyerId||arrival.placeId!=="orchard"||arrival.journeyOrigin!=="fruitVisit"||arrival.at!==r.at))continue;
+  }
   seen.add(r.day);out.push({...r});
  }
  return out.sort((a,b)=>b.at-a.at).slice(0,7);
 }
 function residentFruitView(w){
  const opened=residentFruitOpen(w),day=Math.floor(w.minute/1440),seller=w.npcs?.find(n=>n.id==="qing"),m=residentMarketView(seller),history=residentFruitHistory(w);
- return {opened,day,near:landmarkNear(w.player,"orchard"),stock:m.berries,reserve:NPC_SUPPLY_QTY,price:NPC_FRUIT_PRICE,gain:NPC_FRUIT_SATIETY,today:history.find(r=>r.day===day)||null,history};
+ return {opened,visitOpened:residentFruitVisitOpen(w),visit:residentFruitVisitView(w),day,near:landmarkNear(w.player,"orchard"),stock:m.berries,reserve:NPC_SUPPLY_QTY,price:NPC_FRUIT_PRICE,gain:NPC_FRUIT_SATIETY,today:history.find(r=>r.day===day)||null,history};
 }
 
 function orchardRetailRecord(w){
