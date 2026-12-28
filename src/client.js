@@ -3516,7 +3516,7 @@ function breezeStrokes(anchors,climate,now,still=false,bounds=null){
  }
  return out;
 }
-function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p){for(const a of pathArtRects(x,y,mapArtSeason))rect(ctx,xx+a.x,yy+a.y,a.w,a.h,a.color)}}
+function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p){for(const a of pathArtRects(x,y,mapArtSeason))rect(ctx,xx+a.x,yy+a.y,a.w,a.h,a.color)}if(typeof adventureTerrainRects==="function")for(const a of adventureTerrainRects(x,y,mapArtSeason,p))rect(ctx,xx+a.x,yy+a.y,a.w,a.h,a.color)}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
 for(const b of MAP_CONFIG.buildings)if(b[7]!=="lighthouse")house(...b);
@@ -3548,7 +3548,7 @@ for(const [x,y] of [[40,8],[47,16],[40,29],[46,33],[7,33],[14,33],[19,34],[26,34
 }
 // Eastern forest: original stone spring, pines, wildflower border and wind chime clearing.
 for(let x=49;x<=58;x++)for(let y=1;y<=34;y++){
- if(pathTile(x,y)||y===21||y===22)continue;
+ if(pathTile(x,y)||y===21||y===22||mapPassable(x,y)&&adventureZoneAt({x,y}))continue;
  const xx=x*T,yy=y*T;
  if(!mapPassable(x,y)&&!(x>=53&&x<=56&&y>=6&&y<=8)){
   rect(ctx,xx,yy,T,T,land.leaf[0]);tree(xx,yy-7);continue;
@@ -3583,6 +3583,7 @@ rect(ctx,dx+15,dy-22,22,8,"#dec297");rect(ctx,dx+17,dy-14,4,10,"#745846");rect(c
 // Southern coast: saved map dimensions and collision share the original
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
+ if(mapPassable(x,y)&&adventureZoneAt({x,y}))continue;
  const xx=x*T,yy=y*T;
  if(y>=40){rect(ctx,xx,yy,T,T,"#43869a");rect(ctx,xx+2+Math.floor(rnd(x,y)*8),yy+4,20,2,"#80b7bf");if(rnd(x,y)>.6)rect(ctx,xx+6,yy+18,13,2,"#80b7bf");continue}
  if(y>=38){rect(ctx,xx,yy,T,T,["#d5bc87","#cfb67d","#dcc592"][Math.floor(rnd(x,y)*3)]);if(rnd(x,y)>.55)rect(ctx,xx+5,yy+18,5,2,"#a89169")}

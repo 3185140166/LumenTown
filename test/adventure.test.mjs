@@ -389,3 +389,19 @@ test("original weapon pixel silhouettes differ in length and armor layers use th
  const armor=id=>{rects.length=0;ctx.drawAdventureArmorPixels(g,id,"south");return rects.map(r=>r.c)};
  assert.deepEqual(armor("cloth"),[]);assert.ok(armor("leather").includes("#b18b59"));assert.ok(armor("crystalArmor").includes("#79b7b7"));assert.deepEqual(armor("invalid"),[]);
 });
+
+test("wild terrain artwork is deterministic and distinct, only within legal cells, leaves paths open, and changes in winter",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),map=readFileSync("src/map.js","utf8"),adventure=readFileSync("src/adventure.js","utf8"),ctx=vm.createContext({});
+ vm.runInContext(map+adventure.slice(0,adventure.indexOf("const ADVENTURE_MONSTERS"))+adventure.slice(adventure.indexOf("function adventureZoneAt("),adventure.indexOf("function adventureView("))+source.slice(source.indexOf("function adventureTerrainRects("),source.indexOf("function drawAdventureMonster("))+"\nthis.pass=mapPassable;this.zones=ADVENTURE_ZONES;",ctx);
+ const signatures=new Set();
+ for(const z of Object.values(ctx.zones)){
+  const a=ctx.adventureTerrainRects(z.x,z.y,"spring"),b=ctx.adventureTerrainRects(z.x,z.y,"winter"),road=ctx.adventureTerrainRects(z.x,z.y,"spring",true);
+  assert.equal(a[0].kind,"base");assert.equal(a[0].w,32);assert.ok(b.some(r=>r.kind==="frost"));assert.notEqual(a[0].color,b[0].color);assert.ok(road.every(r=>r.kind!=="base"&&(r.x<10||r.x>=24)));
+  assert.equal(JSON.stringify(a),JSON.stringify(ctx.adventureTerrainRects(z.x,z.y,"spring")));signatures.add(a.map(r=>r.kind).join(","));
+  for(let y=z.minY;y<=z.maxY;y++)for(let x=z.minX;x<=z.maxX;x++){
+   const art=ctx.adventureTerrainRects(x,y,"spring");assert.equal(art.length>0,ctx.pass(x,y));for(const r of art)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32);
+  }
+ }
+ assert.equal(signatures.size,3);assert.equal(ctx.adventureTerrainRects(12,10,"spring").length,0);assert.equal(ctx.adventureTerrainRects(62,40,"spring").length,0);
+ const client=readFileSync("src/client.js","utf8");assert.match(client,/adventureTerrainRects\(x,y,mapArtSeason,p\)/);assert.match(client,/mapPassable\(x,y\)&&adventureZoneAt\(\{x,y\}\)/);
+});

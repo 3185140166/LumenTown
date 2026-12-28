@@ -329,7 +329,8 @@ test("water motion envelopes use visible pixels in all four water regions and ne
  const width=68*32,height=42*32,pixels=new Uint8Array(width*height*4),ctx=vm.createContext({T:32,C:68,R:42,ctx:{},pixels,width,height,
   rect:(_g,x,y,w,h,color)=>{const rgb=/^#[a-f0-9]{6}$/i.test(color)?parseInt(color.slice(1),16):0;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(height,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(width,Math.ceil(x+w));xx++){const i=(yy*width+xx)*4;pixels[i]=rgb>>16; pixels[i+1]=(rgb>>8)&255;pixels[i+2]=rgb&255;pixels[i+3]=255;}}
  });
- vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
+ const adventureClient=readFileSync("src/adventure-client.js","utf8");
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/adventure.js","utf8")+"\n"+adventureClient.slice(adventureClient.indexOf("function adventureTerrainRects("),adventureClient.indexOf("function drawAdventureMonster("))+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
  for(const season of ["spring","summer","autumn","winter"]){
   ctx.season=season;const anchors=vm.runInContext("mapArtSeason=season;mapBase();buildWaterSurfaceAnchors(pixels,width,height)",ctx),kinds=Object.fromEntries(["river","pond","spring","sea"].map(k=>[k,anchors.filter(a=>a.kind===k).length]));
   assert.ok(kinds.river>=60,JSON.stringify(kinds));assert.ok(kinds.pond>=6,JSON.stringify(kinds));assert.ok(kinds.spring>=4,JSON.stringify(kinds));assert.ok(kinds.sea>=60,JSON.stringify(kinds));assert.ok(anchors.length<250);
@@ -404,7 +405,8 @@ test("seasonal breeze reserves actual grass in four districts, not static struct
  const width=68*32,height=42*32,pixels=new Uint8Array(width*height*4),ctx=vm.createContext({T:32,C:68,R:42,ctx:{},pixels,width,height,
   rect:(_g,x,y,w,h,color)=>{const rgb=/^#[a-f0-9]{6}$/i.test(color)?parseInt(color.slice(1),16):0;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(height,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(width,Math.ceil(x+w));xx++){const i=(yy*width+xx)*4;pixels[i]=rgb>>16;pixels[i+1]=(rgb>>8)&255;pixels[i+2]=rgb&255;pixels[i+3]=255;}}
  });
- vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
+ const adventureClient=readFileSync("src/adventure-client.js","utf8");
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/adventure.js","utf8")+"\n"+adventureClient.slice(adventureClient.indexOf("function adventureTerrainRects("),adventureClient.indexOf("function drawAdventureMonster("))+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
  for(const season of ["spring","summer","autumn","winter"]){
   ctx.season=season;const anchors=vm.runInContext("mapArtSeason=season;mapBase();buildBreezeAnchors(pixels,width,height,season)",ctx);
   if(season==="winter"){assert.equal(anchors.length,0);continue}

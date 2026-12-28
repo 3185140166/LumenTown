@@ -40,6 +40,8 @@
 
 **v1.4.6**：参考 [FLARE 按方向组织角色装备图层](https://github.com/flareteam/flare-game/blob/master/mods/fantasycore/engine/hero_layers.txt) 及其 [角色装备渲染属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创可辨识武器与甲胄像素图层并根据真实命中凭证短暂改变角色朝向。未复制任何外部美术或代码。
 
+**v1.4.7**：参考 [FLARE 地图的地面与碰撞分层](https://github.com/flareteam/flare-engine/wiki/Map-Files) 和 [Tiled terrain 过渡](https://doc.mapeditor.org/en/latest/manual/terrain/) 的场景设计原则，原创苔林、暮影林、潮晶荒滩低矮像素地表；仅依据实际合法格着色，保留道路、森林碰撞和原有游戏行为。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

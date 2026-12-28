@@ -283,6 +283,38 @@ function adventureMapPosition(el,x,y,margin=10){
  el.hidden=sx<margin||sx>canvas.width-margin||sy<margin||sy>canvas.height-margin;
  if(!el.hidden){el.style.left="clamp(48px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 48px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
 }
+// Ground decoration only: low, deterministic pixels inside real walkable
+// tiles. Paths keep their original material and blocked forest stays intact.
+function adventureTerrainRects(x,y,season,road=false){
+ if(!mapPassable(x,y))return [];
+ const z=adventureZoneAt({x,y});if(!z)return [];
+ const seed=(x*37+y*71)%101,out=[],winter=season==="winter";
+ const add=(kind,x,y,w,h,color)=>out.push({kind,x,y,w,h,color});
+ const themes={
+  grove:{base:["#729865","#6d9362","#749960"],shade:"#577f55",light:"#a2bc76",bright:"#dbd59a",winter:"#bacdc0"},
+  dusk:{base:["#697e83","#71838a","#647989"],shade:"#4f6675",light:"#9b9bbc",bright:"#d3b7e0",winter:"#bcc6d5"},
+  reef:{base:["#ccb994","#d3c19e","#c7b69a"],shade:"#91a6a0",light:"#83b9ba",bright:"#c8e6d9",winter:"#c3d1ca"}
+ },theme=themes[z.id];
+ if(!road)add("base",0,0,32,32,winter?theme.winter:theme.base[seed%3]);
+ // Keep road centers clear. All features are 1–5 pixel ground marks,
+ // not large trees, boulders, pickup icons, or collision geometry.
+ const count=road?2:4;
+ for(let i=0;i<count;i++){
+  const px=road?(i?24:3):3+(seed+i*11)%24,py=3+(seed*3+i*7)%24;
+  if(z.id==="grove"){
+   add("moss",px,py,5,2,theme.shade);add("moss",px+1,py-1,3,2,theme.light);
+   if(!road&&i===0&&!winter){add("petal",px+2,py-2,1,3,theme.bright);add("petal",px+1,py-1,3,1,theme.bright)}
+  }else if(z.id==="dusk"){
+   add("shadow",px,py+1,4,2,theme.shade);add("heather",px+1,py-1,2,3,theme.light);
+   if(!road&&i%2===0&&!winter)add("heather",px+1,py-2,2,1,theme.bright);
+  }else{
+   add("sand",px,py+1,5,2,theme.shade);add("crystal",px+1,py-1,3,3,theme.light);
+   if(!road&&i===0){add("crystal",px+2,py-3,1,3,theme.bright);add("crystal",px+3,py-1,2,1,theme.bright)}
+  }
+  if(winter)add("frost",px,Math.max(0,py-2),2,1,"#e6ebdf");
+ }
+ return out;
+}
 function drawAdventureMonster(g,m,x,y,now){
  g.save();g.translate(Math.round(x),Math.round(y));
  const bob=reducedMotion.matches?0:Math.round(Math.sin(now/260+m.x)*1.4),scale=mapView==="overview"?Math.max(1.1,.8/camera.scale):1.25;g.scale(scale,scale);
@@ -384,7 +416,7 @@ function drawAdventureMap(now){
  const v=adventureMapView;if(!v)return;
  for(const z of Object.values(ADVENTURE_ZONES)){
   const x=z.minX*T,y=z.minY*T,ww=(z.maxX-z.minX+1)*T,hh=(z.maxY-z.minY+1)*T;
-  ctx.save();ctx.globalAlpha=.14;ctx.fillStyle=z.color;ctx.fillRect(x+3,y+3,ww-6,hh-6);ctx.globalAlpha=.6;ctx.strokeStyle=z.color;ctx.lineWidth=2;ctx.setLineDash([7,9]);ctx.strokeRect(x+3,y+3,ww-6,hh-6);ctx.restore();
+  ctx.save();ctx.globalAlpha=.07;ctx.fillStyle=z.color;ctx.fillRect(x+3,y+3,ww-6,hh-6);ctx.globalAlpha=.6;ctx.strokeStyle=z.color;ctx.lineWidth=2;ctx.setLineDash([7,9]);ctx.strokeRect(x+3,y+3,ww-6,hh-6);ctx.restore();
   // Trail pennants on the corners, not barriers.
   for(const [xx,yy] of [[x+7,y+8],[x+ww-7,y+8]]){rect(ctx,xx-1,yy-4,3,17,"#6f5c47");rect(ctx,xx+2,yy-3,9,6,z.color);rect(ctx,xx+4,yy+3,4,2,"#d6b783")}
   let el=adventureZoneLabels.get(z.id);if(!el){el=document.createElement("span");el.className="map-label outdoor";el.textContent="⚔ "+z.name+" · Lv."+z.level;$("mapLabels").append(el);adventureZoneLabels.set(z.id,el)}
