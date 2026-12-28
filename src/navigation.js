@@ -419,6 +419,18 @@ function eventSiteRoute(w,site){
 // Labels describe accepted intent, not model reasoning or actual movement mechanics.
 const JOURNEY_LABELS=Object.freeze({ai:"AI 行动意图",rule:"规则生活安排",recovery:"体力休整",aiMeeting:"AI 会面意图",meeting:"邻里会面安排",need:"社交需求",aspiration:"三日生活目标",aiShopping:"AI 采购意图",shopping:"自主采购需求",hobby:"休闲安排",homeLunch:"饥饿简餐安排",pantryVisit:"主动寻找爱心餐",unknown:"旧旅程来源未知"});
 function journeyOriginLabel(origin){return typeof origin==="string"&&Object.hasOwn(JOURNEY_LABELS,origin)?JOURNEY_LABELS[origin]:JOURNEY_LABELS.unknown}
+// Overview of accepted, already in-progress resident journeys only. Never
+// derives a future route from the day's schedule, a speech or an AI proposal.
+function residentTravelLayer(w){
+ const rows=[],seen=new Set(),chatting=new Set(w?.conversation?.participants?.map(p=>p.id)||[]);
+ for(const n of w?.npcs||[]){
+  if(!n||typeof n.id!=="string"||seen.has(n.id)||n.id.startsWith("remote-")||n.action!=="walk"||chatting.has(n.id))continue;
+  seen.add(n.id);const ob=residentObservation(w,n.id);if(!ob?.destination||!ob.path?.length)continue;
+  const src=Object.hasOwn(JOURNEY_LABELS,n.routeOrigin)?n.routeOrigin:"unknown",kind=src==="unknown"?"unknown":src.startsWith("ai")?"ai":["recovery","need","shopping","homeLunch","pantryVisit"].includes(src)?"need":"rule";
+  rows.push({id:n.id,name:n.name,x:n.x,y:n.y,destination:ob.destination,place:MAP_CONFIG.places[ob.destination].name,steps:ob.path.length,path:ob.path,origin:journeyOriginLabel(src),kind});
+ }
+ return rows.sort((a,b)=>a.steps-b.steps||a.id.localeCompare(b.id));
+}
 // Current factual state and today's retained actual activity, never a predicted schedule.
 function residentTodayTimeline(w,id,publicWorld=false){
  const n=w?.npcs?.find(n=>n.id===id);if(!n||!mapPassable(n.x,n.y)||!Number.isSafeInteger(w.minute))return null;

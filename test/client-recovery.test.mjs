@@ -436,3 +436,10 @@ test("fixed quick phrase bubbles render crisp selectable text only for another s
  const draw=piece("function drawActorEmote(", '$("publicEmoteBar").querySelectorAll');assert.match(draw,/interactive=!!preset\.phrase&&n\.id!=="player"/);assert.match(draw,/expiresAt>Date\.now\(\).*selectVisitorMeetup\(sender/);assert.doesNotMatch(draw,/act\(|goVisitorMeetup\(/);
  assert.match(readFileSync("src/index.html","utf8"),/button\.actor-emote\.actor-phrase\{pointer-events:auto/);
 });
+
+test("resident route layer has accessible toggle, read-only observer controls and keeps player/selected routes above overview",()=>{
+ const html=readFileSync("src/index.html","utf8"),legend=piece("function updateResidentTravelLegend()","function drawResidentTravelLayer()"),draw=piece("function drawResidentTravelLayer()","let walkAtlasMode=");
+ assert.match(html,/id="residentTravelToggle"[^>]*aria-pressed="false"/);assert.match(html,/aria-label="全镇居民实时路线"/);assert.match(legend,/currentResidentTravel\(\)\.some/);assert.match(legend,/observeResident\(b\.dataset\.residentRoute\)/);assert.doesNotMatch(legend,/act\(|fetch\(|goVisitorMeetup\(/);
+ assert.match(draw,/mapView==="resident"/);assert.match(draw,/ctx\.moveTo\(r\.x\*T\+16,r\.y\*T\+16\)/);assert.match(draw,/ctx\.setLineDash/);assert.doesNotMatch(draw,/advanceLife|act\(|fetch\(|sessionStorage|walkRoutes/);
+ assert.match(client,/drawResidentTravelLayer\(\);drawNavigationRoute\(\);drawObservedRoute\(\);/);
+});

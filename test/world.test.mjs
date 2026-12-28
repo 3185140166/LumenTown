@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -9872,4 +9872,17 @@ test("three public quick phrases share ephemeral presence, never text chat or pr
  const plain=await call("/api/public-chat","guest",{type:"message",message:"@lumentown:emote:play"});assert.equal(plain.status,200);assert.equal(plain.j.messages.length,1);assert.equal(plain.j.messages[0].kind,"message");assert.equal((await call("/api/presence","owner")).j.emotes.length,0);
  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM public_messages WHERE kind='wave'").bind().first()).n,0);
  const after=(await call("/api/state?world=public","guest")).j;assert.equal(after.playerRevision,b.playerRevision);assert.equal(after.world.player.coins,30);assert.equal(after.model.globalUsed,0);assert.ok(!(await call("/api/state","owner")).j.world.events.some(e=>e.eventType==="emote"));
+});
+
+test("overview resident travel routes read only actual underway legal paths and label source without guessing",()=>{
+ const nav=navigationFixture(),w=initialWorld();advanceLife(w,1000);
+ const natural=nav.residentTravelLayer(w);assert.ok(natural.length>=3);const before=JSON.stringify(w);
+ for(const r of natural){const n=w.npcs.find(n=>n.id===r.id);assert.equal(n.action,"walk");assert.equal(r.destination,n.destination);assert.equal(r.x,n.x);assert.equal(r.y,n.y);assert.equal(r.steps,r.path.length);assert.ok(r.path.every((p,i)=>nav.mapPassable(p.x,p.y)&&Math.abs(p.x-(i?r.path[i-1].x:r.x))+Math.abs(p.y-(i?r.path[i-1].y:r.y))===1));}
+ assert.equal(JSON.stringify(w),before);
+ const copy=structuredClone(w),[first,second,third]=natural.map(r=>copy.npcs.find(n=>n.id===r.id));first.routeOrigin="aiMeeting";second.routeOrigin="shopping";third.routeOrigin="bogus";
+ const rows=nav.residentTravelLayer(copy);assert.equal(rows.find(r=>r.id===first.id).kind,"ai");assert.equal(rows.find(r=>r.id===second.id).kind,"need");assert.equal(rows.find(r=>r.id===third.id).kind,"unknown");
+ copy.conversation={participants:[{id:first.id}]};second.action="work";third.destination="nonexistent";
+ const filtered=nav.residentTravelLayer(copy);assert.ok(!filtered.some(r=>[first.id,second.id,third.id].includes(r.id)));
+ const moved=natural[0];const a=copy.npcs.find(n=>n.id===moved.id);Object.assign(a,{x:0,y:0,action:"walk",destination:"library"});copy.conversation=null;assert.ok(!nav.residentTravelLayer(copy).some(r=>r.id===a.id));
+ assert.ok(!nav.residentTravelLayer(initialWorld()).length);
 });
