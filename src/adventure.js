@@ -151,6 +151,91 @@ function adventureTrainingGuide(w){
  const n=v.trainer;
  return n&&mapPassable(n.x,n.y)?{...guide,target:{kind:"adventureTrainer",id:v.npc,x:n.x,y:n.y,name:n.name,label:v.status==="ready"?"返回砾石提交训练（1/1）":"找砾石接取冒险训练",detail:"已到合法交谈范围 · 与砾石交谈",radius:3,legal:true}}:{...guide,wait:{label:"等待砾石",detail:"居民当前位置暂时无法抵达。"}};
 }
+// Ordered story patrols follow the established first training; all records
+// are personal, with chronological evidence and actual equipment at defeat.
+const ADVENTURE_EXPEDITIONS=Object.freeze([
+ Object.freeze({id:"dusk-patrol",npc:"qing",npcName:"青禾",title:"暮影林地巡护",zone:"dusk",kind:"bat",monsterName:"暮影蝙蝠",level:2,slot:"weapon",gear:Object.freeze(["ironSword","forestBlade"]),gearLabel:"练习铁剑或风铃长剑",reward:16,relation:5,intro:"暮影林地的暮影蝙蝠打扰了林缘采集。请带可靠的剑巡护一次，回来告诉我结果。"}),
+ Object.freeze({id:"reef-patrol",npc:"xi",npcName:"汐舟",title:"潮晶荒滩守护",zone:"reef",kind:"guardian",monsterName:"晶壳守卫",level:4,slot:"armor",gear:Object.freeze(["crystalArmor"]),gearLabel:"潮晶护甲",reward:30,relation:7,intro:"潮晶荒滩的晶壳守卫让沿岸探访变得危险。穿好潮晶护甲、确认安全，再挑战守卫并回来交付证明。"})
+]);
+function adventurePersonalProofId(w,id){
+ return Number.isSafeInteger(id)&&id>0&&id<=w.seq&&(w.player.publicId?id>=1000000000:id<1000000000);
+}
+function adventureExpeditionRecords(w,r=w?.player?.adventure?.expeditions,training=adventureTrainingRecord(w)){
+ const records={};if(!w?.player||!training?.completionEventId||!adventurePersonalProofId(w,training.completionEventId))return records;
+ const validAt=at=>Number.isSafeInteger(at)&&at>=0&&at<=w.minute,validID=id=>adventurePersonalProofId(w,id);
+ let previous={id:training.completionEventId,at:training.completedAt};
+ for(const spec of ADVENTURE_EXPEDITIONS){
+  const a=r?.[spec.id],validLevel=level=>Number.isSafeInteger(level)&&level>=spec.level&&level<=ADVENTURE_LEVEL_MAX;
+  if(!a||a.id!==spec.id||!validID(a.acceptedEventId)||a.acceptedEventId<=previous.id||!validAt(a.acceptedAt)||a.acceptedAt<previous.at||!validLevel(a.acceptedLevel)||!spec.gear.includes(a.acceptedGear))break;
+  const out={id:spec.id,acceptedAt:a.acceptedAt,acceptedEventId:a.acceptedEventId,acceptedLevel:a.acceptedLevel,acceptedGear:a.acceptedGear};records[spec.id]=out;
+  const m=typeof a.monsterId==="string"&&Object.hasOwn(ADVENTURE_MONSTERS,a.monsterId)?ADVENTURE_MONSTERS[a.monsterId]:null;
+  if(!m||m.kind!==spec.kind||m.zone!==spec.zone||!validID(a.defeatEventId)||a.defeatEventId<=out.acceptedEventId||!validAt(a.defeatedAt)||a.defeatedAt<out.acceptedAt||!validLevel(a.defeatLevel)||a.defeatLevel<out.acceptedLevel||!spec.gear.includes(a.defeatGear))break;
+  Object.assign(out,{monsterId:m.id,defeatEventId:a.defeatEventId,defeatedAt:a.defeatedAt,defeatLevel:a.defeatLevel,defeatGear:a.defeatGear});
+  if(!validID(a.completionEventId)||a.completionEventId<=out.defeatEventId||!validAt(a.completedAt)||a.completedAt<out.defeatedAt)break;
+  Object.assign(out,{completionEventId:a.completionEventId,completedAt:a.completedAt});previous={id:out.completionEventId,at:out.completedAt};
+ }
+ return records;
+}
+function adventureExpeditionView(w,s=adventureState(w)){
+ if(!w?.player||!s)return null;
+ const level=adventureLevel(s.xp),trained=!!s.training?.completionEventId&&adventurePersonalProofId(w,s.training.completionEventId);
+ let unlocked=trained;
+ const rows=ADVENTURE_EXPEDITIONS.map((spec,i)=>{
+  const r=s.expeditions[spec.id]||null,trainer=w.npcs?.find(n=>n.id===spec.npc),near=adventureNear(w.player,trainer,3),equipped=spec.gear.includes(s.gear[spec.slot]),levelReady=level>=spec.level;
+  const status=!unlocked?"locked":r?.completionEventId?"complete":r?.defeatEventId?"ready":r?"accepted":levelReady&&equipped?"available":"prepare";
+  const row={...spec,chapter:i+2,status,near,equipped,levelReady,currentLevel:level,record:r,progress:r?.defeatEventId?1:0,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.reward,trainer:trainer?{x:trainer.x,y:trainer.y,name:trainer.name}:null};unlocked=status==="complete";return row;
+ });
+ const complete=(trained?1:0)+rows.filter(r=>r.status==="complete").length;
+ return {rows,current:trained?rows.find(r=>r.status!=="complete")||null:null,trained,complete,total:3,title:complete===3?"星灯巡护者":complete===2?"林地巡护员":trained?"受训旅人":"初到旅人"};
+}
+function adventureRecordExpeditionVictory(s,v,m,e){
+ const q=v.expeditionView?.current;
+ if(q?.status!=="accepted"||q.kind!==m.kind||q.zone!==m.zone||!q.equipped||!q.levelReady||e.id<=q.record.acceptedEventId)return null;
+ const r={...q.record,monsterId:m.id,defeatEventId:e.id,defeatedAt:e.at,defeatLevel:v.level,defeatGear:v.gear[q.slot]};
+ s.expeditions[q.id]=r;e.expeditionId=q.id;e.expeditionGear=r.defeatGear;return q;
+}
+function adventureExpeditionDetail(q){
+ if(q.status==="locked")return "先完成上一幕冒险认证。";
+ if(q.status==="prepare")return "准备 Lv."+q.level+" 与实际装备"+q.gearLabel+"（当前 Lv."+q.currentLevel+"）。";
+ if(q.status==="available")return q.intro;
+ if(q.status==="accepted")return (q.equipped?"已接取 · ":"请重新装备"+q.gearLabel+" · ")+ADVENTURE_ZONES[q.zone].name+"击败"+q.monsterName+" 0/1。";
+ if(q.status==="ready")return "已验证击败 1/1 · 回到"+q.npcName+"身边提交证明。";
+ return "已认证 · "+q.reward+" 星币与"+q.npcName+"好感奖励已领取。";
+}
+// Existing training tracking remains unchanged until the first certificate;
+// then the same map path follows the current, real story objective.
+function adventureJourneyGuide(w){
+ const training=adventureTrainingView(w);if(!training||training.status!=="complete")return adventureTrainingGuide(w);
+ const v=adventureView(w),story=v.expeditionView,q=story.current;
+ if(!story.trained)return {status:"locked",chapter:1,completed:0,total:3,progress:0,target:null,wait:{label:"训练凭证无法核验",detail:"旧训练记录保留，但无法据此解锁后续巡护。"}};
+ const common={chapter:q?.chapter||3,completed:story.complete,total:story.total,progress:q?.progress??1,status:q?.status||"complete",target:null};
+ if(!q)return {...common,wait:{label:"星灯巡护者 · 主线认证完成",detail:"三幕真实冒险均已认证，可自由生活或继续探索。"}};
+ const nearest=monsters=>monsters.map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0]?.m;
+ const targetMonster=(m,label,detail)=>({...common,target:{kind:"adventureMonster",id:m.id,x:m.x,y:m.y,name:m.name,label,detail,radius:1,legal:true}});
+ if(q.status==="prepare"&&!q.levelReady){
+  const able=v.monsters.filter(m=>m.available&&m.behavior!=="returning"),best=Math.max(0,...able.map(m=>m.level)),m=nearest(able.filter(m=>m.level===best));
+  return m?targetMonster(m,"提升至 Lv."+q.level+"（当前 Lv."+v.level+"）","已到相邻格 · 主动挑战以积累经验"):{...common,wait:{label:"等待可挑战野怪",detail:"当前没有可达且等级符合的活怪，稍候重生。"}};
+ }
+ if((q.status==="prepare"||q.status==="accepted")&&!q.equipped){
+  const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"装备"+q.gearLabel,detail:"在齿轮工坊购买或打造，并明确装备",radius:3,legal:true}};
+ }
+ if(q.status==="accepted"){
+  const m=nearest(v.monsters.filter(m=>m.kind===q.kind&&m.zone===q.zone&&m.available&&m.behavior!=="returning"));
+  return m?targetMonster(m,"挑战"+q.monsterName+"（0/1）","已到相邻格 · 保持规定装备并主动挑战"):{...common,wait:{label:"等待"+q.monsterName,detail:"等真实野怪复生、归位或出现可通行路线。"}};
+ }
+ const n=q.trainer;
+ return n&&mapPassable(n.x,n.y)?{...common,target:{kind:"adventureTrainer",id:q.npc,x:n.x,y:n.y,name:n.name,label:q.status==="ready"?"返回"+q.npcName+"提交证明（1/1）":"找"+q.npcName+"接取"+q.title,detail:"已到合法交谈范围 · 与"+q.npcName+"交谈",radius:3,legal:true}}:{...common,wait:{label:"等待"+q.npcName,detail:"居民当前位置暂时无法抵达。"}};
+}
+function adventureExpeditionIntent(q){return /暮影(?:林地)?巡护|潮晶(?:荒滩)?守护|星灯巡护者|林地巡护员|巡护委托/.test(String(q??""))}
+function adventureExpeditionReply(w,n,question){
+ const v=adventureExpeditionView(w),query=String(question??""),q=/暮影|林地巡护员/.test(query)?v?.rows[0]:/潮晶|星灯巡护者/.test(query)?v?.rows[1]:v?.rows.find(r=>r.npc===n.id)||v?.current;
+ if(!q)return {reply:"请先完成砾石的初次训练，再了解后续巡护委托。",evidenceIds:[]};
+ if(n.id!==q.npc)return {reply:q.title+"由"+q.npcName+"负责，我没有参与认证，请向本人核实。",evidenceIds:[]};
+ if(q.status==="complete")return {reply:"我记得你亲自回来交付了"+q.title+"的实际战斗证明。我已经完成认证并给你"+q.reward+"星币。",evidenceIds:[q.record.completionEventId]};
+ if(q.status==="ready")return {reply:"任务记录已有击败证明。请亲自回来提交，我会核验后发放奖励。",evidenceIds:[q.record.acceptedEventId]};
+ if(q.status==="accepted")return {reply:"我已经委托你完成"+q.title+"。记得实际装备"+q.gearLabel+"，击败"+q.monsterName+"后再回来。",evidenceIds:[q.record.acceptedEventId]};
+ return {reply:adventureExpeditionDetail(q),evidenceIds:[]};
+}
 // Personal, durable evidence: one earliest verified defeat per species.
 function adventureDefeatLedger(w,r=w?.player?.adventure){
  const out={};if(!w?.player||!Number.isSafeInteger(r?.kills)||r.kills<1)return out;
@@ -208,7 +293,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<m.hp)enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,training:adventureTrainingRecord(w,r.training),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
@@ -236,7 +321,7 @@ function adventureView(w,now=Date.now()){
   const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
   return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
  });
- return {...s,...stats,trainingView:adventureTrainingView(w,s.training),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // One capped reward calculation for HUD forecasts and authoritative victory.
 function adventureVictoryReward(v,m,coins){
@@ -265,6 +350,24 @@ function adventureAction(w,data,now=Date.now()){
   s.training={...s.training,completionEventId:e.id,completedAt:e.at};remember(n,e,"旅行者在接取训练后实际击败了星苔史莱姆，并亲自回来向我提交训练证明，我已颁发冒险训练认证。");
   return commit("获得初次冒险训练认证！"+t.reward+" 星币、砾石好感 +"+(n.relationships.player-before)+"。");
  }
+ if(op==="acceptExpedition"||op==="claimExpedition"){
+  const q=v.expeditionView.current,n=q&&w.npcs.find(n=>n.id===q.npc);
+  if(!q||data.expedition!==q.id||!n||!q.near)throw Error("请实际到当前巡护委托居民身边3个合法格内。");
+  if(op==="acceptExpedition"){
+   if(!q.canAccept)throw Error("请完成上一幕认证，并达到当前等级且实际装备"+q.gearLabel+"。");
+   const e=event(w,"adventure",n.name+"委托旅行者进行"+q.title+"：实际装备"+q.gearLabel+"挑战"+q.monsterName+"，返回交付证明。");
+   Object.assign(e,{eventType:"adventureExpeditionAccepted",expeditionId:q.id,npcId:n.id});
+   s.expeditions[q.id]={id:q.id,acceptedEventId:e.id,acceptedAt:e.at,acceptedLevel:v.level,acceptedGear:v.gear[q.slot]};
+   remember(n,e,"我请旅行者进行"+q.title+"。实际装备"+q.gearLabel+"并击败"+q.monsterName+"后回来。");
+   return commit("已接取"+q.title+"："+ADVENTURE_ZONES[q.zone].name+"实际击败"+q.monsterName+"，再回来找"+n.name+"。");
+  }
+  if(!q.canClaim)throw Error("需要接取后保持规定装备实际击败"+q.monsterName+"，每幕奖励只能领取一次。");
+  const before=n.relationships.player||0;p.coins+=q.reward;changeRelationship(n,"player",q.relation);
+  const e=event(w,"adventure","旅行者完成"+q.title+"：实际装备"+q.gearLabel+"击败"+q.monsterName+"并返回向"+n.name+"交付证明，获"+q.reward+"星币。");
+  Object.assign(e,{eventType:"adventureExpeditionCompleted",expeditionId:q.id,npcId:n.id,reward:q.reward,evidenceIds:[q.record.acceptedEventId,q.record.defeatEventId]});
+  s.expeditions[q.id]={...q.record,completionEventId:e.id,completedAt:e.at};remember(n,e,"旅行者亲自返回提交"+q.title+"的实际战斗证明，我已核验并发放认证奖励。");
+  return commit(q.title+"认证完成！"+q.reward+" 星币、"+n.name+"好感 +"+(n.relationships.player-before)+(q.chapter===3?" · 获得星灯巡护者称号。":" · 开启下一幕冒险准备。"));
+ }
  if(op==="strike"||op==="powerStrike"||op==="guardStrike"){
   const power=op==="powerStrike",guard=op==="guardStrike";
   const m=typeof data.target==="string"&&v.monsters.find(m=>m.id===data.target);
@@ -288,7 +391,8 @@ function adventureAction(w,data,now=Date.now()){
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureVictory",monsterId:m.id,xp:actualXP,coins:m.coins,loot:m.loot,quantity:actualLoot,level});
    if(discovering)s.bestiary[m.kind]={monsterId:m.id,at:e.at,eventId:e.id};
    if(s.training&&!s.training.defeatEventId&&m.kind==="slime"&&m.zone==="grove"&&e.id>s.training.acceptedEventId)s.training={...s.training,monsterId:m.id,defeatEventId:e.id,defeatedAt:e.at};
-   return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:true,levelUp,power,guard,blocked:0},relocated:false});
+   const patrol=adventureRecordExpeditionVictory(s,v,m,e);
+   return commit(receipt+(patrol?" · "+patrol.title+"证明已取得，回访"+patrol.npcName:""),{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:true,levelUp,power,guard,blocked:0},relocated:false});
   }
   counter=Math.min(s.hp,guard?m.guardCounter:m.retaliation);const blocked=guard?Math.max(0,Math.min(s.hp,m.retaliation)-counter):0;s.hp-=counter;
   if(s.hp<=0){

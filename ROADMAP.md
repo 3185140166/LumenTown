@@ -15,6 +15,7 @@
 | v1.2：地图中的直接生活互动 | 田边完成播种、浇水、成长、收获的完整游戏循环，不离开主地图 | 桌面星莓、手机日光萝卜真实完整循环，原管理入口与存档保留、0额外API |
 | v1.3：野外 RPG 冒险 | 野怪、实际主动战斗、经验等级到装备成长循环，同时保留小镇安全与生活 | 3野区、8怪物、6装备、真实掉落/锻造/恢复，桌面手机实玩和API双账户隔离 |
 | v1.4：野外动态战斗 | 真实怪物巡逻→受击→合法追击→撤退出战区→归位→继续巡逻 | 3野区8独立领地，合法逐步移动、血量与奖励正确、桌面手机、双账户隔离，零模型调用 |
+| v1.5：三幕冒险主线 | 原训练→暮影巡护→潮晶守护，等级和装备成为实际任务门槛，居民实际认证与公开世界个人隔离 | 真正击败、需要装备、合法返访、有效凭证、全流程桌面手机、并发与旧档验证 |
 | 后续二：地图与美术 | 街区视觉主题、建筑识别、像素细节、设施内部交互与昼夜环境层次 | 地图中自然辨认目标、按需进入交互画面；保持合法通行与旧存档 |
 | 后续三：居民与联机 | 更丰富的 NPC 可见互动、关系和任务链，旅人合作目标融入场景 | 实际靠近与到达、事件凭证、联机各自进度和隐私、规则模式完整可玩 |
 
@@ -55,6 +56,8 @@
 **v1.4.13**：参考 [FLARE NPC 任务标记](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt) 与 [QuestFramework 条件任务](https://github.com/purrplingcat/QuestFramework/blob/master/docs/content-pack-guide.md) 的场景发现设计，在真实砾石名牌和现有附近交谈中显示当前个人委托阶段，保持玩家明确交互与服务器凭证。
 
 **v1.4.14**：参考 [FLARE 固定掉落与经验表](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [敌人等级经验收益机制](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)，复用已有本地真实固定收益与上限，给现场选择目标时提供显式的胜利条件收益预览。
+
+**v1.5 大版本（2026-12-29 06:00 JST）**：调研 [Rejects Quest Mod 的前置任务链](https://github.com/fauxdetox/Rejects-Quest-Mod)、[FLARE 的任务状态/装备门槛](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)、[Luanti mod-tasks 的个人任务进度](https://github.com/AntumLuanti/mod-tasks) 与 [RPG-JS 权威场景、事件及装备](https://github.com/RSamaium/RPG-JS)。原先初次训练结束后，刷怪、升级和锻造没有明确的长程目标。本次原创三幕故事，以实际居民面对面委托、真实指定装备、击败证明与返访认证连接现有玩法；地图路径随准备/接取/战斗/提交动态变化，不复制他人代码、美术，不把规则状态当作居民目击，也不增加模型调用。
 
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |

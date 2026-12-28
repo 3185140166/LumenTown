@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -527,7 +527,7 @@ test("rest path dispatch rejects stale, locked, already-near and unsupported rec
 });
 
 test("trainer cue is based on the moving resident and current personal training evidence, not general kills",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureTrainingView,ADVENTURE_TRAINING});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureTrainingView,ADVENTURE_TRAINING,ADVENTURE_EXPEDITIONS,adventureExpeditionView,expeditionCueWorld:null,expeditionCueView:null});
  vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+source.slice(source.indexOf("function adventureTrainerCue("),source.indexOf("function adventureTrainingDetail(")),c);
  const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi"),cue=()=>c.adventureTrainerCue(w,"shi");
  assert.equal(c.adventureTrainerCue(w,"bai"),null);assert.equal(cue().status,"available");assert.equal(cue().mark,"! 训练");
@@ -551,4 +551,98 @@ test("conditional victory forecast matches authoritative XP, loot and coin recei
  w.player.adventure.xp=4560;w.player.adventure.loot.mossGel=999;const cap=forecast("moss3");assert.equal(cap.xp,0);assert.equal(cap.quantity,0);assert.match(render("moss3").text,/\+0经验.*×0（容量限制）/);
  now=defeat(w,"moss3",now);const max=w.events.at(-1);for(const key of ["xp","coins","loot","quantity","level"])assert.equal(max[key],cap[key]);
  w.player.coins=Number.MAX_SAFE_INTEGER;assert.equal(forecast("bat1").canSettle,false);assert.equal(render("bat1").blocked,true);assert.match(render("bat1").text,/钱包已满/);
+});
+
+test("three-act expedition uses actual prior certification, level, equipment, victory and local NPC turn-in",()=>{
+ const w=initialWorld(),n=id=>w.npcs.find(x=>x.id===id),story=()=>adventureExpeditionView(w),current=()=>story().current,guide=()=>adventureJourneyGuide(w),act=(op,id)=>adventureAction(w,{operation:op,expedition:id},now),move=id=>movePlayer(w,n(id));
+ let now=100000;
+ assert.equal(story().complete,0);assert.equal(story().rows[0].status,"locked");assert.equal(story().rows[1].status,"locked");assert.equal(guide().target.id,"shi");
+ move("qing");assert.throws(()=>act("acceptExpedition","dusk-patrol"),/当前巡护委托/);
+ move("shi");adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);move("shi");adventureAction(w,{operation:"claimTraining"},now);
+ assert.equal(story().complete,1);assert.equal(current().status,"prepare");assert.equal(guide().target.kind,"adventureMonster");assert.equal(guide().progress,0);
+ move("qing");assert.throws(()=>act("acceptExpedition","dusk-patrol"),/等级且实际装备/);
+ now=defeat(w,"moss2",now);assert.equal(adventureView(w).level,2);assert.equal(current().status,"prepare");assert.equal(guide().target.kind,"adventureWorkshop");
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"buy",item:"ironSword"},now);assert.equal(current().status,"prepare");
+ adventureAction(w,{operation:"equip",item:"ironSword"},now);adventureAction(w,{operation:"buy",item:"leather"},now);adventureAction(w,{operation:"equip",item:"leather"},now);
+ assert.equal(current().status,"available");assert.equal(guide().target.id,"qing");move("qing");act("acceptExpedition","dusk-patrol");
+ const accept=current().record;assert.equal(accept.acceptedLevel,2);assert.equal(accept.acceptedGear,"ironSword");assert.equal(n("qing").memory.find(m=>m.eventId===accept.acceptedEventId).type,"adventureExpedition");
+ assert.throws(()=>act("claimExpedition","dusk-patrol"),/实际击败/);assert.equal(guide().target.kind,"adventureMonster");
+ adventureAction(w,{operation:"equip",item:"woodSword"},now);assert.equal(guide().target.kind,"adventureWorkshop");now=defeat(w,"bat1",now);assert.equal(current().status,"accepted");assert.equal(current().record.defeatEventId,undefined);
+ adventureAction(w,{operation:"equip",item:"ironSword"},now);now=defeat(w,"bat2",now);assert.equal(current().status,"ready");assert.equal(current().record.defeatGear,"ironSword");assert.equal(guide().target.id,"qing");
+ assert.throws(()=>act("claimExpedition","dusk-patrol"),/当前巡护委托/);move("qing");const before=w.player.coins;act("claimExpedition","dusk-patrol");assert.equal(w.player.coins,before+16);assert.equal(story().complete,2);assert.equal(n("qing").relationships.player,5);
+ const first=story().rows[0].record;assert.deepEqual(ruleReply(w,n("qing"),"还记得暮影林地巡护吗").evidenceIds,[first.completionEventId]);assert.deepEqual(adventureExpeditionReply(w,n("bai"),"暮影巡护").evidenceIds,[]);
+ assert.throws(()=>act("claimExpedition","dusk-patrol"),/当前巡护委托/);
+ assert.equal(current().status,"prepare");assert.equal(current().id,"reef-patrol");
+ now=defeat(w,"moss3",now);assert.equal(adventureView(w).level,3);movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"forestBlade"},now);adventureAction(w,{operation:"equip",item:"forestBlade"},now);
+ movePlayer(w,{x:12,y:10});if(adventureView(w).hp<adventureView(w).maxHP)adventureAction(w,{operation:"rest"},now);
+ now=defeat(w,"crab1",now);now=defeat(w,"crab2",now);assert.equal(adventureView(w).level,3);
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"crystalArmor"},now);adventureAction(w,{operation:"equip",item:"crystalArmor"},now);
+ assert.equal(current().status,"prepare");assert.equal(current().equipped,true);
+ w.minute+=60;movePlayer(w,{x:12,y:10});if(adventureView(w).hp<adventureView(w).maxHP)adventureAction(w,{operation:"rest"},now);
+ now=defeat(w,"crab1",now);assert.equal(adventureView(w).level,4);assert.equal(current().status,"available");
+ move("xi");act("acceptExpedition","reef-patrol");assert.equal(current().status,"accepted");assert.equal(guide().target.id,"guardian");
+ now=defeat(w,"guardian",now);assert.equal(current().record.defeatGear,"crystalArmor");assert.equal(current().status,"ready");
+ move("xi");const money=w.player.coins;act("claimExpedition","reef-patrol");assert.equal(w.player.coins,money+30);assert.equal(story().complete,3);assert.equal(story().title,"星灯巡护者");assert.equal(n("xi").relationships.player,7);assert.equal(guide().status,"complete");
+ assert.equal(adventureExpeditionView(JSON.parse(JSON.stringify(w))).complete,3);assert.deepEqual(ruleReply(w,n("xi"),"潮晶荒滩守护").evidenceIds,[story().rows[1].record.completionEventId]);
+ const records=structuredClone(w.player.adventure.expeditions);w.events=[];assert.equal(story().complete,3);w.player.adventure.expeditions["reef-patrol"].defeatGear="cloth";assert.equal(story().complete,2);assert.equal(current().status,"accepted");w.player.adventure.expeditions=records;
+ w.player.adventure.expeditions["dusk-patrol"].completionEventId=records["dusk-patrol"].acceptedEventId;assert.equal(story().complete,1);assert.equal(current().status,"ready");assert.equal(adventureExpeditionRecords(w)["reef-patrol"],undefined);
+});
+
+test("old training cert remains independent and foreign namespace cannot unlock new expeditions",()=>{
+ const w=initialWorld(),shi=w.npcs.find(n=>n.id==="shi");movePlayer(w,shi);adventureAction(w,{operation:"acceptTraining"},100000);
+ const now=defeat(w,"moss1",100000);movePlayer(w,shi);adventureAction(w,{operation:"claimTraining"},now);
+ assert.equal(adventureExpeditionView(w).complete,1);const old=structuredClone(w);delete old.player.adventure.expeditions;assert.equal(adventureExpeditionView(old).complete,1);
+ old.player.publicId="other";old.seq=1000000010;assert.equal(adventureExpeditionView(old).complete,0);assert.equal(adventureExpeditionView(old).rows[0].status,"locked");
+});
+
+test("public patrol quest accepts and claims only current player's real evidence; stale concurrent certification cannot duplicate rewards",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("story-user")).j,b=(await call("story-peer")).j;
+  const apply=async(type,data)=>{const r=await act("story-user",a,type,data);assert.equal(r.status,200,r.j.error);a=r.j;return a},adv=async(operation,data={})=>apply("adventure",{operation,...data});
+  const go=async target=>apply("move",{x:target.x,y:target.y}),goNPC=id=>go(a.world.npcs.find(n=>n.id===id));
+  const win=async id=>{await go(find(a.world,id,now));for(let i=0;i<12;i++){now+=600;await adv("strike",{target:id});if(a.adventureEffect?.victory)return}throw Error("fixture did not win")};
+  await goNPC("shi");await adv("acceptTraining");await win("moss1");await goNPC("shi");await adv("claimTraining");await win("moss2");
+  await go({x:36,y:8});await adv("buy",{item:"ironSword"});await adv("equip",{item:"ironSword"});await goNPC("qing");
+  const accept=await Promise.all([act("story-user",a,"adventure",{operation:"acceptExpedition",expedition:"dusk-patrol"}),act("story-user",a,"adventure",{operation:"acceptExpedition",expedition:"dusk-patrol"})]);
+  assert.deepEqual(accept.map(r=>r.status).sort(),[200,409]);a=accept.find(r=>r.status===200).j;
+  assert.equal(adventureExpeditionView(a.world).current.status,"accepted");assert.equal(adventureExpeditionView(b.world).rows[0].status,"locked");
+  await win("bat1");assert.equal(adventureExpeditionView(a.world).current.status,"ready");await goNPC("qing");const before=a.world.player.coins;
+  const claim=await Promise.all([act("story-user",a,"adventure",{operation:"claimExpedition",expedition:"dusk-patrol"}),act("story-user",a,"adventure",{operation:"claimExpedition",expedition:"dusk-patrol"})]);
+  assert.deepEqual(claim.map(r=>r.status).sort(),[200,409]);a=claim.find(r=>r.status===200).j;assert.equal(a.world.player.coins,before+16);
+  const saved=adventureExpeditionView((await call("story-user")).j.world);assert.equal(saved.complete,2);assert.ok(saved.rows[0].record.completionEventId>=1000000000);
+  b=(await call("story-peer")).j;assert.equal(adventureExpeditionView(b.world).complete,0);assert.equal(adventureExpeditionView((await call("story-user","private")).j.world).complete,0);
+  assert.equal(b.world.npcs.find(n=>n.id==="qing").relationships.player,0);assert.ok(!b.world.npcs.find(n=>n.id==="qing").memory.some(m=>m.type==="adventureExpedition"));assert.ok(!b.world.events.some(e=>e.expeditionId));assert.equal(a.model.used,0);
+ }finally{Date.now=origNow}
+});
+
+test("quick expedition command checks current NPC, stage, exact quest id and pending flight",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),s={npc:"qing",pending:false},q={npc:"qing",id:"dusk-patrol",title:"暮影林地巡护",canAccept:true,canClaim:false},calls=[],c=vm.createContext({quickSession:s,W:{},quickSessionCurrent:x=>x===s,nearbyLocked:()=>c.locked,locked:false,nearbyResidentView:()=>[{id:"qing"}],adventureExpeditionView:()=>({current:q}),renderQuickResident(){},$:()=>({open:true}),act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>c.finish=resolve)}});
+ vm.runInContext(source.slice(source.indexOf("async function runQuickAdventureExpedition("),source.indexOf("// Read-only comparisons")),c);
+ assert.equal(await c.runQuickAdventureExpedition(s,"acceptExpedition","reef-patrol"),false);assert.equal(await c.runQuickAdventureExpedition(s,"claimExpedition","dusk-patrol"),false);
+ c.locked=true;assert.equal(await c.runQuickAdventureExpedition(s,"acceptExpedition","dusk-patrol"),false);c.locked=false;
+ const p=c.runQuickAdventureExpedition(s,"acceptExpedition","dusk-patrol");assert.equal(s.pending,true);assert.equal(await c.runQuickAdventureExpedition(s,"acceptExpedition","dusk-patrol"),false);c.finish(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"acceptExpedition",expedition:"dusk-patrol"}]]);
+});
+
+test("new expedition map dispatch validates exact current stage and only routes or opens a legal local interaction",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],ctx=vm.createContext({W:{player:{}},ADVENTURE_ZONES:{},MAP_CONFIG:{places:{}},adventureContextCurrent:c=>c?.epoch===1,adventureUILocked:()=>ctx.locked,locked:false,adventureView:()=>({monsters:[],expeditionView:{current:{id:"reef-patrol"}}}),adventureJourneyGuide:()=>({target:ctx.target}),target:{kind:"adventureWorkshop",id:"workshop",radius:3},mapLegalRadiusRoute:()=>ctx.path,path:[{x:36,y:8}],adventureSelected:null,closeAdventurePanel(){},updateAdventureHUD(){},openQuickResident:id=>{calls.push(["chat",id]);return true},openAdventurePanel:p=>{calls.push(["workshop",p.workshop]);return true},act:async(op,p)=>{calls.push([op,p.x,p.y]);return true}});
+ vm.runInContext(source.slice(source.indexOf("async function adventureTravel("),source.indexOf("// Scene-local cue")),ctx);
+ const c={epoch:1};assert.equal(await ctx.adventureTravel(c,"expedition:dusk-patrol"),false);assert.equal(await ctx.adventureTravel({epoch:0},"expedition:reef-patrol"),false);ctx.locked=true;assert.equal(await ctx.adventureTravel(c,"expedition:reef-patrol"),false);ctx.locked=false;
+ assert.equal(await ctx.adventureTravel(c,"expedition:reef-patrol"),true);assert.deepEqual(calls,[["move",36,8]]);
+ ctx.path=[];assert.equal(await ctx.adventureTravel(c,"expedition:reef-patrol"),true);assert.deepEqual(calls.at(-1),["workshop",true]);
+ ctx.target={kind:"adventureTrainer",id:"xi",radius:3};assert.equal(await ctx.adventureTravel(c,"expedition:reef-patrol"),true);assert.deepEqual(calls.at(-1),["chat","xi"]);
+ ctx.target={kind:"adventureMonster",id:"guardian",radius:1};assert.equal(await ctx.adventureTravel(c,"expedition:reef-patrol"),true);assert.equal(ctx.adventureSelected,"guardian");assert.equal(calls.length,3);
+ ctx.path=null;assert.equal(await ctx.adventureTravel(c,"expedition:reef-patrol"),false);assert.equal(calls.length,3);
+});
+
+test("tracked story after a victory prioritizes the next legal quest step over unrelated idle combat",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),start=source.indexOf(" const target=visible?adventureTargetModel("),end=source.indexOf("\n hud.hidden=!m;",start);assert.ok(start>=0&&end>start);
+ const c=vm.createContext({visible:true,W:{},v:{engaged:[]},adventureSelected:null,trackedQuest:"adventure",adventureTargetModel:()=>c.candidate,candidate:{id:"crab2"},currentQuestGuide:()=>c.guide,guide:{target:{kind:"adventureTrainer",id:"xi"}}});
+ const plan=new vm.Script("(()=>{"+source.slice(start,end)+";return m})()");
+ assert.equal(plan.runInContext(c),null);c.guide.target={kind:"adventureWorkshop",id:"workshop"};assert.equal(plan.runInContext(c),null);
+ c.guide.target={kind:"adventureMonster",id:"guardian"};assert.equal(plan.runInContext(c),null);c.candidate={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
+ c.candidate={id:"crab2"};c.adventureSelected="crab2";assert.equal(plan.runInContext(c).id,"crab2");c.adventureSelected=null;c.v.engaged=["crab2"];assert.equal(plan.runInContext(c).id,"crab2");
+ c.v.engaged=[];c.trackedQuest="journey";assert.equal(plan.runInContext(c).id,"crab2");
 });

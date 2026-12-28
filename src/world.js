@@ -4033,6 +4033,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(adventureExpeditionIntent(q))return adventureExpeditionReply(w,n,q);
  if(adventureTrainingIntent(q))return adventureTrainingReply(w,n);
  if(districtStoryQuery(q)){
   const v=districtStoryView(w);

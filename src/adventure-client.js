@@ -60,7 +60,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
@@ -118,6 +118,14 @@ async function adventureTravel(c,key){
   if(!path.length)return openQuickResident(n.id);
   const {x,y}=path.at(-1);return act("move",{x,y});
  }
+ if(key?.startsWith("expedition:")){
+  const q=v.expeditionView.current,g=adventureJourneyGuide(W),t=g?.target;
+  if(!q||key!=="expedition:"+q.id||!t)return false;
+  const path=mapLegalRadiusRoute(W.player,t,t.radius||3);if(path===null)return false;
+  adventureSelected=t.kind==="adventureMonster"?t.id:null;closeAdventurePanel();
+  if(!path.length){if(t.kind==="adventureTrainer")return openQuickResident(t.id);if(t.kind==="adventureWorkshop")return openAdventurePanel({workshop:true});updateAdventureHUD();return true}
+  const {x,y}=path.at(-1);return act("move",{x,y});
+ }
  if(key?.startsWith("rest:")){
   const rest=adventureRestTarget(W,v);if(!rest||!rest.distance||key!=="rest:"+rest.id)return false;
   adventureSelected=null;closeAdventurePanel();const {x,y}=rest.path.at(-1);return act("move",{x,y});
@@ -131,8 +139,17 @@ async function adventureTravel(c,key){
  const {x,y}=path.at(-1);return act("move",{x,y});
 }
 // Scene-local cue follows the actual resident and only this traveler's quest.
+let expeditionCueWorld=null,expeditionCueView=null;
 function adventureTrainerCue(w,id){
- if(id!==ADVENTURE_TRAINING.npc)return null;
+ if(id!==ADVENTURE_TRAINING.npc){
+  if(!ADVENTURE_EXPEDITIONS.some(a=>a.npc===id))return null;
+  if(w!==expeditionCueWorld){expeditionCueWorld=w;expeditionCueView=adventureExpeditionView(w)}
+  const q=expeditionCueView?.current;
+  if(q?.npc!==id||!q.trainer||!mapPassable(q.trainer.x,q.trainer.y))return null;
+  if(q.status==="available")return {status:q.status,mark:"! 巡护",detail:"⚔ 可接取"+q.title,near:q.canAccept};
+  if(q.status==="ready")return {status:q.status,mark:"✓ 交付",detail:"⚔ 可交付"+q.title+"证明",near:q.canClaim};
+  return null;
+ }
  const v=adventureTrainingView(w);if(!v?.trainer||!mapPassable(v.trainer.x,v.trainer.y))return null;
  if(v.status==="available")return {status:v.status,mark:"! 训练",detail:"⚔ 可接取冒险训练",near:v.canAccept};
  if(v.status==="ready")return {status:v.status,mark:"✓ 交付",detail:"⚔ 可交付训练证明",near:v.canClaim};
@@ -144,13 +161,19 @@ function adventureTrainingDetail(v){
  if(v.status==="ready")return "已实际击败 1/1 · 回到砾石身边提交认证。";
  return "已完成认证 · "+v.reward+" 星币与砾石好感奖励已领取。";
 }
-function adventureTrainingPanelHTML(v,locked){
+function adventureTrainingPanelHTML(v,locked,story){
  if(!v)return "";
+ if(v.status==="complete"&&story?.trained){
+  const q=story.current,guide=q?adventureJourneyGuide(W):null,t=guide?.target;
+  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
+  const progress='<div class="adventure-chapters" aria-label="三幕冒险认证">① 初次训练 ✓ · '+(story.complete>=2?"② 暮影巡护 ✓":"② 暮影巡护")+' · '+(story.complete===3?"③ 潮晶守护 ✓":"③ 潮晶守护")+'</div>';
+  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small><small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="expedition:'+q.id+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
+ }
  const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
- return '<section class="adventure-section" aria-label="冒险训练任务"><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
+ return '<section class="adventure-section" aria-label="冒险训练任务"><h3>⚔ 冒险主线 0/3</h3><div class="adventure-chapters">① 初次训练 · ② 暮影巡护 🔒 · ③ 潮晶守护 🔒</div><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
 }
 function quickAdventureTrainingMarkup(w,id,can){
- if(id!==ADVENTURE_TRAINING.npc)return "";
+ if(id!==ADVENTURE_TRAINING.npc)return quickAdventureExpeditionMarkup(w,id,can);
  const v=adventureTrainingView(w);if(!v)return "";
  const op=v.status==="available"?"acceptTraining":v.status==="ready"?"claimTraining":null;
  const text=v.status==="available"?"去风铃林外缘练一练：实际击败一只星苔史莱姆，再回来找我。我会给你8星币和训练认证。":adventureTrainingDetail(v);
@@ -164,6 +187,23 @@ async function runQuickAdventureTraining(s,op){
  try{
   const ok=await act("adventure",{operation:op});
   if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="acceptTraining"?"冒险训练已接取，前往风铃林外缘。":"训练认证已完成，奖励已到账。"):"训练状态已变化，请重新查看。";
+  return ok;
+ }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
+}
+function quickAdventureExpeditionMarkup(w,id,can){
+ if(!ADVENTURE_EXPEDITIONS.some(q=>q.npc===id))return "";
+ const s=adventureExpeditionView(w),q=s?.rows.find(q=>q.npc===id);if(!q||q.status==="locked")return "";
+ const op=q.status==="available"?"acceptExpedition":q.status==="ready"?"claimExpedition":null;
+ return '<section class="quick-context-card" aria-label="'+esc(q.title)+'"><b>⚔ 第'+q.chapter+'幕 · '+esc(q.title)+'</b><p>'+esc(adventureExpeditionDetail(q)+(!q.near?" 请沿合法路线走到"+q.npcName+"3格内。":""))+'</p>'+(op?'<button class="primary" type="button" data-quick-adventure-expedition="'+op+'" data-expedition-id="'+q.id+'" '+(!can||!(op==="acceptExpedition"?q.canAccept:q.canClaim)?"disabled":"")+'>'+(op==="acceptExpedition"?"接取"+esc(q.title):"交付"+esc(q.title)+"证明 · +"+q.reward+" 星币")+'</button>':'')+'</section>';
+}
+async function runQuickAdventureExpedition(s,op,id){
+ if(!quickSessionCurrent(s)||quickSession!==s||s.pending||nearbyLocked()||!$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
+ const q=adventureExpeditionView(W)?.current;
+ if(!q||q.id!==id||q.npc!==s.npc||(op==="acceptExpedition"?!q.canAccept:op==="claimExpedition"?!q.canClaim:true))return false;
+ s.pending=true;renderQuickResident();
+ try{
+  const ok=await act("adventure",{operation:op,expedition:id});
+  if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="acceptExpedition"?q.title+"已接取，保持规定装备前往野外。":q.title+"认证完成，奖励已到账。"):"委托状态已变化，请重新查看。";
   return ok;
  }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
 }
@@ -186,7 +226,8 @@ function adventureRewardForecast(w,v,m){
  const r=adventureVictoryReward(v,m,w?.player?.coins);if(!r)return null;
  if(!r.canSettle)return {text:"钱包已满，暂无法结算胜利",blocked:true};
  const capped=r.quantity<m.quantity,loot=ADVENTURE_LOOT[r.loot].name+"×"+r.quantity+(capped?"（容量限制）":"");
- return {text:"胜利后 +"+r.xp+"经验 · +"+r.coins+"币 · "+loot+(r.levelUp?" · 可升 Lv."+r.level:""),blocked:false,levelUp:r.levelUp};
+ const q=v.expeditionView?.current,proof=q?.status==="accepted"&&q.kind===m.kind&&q.zone===m.zone?(q.equipped&&q.levelReady?" · 巡护证明":" · 装备不符（不计巡护）"):"";
+ return {text:"胜利后 +"+r.xp+"经验 · +"+r.coins+"币 · "+loot+(r.levelUp?" · 可升 Lv."+r.level:"")+proof,blocked:false,levelUp:r.levelUp};
 }
 function adventureBestiaryHTML(v){
  if(!v)return "";
@@ -236,7 +277,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -245,10 +286,10 @@ function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const shell=gameShellActive(),v=W?adventureView(W):null;
  if(!shell||!v){header.hidden=true;hud.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active");return}
- header.hidden=false;const levelLabel="Lv."+v.level,hpLabel="♥"+v.hp+"/"+v.maxHP;
+ header.hidden=false;const certified=v.expeditionView?.complete===3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
- header.setAttribute("aria-label","打开冒险和装备 "+levelLabel+" · 生命 "+v.hp+"/"+v.maxHP);
+ header.setAttribute("aria-label","打开冒险和装备 "+levelLabel+" · 生命 "+v.hp+"/"+v.maxHP+(certified?" · 星灯巡护者":""));header.title=certified?"星灯巡护者 · 三幕真实认证完成":"打开冒险和装备";
  header.disabled=busy||playerTraveling()||heldKeys.size>0||!!keyPosition||$("quickDialog").open||$("newDialog").open;
  if(adventurePanelOpen&&(!adventureContextCurrent(adventurePanelContext)||adventurePanelContext.workshop&&!v.nearWorkshop||adventurePanelContext.market&&!v.nearMarket||mapView!=="follow"||gameDrawer||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext||playerTraveling()||heldKeys.size))closeAdventurePanel();
  const locked=adventureUILocked(),c={epoch:worldEpoch,mode:worldMode};
@@ -265,8 +306,10 @@ function updateAdventureHUD(){
   }
  }else{panel.hidden=true;header.setAttribute("aria-expanded","false");document.body.classList.remove("game-adventure-open")}
  const visible=!adventurePanelOpen&&!gameDrawer&&mapView==="follow"&&!$("quickDialog").open&&!$("newDialog").open&&!gameFarmContext&&!gameFishContext&&!gameCookContext;
- const returningToTrainer=trackedQuest==="adventure"&&v.trainingView.status==="ready"&&!adventureSelected&&!v.engaged.length;
- const m=visible&&!returningToTrainer?adventureTargetModel(W,v,adventureSelected):null;
+ // A completed encounter must not cover the next tracked story step.
+ // An explicit target or ongoing encounter always keeps its combat controls.
+ const target=visible?adventureTargetModel(W,v,adventureSelected):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
+ const m=target&&(!tracked||tracked.target?.kind==="adventureMonster"&&tracked.target.id===target.id)?target:null;
  hud.hidden=!m;document.body.classList.toggle("game-combat-active",!!m);if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
@@ -323,7 +366,7 @@ function captureAdventureEffect(j){
   }
  }
  if(j.relocated){adventureSelected=null;adventureEffect=null;closeAdventurePanel()}
- const a=j.adventureEffect;if(a?.victory&&typeof trackedQuest!=="undefined"&&trackedQuest==="adventure"&&adventureTrainingView(j.world)?.status==="ready")adventureSelected=null;
+ const a=j.adventureEffect;if(a?.victory&&typeof trackedQuest!=="undefined"&&trackedQuest==="adventure")adventureSelected=null;
  if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
   adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
 }
