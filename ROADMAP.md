@@ -724,3 +724,5 @@
 - **v1.1.1**：参考 [FLARE 场景商人交互](https://github.com/flareteam/flare-engine/blob/master/src/MenuVendor.cpp) 和 [Luanti 农事机制](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua)，把原有农田、鱼线、集市、商店与家园从菜单连接到实际地图位置；动态附近玩法与原地标并列、F直接打开实际控制，真实步行/收竿/出售/播种/浇水及跨档验证。
 
 - **v1.1.2**：参考 [FLARE 开源游戏地图表现](https://github.com/flareteam/flare-game) 和 [Luanti 场景材质](https://github.com/luanti-org/minetest_game/tree/master/mods/default)，原创10种建筑职业图像招牌、屋瓦墙体与冬季雪檐、屋顶中文标签，实现春日近景、全景、冬夜及原移动服务浏览器验证；未复制资产或改变碰撞。
+
+- **v1.1.3**：参考 [Tiled 地形集合与自动拼接](https://doc.mapeditor.org/en/stable/manual/terrain/) 与 [Godot TileMap 地形连接](https://docs.godotengine.org/en/latest/tutorials/2d/using_tilemaps.html)，原创广场大石板、商业街砖石、林间砂砾和季节路肩，保留原可通行性/水面/桥梁及玩法；春日全镇、近景、实际跨桥行走通过。

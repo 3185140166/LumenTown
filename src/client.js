@@ -3060,6 +3060,61 @@ if(type==="library"){rect(ctx,xx+ww/2-11,yy-5,22,15,"#605f87");rect(ctx,xx+ww/2-
 }
 function routeTiles(from,to){return mapRoute(from,to)||[to]}
 function pathTile(x,y){return MAP_CONFIG.roads.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d)}
+// Connected terrain, not new collision geometry. The original town road tiles
+// are decorated with three different materials; water, bridges and buildings
+// still paint over the ground in their original order.
+function pathArtStyle(x,y){
+ if(!pathTile(x,y)||!mapPassable(x,y))return null;
+ if(x>=9&&x<=14&&y>=6&&y<=13)return "plaza";
+ if(y>=7&&y<=10&&x>=2&&x<=48||x>=39&&x<=48&&y>=11&&y<=19)return "street";
+ return "trail";
+}
+const PATH_INKS=Object.freeze({
+ plaza:{base:"#b7b3a0",stone:["#c6c0ab","#c0baa6","#bdb7a3"],seam:"#a19c8b",light:"#cbc6b2",edge:"#908c75"},
+ street:{base:"#bbae91",stone:["#c9bca0","#c2b59a","#cfbea1"],seam:"#a4977e",light:"#d2c5aa",edge:"#aa9a78"},
+ trail:{base:"#baae82",stone:["#c1b78c","#c5ba90","#b8aa7c"],seam:"#aa9e77",light:"#d0c399",edge:"#a79970"}
+});
+function pathArtRects(x,y,season){
+ const style=pathArtStyle(x,y);if(!style)return [];
+ const ink=PATH_INKS[style],out=[],seed=(x*73+y*41)%97;
+ const add=(kind,px,py,w,h,color)=>out.push({kind,x:px,y:py,w,h,color});
+ add("base",0,0,32,32,ink.base);
+ if(style==="plaza"||style==="street"){
+  // Offset every other brick course, including across the tile boundary.
+  const width=style==="plaza"?16:8,height=style==="plaza"?16:8;
+  for(let py=0;py<32;py+=height){
+   const row=Math.floor((y*32+py)/height),offset=row%2?width/2:0;
+   for(let left=-offset;left<32;left+=width){
+    const a=Math.max(0,left+1),b=Math.min(32,left+width-1);
+    if(b<=a)continue;
+    const col=Math.floor((x*32+left+offset)/width),i=((row*7+col*11)%3+3)%3;
+    add("stone",a,py+1,b-a,height-2,ink.stone[i]);
+    if(b-a>=4)add("light",a,py+1,b-a,1,ink.light);
+   }
+  }
+ }else{
+  // Quiet irregular gravel, with no square checkerboard seams.
+  for(let i=0;i<3;i++){
+   const px=4+(seed+i*11)%23,py=5+(seed*3+i*7)%22;
+   add("gravel",px,py,3+(i%2),2,ink.stone[(seed+i)%3]);
+   if((seed+i)%3===0)add("gravel",px+1,py+2,2,1,ink.seam);
+  }
+ }
+ // Draw a shoulder only where the neighboring tile isn't a road.
+ // Snow on the shoulder never makes a tile impassable.
+ const verge=season==="winter"?"#d8e5e1":season==="autumn"?"#a49162":season==="summer"?"#8f9c6a":"#8d9b70";
+ for(const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]){
+  if(pathTile(x+dx,y+dy))continue;
+  const vertical=dx!==0,at=dx===1||dy===1?30:0;
+  add("edge",vertical?at:0,vertical?0:at,vertical?2:32,vertical?32:2,ink.edge);
+  for(let offset=0;offset<32;offset+=8){
+   const start=offset+(seed+offset)%3,span=season==="winter"?6:3+(seed+offset)%3,depth=season==="winter"?3:2;
+   const pos=dx===1||dy===1?32-depth:0;
+   add("verge",vertical?pos:start,vertical?start:pos,vertical?depth:span,vertical?span:depth,verge);
+  }
+ }
+ return out;
+}
 // Water art is read from the completed ground, not collision guesses: a
 // visual pond can have walkable banks, while the static boat and bridges
 // must never receive water highlights. Reserve full motion envelopes once.
@@ -3124,7 +3179,7 @@ function breezeStrokes(anchors,climate,now,still=false,bounds=null){
  }
  return out;
 }
-function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p&&r>.52){rect(ctx,xx+3,yy+7,3,2,"#a9a17c");rect(ctx,xx+22,yy+23,3,2,"#d1c89d")}}
+function mapBase(){const land=LAND_PALETTES[mapArtSeason];for(let y=0;y<R;y++)for(let x=0;x<C;x++){let r=rnd(x,y),p=pathTile(x,y),color=p?["#bbaf83","#c0b78b","#b8ab7e"][Math.floor(r*3)]:land.grass[Math.floor(r*4)];let xx=x*T,yy=y*T;rect(ctx,xx,yy,T,T,color);if(!p&&r<.45){rect(ctx,xx+7,yy+12,2,5,land.tuft);rect(ctx,xx+12,yy+17,2,3,land.tuft);if(r<.15)rect(ctx,xx+8,yy+10,3,3,land.petal)}else if(p){for(const a of pathArtRects(x,y,mapArtSeason))rect(ctx,xx+a.x,yy+a.y,a.w,a.h,a.color)}}
 for(let x=0;x<C;x++){tree(x*T-4,-6);if(x%2===0)tree(x*T,(R-1)*T+7)}
 for(let y=1;y<R-1;y+=2){tree(-7,y*T);tree((C-1)*T+2,y*T)}
 for(const b of MAP_CONFIG.buildings)if(b[7]!=="lighthouse")house(...b);

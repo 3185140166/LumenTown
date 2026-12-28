@@ -570,3 +570,23 @@ test("original building facade emblems and seasonal roof texture stay within eac
  assert.match(client,/for\(const r of buildingFacadeRects\(w,h,roof,wall,type,mapArtSeason\)\)rect\(ctx,xx\+r.x,yy\+r.y/);
  assert.match(client,/id==="lighthouse"\?36:14/);
 });
+
+test("connected road textures preserve legal geography with three original surfaces and seasonal shoulders",()=>{
+ const c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function pathTile(","// Water art is read")+"\nthis.config=MAP_CONFIG;this.art=pathArtRects;this.kind=pathArtStyle;this.pass=mapPassable;this.road=pathTile;",c);
+ const counts={plaza:0,street:0,trail:0};
+ for(let y=0;y<c.config.height;y++)for(let x=0;x<c.config.width;x++){
+  const kind=c.kind(x,y),spring=c.art(x,y,"spring"),winter=c.art(x,y,"winter");
+  if(!c.road(x,y)||!c.pass(x,y)){assert.equal(kind,null);assert.equal(spring.length,0);continue;}
+  counts[kind]++;assert.equal(spring[0].kind,"base");assert.deepEqual(spring,c.art(x,y,"spring"));
+  for(const r of [...spring,...winter]){assert.ok([r.x,r.y,r.w,r.h].every(Number.isInteger));assert.ok(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=32&&r.y+r.h<=32);assert.match(r.color,/^#[a-f0-9]{6}$/);}
+  const sides=[[0,-1],[1,0],[0,1],[-1,0]].filter(([dx,dy])=>!c.road(x+dx,y+dy)).length;
+  assert.equal(spring.filter(r=>r.kind==="edge").length,sides);
+  assert.equal(winter.filter(r=>r.kind==="verge"&&r.color==="#d8e5e1").length,sides*4);
+  assert.equal(spring.some(r=>r.kind==="stone"),kind!=="trail");
+  assert.equal(spring.some(r=>r.kind==="gravel"),kind==="trail");
+ }
+ assert.ok(Object.values(counts).every(n=>n>10));
+ assert.equal(c.kind(12,10),"plaza");assert.equal(c.kind(29,8),"street");assert.equal(c.kind(43,29),"trail");
+ assert.equal(c.kind(15,21),null);assert.equal(c.kind(5,5),null);
+ assert.match(client,/for\(const a of pathArtRects\(x,y,mapArtSeason\)\)rect\(ctx,xx\+a.x,yy\+a.y/);
+});
