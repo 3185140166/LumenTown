@@ -4219,9 +4219,41 @@ function drawTravelerFishingRod(g,x,y,size,spot){
  rect(g,5,-9,2,9,"#51483c");rect(g,7,-12,2,6,"#806544");rect(g,9,-15,2,5,"#cba971");rect(g,11,-17,3,3,"#e8d6a3");
  rect(g,13,-16,1,13,"#d7e9df");rect(g,12,-3,3,3,"#e9b276");rect(g,12,0,3,2,"#9bdce3");g.restore();
 }
-function drawFishingSpots(){
+// A private fish float lives only on an already validated water pixel envelope.
+const FISH_FLOAT_WATER=Object.freeze({pond:"pond",harbor:"river",reedbank:"sea"});
+function fishingFloatAnchor(spotId,anchors){
+ const spot=FISHING[spotId],water=FISH_FLOAT_WATER[spotId];if(!spot||!water)return null;
+ const sx=spot.x*T+16,sy=spot.y*T+16;
+ let chosen=null,best=Infinity;
+ for(const a of anchors||[]){
+  if(a.kind!==water||a.w<24||a.h<10||mapPassable(Math.floor((a.x+a.w/2)/T),Math.floor((a.y+a.h/2)/T)))continue;
+  const distance=Math.abs(a.x+a.w/2-sx)+Math.abs(a.y+a.h/2-sy);
+  if(distance<best&&distance<=T*4){chosen=a;best=distance}
+ }
+ return chosen;
+}
+function fishingFloatRects(f,anchor,now,still=false){
+ if(!anchor||!f||!["waiting","ready"].includes(f.stage)||anchor.kind!==FISH_FLOAT_WATER[f.spot])return [];
+ const ready=f.stage==="ready",phase=still?0:Math.floor(Math.max(0,Number.isFinite(now)?now:0)/(ready?260:650))%2;
+ const x=anchor.x+12,y=anchor.y+4+(ready?phase:0),width=ready?9+phase*2:6+phase*2,c=ready?"#ffe9a1":"#b9eee8",alpha=ready?.94:.68;
+ return [
+  {x:x-width,y:y+2,w:width-3,h:1,color:c,alpha},{x:x+4,y:y+2,w:width-3,h:1,color:c,alpha},
+  {x:x-2,y:y-3,w:5,h:6,color:"#263f4c",alpha:1},{x:x-1,y:y-2,w:3,h:3,color:ready?"#ffdf62":"#f0a580",alpha:1},
+  {x:x-1,y:y+1,w:3,h:2,color:"#f8f0d2",alpha:1},
+  ...(ready?[{x:x-5,y:y-3,w:2,h:2,color:c,alpha},{x:x+4,y:y-4,w:2,h:2,color:c,alpha}]:[])
+ ];
+}
+let fishingFloatCache={anchors:null,spot:null,anchor:null};
+function drawFishingFloat(f,now){
+ if(camera.scale<.65||!f?.spot)return;
+ if(fishingFloatCache.anchors!==waterSurfaceAnchors||fishingFloatCache.spot!==f.spot)fishingFloatCache={anchors:waterSurfaceAnchors,spot:f.spot,anchor:fishingFloatAnchor(f.spot,waterSurfaceAnchors)};
+ const a=fishingFloatCache.anchor;if(!a)return;
+ ctx.save();for(const r of fishingFloatRects(f,a,now,reducedMotion.matches||!waterMotion)){ctx.globalAlpha=r.alpha;rect(ctx,r.x,r.y,r.w,r.h,r.color)}ctx.restore();
+}
+function drawFishingSpots(now){
  const f=fishingView(W),spot=FISHING[f.spot];
  if(spot){
+  drawFishingFloat(f,now);
   const sx=camera.ox+(spot.x*T+16-camera.x)*camera.scale,sy=camera.oy+(spot.y*T-3-camera.y)*camera.scale;
   const inside=sx>=8&&sx<=canvas.width-8&&sy>=8&&sy<=canvas.height-12;
   fishMapPin.hidden=!inside;
@@ -4422,7 +4454,7 @@ function drawPetPerches(now){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
-if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
+if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots(now);drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawResidentTravelLayer();drawNavigationRoute();drawObservedRoute();drawSameRoute(now);updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();updateResidentLampLiveHUD();if(tab==="place"&&guidePlace==="plaza"&&!busy&&!editing()&&residentLampPanelKey!==worldMode+":"+(currentResidentLampLive()?.startId||"none"))renderPanel();if(tab==="fish")updateFishingPeerLabels()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:(restBenchCurrent(W)&&!keyPosition?"🪑 ":"")+"你 · "+W.player.name+(travelPetVisual(W)?" · 星羽雀":"")}];

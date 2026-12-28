@@ -760,3 +760,21 @@ test("map conversation cue uses validated actual pair, keeps the original contro
  c.gameShellActive=()=>false;c.updateMapConversationCue({id:"session",names},null);assert.equal(button.textContent,"观察对话");
  const html=readFileSync("src/index.html","utf8");assert.equal((html.match(/id="viewConversation"/g)||[]).length,1);assert.match(html,/#gameInteraction #viewConversation\[hidden\]/);
 });
+
+test("private fishing float stays within the correct rendered-water envelope and only follows verified stages",()=>{
+ const c=vm.createContext({T:32});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+piece("const FISH_FLOAT_WATER=","let fishingFloatCache="),c);
+ const anchors=[{kind:"pond",x:12*32+4,y:15*32,w:24,h:10},{kind:"river",x:17*32+4,y:22*32+4,w:24,h:10},{kind:"sea",x:46*32+4,y:40*32+4,w:24,h:10},{kind:"pond",x:0,y:0,w:24,h:10},{kind:"river",x:17*32,y:24*32,w:8,h:6},{kind:"pond",x:12*32+4,y:16*32,w:24,h:10}];
+ for(const [i,spot] of ["pond","harbor","reedbank"].entries()){
+  const a=c.fishingFloatAnchor(spot,anchors);assert.equal(a,anchors[i]);assert.equal(c.fishingFloatAnchor(spot,[anchors[3],anchors[4]]),null);
+  for(const stage of ["waiting","ready"])for(const time of [0,260,650,1300,99999]){
+   const f={spot,stage};const rows=c.fishingFloatRects(f,a,time,false);
+   for(const r of rows){assert.ok(r.x>=a.x&&r.y>=a.y&&r.x+r.w<=a.x+a.w&&r.y+r.h<=a.y+a.h);assert.ok(r.alpha>0&&r.alpha<=1)}
+   assert.equal(rows.some(r=>r.color==="#ffdf62"),stage==="ready");assert.equal(rows.some(r=>r.color==="#f0a580"),stage==="waiting");
+  }
+  const waiting={spot,stage:"waiting"},ready={spot,stage:"ready"};
+  assert.deepEqual(c.fishingFloatRects(waiting,a,0,true),c.fishingFloatRects(waiting,a,90000,true));assert.deepEqual(c.fishingFloatRects(ready,a,0,true),c.fishingFloatRects(ready,a,90000,true));
+  assert.notDeepEqual(c.fishingFloatRects(ready,a,0,false),c.fishingFloatRects(ready,a,260,false));assert.equal(c.fishingFloatRects({spot,stage:"idle"},a,0).length,0);
+  assert.equal(c.fishingFloatRects(ready,anchors[(i+1)%3],0).length,0);
+ }
+ assert.equal(c.fishingFloatAnchor("unknown",anchors),null);assert.equal(c.fishingFloatRects({spot:"pond",stage:"ready"},null,0).length,0);
+});
