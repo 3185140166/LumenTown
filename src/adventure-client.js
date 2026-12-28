@@ -30,6 +30,26 @@ async function runAdventureNext(c,fromId,targetId){
  // never strikes or consumes a combat resource; arrival is a separate choice.
  return adventureTravel(c,next.id);
 }
+// Rest guidance chooses a real shortest legal route to a healing radius.
+function adventureRestTarget(w,v){
+ if(!w?.player||!v||v.hp>=v.maxHP||v.engaged.length)return null;
+ const choices=["plaza","cafe"].map(id=>({id,name:MAP_CONFIG.places[id].name,path:mapLegalRadiusRoute(w.player,MAP_CONFIG.places[id],3)})).filter(r=>r.path!==null);
+ choices.sort((a,b)=>a.path.length-b.path.length||a.id.localeCompare(b.id));
+ const first=choices[0];return first?{id:first.id,name:first.name,distance:first.path.length,path:first.path}:null;
+}
+function adventureRestRows(w,rows){
+ if(!w?.player)return rows;
+ const places=["plaza","cafe"].filter(id=>adventureNear(w.player,MAP_CONFIG.places[id],3));
+ if(!places.length)return rows;
+ const v=adventureView(w);if(v.hp>=v.maxHP||v.engaged.length)return rows;
+ const id=places[0],place=MAP_CONFIG.places[id],row={kind:"service",id:"adventure-rest-"+id,name:"安全休整",icon:"♥",distance:mapRoute(w.player,place).length,status:"免费恢复 "+(v.maxHP-v.hp)+" HP",entry:"adventure:rest"};
+ // Preserve immediate harvest, collection or sale actions.
+ return rows[0]?.priority===0?[rows[0],row,...rows.slice(1)]:[row,...rows];
+}
+async function runNearbyAdventureRest(){
+ if(adventurePanelOpen||adventureUILocked()||!adventureRestRows(W,[]).length)return false;
+ return runAdventureAction({epoch:worldEpoch,mode:worldMode},"rest");
+}
 function adventureProgress(value,max,cls="",label="进度"){
  const p=Math.max(0,Math.min(100,max>0?100*value/max:100));
  return '<div class="adventure-progress '+cls+'" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+value+'"><i style="width:'+p.toFixed(1)+'%"></i></div>';
@@ -97,6 +117,10 @@ async function adventureTravel(c,key){
   adventureSelected=null;closeAdventurePanel();
   if(!path.length)return openQuickResident(n.id);
   const {x,y}=path.at(-1);return act("move",{x,y});
+ }
+ if(key?.startsWith("rest:")){
+  const rest=adventureRestTarget(W,v);if(!rest||!rest.distance||key!=="rest:"+rest.id)return false;
+  adventureSelected=null;closeAdventurePanel();const {x,y}=rest.path.at(-1);return act("move",{x,y});
  }
  if(key==="retreat"){const path=v.retreatPath;if(!path?.length)return false;adventureSelected=null;closeAdventurePanel();const {x,y}=path.at(-1);return act("move",{x,y})}
  const target=m||z&&monsters.find(m=>m.zone===z.id&&m.alive&&m.behavior!=="returning")||z&&monsters.find(m=>m.zone===z.id);
@@ -190,6 +214,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
  const stats='<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>♥ '+v.hp+'/'+v.maxHP+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div>'+
  adventureProgress(v.hp,v.maxHP,"hp","生命值")+'<div class="adventure-help">'+(v.nextXP===null?"已达最高等级":"经验 "+xp+"/"+total+" · 下一级 Lv."+(v.level+1))+' · 击败 '+v.kills+' 只</div>'+adventureProgress(xp,total,"","等级经验")+'<div class="adventure-help">⚡ 战意 '+v.focus+'/3 · Lv.2 解锁技能：普攻 +1；Q 蓄力斩耗3；G 守势斩耗1，普通伤害，本次反击减半（向下取整）。</div>';
  const zoneLinks=Object.values(ADVENTURE_ZONES).map(z=>'<button type="button" data-adventure-travel="'+z.id+'" '+(locked?"disabled":"")+'><b>'+esc(z.name)+'</b><small>推荐 Lv.'+z.level+' · '+esc(v.zone?.id===z.id?"已在野外":"步行前往")+'</small></button>').join("");
+ const rest=adventureRestTarget(W,v);
  const loot=Object.keys(ADVENTURE_LOOT).map(id=>esc(ADVENTURE_LOOT[id].icon+" "+ADVENTURE_LOOT[id].name)+" ×"+v.loot[id]).join(" · ");
  const gear=v.gearChoices.map(g=>{
   const op=g.owned?"equip":ADVENTURE_GEAR[g.id].materials?"forge":"buy";
@@ -198,7 +223,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
  return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
- '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button></div></section>'+
+ '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
 }
@@ -236,7 +261,7 @@ function updateAdventureHUD(){
  // Preserve native button identity and focus across live cooldown and HP
  // refreshes, especially between Space keydown and keyup.
  if(!$("combatPrimary")){
-  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button>';
+  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button>';
  }
  const estimate=adventureCombatForecast(v,m);
  const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"");
@@ -255,6 +280,9 @@ function updateAdventureHUD(){
  const retreat=$("combatRetreat"),retreatLength=v.retreatPath?.length||0;retreat.hidden=!retreatLength;buttonState("combatRetreat","撤出野区 · "+retreatLength+"格",locked||!retreatLength,()=>adventureTravel(c,"retreat"));
  const next=adventureNextTarget(W,v,m),nextButton=$("combatNext");nextButton.hidden=!next;
  buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
+ const rest=(!m.alive||v.hp*2<=v.maxHP)?adventureRestTarget(W,v):null,restButton=$("combatRest");restButton.hidden=!rest?.distance;
+ buttonState("combatRest",rest?"回镇休整："+rest.name+" · "+rest.distance+"格":"回镇休整",locked||!rest?.distance,()=>adventureTravel(c,"rest:"+rest?.id));
+
 }
 function adventureNativeFocus(e){
  const target=e.target,active=document.activeElement,selector='button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable]:not([contenteditable="false"])';

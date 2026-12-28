@@ -501,3 +501,27 @@ test("public guard strike shares cooldown and player revision; concurrent attemp
   assert.equal(a.adventureEffect.counter,3);assert.equal(adventureState(a.world).focus,2);assert.equal(adventureState(a.world).hp,before.hp-3);assert.equal(a.world.player.coins,36);assert.equal(adventureState((await call("other-guard")).j.world).focus,0);assert.equal(a.model.used,0);
  }finally{Date.now=origNow}
 });
+
+test("injured traveler's recovery guidance chooses the closest legal rest radius without automatic recovery",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureView,adventureNear});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+source.slice(source.indexOf("function adventureRestTarget("),source.indexOf("function adventureProgress(")),c);
+ const w=initialWorld(),v=()=>adventureView(w),target=()=>c.adventureRestTarget(w,v()),rows=()=>c.adventureRestRows(w,[]);
+ assert.equal(target(),null);assert.deepEqual(rows(),[]);
+ go(w,"moss1");strike(w,"moss1",100000);assert.equal(target(),null);strike(w,"moss1",100600);
+ const before=structuredClone(w),rest=target(),places=[{x:12,y:10},{x:19,y:7}],expected=Math.min(...places.map(p=>mapLegalRadiusRoute(w.player,p,3).length));
+ assert.equal(rest.distance,expected);assert.ok(rest.distance>0);assert.equal(rows().length,0);assert.deepEqual(w,before);
+ assert.throws(()=>adventureAction(w,{operation:"rest"},101200),/3个合法格/);
+ movePlayer(w,rest.path.at(-1));assert.equal(adventureState(w).hp,33);assert.equal(v().nearRest,true);assert.equal(target().distance,0);
+ assert.equal(rows()[0].entry,"adventure:rest");assert.match(rows()[0].status,/3 HP/);
+ const important={kind:"service",entry:"sell:starberry",priority:0};assert.equal(c.adventureRestRows(w,[important])[0],important);
+ adventureAction(w,{operation:"rest"},101200);assert.equal(v().hp,36);assert.equal(v().potions,1);assert.equal(w.player.coins,33);assert.equal(target(),null);assert.equal(rows().length,0);
+});
+
+test("rest path dispatch rejects stale, locked, already-near and unsupported recovery targets",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],c=vm.createContext({W:{},ADVENTURE_ZONES:{},MAP_CONFIG:{places:{}},adventureContextCurrent:x=>x?.epoch===1,adventureUILocked:()=>c.locked,locked:false,adventureView:()=>({monsters:[]}),adventureRestTarget:()=>c.rest,rest:{id:"cafe",distance:1,path:[{x:1,y:2}]},adventureSelected:"moss1",closeAdventurePanel:()=>{},act:async(op,p)=>{calls.push([op,p.x,p.y]);return true}});
+ vm.runInContext(source.slice(source.indexOf("async function adventureTravel("),source.indexOf("function adventureTrainingDetail(")),c);
+ assert.equal(await c.adventureTravel({epoch:0},"rest:cafe"),false);assert.equal(await c.adventureTravel({epoch:1},"rest:plaza"),false);
+ c.locked=true;assert.equal(await c.adventureTravel({epoch:1},"rest:cafe"),false);c.locked=false;c.rest.distance=0;
+ assert.equal(await c.adventureTravel({epoch:1},"rest:cafe"),false);assert.deepEqual(calls,[]);
+ c.rest.distance=1;assert.equal(await c.adventureTravel({epoch:1},"rest:cafe"),true);assert.deepEqual(calls,[["move",1,2]]);assert.equal(c.adventureSelected,null);
+});

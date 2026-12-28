@@ -50,6 +50,8 @@
 
 **v1.4.11**：参考 [FLARE 格挡技能与冷却](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 和 [GAS SlashRPG 的防御与消耗型能力](https://github.com/iSkippeRua/GAS_SlashRPG)，原创适配现有主动攻击/反击的守势斩；仅当前明确的一击减伤，重用战意和冷却，不新增强制战斗或持久增益。
 
+**v1.4.12**：参考 [FLARE 安全休整与生命恢复](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [RPGJS 明确恢复动作](https://docs.rpgjs.dev/commands/parameter)，连接战后受伤→最近合法安全区→地图内明确恢复。保留现有服务器半径校验与手动操作，不复制实现或美术。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|
