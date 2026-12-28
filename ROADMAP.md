@@ -33,6 +33,8 @@
 | [FLARE](https://github.com/flareteam/flare-engine/blob/master/src/MenuVendor.cpp) | 独立商品、库存与交易界面 | 服务端固定商品与价格，背包、交易、任务奖励分离 |
 | [agentWorld](https://github.com/philippe-ths/agentWorld) | 基于世界快照的结构化行动 + 无头仿真评估 | 可重放的确定性场景测试和代理行为指标 |
 
+**v1.2.1**：在共享世界真实日程继续时保护中断的附近聊天草稿，保留原互动距离和个人隐私；通过原生 [dialog close/cancel 行为](https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/close_event) 统一关闭及 Escape 处理，双模拟身份实际验证。
+
 ## 玩家反馈后的计划优先级（2026-12-24 17:24 JST）
 - **v0.2.2 自动生活入口（实现，验证通过）**：首次进入自动启动零成本规则模拟，晨间居民立即外出活动，真实模型仅玩家显式开启；自动推进、刷新暂停、AI 切换已实测。
 - **v0.2.1 寻路与近距离交谈（实现，离线验证通过）**：每轮沿合法路线最多移动五格，途中目的地与行动跨存档继续，先走到两格以内才发生对话；目标与到达事件可见，会话在地图显示提示，批量模型一次调用。

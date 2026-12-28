@@ -6,7 +6,8 @@ const gameAnchors=[];
 let farmPlot="first",farmRainMode=false,guidePlace="plaza",feedMode="highlights",journalFilter="highlights",journalResident="all",marketOffset=0,diaryOffsets={},W=null,rev=0,playerRev=0,worldMode="public",model={},selected="bai",tab="people",mode="rule",busy=false,auto=null,noticeTimer=null,renderPos={},walkRoutes={},draft="";
 let riddleGuessPlace="plaza",parcelRecipient="",parcelItem="";
 let scheduleOffset=0,scheduleHour="now",bookmarkDraft="";
-let quickNPC=null,eventPin=null,eventPinKey="",eventPinRoute=null;
+let quickNPC=null,quickSession=null;const quickDrafts=new Map();
+let eventPin=null,eventPinKey="",eventPinRoute=null;
 let destinationKey=null,destinationCacheWorld=null,destinationCacheKey=null,destinationCache=null,destinationLastHUD=0;
 let keyPosition=null,keyQueue=[],keyboardSending=false,lastFlush=0;const heldKeys=new Map(),hitPos={};
 const sites=MAP_CONFIG.places;
@@ -927,19 +928,44 @@ function updateNearbyHUD(){
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc));host.querySelectorAll("[data-greeting-answer]").forEach(b=>b.onclick=()=>{const npc=b.dataset.greetingAnswer,eventId=Number(b.dataset.greetingEvent);if(!nearbyLocked()&&mapView!=="resident"&&travelerGreetingAnswerView(W,npc)?.eligible)act("travelerGreetingAnswer",{npc,eventId})})}
  if($("quickDialog").open)renderQuickResident();
 }
+function quickSessionCurrent(s){return !!s&&s.epoch===worldEpoch&&s.mode===worldMode&&s.npc===quickNPC}
+function updateQuickDraftControls(candidate){
+ const s=quickSession,h=$("quickDiscard");
+ if(!s||!quickSessionCurrent(s)){h.hidden=true;return}
+ if(!candidate)s.interrupted=true;
+ h.hidden=!s.interrupted||!$("quickInput").value.trim();h.disabled=!!s.pending;
+}
+function finishQuickResident({discard=false}={}){
+ const s=quickSession,input=$("quickInput"),text=input.value;
+ if(quickSessionCurrent(s)&&!s.pending&&!discard&&text.trim()&&(s.interrupted||!nearbyResidentView(W).some(n=>n.id===s.npc))){
+  quickDrafts.delete(s.npc);quickDrafts.set(s.npc,{epoch:s.epoch,mode:s.mode,text});
+  while(quickDrafts.size>16)quickDrafts.delete(quickDrafts.keys().next().value);
+ }
+ quickSession=null;quickNPC=null;input.value="";$("quickStatus").textContent="";$("quickDiscard").hidden=true;
+}
+function closeQuickResident(){
+ if(quickSession?.pending)return false;
+ finishQuickResident();if($("quickDialog").open)$("quickDialog").close();return true;
+}
+function clearQuickDrafts(){
+ quickDrafts.clear();finishQuickResident({discard:true});
+ if($("quickDialog").open)$("quickDialog").close();
+}
 function openQuickResident(id){
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===id))return false;
  if(gameFarmContext)closeGameFarm();
- quickNPC=id;$("quickInput").value="";$("quickStatus").textContent="";$("quickLog").renderedHTML=null;$("quickContext").renderedHTML=null;$("quickContext").innerHTML="";
+ const saved=quickDrafts.get(id),restored=saved?.epoch===worldEpoch&&saved.mode===worldMode?saved.text:"";
+ quickDrafts.delete(id);quickNPC=id;quickSession={npc:id,epoch:worldEpoch,mode:worldMode,interrupted:!!restored,pending:false};
+ $("quickInput").value=restored;$("quickStatus").textContent=restored?"已恢复这位居民的未发送草稿；请确认后手动发送。":"";$("quickLog").renderedHTML=null;$("quickContext").renderedHTML=null;$("quickContext").innerHTML="";
  $("quickDialog").showModal();renderQuickResident();$("quickInput").focus();return true;
 }
 function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
- const can=!!candidate&&!nearbyLocked(),configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
+ const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 发送会消耗一次额度":"真实大模型暂不可用 · 请关闭后切换免费模式"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 格":" · 已离开3格范围，关闭后再靠近");
+ $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 发送会消耗一次额度":"真实大模型暂不可用 · 请关闭后切换免费模式"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 格":" · 已离开3格范围，关闭后再靠近；未发送草稿暂存");
  $("quickSend").disabled=!can||mode==="ai"&&!configured;
- $("quickInput").readOnly=!can;$("quickProfile").disabled=!n;
+ $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
  if(log.renderedHTML!==markup){log.renderedHTML=markup;log.innerHTML=markup;log.scrollTop=log.scrollHeight}
  const company=travelerCompanyView(W,n);$("quickCompany").hidden=!n||(!company.served&&company.level>SOCIAL_NEED_LOW);$("quickCompany").disabled=!can||!company.eligible;$("quickCompany").textContent=company.served?"今日已收到陪伴问候":"陪伴问候 · 社交 +"+company.gain+"（免费）";
@@ -989,9 +1015,12 @@ async function quickContextAction(b){
  const ok=await act(type,data);
  if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?success:"未执行，请检查最新居民状态与背包。";renderQuickResident()}
 }
-$("quickClose").onclick=()=>$("quickDialog").close();
-$("quickDialog").addEventListener("close",()=>{quickNPC=null;$("quickInput").value="";$("quickStatus").textContent=""});
-$("quickProfile").onclick=()=>{const id=quickNPC;if(!W?.npcs.some(n=>n.id===id))return;$("quickDialog").close();if(selected!==id)draft="";selected=id;setTab("people")};
+$("quickClose").onclick=closeQuickResident;
+$("quickDialog").addEventListener("cancel",e=>{e.preventDefault();closeQuickResident()});
+$("quickDialog").addEventListener("close",()=>{if(!$("quickDialog").open&&quickSession)finishQuickResident()});
+$("quickInput").addEventListener("input",()=>updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC)));
+$("quickDiscard").onclick=()=>{if(!quickSessionCurrent(quickSession)||quickSession.pending)return;quickDrafts.delete(quickNPC);quickSession.interrupted=false;$("quickInput").value="";$("quickStatus").textContent="草稿已丢弃。";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC))};
+$("quickProfile").onclick=()=>{const id=quickNPC;if(!W?.npcs.some(n=>n.id===id)||!closeQuickResident())return;if(selected!==id)draft="";selected=id;setTab("people")};
 $("quickBook").onclick=async()=>{
  const id=quickNPC,c=nearbyResidentView(W).find(n=>n.id===id);
  if(nearbyLocked()||!c?.book)return;
@@ -1011,11 +1040,15 @@ $("quickCompany").onclick=async()=>{
  if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?"双向问候完成，居民实际恢复社交满足。":"陪伴未执行，请检查居民状态与距离。";renderQuickResident()}
 };
 $("quickForm").onsubmit=async e=>{
- e.preventDefault();const id=quickNPC,input=$("quickInput"),message=input.value.trim();
- if(!message||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached))return;
- $("quickStatus").textContent="正在发送…";
+ e.preventDefault();const id=quickNPC,s=quickSession,input=$("quickInput"),message=input.value.trim();
+ if(!quickSessionCurrent(s)||s.pending||!message||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached))return;
+ s.pending=true;$("quickStatus").textContent="正在发送…";renderQuickResident();
  const ok=await act("chat",{npc:id,message,mode});
- if($("quickDialog").open&&quickNPC===id){if(ok&&input.value.trim()===message)input.value="";$("quickStatus").textContent=ok?"":"消息未发送，已保留草稿。请检查距离或模型状态。";renderQuickResident();input.focus()}
+ s.pending=false;
+ if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s)){
+  if(ok){if(input.value.trim()===message)input.value="";s.interrupted=false;quickDrafts.delete(id)}else{s.interrupted=true}
+  $("quickStatus").textContent=ok?"":"消息未确认发送，已保留草稿。请检查最新对话、距离或模型状态。";renderQuickResident();input.focus();
+ }
 };
 function updateStarterHUD(){
  if(!W)return;
@@ -2865,7 +2898,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();gameFarmFX=null;worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();gameFarmFX=null;clearQuickDrafts();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");

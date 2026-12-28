@@ -25,7 +25,7 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
-  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},farmRainClears:0,clearFarmRainMode(){c.farmRainClears++},gameFarmFX:null,gameFarmCloses:0,closeGameFarm(){c.gameFarmCloses++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
+  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},farmRainClears:0,clearFarmRainMode(){c.farmRainClears++},clearQuickDrafts(){},gameFarmFX:null,gameFarmCloses:0,closeGameFarm(){c.gameFarmCloses++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
    requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null});
@@ -718,4 +718,32 @@ test("direct farm action rejects stale/pending/blocked operations and dispatches
  assert.equal(c.gameFarmEffectRects("plant",950).length,0);assert.deepEqual(c.gameFarmEffectRects("water",0,true),c.gameFarmEffectRects("water",500,true));
  assert.match(client,/if\(gameShellActive\(\)&&row.entry\?\.startsWith\("farm:"\)&&openGameFarm/);
  assert.match(client,/gameFarmMore.*setTab\("farm"\)/);assert.match(readFileSync("src/index.html","utf8"),/id="gameFarmPanel"[^>]+hidden/);
+});
+
+function quickChatHarness(){
+ const nodes=new Map(),events={},calls=[];
+ let candidates=[{id:"post"},{id:"hui"}],result=true,resolve=null;
+ const get=id=>nodes.get(id)||nodes.set(id,{value:"",textContent:"",innerHTML:"",hidden:false,disabled:false,open:false,focus(){},showModal(){this.open=true},close(){this.open=false;events.close?.()},addEventListener(name,handler){events[name]=handler}}).get(id);
+ const context=vm.createContext({quickNPC:null,quickSession:null,quickDrafts:new Map(),worldEpoch:1,worldMode:"public",W:{npcs:[{id:"post"},{id:"hui"}]},gameFarmContext:null,mode:"rule",model:{},selected:"bai",draft:"",
+  $:get,nearbyLocked:()=>false,nearbyResidentView:()=>candidates,renderQuickResident(){context.updateQuickDraftControls(candidates.find(n=>n.id===context.quickNPC))},closeGameFarm(){},setTab(){},act:async(type,data)=>{calls.push({type,data});return result===null?await new Promise(r=>resolve=r):result}});
+ vm.runInContext(piece("function quickSessionCurrent(","function renderQuickResident()")+piece('$("quickClose").onclick=closeQuickResident;','$("quickBook").onclick=')+piece('$("quickForm").onsubmit=','function updateStarterHUD()'),context);
+ return {get,events,context,calls,setCandidates:v=>candidates=v,setResult:v=>result=v,resolve:v=>resolve(v),open:id=>context.openQuickResident(id),close:()=>context.closeQuickResident(),send:()=>get("quickForm").onsubmit({preventDefault(){}})};
+}
+test("interrupted nearby chat only restores the same resident draft in this world, never auto-sends",()=>{
+ const h=quickChatHarness();assert.equal(h.open("post"),true);h.get("quickInput").value="今天送了哪些信？";
+ h.setCandidates([{id:"hui"}]);h.context.renderQuickResident();assert.equal(h.get("quickDiscard").hidden,false);
+ assert.equal(h.close(),true);assert.equal(h.open("hui"),true);assert.equal(h.get("quickInput").value,"");h.get("quickInput").value="普通关闭";h.close();
+ assert.equal(h.open("hui"),true);assert.equal(h.get("quickInput").value,"");h.close();
+ h.setCandidates([{id:"post"},{id:"hui"}]);assert.equal(h.open("post"),true);assert.equal(h.get("quickInput").value,"今天送了哪些信？");assert.match(h.get("quickStatus").textContent,/已恢复/);
+ assert.equal(h.calls.length,0);h.get("quickDiscard").onclick();h.close();h.open("post");assert.equal(h.get("quickInput").value,"");h.close();
+ h.open("post");h.get("quickInput").value="不跨世界";h.setCandidates([]);h.events.cancel({preventDefault(){}});assert.equal(h.get("quickDialog").open,false);
+ h.context.clearQuickDrafts();h.context.worldEpoch++;h.context.worldMode="private";h.setCandidates([{id:"post"}]);h.open("post");assert.equal(h.get("quickInput").value,"");assert.equal(h.calls.length,0);
+});
+test("nearby chat prevents close and duplicate send while pending, clears confirmed receipt, preserves failure and Escape draft",async()=>{
+ const h=quickChatHarness();h.open("post");h.get("quickInput").value="你好";h.setResult(null);
+ const p=h.send();assert.equal(h.calls.length,1);assert.equal(h.close(),false);h.events.cancel({preventDefault(){}});assert.equal(h.get("quickDialog").open,true);await h.send();assert.equal(h.calls.length,1);
+ h.resolve(true);await p;assert.equal(h.get("quickInput").value,"");h.close();h.open("post");assert.equal(h.get("quickInput").value,"");
+ h.get("quickInput").value="失败重试";h.setResult(false);await h.send();assert.match(h.get("quickStatus").textContent,/未确认发送/);
+ h.events.cancel({preventDefault(){}});h.open("post");assert.equal(h.get("quickInput").value,"失败重试");
+ h.setCandidates([]);await h.send();assert.equal(h.calls.length,2);h.close();h.setCandidates([{id:"post"}]);h.open("post");assert.equal(h.get("quickInput").value,"失败重试");h.setResult(true);await h.send();assert.equal(h.calls.length,3);assert.equal(h.get("quickInput").value,"");
 });
