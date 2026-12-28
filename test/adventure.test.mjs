@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -404,4 +404,35 @@ test("wild terrain artwork is deterministic and distinct, only within legal cell
  }
  assert.equal(signatures.size,3);assert.equal(ctx.adventureTerrainRects(12,10,"spring").length,0);assert.equal(ctx.adventureTerrainRects(62,40,"spring").length,0);
  const client=readFileSync("src/client.js","utf8");assert.match(client,/adventureTerrainRects\(x,y,mapArtSeason,p\)/);assert.match(client,/mapPassable\(x,y\)&&adventureZoneAt\(\{x,y\}\)/);
+});
+
+test("bestiary unlocks only actual first species victory, preserves proof after log rotation and never awards again",()=>{
+ const w=initialWorld(),v=()=>adventureBestiaryView(w);assert.equal(v().count,0);go(w,"moss1");strike(w,"moss1",100000);assert.equal(v().count,0);
+ const win=strike(w,"moss1",100600);assert.match(win.receipt,/新图鉴收录/);assert.equal(v().count,1);const proof=structuredClone(v().rows[0].proof);
+ assert.equal(proof.monsterId,"moss1");assert.equal(v().rows[0].loot,"星苔凝胶");assert.equal(v().rows[1].hp,undefined);
+ let now=defeat(w,"moss2",101200);assert.equal(v().count,1);assert.deepEqual(v().rows[0].proof,proof);assert.equal(adventureState(w).kills,2);
+ now=defeat(w,"bat1",now);assert.equal(v().count,2);assert.equal(v().rows[1].unlocked,true);w.events=[];assert.equal(v().count,2);assert.deepEqual(adventureBestiaryView(JSON.parse(JSON.stringify(w))).rows[0].proof,proof);
+ assert.equal(v().rows[2].unlocked,false);assert.equal(v().rows[3].unlocked,false);
+});
+
+test("legacy bestiary only recovers verifiable personal events or training evidence and normalizes malformed records",()=>{
+ const w=initialWorld();defeat(w,"moss1",100000);const proof=adventureBestiaryView(w).rows[0].proof;delete w.player.adventure.bestiary;
+ assert.deepEqual(adventureDefeatLedger(w).slime,proof);movePlayer(w,w.npcs.find(n=>n.id==="bai"));questAction(w,"bai"); // a real quest event preserves legacy proof before rotation
+ assert.deepEqual(w.player.adventure.bestiary.slime,proof);w.events=[];assert.equal(adventureBestiaryView(w).count,1);
+ w.player.adventure.bestiary={bat:{...proof},slime:{...proof,eventId:w.seq+1}};assert.equal(adventureBestiaryView(w).count,0);
+ const publicWorld=initialWorld();publicWorld.player.publicId="fixture";publicWorld.seq=1000000010;publicWorld.player.adventure={kills:1,bestiary:{slime:proof}};publicWorld.events=[{id:proof.eventId,at:proof.at,kind:"adventure",eventType:"adventureVictory",monsterId:"moss1",coins:3,loot:"mossGel",quantity:1,xp:12}];
+ assert.equal(adventureBestiaryView(publicWorld).count,0);
+});
+
+test("public bestiary evidence is durable and private to the traveler and distinct private save",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("collector")).j,b=(await call("peer")).j;a=(await act("collector",a,"move",{x:53,y:26})).j;
+  a=(await act("collector",a,"adventure",{operation:"strike",target:"moss1"})).j;now+=600;
+  const hits=await Promise.all([act("collector",a,"adventure",{operation:"strike",target:"moss1"}),act("collector",a,"adventure",{operation:"strike",target:"moss1"})]);assert.deepEqual(hits.map(r=>r.status).sort(),[200,409]);a=hits.find(r=>r.status===200).j;assert.equal(adventureBestiaryView(a.world).count,1);assert.equal(a.world.player.coins,33);
+  const reload=(await call("collector")).j;assert.equal(adventureBestiaryView(reload.world).count,1);assert.ok(reload.world.player.adventure.bestiary.slime.eventId>=1000000000);
+  b=(await call("peer")).j;assert.equal(adventureBestiaryView(b.world).count,0);assert.equal(adventureBestiaryView((await call("collector","private")).j.world).count,0);assert.ok(b.world.visitors.every(v=>!Object.hasOwn(v,"adventure")));assert.equal(a.model.used,0);
+ }finally{Date.now=origNow}
 });

@@ -151,6 +151,36 @@ function adventureTrainingGuide(w){
  const n=v.trainer;
  return n&&mapPassable(n.x,n.y)?{...guide,target:{kind:"adventureTrainer",id:v.npc,x:n.x,y:n.y,name:n.name,label:v.status==="ready"?"返回砾石提交训练（1/1）":"找砾石接取冒险训练",detail:"已到合法交谈范围 · 与砾石交谈",radius:3,legal:true}}:{...guide,wait:{label:"等待砾石",detail:"居民当前位置暂时无法抵达。"}};
 }
+// Personal, durable evidence: one earliest verified defeat per species.
+function adventureDefeatLedger(w,r=w?.player?.adventure){
+ const out={};if(!w?.player||!Number.isSafeInteger(r?.kills)||r.kills<1)return out;
+ const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=w.seq&&(w.player.publicId?id>=1000000000:id<1000000000);
+ const add=(id,at,eventId,kind)=>{
+  const m=Object.hasOwn(ADVENTURE_MONSTERS,id)?ADVENTURE_MONSTERS[id]:null;
+  if(!m||kind&&m.kind!==kind||!validId(eventId)||!Number.isSafeInteger(at)||at<0||at>w.minute)return;
+  const old=out[m.kind];if(!old||eventId<old.eventId)out[m.kind]={monsterId:m.id,at,eventId};
+ };
+ for(const kind of ["slime","bat","crab","guardian"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
+ // Older saves can recover only actual, still-retained personal victory
+ // events or the durable first-training proof. Missing history stays unknown.
+ for(const e of w.events||[]){
+  const m=Object.hasOwn(ADVENTURE_MONSTERS,e.monsterId)?ADVENTURE_MONSTERS[e.monsterId]:null;
+  if(e.kind!=="adventure"||e.eventType!=="adventureVictory"||!m||e.coins!==m.coins||e.loot!==m.loot||!Number.isSafeInteger(e.quantity)||e.quantity<0||e.quantity>m.quantity||!Number.isSafeInteger(e.xp)||e.xp<0||e.xp>m.xp)continue;
+  add(m.id,e.at,e.id,m.kind);
+ }
+ const t=adventureTrainingRecord(w,r.training);if(t?.defeatEventId)add(t.monsterId,t.defeatedAt,t.defeatEventId,"slime");
+ return out;
+}
+function adventurePreserveDefeats(w){
+ const r=w?.player?.adventure;if(Number.isSafeInteger(r?.kills)&&r.kills>0&&!Object.hasOwn(r,"bestiary"))r.bestiary=adventureDefeatLedger(w,r);
+}
+function adventureBestiaryView(w,record=adventureDefeatLedger(w)){
+ const rows=["slime","bat","crab","guardian"].map(kind=>{
+  const m=Object.values(ADVENTURE_MONSTERS).find(x=>x.kind===kind),proof=record[kind]||null;
+  return {kind,name:m.name,zone:m.zone,level:m.level,unlocked:!!proof,proof,...(proof?{hp:m.hp,attack:m.attack,defense:m.defense,xp:m.xp,coins:m.coins,loot:ADVENTURE_LOOT[m.loot].name,quantity:m.quantity}:{})};
+ });
+ return {count:rows.filter(r=>r.unlocked).length,total:rows.length,rows};
+}
 function adventureTrainingIntent(q){return /初次冒险训练|冒险训练|训练认证|砾石.{0,6}(?:冒险|训练)|星苔史莱姆.{0,7}(?:委托|任务)/.test(String(q??""))}
 function adventureTrainingReply(w,n){
  const v=adventureTrainingView(w);if(n.id!==ADVENTURE_TRAINING.npc)return {reply:"冒险训练由砾石负责，我没有参与认证，请去找他核实。",evidenceIds:[]};
@@ -178,7 +208,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<m.hp)enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,training:adventureTrainingRecord(w,r.training),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,training:adventureTrainingRecord(w,r.training),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
@@ -206,7 +236,7 @@ function adventureView(w,now=Date.now()){
   const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
   return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
  });
- return {...s,...stats,trainingView:adventureTrainingView(w,s.training),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,trainingView:adventureTrainingView(w,s.training),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
@@ -248,8 +278,9 @@ function adventureAction(w,data,now=Date.now()){
    s.loot[m.loot]=Math.min(999,s.loot[m.loot]+m.quantity);p.coins+=m.coins;
    const level=adventureLevel(s.xp),levelUp=level>v.level;s.hp=Math.min(adventureMaxHP(level),s.hp+adventureMaxHP(level)-v.maxHP);
    const actualXP=s.xp-v.xp,actualLoot=s.loot[m.loot]-v.loot[m.loot];
-   const receipt=(power?"蓄力斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"");
+   const discovering=!s.bestiary[m.kind],receipt=(power?"蓄力斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"")+(discovering?" · 新图鉴收录":"");
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureVictory",monsterId:m.id,xp:actualXP,coins:m.coins,loot:m.loot,quantity:actualLoot,level});
+   if(discovering)s.bestiary[m.kind]={monsterId:m.id,at:e.at,eventId:e.id};
    if(s.training&&!s.training.defeatEventId&&m.kind==="slime"&&m.zone==="grove"&&e.id>s.training.acceptedEventId)s.training={...s.training,monsterId:m.id,defeatEventId:e.id,defeatedAt:e.at};
    return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:true,levelUp,power},relocated:false});
   }

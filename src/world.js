@@ -30,7 +30,7 @@ function migrateWorld(w){
  if(added.length){const e=event(w,"world",added.map(n=>n.name).join("、")+" 搬进了小镇。");for(const n of added)remember(n,e)}
  w.schema=3;return true;
 }
-function event(w,kind,text){const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
+function event(w,kind,text){if(typeof adventurePreserveDefeats==="function")adventurePreserveDefeats(w);const e={id:++w.seq,at:w.minute,kind,text:sText(text,300)};w.events.push(e);w.events=w.events.slice(-100);return e}
 function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
 function publicWorld(w){return w}
 function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}

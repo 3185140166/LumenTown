@@ -42,6 +42,8 @@
 
 **v1.4.7**：参考 [FLARE 地图的地面与碰撞分层](https://github.com/flareteam/flare-engine/wiki/Map-Files) 和 [Tiled terrain 过渡](https://doc.mapeditor.org/en/latest/manual/terrain/) 的场景设计原则，原创苔林、暮影林、潮晶荒滩低矮像素地表；仅依据实际合法格着色，保留道路、森林碰撞和原有游戏行为。
 
+**v1.4.8**：参考 [Cyber Survivor 的首次击败图鉴](https://github.com/tylertech234/cybersurvivor) 与 [JS-Dungeon 的战斗、锻造和图鉴循环](https://github.com/DarioFGonzalez/JS-Dungeon)，原创个人持久击败证据及按需冒险手册收录，独立于共享居民、其他玩家和物品库存，不复制素材或源码。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|
