@@ -25,7 +25,7 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
-  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},farmRainClears:0,clearFarmRainMode(){c.farmRainClears++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
+  $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},farmRainClears:0,clearFarmRainMode(){c.farmRainClears++},gameFarmFX:null,gameFarmCloses:0,closeGameFarm(){c.gameFarmCloses++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
    requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null});
@@ -686,4 +686,36 @@ test("two personal field badges show live separate status near the field, never 
  assert.equal(c.farmLabelState("unknown",empty,true,"first","people","follow",0),null);
  assert.match(client,/if\(!farmPlotUnlocked\(W,id\)\)\{el.hidden=true;continue\}/);assert.match(client,/Object.values\(farmLabels\).*el.hidden=true/);
  assert.match(readFileSync("src/index.html","utf8"),/field-map-status-above\{transform:translate\(-50%,-100%\)\}/);
+});
+
+test("direct field model offers only exact legal plot options and prices without mutating saves",()=>{
+ const crops={starberry:{seedCost:4,growMinutes:90,yield:2},sunroot:{seedCost:3,growMinutes:60,yield:2},moonflower:{seedCost:8,growMinutes:180,yield:2},windflower:{seedCost:6,growMinutes:120,yield:2}},items=Object.fromEntries(Object.keys(crops).map(k=>[k,{name:k,icon:"🌱",max:20}]));
+ const c=vm.createContext({FARM_PLOTS:{first:{name:"第一块田",x:34,y:18,cost:0},second:{name:"第二块田",x:32,y:18,cost:12}},CROPS:crops,ITEMS:items,FARM_ART_LABELS:{seed:"已播种",sprout:"发芽",leaf:"长叶"},farmArtPhase:()=>"sprout",cropView:(w,id)=>w.crops?.[id]||{stage:"empty"},farmPlotUnlocked:(w,id)=>id==="first"||!!w.player.secondPlot,cropUnlocked:(w,id)=>id!=="windflower"||!!w.wind});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+piece("function gameFarmModel(","function closeGameFarm("),c);
+ // map.js does not declare FARM_PLOTS; all options come from the real plot coordinates.
+ const w={player:{x:34,y:18,coins:4,inventory:{}},crops:{}};const original=JSON.stringify(w);
+ let a=c.gameFarmModel(w,"first");assert.equal(a.phase,"empty");assert.equal(a.actions.length,4);assert.deepEqual(Array.from(a.actions.filter(x=>x.enabled),x=>x.item),["starberry","sunroot"]);assert.match(a.actions[0].text,/播种starberry · 4币/);
+ assert.equal(c.gameFarmModel(w,"second").phase,"locked");assert.equal(c.gameFarmActionAllowed(c.gameFarmModel(w,"second"),"expand",null),false);
+ assert.equal(c.gameFarmModel(w,"unknown"),null);assert.equal(c.gameFarmActionAllowed(a,"water","starberry"),false);assert.equal(JSON.stringify(w),original);
+ w.player.coins=12;assert.equal(c.gameFarmActionAllowed(c.gameFarmModel(w,"second"),"expand",null),true);
+ w.player.secondPlot=true;w.crops.first={stage:"growing",kind:"starberry",remaining:60,canWater:true};a=c.gameFarmModel(w,"first");assert.deepEqual(Array.from(a.actions,x=>x.op),["water"]);assert.ok(c.gameFarmActionAllowed(a,"water","starberry"));assert.equal(c.gameFarmActionAllowed(a,"water","sunroot"),false);
+ w.crops.first.canWater=false;assert.equal(c.gameFarmModel(w,"first").actions.length,0);
+ w.crops.second={stage:"ready",kind:"sunroot"};w.player.inventory.sunroot=19;assert.equal(c.gameFarmActionAllowed(c.gameFarmModel(w,"second"),"harvest","sunroot"),false);
+ w.player.inventory.sunroot=18;assert.equal(c.gameFarmActionAllowed(c.gameFarmModel(w,"second"),"harvest","sunroot"),true);assert.equal(c.gameFarmActionAllowed(c.gameFarmModel(w,"second"),"harvest","starberry"),false);
+ w.player.x=36;assert.equal(c.gameFarmModel(w,"second"),null);w.player.x=34;w.player.y=14;assert.equal(c.gameFarmModel(w,"first"),null);
+});
+test("direct farm action rejects stale/pending/blocked operations and dispatches exact current plot only after explicit selection",async()=>{
+ let resolve,requests=[],updates=0,enabled=true;
+ const current={plot:"second",epoch:3,mode:"public"},c=vm.createContext({W:{},gameFarmContext:current,gameFarmPending:null,gameFarmFX:null,worldEpoch:3,worldMode:"public",busy:false,performance:{now:()=>1000},gameFarmBlocked:()=>false,gameFarmModel:(_w,plot)=>({actions:[{op:"plant",item:"starberry",enabled:enabled&&plot==="second"}]}),
+  updateGameFarmHUD:()=>updates++,act:(type,data)=>{requests.push([type,data]);return new Promise(r=>{resolve=r})}});
+ vm.runInContext(piece("function gameFarmContextMatches(","function closeGameFarm(")+piece("async function runGameFarmAction(","function updateGameFarmHUD(")+piece("function gameFarmEffectRects(","function drawGameFarmEffect("),c);
+ assert.equal(await c.runGameFarmAction({...current},"plant","starberry"),false);assert.equal(await c.runGameFarmAction(current,"harvest","starberry"),false);
+ enabled=false;assert.equal(await c.runGameFarmAction(current,"plant","starberry"),false);enabled=true;
+ const p=c.runGameFarmAction(current,"plant","starberry");assert.equal(requests.length,1);assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),["farm",{operation:"plant",plot:"second",item:"starberry"}]);
+ assert.equal(await c.runGameFarmAction(current,"plant","starberry"),false);assert.equal(c.gameFarmFX,null);resolve(true);assert.equal(await p,true);assert.equal(c.gameFarmFX.plot,"second");assert.equal(c.gameFarmFX.op,"plant");assert.equal(c.gameFarmPending,null);
+ const fail=c.runGameFarmAction(current,"plant","starberry");c.worldEpoch=4;c.worldMode="private";resolve(true);assert.equal(await fail,false);assert.equal(c.gameFarmFX.epoch,3);assert.equal(await c.runGameFarmAction(current,"plant","starberry"),false);assert.ok(updates>=4);
+ for(const op of ["plant","water","harvest","expand"])for(const t of [0,500,949])for(const r of c.gameFarmEffectRects(op,t,false)){assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32);assert.ok(r.alpha>0&&r.alpha<=1)}
+ assert.equal(c.gameFarmEffectRects("plant",950).length,0);assert.deepEqual(c.gameFarmEffectRects("water",0,true),c.gameFarmEffectRects("water",500,true));
+ assert.match(client,/if\(gameShellActive\(\)&&row.entry\?\.startsWith\("farm:"\)&&openGameFarm/);
+ assert.match(client,/gameFarmMore.*setTab\("farm"\)/);assert.match(readFileSync("src/index.html","utf8"),/id="gameFarmPanel"[^>]+hidden/);
 });

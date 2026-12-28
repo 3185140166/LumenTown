@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | v1.0（本次） | 地图成为主画面、默认镜头跟随、沉浸 HUD 与可关闭的游戏手册/设置 | 桌面、手机地图约88%视口；真实移动、NPC和地标互动、菜单、旧布局与切档 |
 | v1.1（本次）：游戏循环 | 新旅人从接取送书、探索地标到第一种实际生活活动，任务和成长进程逐步引导而非一次展示70种玩法 | 实际四章七里程、种植与水岸分支、真实出售/赠礼/安家，完成后进入自由生活；无额外API |
+| v1.2：地图中的直接生活互动 | 田边完成播种、浇水、成长、收获的完整游戏循环，不离开主地图 | 桌面星莓、手机日光萝卜真实完整循环，原管理入口与存档保留、0额外API |
 | 后续二：地图与美术 | 街区视觉主题、建筑识别、像素细节、设施内部交互与昼夜环境层次 | 地图中自然辨认目标、按需进入交互画面；保持合法通行与旧存档 |
 | 后续三：居民与联机 | 更丰富的 NPC 可见互动、关系和任务链，旅人合作目标融入场景 | 实际靠近与到达、事件凭证、联机各自进度和隐私、规则模式完整可玩 |
 
@@ -23,6 +24,7 @@
 | [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) | 共享世界状态与独立 Agent 逻辑、位置/会话 tick 分离 | 路径与行为连续、NPC 见面才交谈；保持服务器校验状态 |
 | [Generative Agents](https://github.com/joonspk-research/generative_agents) | 观察、记忆、反思和规划 | 事件重要性、时效性、相关性检索；周期反思并保存证据 ID |
 | [AgentVerse](https://github.com/OpenBMB/AgentVerse) | 多 Agent 仿真和协作 | 居民之间有不同目标、协作或关系，不仅玩家问答 |
+| [Watchdew Valley](https://jnadro.itch.io/watchdew-valley) / [Harvest Duo](https://github.com/Intelisgod/harvest-duo) / [Luanti Farming](https://github.com/luanti-org/minetest_game/wiki/Farming) | 场景内明确操作、种子选择、真实生长阶段与工具反馈 | v1.2 直接田边播种、浇水、收获；保留原规则，不复制代码或素材 |
 | [Luanti Minetest Game](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua) | 作物生长阶段、种子与收获物、加工配方 | 个人农田、世界时钟成熟、未来连接烹饪制作 |
 | [Rejects Quest Mod](https://github.com/fauxdetox/Rejects-Quest-Mod) | NPC 需求、接取与实际库存交付、可重复任务 | 随游戏日期轮换，物品/奖励/记忆依据引擎状态 |
 | [MineClone5](https://github.com/minetest-mods-camp/MineClone5) | 收集物品和按格自由建造 | 个人小屋、固定格设施、独立家具所有权（自有规则和美术） |
