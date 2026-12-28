@@ -3688,9 +3688,19 @@ function observedRoute(){
  const key=[n.id,n.x,n.y,n.destination,n.location,n.action,n.goal].join("|");
  if(key!==observerKey){observerKey=key;observerCache=residentObservation(W,n.id)}return observerCache;
 }
+function updateMapConversationCue(current,pair){
+ const button=$("viewConversation"),focused=document.activeElement===button;
+ button.hidden=!current;button.setAttribute("aria-pressed",String(!!pair));button.classList.toggle("active",!!pair);
+ const names=current?.names?.join(" ↔ ")||"";
+ const game=gameShellActive(),label=pair?"结束对话观察":"观察对话";
+ const text=game&&current?(pair?"↩ 返回旅人 · "+names:"💬 "+names+" · 观察对话"):label;
+ if(button.textContent!==text)button.textContent=text;
+ button.setAttribute("aria-label",current?label+"： "+names:label);
+ if(!current&&focused&&game&&!gameDrawer&&!$("quickDialog").open&&!$("newDialog").open)canvas.focus({preventScroll:true});
+}
 function updateObserverHUD(){
  const status=$("observerStatus"),hint=$("placeHint"),pair=observedConversation&&conversationObservation(W,renderPos,observedConversation,T),ob=observedRoute(),active=!!(ob||pair);
- status.hidden=!active;$("observerReturn").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W),button=$("viewConversation");button.hidden=!current;button.setAttribute("aria-pressed",String(!!pair));button.classList.toggle("active",!!pair);button.textContent=pair?"结束对话观察":"观察对话";
+ status.hidden=!active;$("observerReturn").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W);updateMapConversationCue(current,pair);
  const tip=pair?"观察真实对话 · 不移动旅人 · 方向键返回":active?"观察模式 · 点击居民或名字牌切换 · 方向键返回旅行者":mapView==="survey"?"自由视野 · 点击名字牌查看档案 · 地图寻路":"点名字牌查看 · 点角色走近 · 按住方向键移动";
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;
@@ -4580,6 +4590,7 @@ function syncGameShell(){
  const enable=!!W&&gamePreferred;
  if(enable===gameMounted){if(enable)$("gameWorldLabel").textContent=worldMode==="public"?"共享":"个人";else $("gameReturn").hidden=!W||gamePreferred;return}
  if(!enable){
+  if(!W&&typeof updateMapConversationCue==="function")updateMapConversationCue(null,null);
   if(typeof closeGameFarm==="function")closeGameFarm();closeGameDrawer();gameMounted=false;document.body.classList.remove("game-shell");
   // Reverse moves, including nested questNav child; no new handlers or copies.
   for(const [node,anchor] of gameAnchors.reverse()){anchor.parentNode.insertBefore(node,anchor);anchor.remove()}
@@ -4591,7 +4602,7 @@ function syncGameShell(){
  const pane=$("mapPane"),frame=canvas.parentElement.parentElement,interactions=$("gameInteraction");
  const settings={world:$("gameSettingWorld").querySelector(".game-setting-content"),camera:$("gameSettingCamera").querySelector(".game-setting-content"),travel:$("gameSettingTravel").querySelector(".game-setting-content"),social:$("gameSettingSocial").querySelector(".game-setting-content"),advanced:$("gameSettingAdvanced").querySelector(".game-setting-content")};
  relocateGameNode($("questNav").querySelector(".nav-main"),$("gameQuestHUD"));
- for(const id of ["nearbyBar","nearbyLandmarkBar","nearbyTravelerBar","visitorMeetup","eventMapFocus"])relocateGameNode($(id),interactions);
+ for(const id of ["viewConversation","nearbyBar","nearbyLandmarkBar","nearbyTravelerBar","visitorMeetup","eventMapFocus"])relocateGameNode($(id),interactions);
  relocateGameNode($("notice"),frame);
  // All diagnostics, optional systems and world controls are retained in Settings.
  // Mapframe and connection card stay in place; the card is visible during retry.

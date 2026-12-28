@@ -524,7 +524,7 @@ test("immersive shell moves original controls once, restores their anchors for p
  }
  const add=(id,cls="",parent=null)=>{const n=new Node(id,cls);nodes.set(id,n);if(parent)parent.insertBefore(n,null);return n};
  const body=add("body"),header=add("header","",body),pane=add("mapPane","",body),head=add("head","panelhead",pane),world=add("world","world-switch",pane),load=add("worldLoadCard","",pane),guide=add("starterJournal","",pane);
- const frame=add("frame","mapframe",pane),box=add("box","mapbox",frame),canvas=add("map","",box);canvas.width=768;canvas.height=608;
+ const conversation=add("viewConversation","",world),frame=add("frame","mapframe",pane),box=add("box","mapbox",frame),canvas=add("map","",box);canvas.width=768;canvas.height=608;
  const quest=add("questNav","",pane),main=add("navMain","nav-main",quest),nav=add("navGo","",main);
  const near=add("nearbyBar","",pane);for(const id of ["nearbyLandmarkBar","nearbyTravelerBar","visitorMeetup","eventMapFocus","notice"])add(id,"",pane);
  const save=add("save","tag",header),model=add("modelTag","tag",header),foot=add("foot","foot",body);
@@ -537,10 +537,10 @@ test("immersive shell moves original controls once, restores their anchors for p
   setView:view=>{ctx.mapView=view;changes.push(view)},updateCamera:()=>changes.push("camera"),releaseKeys:()=>changes.push("release")});
  vm.runInContext(piece("function gameShellActive()","function wireGameShell()"),ctx);const run=x=>vm.runInContext(x,ctx);
  run("syncGameShell()");assert.ok(classes.has("game-shell"));assert.equal(ctx.mapView,"follow");assert.equal(canvas.width,1363);assert.equal(canvas.height,823);assert.equal(ctx.ctx.imageSmoothingEnabled,false);
- assert.equal(world.parentNode.id,"gameSettingWorldRows");assert.equal(head.parentNode.id,"gameSettingCameraRows");assert.equal(quest.parentNode.id,"gameSettingTravelRows");assert.equal(nav.parentNode,main);assert.equal(main.parentNode.id,"gameQuestHUD");assert.equal(near.parentNode.id,"gameInteraction");
+ assert.equal(world.parentNode.id,"gameSettingWorldRows");assert.equal(head.parentNode.id,"gameSettingCameraRows");assert.equal(quest.parentNode.id,"gameSettingTravelRows");assert.equal(nav.parentNode,main);assert.equal(main.parentNode.id,"gameQuestHUD");assert.equal(near.parentNode.id,"gameInteraction");assert.equal(conversation.parentNode.id,"gameInteraction");assert.equal(nodes.get("gameInteraction").children[0],conversation);
  const count=ctx.gameAnchors.length;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,count);
  run('openGameDrawer("menu","place")');assert.equal(attrs.get("dock-explore.aria-expanded"),"true");assert.ok(classes.has("game-menu-open"));run('openGameDrawer("settings")');assert.equal(attrs.get("dock-explore.aria-expanded"),"false");assert.ok(classes.has("game-settings-open"));run("closeGameDrawer({focus:true})");assert.equal(ctx.gameDrawer,null);assert.ok(!classes.has("game-settings-open"));assert.equal(changes.at(-1),"focus:map");
- ctx.W=null;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,0);assert.deepEqual(pane.children,original);assert.deepEqual(header.children,originalHeader);assert.equal(main.parentNode,quest);assert.equal(foot.parentNode,body);assert.equal(canvas.width,768);assert.equal(canvas.height,608);assert.ok(!classes.has("game-shell"));
+ ctx.W=null;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,0);assert.deepEqual(pane.children,original);assert.deepEqual(header.children,originalHeader);assert.equal(main.parentNode,quest);assert.equal(conversation.parentNode,world);assert.equal(foot.parentNode,body);assert.equal(canvas.width,768);assert.equal(canvas.height,608);assert.ok(!classes.has("game-shell"));
  ctx.W={};ctx.worldMode="private";run("syncGameShell()");assert.equal(nodes.get("gameWorldLabel").textContent,"个人");run("setGamePreference(false)");assert.equal(storage.get("lumen-game-shell"),"0");assert.equal(nodes.get("gameReturn").hidden,false);assert.deepEqual(pane.children,original);run("setGamePreference(true)");assert.equal(storage.get("lumen-game-shell"),"1");assert.ok(classes.has("game-shell"));assert.equal(nodes.get("gameReturn").hidden,true);
 });
 test("game shell HTML has single authoritative gameplay controls and responsive scene and dock",()=>{
@@ -746,4 +746,17 @@ test("nearby chat prevents close and duplicate send while pending, clears confir
  h.get("quickInput").value="失败重试";h.setResult(false);await h.send();assert.match(h.get("quickStatus").textContent,/未确认发送/);
  h.events.cancel({preventDefault(){}});h.open("post");assert.equal(h.get("quickInput").value,"失败重试");
  h.setCandidates([]);await h.send();assert.equal(h.calls.length,2);h.close();h.setCandidates([{id:"post"}]);h.open("post");assert.equal(h.get("quickInput").value,"失败重试");h.setResult(true);await h.send();assert.equal(h.calls.length,3);assert.equal(h.get("quickInput").value,"");
+});
+
+test("map conversation cue uses validated actual pair, keeps the original control and recovers focus only when hidden",()=>{
+ const names=["白曦","橙璃"],attrs=new Map(),classes=new Set(),button={hidden:true,textContent:"",classList:{toggle:(key,active)=>active?classes.add(key):classes.delete(key)},setAttribute:(k,v)=>attrs.set(k,v)};
+ const c=vm.createContext({gameDrawer:null,document:{activeElement:null},canvas:{focus(){c.focused++}},focused:0,gameShellActive:()=>true,$:id=>id==="viewConversation"?button:{open:false}});
+ vm.runInContext(piece("function updateMapConversationCue(","function updateObserverHUD("),c);
+ c.updateMapConversationCue(null,null);assert.equal(button.hidden,true);assert.equal(c.focused,0);
+ c.updateMapConversationCue({id:"session",names},null);assert.equal(button.hidden,false);assert.match(button.textContent,/白曦 ↔ 橙璃 · 观察对话/);assert.equal(attrs.get("aria-pressed"),"false");assert.match(attrs.get("aria-label"),/观察对话/);
+ c.document.activeElement=button;c.updateMapConversationCue({id:"session",names},{id:"session",names});assert.match(button.textContent,/返回旅人/);assert.equal(attrs.get("aria-pressed"),"true");assert.ok(classes.has("active"));assert.equal(c.focused,0);
+ c.updateMapConversationCue(null,null);assert.equal(button.hidden,true);assert.equal(c.focused,1);assert.equal(attrs.get("aria-pressed"),"false");
+ c.gameDrawer="settings";c.updateMapConversationCue(null,null);assert.equal(c.focused,1);
+ c.gameShellActive=()=>false;c.updateMapConversationCue({id:"session",names},null);assert.equal(button.textContent,"观察对话");
+ const html=readFileSync("src/index.html","utf8");assert.equal((html.match(/id="viewConversation"/g)||[]).length,1);assert.match(html,/#gameInteraction #viewConversation\[hidden\]/);
 });

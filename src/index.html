@@ -190,6 +190,9 @@ body.game-shell.game-farm-open #gameInteraction{display:none!important}
 @media(max-width:680px){body.game-shell #gameFarmPanel:not([hidden]){left:7px;right:7px;bottom:119px;width:auto;padding:8px;gap:6px;max-height:45%;overflow:auto}.game-farm-actions button{min-height:44px}}
 body.game-shell #gameInteraction{display:grid!important;position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:8;max-width:min(530px,calc(100% - 24px));max-height:30%;overflow:auto;gap:4px;pointer-events:none}
 body.game-shell #gameInteraction>*{pointer-events:auto;margin:0;background:#1c3835eb;border:1px solid #8aa985;border-radius:9px;box-shadow:0 3px 10px #10282099}
+body.game-shell #gameInteraction #viewConversation{font-size:12px;min-height:36px;padding:6px 9px;background:#365b46;color:#ffedbb;border-color:#c1bb84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:left}
+body.game-shell #gameInteraction #viewConversation.active{background:#24565a;color:#d6fffa;border-color:#86d3d1}
+body.game-shell #gameInteraction #viewConversation[hidden]{display:none!important}body.game-shell #gameInteraction #viewConversation:focus-visible{outline:2px solid #ffeba9;outline-offset:-3px}
 body.game-shell #gameInteraction .nearby-bar{padding:5px 9px;gap:5px}
 body.game-shell #gameInteraction .nearby-bar small{display:none}
 body.game-shell #gameInteraction .nearby-bar b{font-size:12px}
