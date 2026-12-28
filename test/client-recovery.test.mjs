@@ -724,7 +724,7 @@ function quickChatHarness(){
  const nodes=new Map(),events={},calls=[];
  let candidates=[{id:"post"},{id:"hui"}],result=true,resolve=null;
  const get=id=>nodes.get(id)||nodes.set(id,{value:"",textContent:"",innerHTML:"",hidden:false,disabled:false,open:false,focus(){},showModal(){this.open=true},close(){this.open=false;events.close?.()},addEventListener(name,handler){events[name]=handler}}).get(id);
- const context=vm.createContext({quickNPC:null,quickSession:null,quickDrafts:new Map(),worldEpoch:1,worldMode:"public",W:{npcs:[{id:"post"},{id:"hui"}]},gameFarmContext:null,mode:"rule",model:{},selected:"bai",draft:"",
+ const context=vm.createContext({quickNPC:null,quickSession:null,quickDrafts:new Map(),worldEpoch:1,worldMode:"public",W:{npcs:[{id:"post"},{id:"hui"}]},gameFarmContext:null,gameFishContext:null,mode:"rule",model:{},selected:"bai",draft:"",
   $:get,nearbyLocked:()=>false,nearbyResidentView:()=>candidates,renderQuickResident(){context.updateQuickDraftControls(candidates.find(n=>n.id===context.quickNPC))},closeGameFarm(){},setTab(){},act:async(type,data)=>{calls.push({type,data});return result===null?await new Promise(r=>resolve=r):result}});
  vm.runInContext(piece("function quickSessionCurrent(","function renderQuickResident()")+piece('$("quickClose").onclick=closeQuickResident;','$("quickBook").onclick=')+piece('$("quickForm").onsubmit=','function updateStarterHUD()'),context);
  return {get,events,context,calls,setCandidates:v=>candidates=v,setResult:v=>result=v,resolve:v=>resolve(v),open:id=>context.openQuickResident(id),close:()=>context.closeQuickResident(),send:()=>get("quickForm").onsubmit({preventDefault(){}})};
@@ -793,4 +793,20 @@ test("map fish release uses latest legitimate ready line, never grants fish or b
  c.keyPosition={x:12};node("fishingHUDRelease").onclick();assert.equal(calls.length,0);c.keyPosition=null;c.mapView="resident";node("fishingHUDRelease").onclick();assert.equal(calls.length,0);
  c.mapView="follow";await node("fishingHUDRelease").onclick();assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["fish",{operation:"release",spot:"pond",item:"silverfish"}]]);
  c.status=null;c.updateFishingHUD();assert.equal(node("fishingHUD").hidden,true);assert.equal(node("fishingHUDRelease").hidden,true);node("fishingHUDRelease").onclick();assert.equal(calls.length,1);
+});
+
+test("direct waterfront cast model offers exact fish, bait and legal range without spending or auto-casting",()=>{
+ const c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+piece("function gameFishCastModel(","function closeGameFish("),c);
+ const w={minute:480,player:{x:12,y:16,inventory:{},coins:30}};const before=structuredClone(w),v=c.gameFishCastModel(w,"pond");
+ assert.ok(v);assert.equal(c.gameFishCastAllowed(v,"silverfish",null),true);assert.equal(c.gameFishCastAllowed(v,"silverfish","starberry"),false);assert.equal(c.gameFishCastAllowed(v,"raincarp",null),false);assert.deepEqual(w,before);
+ assert.equal(c.gameFishCastModel(w,"harbor"),null);w.player.inventory.silverfish=20;assert.equal(c.gameFishCastAllowed(c.gameFishCastModel(w,"pond"),"silverfish",null),false);
+ w.player={x:17,y:25,inventory:{starberry:1},coins:30};const h=c.gameFishCastModel(w,"harbor");assert.equal(c.gameFishCastAllowed(h,"moonbass",null),true);assert.equal(c.gameFishCastAllowed(h,"moonbass","starberry"),true);assert.equal(c.gameFishCastAllowed(h,"stareel",null),false);
+ w.player.fishing={spot:"harbor",item:"moonbass",startedAt:480,readyAt:540};assert.equal(c.gameFishCastModel(w,"harbor"),null);assert.equal(w.player.inventory.starberry,1);
+});
+test("direct cast dispatches only current context and one explicit choice even while request awaits",async()=>{
+ const calls=[],c=vm.createContext({gameFishContext:{spot:"harbor",epoch:1,mode:"public"},gameFishPending:null,worldEpoch:1,worldMode:"public",W:{},busy:false,gameFarmBlocked:()=>false,gameFarmContextMatches:(s,e,m)=>s.epoch===e&&s.mode===m,gameFishCastModel:()=>({choices:[{item:"moonbass",bait:"starberry",enabled:true}]}),gameFishCastAllowed:(v,i,b)=>v.choices.some(a=>a.item===i&&a.bait===b&&a.enabled),updateGameFishHUD(){},closeGameFish(){c.gameFishContext=null},gameShellActive:()=>true,gameDrawer:null,$:()=>({open:false}),canvas:{focus(){}},act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>c.resolve=resolve)}});
+ vm.runInContext(piece("async function runGameFishCast(","function updateGameFishHUD("),c);
+ const session=c.gameFishContext;assert.equal(await c.runGameFishCast({...session},"moonbass","starberry"),false);assert.equal(await c.runGameFishCast(session,"moonbass",null),false);
+ const p=c.runGameFishCast(session,"moonbass","starberry");assert.equal(await c.runGameFishCast(session,"moonbass","starberry"),false);
+ c.resolve(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["fish",{operation:"cast",spot:"harbor",item:"moonbass",bait:"starberry"}]]);assert.equal(c.gameFishPending,null);assert.equal(c.gameFishContext,null);
 });
