@@ -1547,7 +1547,38 @@ function soupStoryAction(w,data){
  }
  throw Error("未知暖汤故事操作。");
 }
+function districtStoryAction(w,data){
+ const v=districtStoryView(w),p=w.player,n=w.npcs.find(n=>n.id===DISTRICT_STORY.npc);
+ if(data.quantity!==undefined&&data.quantity!==1)throw Error("档案委托数量无效。");
+ if(p.districtStory?.status==="complete")throw Error("街区生活档案已提交，不可重复领取。");
+ if(data.operation==="accept"){
+  if(v.status!=="available"||!postcardNear(w,n))throw Error("请实际走到橙璃身边3格内接取未开始的档案。");
+  const e=event(w,"story","橙璃请旅人到图书馆、集市、码头记录真实的街区生活。");
+  Object.assign(e,{eventType:"storyAccepted",storyId:v.id,npcId:n.id});
+  p.districtStory={id:v.id,status:"accepted",acceptedAt:e.at,acceptedEventId:e.id,records:[]};remember(n,e);return "已接取街区生活档案，请亲自走访三处地标。";
+ }
+ if(v.status!=="accepted")throw Error("请先接取橙璃的档案委托。");
+ if(data.operation==="survey"){
+  const id=data.place;if(!v.places.includes(id)||!landmarkNear(p,id)||v.records.some(r=>r.place===id))throw Error("请到尚未记录的指定地标3个合法通行格内。");
+  const point={x:p.x,y:p.y},residents=districtPresent(w,id),weather=climateAt(w.minute).weather;
+  const e=event(w,"story","旅人在"+PLACES[id].name+"记录街区现场："+WEATHER[weather].name+"，"+(residents.length?residents.map(n=>n.name).join("、")+"实际在场":"没有停留中的居民")+"。");
+  Object.assign(e,{eventType:"districtSurvey",storyId:v.id,placeId:id,point,residents,weather,evidenceIds:[v.acceptedEventId]});
+  p.districtStory={...p.districtStory,records:[...v.records,{place:id,eventId:e.id,at:e.at,point,residents,weather}]};
+  return "已收录"+PLACES[id].name+"的现场档案 · "+(v.count+1)+"/3。";
+ }
+ if(data.operation==="finish"){
+  if(v.count!==3||!postcardNear(w,n))throw Error("请完成三个真实街区档案，再走到橙璃身边提交。");
+  if(!Number.isSafeInteger(p.coins)||p.coins<0||p.coins>Number.MAX_SAFE_INTEGER-v.reward)throw Error("钱包状态无效。");
+  const before=n.relationships.player||0;p.coins+=v.reward;changeRelationship(n,"player",v.relation);
+  const e=event(w,"story","橙璃核验旅人实际走访的图书馆、集市、码头三页现场档案，完成街区生活档案。");
+  Object.assign(e,{eventType:"storyCompleted",storyId:v.id,npcId:n.id,reward:v.reward,evidenceIds:v.records.map(a=>a.eventId)});
+  p.districtStory={...p.districtStory,status:"complete",completedAt:e.at,completionEventId:e.id,records:v.records};
+  remember(n,e);return "橙璃已归档三页街区生活记录！获得 "+v.reward+" 星币、好感 +"+(n.relationships.player-before)+"。";
+ }
+ throw Error("未知街区档案操作。");
+}
 function storyAction(w,data){
+ if(data.id===DISTRICT_STORY.id)return districtStoryAction(w,data);
  if(data.id===SOUP_STORY.id)return soupStoryAction(w,data);
  if(data.id===FOREST_STORY.id)return forestStoryAction(w,data);
  if(data.id===HOME_STORY.id)return homeStoryAction(w,data);
@@ -3888,6 +3919,13 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(districtStoryQuery(q)){
+  const v=districtStoryView(w);
+  if(n.id!==DISTRICT_STORY.npc)return {reply:"街区生活档案由橙璃整理，请向她本人核实。",evidenceIds:[]};
+  if(v?.status!=="complete")return {reply:"你的街区生活档案还没有提交完成；只有实际记录并返访后才会归档。",evidenceIds:[]};
+  return {reply:"我已核验你的三页档案："+v.records.map(a=>PLACES[a.place].name+"（"+clockDisplay(a.at)+"，"+WEATHER[a.weather].name+"，"+(a.residents.length?a.residents.map(n=>n.name).join("、")+"在场":"无停留居民")+"）").join("；")+"。这些只是当时的现场快照，不是居民现在的位置。",evidenceIds:[v.completionEventId,...v.records.map(a=>a.eventId)]};
+ }
+
  const flowerStudy=flowerStudyRecalls(w,n,q);
  if(flowerStudy)return {reply:flowerStudy.length?flowerStudy[0].text:"我没有可核实的月铃花台写生记录；还未完成的行程不算亲历。",evidenceIds:flowerStudy.map(r=>r.eventId)};
 

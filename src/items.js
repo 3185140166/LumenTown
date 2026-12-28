@@ -2115,6 +2115,26 @@ function postcardView(w){
  return {...POSTCARD_STORY,status,records,selected,npcName:w.npcs?.find(n=>n.id===POSTCARD_STORY.npc)?.name||"绘溪",
   ...(status==="complete"&&Number.isSafeInteger(saved.completedAt)?{completedAt:saved.completedAt}:{}),...(status==="complete"&&Number.isSafeInteger(saved.completionEventId)?{completionEventId:saved.completionEventId}:{})};
 }
+// Orange's field archive: a snapshot, never an inferred attendance or schedule.
+const DISTRICT_STORY=Object.freeze({id:"district-archive",npc:"cheng",title:"橙璃的街区生活档案",reward:8,relation:6,places:Object.freeze(["library","market","harbor"]),opening:"橙璃想整理一份真实的小镇生活档案。到图书馆、集市和码头记录当时的天气、时间及现场居民，再把三页档案带回给我。"});
+function districtPresent(w,id){
+ const point=MAP_CONFIG.places[id];if(!point||!DISTRICT_STORY.places.includes(id))return [];
+ return (w.npcs||[]).filter(n=>!n.destination&&n.action!=="walk"&&Math.abs(n.x-point.x)+Math.abs(n.y-point.y)<=3&&landmarkNear(n,id)&&["read","work","rest","socialize","wander"].includes(n.action)).map(n=>({id:n.id,name:n.name,x:n.x,y:n.y,action:n.action}));
+}
+function districtStoryView(w){
+ if(!w?.player)return null;
+ const r=w.player.districtStory,validId=id=>Number.isSafeInteger(id)&&id>0,validAt=t=>Number.isSafeInteger(t)&&t>=0&&t<=w.minute;
+ const accepted=r?.id===DISTRICT_STORY.id&&["accepted","complete"].includes(r.status)&&validId(r.acceptedEventId)&&validAt(r.acceptedAt);
+ const rows=[],seenIds=new Set(),seenPlaces=new Set();
+ if(accepted)for(const a of Array.isArray(r.records)?r.records:[]){
+  if(!a||!DISTRICT_STORY.places.includes(a.place)||seenPlaces.has(a.place)||!validId(a.eventId)||a.eventId<=r.acceptedEventId||seenIds.has(a.eventId)||!validAt(a.at)||a.at<r.acceptedAt||a.weather!==climateAt(a.at).weather||!a.point||!landmarkNear(a.point,a.place)||!Array.isArray(a.residents)||a.residents.length>13||new Set(a.residents.map(n=>n?.id)).size!==a.residents.length||a.residents.some(n=>!n||typeof n.id!=="string"||typeof n.name!=="string"||!["read","work","rest","socialize","wander"].includes(n.action)||n.action==="walk"||!landmarkNear(n,a.place)))continue;
+  const e=w.events?.find(e=>e.id===a.eventId);if(e&&(e.eventType!=="districtSurvey"||e.storyId!==DISTRICT_STORY.id||e.placeId!==a.place||e.at!==a.at||e.evidenceIds?.[0]!==r.acceptedEventId||e.weather!==a.weather||JSON.stringify(e.point)!==JSON.stringify(a.point)||JSON.stringify(e.residents)!==JSON.stringify(a.residents)))continue;
+  rows.push(a);seenIds.add(a.eventId);seenPlaces.add(a.place);
+ }
+ const complete=accepted&&r.status==="complete"&&rows.length===3&&validId(r.completionEventId)&&validAt(r.completedAt)&&rows.every(a=>a.eventId<r.completionEventId&&a.at<=r.completedAt);
+ return {...DISTRICT_STORY,status:complete?"complete":accepted?"accepted":"available",count:rows.length,records:rows,...(accepted?{acceptedAt:r.acceptedAt,acceptedEventId:r.acceptedEventId}:{}),...(complete?{completedAt:r.completedAt,completionEventId:r.completionEventId}:{})};
+}
+function districtStoryQuery(q){return /街区生活档案|街区档案/.test(q)}
 // A third personal story makes the functional home a permanent milestone.
 const HOME_STORY=Object.freeze({id:"warm-home",npc:"shi",title:"砾石的暖心小屋",item:"starberryTea",reward:14,relation:8,opening:"砾石想看看旅人的小屋能不能真正生活起来。摆好橡木储藏箱和暖炉料理台，用星莓在家泡一杯茶，再带给他。"});
 function homeStoryView(w){

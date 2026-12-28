@@ -694,3 +694,5 @@
 - **v0.311**：参考 [AI Town 的真实位置与当前寻路状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，新增全镇在途路线图层与具体目的地、来源、剩余合法格数，连接已有观察镜头。真实自然节拍中路线缩短、实际抵达后撤下、独立档及玩家坐标不变。
 
 - **v0.312**：参考 [Minetest Awards 独立成就触发](https://github.com/asuna-mt/awards) 和 [PlayniteAchievements 自选陈列](https://github.com/justin-delano/PlayniteAchievements)，新增现有三项真实任务纪念的私人小屋展示入口，不改变成就或资源；原三格家具、旧记录保留。浏览器实际回屋并陈列三款、跨档和刷新验证。
+
+- **v0.313**：参考 [Generative Agents 的空间感知](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py) 与 [AI Town 权威移动状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，原创橙璃三站实际街区生活调查与持久历史凭证。浏览器真实交付，现场非在途居民、空场、存档隔离及现有API额度验证。

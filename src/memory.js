@@ -18,7 +18,7 @@ function bookStatus(m){
 function memoryTier(m){
  if(m?.type==="lampSpectator"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "lampSpectator";
  if(bookStatus(m))return "quest";
- if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
+ if(m?.type==="story"&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id,DISTRICT_STORY.id].includes(m.storyId)&&m.sourceSnapshot&&["accepted","complete"].includes(m.storyStatus))return "story";
  if(m?.type==="courier"&&m.sourceSnapshot?.eventId===m.eventId&&COURIER_LETTERS.some(l=>l.id===m.courierId))return "courier";
  if(["artistStudy","artistPainting"].includes(m?.type)&&Object.hasOwn(ARTIST_LANDSCAPES,m.placeId)&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return m.type;
  if(m?.type==="bakeryLab"&&m.placeId==="bakery"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "bakeryLab";
@@ -84,7 +84,7 @@ function remember(n,e,summary){
  if(e.eventType==="residentLampGameSolved"&&e.watcher?.id===n.id){Object.assign(m,{type:"lampSpectator",placeId:"plaza",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,1)});}
  else if(e.eventType==="questAccepted"||e.eventType==="questCompleted"){
   Object.assign(m,{type:"quest",questId:BOOK_ID,questStatus:e.eventType==="questCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e)});
- }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id].includes(e.storyId)){
+ }else if(["storyAccepted","storyCompleted"].includes(e.eventType)&&[STORY.id,POSTCARD_STORY.id,HOME_STORY.id,FOREST_STORY.id,SOUP_STORY.id,DISTRICT_STORY.id].includes(e.storyId)){
   Object.assign(m,{type:"story",storyId:e.storyId,storyStatus:e.eventType==="storyCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,3)}:{})});
  }else if(e.eventType==="courierDelivered"&&COURIER_LETTERS.some(l=>l.id===e.courierId&&l.npc===n.id)){
   Object.assign(m,{type:"courier",courierId:e.courierId,sourceSnapshot:eventSnapshot(e),evidenceIds:(e.evidenceIds||[]).slice(0,1)});
