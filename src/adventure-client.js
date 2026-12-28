@@ -130,6 +130,14 @@ async function adventureTravel(c,key){
  closeAdventurePanel();if(!path.length){updateAdventureHUD();return true}
  const {x,y}=path.at(-1);return act("move",{x,y});
 }
+// Scene-local cue follows the actual resident and only this traveler's quest.
+function adventureTrainerCue(w,id){
+ if(id!==ADVENTURE_TRAINING.npc)return null;
+ const v=adventureTrainingView(w);if(!v?.trainer||!mapPassable(v.trainer.x,v.trainer.y))return null;
+ if(v.status==="available")return {status:v.status,mark:"! 训练",detail:"⚔ 可接取冒险训练",near:v.canAccept};
+ if(v.status==="ready")return {status:v.status,mark:"✓ 交付",detail:"⚔ 可交付训练证明",near:v.canClaim};
+ return null;
+}
 function adventureTrainingDetail(v){
  if(v.status==="available")return "到实际砾石身边接取初次训练。";
  if(v.status==="accepted")return "已接取 · 风铃林外缘击败星苔史莱姆 0/1。";

@@ -525,3 +525,16 @@ test("rest path dispatch rejects stale, locked, already-near and unsupported rec
  assert.equal(await c.adventureTravel({epoch:1},"rest:cafe"),false);assert.deepEqual(calls,[]);
  c.rest.distance=1;assert.equal(await c.adventureTravel({epoch:1},"rest:cafe"),true);assert.deepEqual(calls,[["move",1,2]]);assert.equal(c.adventureSelected,null);
 });
+
+test("trainer cue is based on the moving resident and current personal training evidence, not general kills",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureTrainingView,ADVENTURE_TRAINING});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+source.slice(source.indexOf("function adventureTrainerCue("),source.indexOf("function adventureTrainingDetail(")),c);
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi"),cue=()=>c.adventureTrainerCue(w,"shi");
+ assert.equal(c.adventureTrainerCue(w,"bai"),null);assert.equal(cue().status,"available");assert.equal(cue().mark,"! 训练");
+ let now=defeat(w,"moss1",100000);assert.equal(cue().status,"available");
+ movePlayer(w,n);assert.equal(cue().near,true);adventureAction(w,{operation:"acceptTraining"},now);assert.equal(cue(),null);
+ now=defeat(w,"moss2",now);assert.equal(cue().status,"ready");assert.equal(cue().mark,"✓ 交付");assert.equal(cue().near,false);
+ movePlayer(w,n);assert.equal(cue().near,true);const before=structuredClone(w);assert.equal(cue().near,true);assert.deepEqual(w,before);
+ adventureAction(w,{operation:"claimTraining"},now);assert.equal(cue(),null);
+ const other=initialWorld();assert.equal(c.adventureTrainerCue(other,"shi").status,"available");delete other.npcs[other.npcs.findIndex(n=>n.id==="shi")];other.npcs=other.npcs.filter(Boolean);assert.equal(c.adventureTrainerCue(other,"shi"),null);
+});
