@@ -698,15 +698,23 @@ function updateFarmHUD(){
  });
  if(prior)[...body.querySelectorAll("button")].find(b=>b.dataset.farmGuide===prior&&!b.disabled)?.focus({preventScroll:true});
 }
+function fishingHUDReleaseModel(w){
+ const v=fishingMapStatus(w);
+ return v?.stage==="ready"&&v.near&&fishReleaseProof(w)?{spot:v.spot,item:v.item}:null;
+}
+function fishingHUDLocked(){return busy||playerTraveling()||heldKeys.size>0||!!keyPosition||document.hidden}
 function updateFishingHUD(){
- const host=$("fishingHUD"),v=fishingMapStatus(W);host.hidden=!v;if(!v)return;
- const title=v.placeName+" · "+v.label,detail=v.stage==="ready"?"已咬钩，等待你收竿":("还有 "+v.remaining+" 游戏分钟（"+v.progress+"%）");
- $("fishingHUDTitle").textContent=title;$("fishingHUDDetail").textContent=detail+(v.full?" · 背包已满":v.steps===null?" · 暂无路线":v.near?" · 已靠近钓点":" · 返回 "+v.steps+" 格");
+ const host=$("fishingHUD"),v=fishingMapStatus(W),release=$("fishingHUDRelease");host.hidden=!v;
+ const option=fishingHUDReleaseModel(W);release.hidden=!option;release.disabled=!option||fishingHUDLocked()||mapView==="resident";
+ if(!v)return;
+ const title=v.placeName+" · "+v.label,detail=v.stage==="ready"?"已咬钩，等待你选择":("还有 "+v.remaining+" 游戏分钟（"+v.progress+"%）");
+ $("fishingHUDTitle").textContent=title;$("fishingHUDDetail").textContent=detail+(v.full?" · 背包已满":"")+(v.steps===null?" · 暂无路线":v.near?" · 已靠近钓点":" · 返回 "+v.steps+" 格")+(option?" · 放流不获得鱼":"");
  const b=$("fishingHUDGo");b.textContent=v.near?"收竿":"返回钓点";
- b.disabled=busy||playerTraveling()||heldKeys.size>0||(v.near?!v.canReel:v.steps===null);
+ b.disabled=fishingHUDLocked()||(v.near?!v.canReel:v.steps===null);
 }
 $("fishingHUDOpen").onclick=openFishingLine;
-$("fishingHUDGo").onclick=()=>{const v=fishingMapStatus(W);if(!v||busy||playerTraveling()||heldKeys.size)return;if(v.canReel)act("fish",{operation:"reel",spot:v.spot,item:v.item});else if(!v.near&&v.steps!==null)goFishing(v.spot)};
+$("fishingHUDGo").onclick=()=>{const v=fishingMapStatus(W);if(!v||fishingHUDLocked())return;if(v.canReel)act("fish",{operation:"reel",spot:v.spot,item:v.item});else if(!v.near&&v.steps!==null)goFishing(v.spot)};
+$("fishingHUDRelease").onclick=()=>{const v=fishingHUDReleaseModel(W);if(!v||fishingHUDLocked()||mapView==="resident")return false;return act("fish",{operation:"release",spot:v.spot,item:v.item})};
 async function goFishing(id){
  if(!W||busy||playerTraveling())return;const point=id==="market"?sites.market:FISHING[id],path=mapLegalRadiusRoute(W.player,point,3);
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已在目标附近");return}

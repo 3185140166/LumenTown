@@ -778,3 +778,19 @@ test("private fishing float stays within the correct rendered-water envelope and
  }
  assert.equal(c.fishingFloatAnchor("unknown",anchors),null);assert.equal(c.fishingFloatRects({spot:"pond",stage:"ready"},null,0).length,0);
 });
+
+test("map fish release uses latest legitimate ready line, never grants fish or bypasses proximity",async()=>{
+ const nodes=new Map(),calls=[];
+ const node=id=>nodes.get(id)||nodes.set(id,{hidden:false,disabled:false,textContent:""}).get(id);
+ const c=vm.createContext({W:{},busy:false,keyPosition:null,heldKeys:new Map(),document:{hidden:false},mapView:"follow",playerTraveling:()=>false,$:node,
+  fishingMapStatus:()=>c.status,fishReleaseProof:()=>c.proof,openFishingLine(){},goFishing(){},act:(type,data)=>{calls.push([type,data]);return true}});
+ c.status={spot:"pond",item:"silverfish",stage:"waiting",near:true,remaining:30,progress:0};c.proof=true;
+ vm.runInContext(piece("function fishingHUDReleaseModel(","async function goFishing("),c);
+ c.updateFishingHUD();assert.equal(node("fishingHUDRelease").hidden,true);node("fishingHUDRelease").onclick();assert.equal(calls.length,0);
+ c.status={...c.status,stage:"ready",near:false,steps:8,full:false};c.updateFishingHUD();assert.equal(node("fishingHUDRelease").hidden,true);
+ c.status={...c.status,near:true,steps:0,full:true,canReel:false};c.proof=false;c.updateFishingHUD();assert.equal(node("fishingHUDRelease").hidden,true);
+ c.proof=true;c.updateFishingHUD();assert.equal(node("fishingHUDRelease").hidden,false);assert.equal(node("fishingHUDGo").disabled,true);assert.equal(node("fishingHUDRelease").disabled,false);assert.match(node("fishingHUDDetail").textContent,/放流不获得鱼/);
+ c.keyPosition={x:12};node("fishingHUDRelease").onclick();assert.equal(calls.length,0);c.keyPosition=null;c.mapView="resident";node("fishingHUDRelease").onclick();assert.equal(calls.length,0);
+ c.mapView="follow";await node("fishingHUDRelease").onclick();assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["fish",{operation:"release",spot:"pond",item:"silverfish"}]]);
+ c.status=null;c.updateFishingHUD();assert.equal(node("fishingHUD").hidden,true);assert.equal(node("fishingHUDRelease").hidden,true);node("fishingHUDRelease").onclick();assert.equal(calls.length,1);
+});
