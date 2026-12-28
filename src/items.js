@@ -92,11 +92,11 @@ const FARM_STUDY_REQUIRED=Object.freeze(["sunroot","starberry"]);
 function farmStudyRecords(w){
  const p=w?.player||{};return Object.keys(CROPS).flatMap(id=>{const r=p.farmStudy?.[id];return r?.itemId===id&&Object.hasOwn(FARM_PLOTS,r.plotId)&&Number.isSafeInteger(r.harvestEventId)&&Number.isSafeInteger(r.plantEventId)&&Number.isSafeInteger(r.waterEventId)&&r.plantEventId<r.waterEventId&&r.waterEventId<r.harvestEventId&&Number.isSafeInteger(r.plantedAt)&&Number.isSafeInteger(r.wateredAt)&&Number.isSafeInteger(r.harvestedAt)&&r.plantedAt<=r.wateredAt&&r.wateredAt<r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt>=r.plantedAt+CROPS[id].growMinutes-30&&r.harvestedAt<=w.minute?[r]:[]});
 }
-function farmStudyView(w){
+function farmStudyView(w,withRoutes=true){
  const p=w.player||{},records=farmStudyRecords(w);
  const count=FARM_STUDY_REQUIRED.filter(id=>records.some(r=>r.itemId===id)).length,qing=w.npcs?.find(n=>n.id==="qing"),certificate=p.farmStudyCertificate;
  const done=count===2&&Number.isSafeInteger(certificate?.eventId)&&certificate.eventId>0&&certificate.at<=w.minute&&FARM_STUDY_REQUIRED.every(id=>certificate.evidenceIds?.includes(records.find(r=>r.itemId===id).harvestEventId));
- const path=qing&&mapPassable(p.x,p.y)?mapLegalRadiusRoute(p,qing,3):null;
+ const path=withRoutes&&qing&&mapPassable(p.x,p.y)?mapLegalRadiusRoute(p,qing,3):null;
  return {records,count,done,certificate:done?certificate:null,path,canReview:!done&&count===2&&path?.length===0};
 }
 
@@ -1647,7 +1647,7 @@ function coastTide(minute){
 // resident's tide quiz, this records the player's physical field observations.
 const TIDE_SURVEY_POINT=Object.freeze({x:45,y:38,placeId:"reedbank"}),TIDE_SURVEY_REWARD=8;
 const TIDE_SURVEY_NOTES=Object.freeze({low:"浅滩露出，潮音贝可在安全岸边采集。",high:"潮水覆盖浅滩，芦苇滩钓点开放。"});
-function tideSurveyView(w){
+function tideSurveyView(w,withRoutes=true){
  const p=w?.player,raw=p?.tideSurvey,day=Math.floor(w.minute/1440),phase=coastTide(w.minute).low?"low":"high",point=TIDE_SURVEY_POINT,records=[],seen=new Set();
  for(const r of Array.isArray(raw?.records)?raw.records.slice(0,2):[]){
   if(!r||!Object.hasOwn(TIDE_SURVEY_NOTES,r.phase)||seen.has(r.phase)||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||
@@ -1662,7 +1662,7 @@ function tideSurveyView(w){
   if(!e||e.eventType==="tideSurveyCompleted"&&e.at===c.at&&e.placeId==="harbor"&&e.surveyDay===c.surveyDay&&e.reward===c.reward&&e.x===c.x&&e.y===c.y&&e.evidenceIds?.length===2&&e.evidenceIds.every((id,i)=>id===c.evidenceIds[i]))completed={...c,evidenceIds:c.evidenceIds.slice()};
  }
  const invalid=!!c&&!completed,expired=!invalid&&!completed&&records.length===1&&records[0].day<day?records[0]:null,current=expired?[]:records;
- const path=mapRoute(p,point),near=!!p&&p.x===point.x&&p.y===point.y&&mapPassable(p.x,p.y),nearHarbor=landmarkNear(p,"harbor"),harborPath=mapLegalRadiusRoute(p,MAP_CONFIG.places.harbor,3),tide=coastTide(w.minute),ready=current.length===2;
+ const path=withRoutes?mapRoute(p,point):null,near=!!p&&p.x===point.x&&p.y===point.y&&mapPassable(p.x,p.y),nearHarbor=withRoutes&&landmarkNear(p,"harbor"),harborPath=withRoutes?mapLegalRadiusRoute(p,MAP_CONFIG.places.harbor,3):null,tide=coastTide(w.minute),ready=current.length===2;
  return {day,phase,tide,records:current,expired,completed,invalid,ready,point,steps:path?.length??null,near,nearHarbor,harborSteps:harborPath?.length??null,canRecord:!invalid&&!completed&&!ready&&near&&!current.some(r=>r.phase===phase),canSubmit:!invalid&&!completed&&ready&&nearHarbor,reward:TIDE_SURVEY_REWARD};
 }
 
@@ -1960,18 +1960,23 @@ function homeRestView(w){
 // world. Nothing is consumed, granted again, or copied between saves.
 const MEDAL_SHELF_SLOTS=3;
 function medalShelfView(w,h=houseView(w)){
- const p=w.player,t=tourView(w),fish=p?.fishTour?fishTourView(w):null,stars=starChartHistory(w),books=p?.libraryTrail?libraryTrailView(w):null,riddle=starRiddleView(w);
+ const p=w.player,t=tourView(w),fish=p?.fishTour?fishTourView(w):null,stars=starChartHistory(w),books=p?.libraryTrail?libraryTrailView(w):null,riddle=starRiddleView(w),release=fishReleaseHistory(w),survey=tideSurveyView(w,false),farm=farmStudyView(w,false);
  const match=(id,test)=>{const e=w.events?.find(e=>e.id===id);return !e||test(e)};
  const tourProof=t.complete&&t.history.every((r,i)=>match(r.eventId,e=>e.eventType===(i===t.total-1?"tourCompleted":"tourStopRecorded")&&e.placeId===r.id&&e.at===r.at&&e.tourStage===i+1))?t.history.map(r=>r.eventId):[];
  const readingProof=books?.records.every(r=>match(r.returnEventId,e=>e.eventType==="libraryBookReturned"&&e.bookId===r.id&&e.at===r.returnAt&&e.evidenceIds?.[0]===r.borrowEventId&&e.evidenceIds?.[1]===r.readEventId))?books.records.map(r=>r.returnEventId):[];
  const riddleProof=riddle.complete&&match(riddle.completionEventId,e=>e.eventType==="starRiddleCompleted"&&e.placeId==="plaza"&&e.at===riddle.completedAt)?[riddle.completionEventId]:[];
+ const farmHarvests=FARM_STUDY_REQUIRED.map(id=>farm.records.find(r=>r.itemId===id)),cert=farm.certificate;
+ const farmProof=cert&&Number.isSafeInteger(cert.at)&&Number.isSafeInteger(cert.eventId)&&cert.eventId<=w.seq&&cert.evidenceIds?.length===2&&farmHarvests.every((r,i)=>r&&r.harvestEventId>0&&r.harvestEventId<cert.eventId&&r.harvestedAt<=cert.at&&r.harvestEventId===cert.evidenceIds[i]&&match(r.harvestEventId,e=>e.eventType==="farmHarvested"&&e.itemId===r.itemId&&e.at===r.harvestedAt&&e.evidenceIds?.[0]===r.plantEventId&&e.evidenceIds?.[1]===r.waterEventId))&&match(cert.eventId,e=>e.eventType==="farmStudyCertified"&&e.at===cert.at&&e.npcId==="qing"&&e.evidenceIds?.join("|")===cert.evidenceIds.join("|"))?[cert.eventId]:[];
  const award=(id,title,icon,count,total,evidence,at,tab)=>({id,title,icon,count,total,earned:count===total&&evidence.length>0&&evidence.every(id=>Number.isSafeInteger(id)&&id>0)&&new Set(evidence).size===evidence.length&&Number.isSafeInteger(at)&&at<=w.minute,at,evidenceIds:evidence,tab});
  const entries=[
   award("waterTour","水岸漫游","🌊",t.count,t.total,tourProof,t.history.at(-1)?.at,"quests"),
   award("fishTour","三水钓手","🎣",fish?.count||0,3,fish?.complete?[fish.complete.eventId]:[],fish?.complete?.at,"fish"),
   award("starCharts","四季观星纪念","✦",stars.length,STAR_CHARTS.length,stars.map(r=>r.eventId),stars.length?Math.max(...stars.map(r=>r.at)):null,"nature"),
   award("reading","月影阅读旅人","📚",books?.count||0,LIBRARY_TRAILS.length,readingProof,books?.records.at(-1)?.returnAt,"place"),
-  award("riddle","星轨寻谜证书","🏅",riddle.count,3,riddleProof,riddle.completedAt,"quests")
+  award("riddle","星轨寻谜证书","🏅",riddle.count,3,riddleProof,riddle.completedAt,"quests"),
+  award("fishRelease","水岸守护者","🐟",release.length,Object.keys(FISH_SPECIES).length,release.map(r=>r.eventId),release.at(-1)?.at,"fish"),
+  award("tideSurvey","潮岸测绘员","🌊",survey.records.length+(survey.completed?1:0),3,survey.completed?[survey.completed.eventId]:[],survey.completed?.at,"nature"),
+  award("farmStudy","星灯农事实习证书","🌱",farm.count+(farmProof.length?1:0),3,farmProof,cert?.at,"farm")
  ];
  const slots=Array(MEDAL_SHELF_SLOTS).fill(null),used=new Set(),eventIds=new Set();
  if(h.owned.medalShelf>0)for(const r of Array.isArray(p?.medalShelf)?p.medalShelf:[]){

@@ -692,3 +692,5 @@
 - **v0.310**：参考 [RPGAtlas 多人预设短句与表情模式](https://github.com/DriftwoodGaming/RPGAtlas/blob/main/wiki/Making-Your-Game-Multiplayer.md) 和 [openQ4 快捷聊天](https://github.com/DarkMatter-Productions/openQ4/blob/main/docs/user/multiplayer-chat.md)，原创三条友善快捷短句及可点真实发言者气泡，独立于公共聊天流。双模拟身份浏览器实际短句、路线、主动会合及隔离通过。
 
 - **v0.311**：参考 [AI Town 的真实位置与当前寻路状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)，新增全镇在途路线图层与具体目的地、来源、剩余合法格数，连接已有观察镜头。真实自然节拍中路线缩短、实际抵达后撤下、独立档及玩家坐标不变。
+
+- **v0.312**：参考 [Minetest Awards 独立成就触发](https://github.com/asuna-mt/awards) 和 [PlayniteAchievements 自选陈列](https://github.com/justin-delano/PlayniteAchievements)，新增现有三项真实任务纪念的私人小屋展示入口，不改变成就或资源；原三格家具、旧记录保留。浏览器实际回屋并陈列三款、跨档和刷新验证。

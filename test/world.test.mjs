@@ -9886,3 +9886,25 @@ test("overview resident travel routes read only actual underway legal paths and 
  const moved=natural[0];const a=copy.npcs.find(n=>n.id===moved.id);Object.assign(a,{x:0,y:0,action:"walk",destination:"library"});copy.conversation=null;assert.ok(!nav.residentTravelLayer(copy).some(r=>r.id===a.id));
  assert.ok(!nav.residentTravelLayer(initialWorld()).length);
 });
+
+test("three new private shelf medals require actual complete release, tide submission and farm mentor certificate",()=>{
+ const w=initialWorld(),entry=id=>medalShelfView(w).entries.find(e=>e.id===id),house=(operation,extra={})=>houseAction(w,{operation,...extra});
+ assert.equal(medalShelfView(w).entries.length,8);assert.ok(["fishRelease","tideSurvey","farmStudy"].every(id=>!entry(id).earned));
+ movePlayer(w,{x:6,y:27});gatherAction(w,{node:"wood"});movePlayer(w,{x:19,y:27});gatherAction(w,{node:"stone"});movePlayer(w,{x:36,y:8});house("craft",{item:"medalShelf"});movePlayer(w,{x:5,y:15});house("place",{item:"medalShelf",x:1,y:1});
+ assert.throws(()=>house("medalDisplay",{slot:0,medal:"fishRelease"}),/真实获得/);
+ const record=()=>{const v=tideSurveyView(w);tideSurveyAction(w,{operation:"record",minute:w.minute,day:v.day,phase:v.phase})};
+ movePlayer(w,{x:45,y:38});record();assert.equal(entry("tideSurvey").count,1);w.minute=600;record();assert.equal(entry("tideSurvey").count,2);assert.equal(entry("tideSurvey").earned,false);
+ movePlayer(w,{x:17,y:25});let v=tideSurveyView(w);tideSurveyAction(w,{operation:"submit",surveyDay:v.records[0].day,evidenceIds:v.records.map(r=>r.eventId)});assert.equal(entry("tideSurvey").earned,true);
+ movePlayer(w,{x:34,y:18});for(const [item,wait] of [["sunroot",30],["starberry",60]]){farmAction(w,{operation:"plant",item});farmAction(w,{operation:"water",item});w.minute+=wait;farmAction(w,{operation:"harvest",item})}
+ assert.equal(entry("farmStudy").count,2);assert.equal(entry("farmStudy").earned,false);if(farmStudyView(w).path.length)movePlayer(w,farmStudyView(w).path.at(-1));farmAction(w,{operation:"studyReview"});assert.equal(entry("farmStudy").earned,true);
+ for(const [item,spot,pt] of [["silverfish","pond",{x:12,y:17}],["moonbass","harbor",{x:17,y:25}],["raincarp","pond",{x:12,y:17}],["stareel","harbor",{x:17,y:25}],["summerGlow","pond",{x:12,y:17}]]){movePlayer(w,pt);while(!fishAvailableAt(item,w.minute,spot))w.minute+=30;fishAction(w,{operation:"cast",spot,item});w.minute=w.player.fishing.readyAt;fishAction(w,{operation:"release",spot,item});}
+ assert.deepEqual(entry("fishRelease").evidenceIds,fishReleaseHistory(w).map(r=>r.eventId));assert.equal(entry("fishRelease").earned,true);assert.equal(entry("farmStudy").evidenceIds[0],farmStudyView(w).certificate.eventId);assert.equal(entry("tideSurvey").evidenceIds[0],tideSurveyView(w).completed.eventId);
+ movePlayer(w,{x:5,y:15});const money=w.player.coins,bag=structuredClone(w.player.inventory);
+ for(const [slot,medal] of ["fishRelease","tideSurvey","farmStudy"].entries())house("medalDisplay",{slot,medal});
+ assert.deepEqual(medalShelfView(w).slots.map(r=>r.id),["fishRelease","tideSurvey","farmStudy"]);assert.equal(w.player.coins,money);assert.deepEqual(w.player.inventory,bag);
+ const rotated=structuredClone(w);rotated.events=[];assert.equal(medalShelfView(rotated).slots.filter(Boolean).length,3);
+ const invalid=structuredClone(w);invalid.player.fishReleases[0].castX=0;assert.equal(medalShelfView(invalid).slots[0],null);
+ const bad=structuredClone(w);bad.player.farmStudyCertificate.evidenceIds.reverse();assert.equal(medalShelfView(bad).slots[2],null);
+ house("medalClear",{slot:0});assert.equal(entry("fishRelease").earned,true);assert.equal(medalShelfView(w).slots[0],null);
+ assert.equal(medalShelfView(initialWorld()).earned,0);
+});
