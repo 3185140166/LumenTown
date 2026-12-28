@@ -1082,18 +1082,40 @@ function renderQuickResident(){
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
  renderQuickContext(n,can);
 }
+// Blue's existing story begins and concludes in a real face-to-face interaction.
+function quickSoupStoryModel(w,id){
+ if(id!==SOUP_STORY.npc)return null;
+ const n=w?.npcs?.find(a=>a.id===id),v=soupStoryView(w);if(!n||!v)return null;
+ const near=postcardNear(w,n);
+ const status=v.status,operation=status==="available"?"accept":status==="shared"?"finish":null;
+ const detail=status==="available"?v.opening:status==="accepted"?"带日光萝卜和星池银鱼，到咖啡馆亲手熬暖湾鱼汤。":status==="cooked"?(v.pantryState==="waiting"?"已存入爱心餐架，等待居民实际取用。":"把鱼汤交给实际饥饿的居民，或存入咖啡馆爱心餐架。"):status==="shared"?v.recipientName+" 已实际用餐，恢复 "+v.gain+" 点饱腹。":status==="complete"?"暖汤故事已完成。":"";
+ return {title:v.title,status,detail,operation,eligible:!!operation&&near,reward:v.reward,relation:v.relation};
+}
+async function runQuickSoupStory(s,op){
+ if(!quickSessionCurrent(s)||quickSession!==s||s.pending||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
+ const v=quickSoupStoryModel(W,s.npc);if(!v?.eligible||v.operation!==op)return false;
+ s.pending=true;renderQuickResident();
+ try{
+  const ok=await act("story",{id:SOUP_STORY.id,operation:op});
+  if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="accept"?"暖汤故事已接取，亲手熬一份鱼汤吧。":"暖汤故事已完成，奖励已到账。"):"故事状态已变化，请重新查看。";
+  return ok;
+ }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
+}
 function renderQuickContext(n,can){
  const host=$("quickContext"),v=quickResidentActions(W,n?.id),d=v.daily,c=v.courier,h=quickHobbyOpportunity(W,n?.id);
  const hobby=h?'<section class="quick-context-card" aria-label="附近居民爱好"><b>✧ '+(h.kind==="exchange"?"正在体验 · ":"可以尝试建议 · ")+esc(h.label)+'</b>'+(h.kind==="exchange"?'<p>'+esc(sites[h.place].name)+' · 真实抵达 #'+h.arrivalId+'；近距离交流，私人好感最多 +3。</p><button class="primary" data-quick-hobby="exchange:'+h.arrivalId+'" '+(!can?"disabled":"")+'>'+esc(h.question)+'</button>':'<p>只在当前附近、空闲且条件合适时显示。建议后居民按生活节拍步行，也可能因日程或需求取消。</p><div class="actions">'+h.choices.map(o=>'<button data-quick-hobby="'+o.kind+':'+esc(o.place)+'" '+(!can?"disabled":"")+' aria-label="建议休闲：'+esc(sites[o.place].name)+'">建议去'+esc(sites[o.place].name)+' · '+o.steps+'格</button>').join("")+'</div>')+'</section>':"";
- const markup=hobby+(d?'<section class="quick-context-card"><b>📋 今日委托 · '+esc(d.name)+'</b><p>奖励 '+d.reward+' 星币 · 需要 '+esc(d.item)+' ×1 · 背包 '+d.held+'</p><button class="primary" data-quick-daily="'+(d.status==="available"?"accept":"deliver")+'" '+(!can||d.status==="accepted"&&d.held<1?"disabled":"")+'>'+(d.status==="available"?"接取今日委托":"交付"+esc(d.item)+" ×1")+'</button></section>':'')+
+ const story=quickSoupStoryModel(W,n?.id),storyMarkup=story?'<section class="quick-context-card" aria-label="蓝团的一碗暖汤"><b>🍲 '+esc(story.title)+'</b><p>'+esc(story.detail)+'</p>'+(story.operation?'<button class="primary" data-quick-soup-story="'+story.operation+'" '+(!can||!story.eligible?"disabled":"")+'>'+(story.operation==="accept"?"接取暖汤故事":"向蓝团交付暖汤故事 · +"+story.reward+" 星币")+'</button>':'')+'</section>':"";
+ const markup=storyMarkup+hobby+(d?'<section class="quick-context-card"><b>📋 今日委托 · '+esc(d.name)+'</b><p>奖励 '+d.reward+' 星币 · 需要 '+esc(d.item)+' ×1 · 背包 '+d.held+'</p><button class="primary" data-quick-daily="'+(d.status==="available"?"accept":"deliver")+'" '+(!can||d.status==="accepted"&&d.held<1?"disabled":"")+'>'+(d.status==="available"?"接取今日委托":"交付"+esc(d.item)+" ×1")+'</button></section>':'')+
  (c?'<section class="quick-context-card"><b>✉ 携带信件 · '+esc(c.title)+'</b><p>'+esc(c.ready?"收件居民已停下，可以亲手交接。":c.wait)+'</p><button class="primary" data-quick-courier '+(!can||!c.ready?"disabled":"")+'>交付密封信</button></section>':'')+
  (v.gifts.length?'<details class="quick-context-card" id="quickGiftDetails"><summary>🎁 赠送礼物 · '+v.gifts.length+' 种背包物品</summary><p>每次明确选择一份，实际消耗背包物品并记录好感与记忆。</p><div class="quick-gift-list">'+v.gifts.map(g=>'<button data-quick-gift="'+esc(g.id)+'" '+(!can||g.gain===0?"disabled":"")+'>'+esc(g.icon)+' 赠送'+esc(g.name)+' ×1 · '+(g.favorite?"♥ 喜欢 · ":"")+'+'+g.gain+' 好感 · 余 '+g.held+'</button>').join("")+'</div></details>':'');
  if(host.renderedHTML===markup)return;
- const opened=$("quickGiftDetails")?.open,prior=document.activeElement?.dataset?.quickGift,priorHobby=document.activeElement?.dataset?.quickHobby;
+ const opened=$("quickGiftDetails")?.open,prior=document.activeElement?.dataset?.quickGift,priorHobby=document.activeElement?.dataset?.quickHobby,priorStory=document.activeElement?.dataset?.quickSoupStory;
  host.renderedHTML=markup;host.innerHTML=markup;
  if(opened&&$("quickGiftDetails"))$("quickGiftDetails").open=true;
  if(prior)[...host.querySelectorAll('[data-quick-gift]')].find(b=>b.dataset.quickGift===prior&&!b.disabled)?.focus({preventScroll:true});
  if(priorHobby)[...host.querySelectorAll('[data-quick-hobby]')].find(b=>b.dataset.quickHobby===priorHobby&&!b.disabled)?.focus({preventScroll:true});
+ if(priorStory)([...host.querySelectorAll('[data-quick-soup-story]')].find(b=>b.dataset.quickSoupStory===priorStory&&!b.disabled)||$("quickClose")).focus({preventScroll:true});
+ const session=quickSession;host.querySelectorAll('[data-quick-soup-story]').forEach(b=>b.onclick=()=>runQuickSoupStory(session,b.dataset.quickSoupStory));
  host.querySelectorAll('[data-quick-hobby],[data-quick-gift],[data-quick-daily],[data-quick-courier]').forEach(b=>b.onclick=()=>quickContextAction(b));
 }
 async function quickContextAction(b){

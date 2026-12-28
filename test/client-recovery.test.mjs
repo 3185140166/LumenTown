@@ -842,3 +842,24 @@ test("direct pantry dispatch requires current day, eligible food and single requ
  const session=c.gameCookContext;assert.equal(await c.runGamePantry({...session},"riverSoup",3),false);assert.equal(await c.runGamePantry(session,"riverSoup",2),false);assert.equal(await c.runGamePantry(session,"sunroot",3),false);
  const p=c.runGamePantry(session,"riverSoup",3);assert.equal(await c.runGamePantry(session,"riverSoup",3),false);c.resolve(true);assert.equal(await p,true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["cafePantryDonate",{day:3,quantity:1,item:"riverSoup"}]]);assert.equal(c.gameCookPending,null);
 });
+
+test("nearby Blue story exposes only real accept and finish steps, with truthful pantry waiting",()=>{
+ const c=vm.createContext({cafePantryRecord:()=>null});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+piece("function quickSoupStoryModel(","async function runQuickSoupStory("),c);
+ const w={minute:480,player:{x:19,y:7,inventory:{riverSoup:1}},npcs:[{id:"lan",name:"蓝团",x:19,y:7},{id:"bai",name:"白曦",x:19,y:7}]};
+ assert.equal(c.quickSoupStoryModel(w,"bai"),null);
+ let v=c.quickSoupStoryModel(w,"lan");assert.equal(v.operation,"accept");assert.equal(v.eligible,true);
+ w.player.x=12;w.player.y=12;assert.equal(c.quickSoupStoryModel(w,"lan").eligible,false);w.player.x=19;w.player.y=7;
+ w.player.soupStory={id:"warm-soup-story",acceptedEventId:1,acceptedAt:240};v=c.quickSoupStoryModel(w,"lan");assert.equal(v.status,"accepted");assert.equal(v.operation,null);
+ Object.assign(w.player.soupStory,{craftEventId:2,craftedAt:300,pendingPantry:{craftEventId:2,receiptId:4,stockId:3,at:360}});c.cafePantryRecord=()=>({itemId:"riverSoup",eventId:3,at:360});
+ v=c.quickSoupStoryModel(w,"lan");assert.match(v.detail,/等待居民实际取用/);assert.equal(v.operation,null);
+ Object.assign(w.player.soupStory,{shareEventId:5,sharedAt:420,recipient:"bai",gain:65,mealEventId:4});v=c.quickSoupStoryModel(w,"lan");assert.match(v.detail,/白曦 已实际用餐/);assert.equal(v.operation,"finish");assert.equal(v.reward,12);
+ Object.assign(w.player.soupStory,{status:"complete",completionEventId:6,completedAt:480});v=c.quickSoupStoryModel(w,"lan");assert.equal(v.operation,null);assert.equal(v.status,"complete");
+});
+test("quick soup story action revalidates session, proximity, phase and single flight",async()=>{
+ const calls=[],status={textContent:""},session={npc:"lan",epoch:1,mode:"public",pending:false},c=vm.createContext({quickSession:session,quickSessionCurrent:s=>!!s&&s.npc==="lan"&&s.epoch===1,nearbyLocked:()=>false,nearbyResidentView:()=>[{id:"lan"}],W:{},SOUP_STORY:{id:"warm-soup-story"},quickSoupStoryModel:()=>({operation:"accept",eligible:true}),renderQuickResident(){},$:id=>id==="quickDialog"?{open:true}:status,act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>c.resolve=resolve)}});
+ vm.runInContext(piece("async function runQuickSoupStory(","function renderQuickContext("),c);
+ assert.equal(await c.runQuickSoupStory({...session},"accept"),false);assert.equal(await c.runQuickSoupStory(session,"finish"),false);
+ const p=c.runQuickSoupStory(session,"accept");assert.equal(session.pending,true);assert.equal(await c.runQuickSoupStory(session,"accept"),false);c.resolve(true);assert.equal(await p,true);assert.equal(session.pending,false);assert.match(status.textContent,/已接取/);
+ c.quickSoupStoryModel=()=>({operation:"finish",eligible:true});const p2=c.runQuickSoupStory(session,"finish");c.quickSession={...session,epoch:2};c.resolve(true);assert.equal(await p2,true);assert.match(status.textContent,/已接取/);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["story",{id:"warm-soup-story",operation:"accept"}],["story",{id:"warm-soup-story",operation:"finish"}]]);
+});
