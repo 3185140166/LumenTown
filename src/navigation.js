@@ -337,6 +337,7 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="homeMeal")return make("activity",e.mealOrigin==="portableRation"?"随身简餐实际用餐":e.mealOrigin==="homeLunch"?"主动提前用餐":"实际用餐",true);
  if(type==="travelerMeal")return make("activity",e.mealOrigin==="cafePantry"?(e.pantryVisitEventId?"主动寻找爱心餐后用餐":"爱心餐架自主用餐"):"旅人分享餐食",true);
  if(type==="pantryVisitCancelled")return make("plans","爱心餐架行程取消 · 未取用");
+ if(type==="homeLunchCancelled")return make("plans","提前返家用餐取消 · 未食用");
  if(type==="cafePantryStocked")return make("market","爱心餐架已补充",true);
  if(type==="travelerBasketTransfer")return make("activity",e.operation==="deposit"?"互助篮存入":"互助篮领取",true);
  if(type==="bakerySelfMeal")return make("activity","面包师自家用餐",true);
@@ -445,7 +446,7 @@ function residentTodayTimeline(w,id,publicWorld=false){
   let label="",detail="",type=e.eventType,place=Object.hasOwn(places,e.placeId)?places[e.placeId].name:null;
   if(e.npcId===id&&place){
    const labels={arrival:"实际抵达",professionComplete:"职业活动完成",postalStop:"实地邮路工作",homeMeal:"在家用餐",portableRationPacked:"实际打包简餐 · 尚未食用",bakerySelfMeal:"面包师自用餐食",recoveryStarted:"开始休整",recoveryComplete:"休整完成",hobbyCompleted:"休闲爱好完成",artistStudy:"绘溪实地写生",artistPainting:"画室作品完成",residentForestVisited:"东境实地见闻",residentCoastVisited:"南境实地见闻",residentFairVisited:"节庆实地参与",residentTrailSighted:"灯道亲眼见闻",aiAgendaMilestone:"AI 行程实际抵达",npcBatch:"实际生产",bakeryIngredientDonation:"旅人原料援助",orchardRetailSale:"果园实际直售",bakeryRetailSale:"面包实际直售",cafeDispatch:"实际装载",cafeDelivery:"实际卸货",cafeReturn:"实际归回"};
-   if(Object.hasOwn(labels,type)){label=type==="homeMeal"&&e.mealOrigin==="portableRation"?"随身简餐实际用餐":type==="homeMeal"&&e.mealOrigin==="homeLunch"?"主动提前用餐":type==="professionComplete"&&e.completionOrigin==="modelWorkContinuity"?"职业专注完成":labels[type];detail=place}
+   if(Object.hasOwn(labels,type)){label=type==="homeMeal"&&e.mealOrigin==="portableRation"?"随身简餐实际用餐":type==="homeMeal"&&e.mealOrigin==="homeLunch"?"主动提前用餐":type==="professionComplete"&&e.completionOrigin==="modelWorkContinuity"?"职业专注完成":labels[type];detail=type==="homeMeal"&&e.mealOrigin==="homeLunch"&&Number.isSafeInteger(e.satietyBefore)&&e.satietyAfter-e.satietyBefore===e.satietyGained?place+" · 饱腹 "+e.satietyBefore+" → "+e.satietyAfter:place}
   }
   if(type==="streetCareCollected"&&e.npcId===id&&STREET_CARE_SITES.some(s=>s.id===e.siteId&&s.x===e.x&&s.y===e.y)){label="街角实际清洁";detail=STREET_CARE_SITES.find(s=>s.id===e.siteId).name+" · 实际脚步 "+e.traceStep;}
   if(type==="travelerMeal"&&e.npcId===id&&Object.hasOwn(ITEMS,e.itemId)&&Number.isSafeInteger(e.satietyGained)&&e.satietyGained>0){label=e.mealOrigin==="cafePantry"?(e.pantryVisitEventId?"主动寻找爱心餐后用餐":"爱心餐架自主用餐"):"旅人餐食援助";detail=ITEMS[e.itemId].name+" · 饱腹 +"+e.satietyGained}

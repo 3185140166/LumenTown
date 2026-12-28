@@ -9939,3 +9939,27 @@ test("district archive public actions guard world revision and personal race wit
  assert.equal(districtStoryView((await call("/api/state","owner")).j.world).status,"available");
  const answer=await call("/api/action","owner",cmd(a,"chat",{npc:"cheng",message:"我的街区生活档案",mode:"ai"}));assert.equal(answer.status,200);assert.equal(answer.j.model.globalUsed,0);assert.match(answer.j.reply,/三页档案/);
 });
+
+test("extended home lunch follows a three-tick actual route, reports pending hunger and arrival evidence, never a second ration",()=>{
+ const nav=navigationFixture(),w=initialWorld(),n=w.npcs.find(n=>n.id==="cheng");w.npcs=[n];w.minute=18*60;
+ Object.assign(n,{x:8,y:7,location:"plaza",action:"socialize",energy:80,satiety:10,residentMarket:{coins:0}});
+ const player=structuredClone(w.player),copy=structuredClone(w);
+ advanceLife(w,1000);const departure=w.events.find(e=>e.eventType==="departure"&&e.journeyOrigin==="homeLunch");
+ assert.ok(departure);assert.equal(n.x,13);assert.equal(n.y,7);assert.equal(n.action,"walk");assert.equal(n.destination,"cafe");assert.equal(n.satiety,8);assert.equal(n.lastHomeMealDay,undefined);
+ assert.equal(nav.residentTravelLayer(w)[0].kind,"need");assert.equal(nav.residentTravelLayer(w)[0].steps,6);
+ advanceLife(w,8000);assert.equal(n.x,18);assert.equal(n.satiety,6);assert.equal(n.action,"walk");assert.equal(nav.residentTravelLayer(w)[0].steps,1);assert.ok(!w.events.some(e=>e.eventType==="homeMeal"));
+ advanceLife(w,15000);const arrival=w.events.find(e=>e.eventType==="arrival"&&e.journeyOrigin==="homeLunch"),meal=w.events.find(e=>e.eventType==="homeMeal");
+ assert.equal(w.minute,19*60+30);assert.equal(n.x,19);assert.equal(n.y,7);assert.equal(n.action,"rest");assert.equal(n.satiety,65);assert.equal(n.lastHomeMealDay,0);
+ assert.deepEqual(meal.evidenceIds,[departure.id,arrival.id]);assert.equal(meal.satietyBefore,5);assert.equal(meal.satietyAfter,65);assert.equal(meal.mealOrigin,"homeLunch");assert.equal(n.homeLunchDepartureId,undefined);
+ assert.ok(nav.residentTodayTimeline(w,n.id).entries.some(e=>e.id===meal.id&&e.label==="主动提前用餐"&&e.detail.includes("5 → 65")));assert.deepEqual(w.player,player);assert.ok(npcLedgerView(w).days.every(d=>d.balanced));
+ n.satiety=10;advanceLife(w,22000);assert.equal(w.events.filter(e=>e.eventType==="homeMeal").length,1);
+ const late=copy;late.minute=19*60+30;advanceLife(late,1000);assert.ok(!late.events.some(e=>e.journeyOrigin==="homeLunch"));
+});
+
+test("extended home lunch cancels an already-started route on a genuine new life constraint and cannot invent a meal",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="cheng");w.npcs=[n];w.minute=18*60;Object.assign(n,{x:8,y:7,location:"plaza",action:"socialize",energy:80,satiety:10,residentMarket:{coins:0}});
+ advanceLife(w,1000);const depart=w.events.find(e=>e.eventType==="departure"&&e.journeyOrigin==="homeLunch");assert.ok(depart);
+ installLifePlan(w,{decisions:[{id:n.id,destination:"cafe",action:"work",goal:"整理资料"}]},"mock",2000);advanceLife(w,8000);
+ const cancelled=w.events.find(e=>e.eventType==="homeLunchCancelled");assert.ok(cancelled);assert.deepEqual(cancelled.evidenceIds,[depart.id]);assert.notEqual(n.routeOrigin,"homeLunch");assert.equal(n.homeLunchDepartureId,undefined);assert.ok(!w.events.some(e=>e.eventType==="homeMeal"));assert.equal(n.lastHomeMealDay,undefined);
+ const log=navigationFixture().lifeEventFeed(w,false,"plans");assert.ok(log.some(e=>e.event.id===cancelled.id&&e.category==="plans"));
+});

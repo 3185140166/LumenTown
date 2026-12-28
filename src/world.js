@@ -2609,7 +2609,7 @@ function moveNPC(w,n,d,source,homeLunch=false,pantryVisit=false){
  if(route.length>NPC_STEP_TILES){
   n.destination=d.destination;n.arrivalAction=d.action;n.arrivalGoal=d.goal||p.name;n.routeOrigin=origin;
   n.action="walk";n.goal="前往"+p.name+" · "+n.arrivalGoal;
-  if(!wasJourney){const e=event(w,journeyEventKind(origin),n.name+" 出发前往"+p.name);Object.assign(e,{eventType:"departure",npcId:n.id,placeId:d.destination,journeyOrigin:origin});remember(n,e)}
+  if(!wasJourney){const e=event(w,journeyEventKind(origin),n.name+" 出发前往"+p.name);Object.assign(e,{eventType:"departure",npcId:n.id,placeId:d.destination,journeyOrigin:origin});if(origin==="homeLunch")n.homeLunchDepartureId=e.id;remember(n,e)}
  }else{
   // Returning to the last recorded location after a detour is also a real arrival.
   const arrived=n.location!==d.destination||wasJourney||steps.length>0;
@@ -3060,25 +3060,38 @@ function residentMarketTick(w){
  seller.residentMarket={...shop,coins:shop.coins+NPC_BREAD_PRICE,bread:shop.bread-1,lastTradeEventId:e.id};
  recordNPCMarket(w,e);remember(buyer,e);remember(seller,e,"面包房自助柜台售出一份蜜果面包给"+buyer.name+"，收到 "+NPC_BREAD_PRICE+" 星币。");
 }
-// A severely hungry, idle resident can use today's existing home ration
-// early. The trip must fit within one legal movement tick and their routine
-// leisure block; it never overrides another ongoing journey or appointment.
-const HOME_LUNCH_GOAL="因饥饿回家享用每日简餐",HOME_LUNCH_THRESHOLD=30;
+// A hungry resident can return for their existing daily ration. A longer
+// trip is an actual bounded journey, not an instant meal. Each tick rechecks
+// work/rest/appointments, the remaining leisure window and the ration.
+const HOME_LUNCH_GOAL="因饥饿回家享用每日简餐",HOME_LUNCH_THRESHOLD=30,HOME_LUNCH_MAX_ROUTE=12;
 function homeLunchPlans(w,plans){
  const day=Math.floor(w.minute/1440),hour=w.minute%1440/60;
- if(hour<8||hour>=20)return {plans,id:null};
+ const committed=n=>n.destination===n.home&&n.routeOrigin==="homeLunch"&&n.arrivalAction==="rest"&&n.arrivalGoal===HOME_LUNCH_GOAL,active=w.npcs.filter(committed);
+ if(!active.length&&(hour<8||hour>=20))return {plans,id:null};
  const routine=new Map(rulesDecisions(w).map(d=>[d.id,d]));
- const candidates=w.npcs.flatMap(n=>{
+ const suitable=(n,continuing)=>{
   const d=plans.find(d=>d.id===n.id);
-  if(!Object.hasOwn(PLACES,n.home)||n.destination||n.recovery||n.energy<35||residentSatiety(n)>HOME_LUNCH_THRESHOLD||
+  if(hour<8||hour>=20||!Object.hasOwn(PLACES,n.home)||(!continuing&&n.destination)||n.recovery||n.energy<(continuing?25:35)||residentSatiety(n)>HOME_LUNCH_THRESHOLD||
    n.lastHomeMealDay===day||portableRationPack(w,n)||!freePlan(d)||!freePlan(routine.get(n.id))||remainingBlock(w,n)<1||
-   shoppingBlocked(w,n)||w.shoppingTrip?.id===n.id||w.hobbyTrip?.id===n.id||n.id==="lan"&&cafeStockView(w).transit)return [];
-  const path=pathTo(n,PLACES[n.home]);
-  return path&&path.length<=NPC_STEP_TILES?[{id:n.id,steps:path.length,satiety:residentSatiety(n)}]:[];
- }).sort((a,b)=>a.satiety-b.satiety||a.steps-b.steps||a.id.localeCompare(b.id));
- const choice=candidates[0];if(!choice)return {plans,id:null};
- const n=w.npcs.find(n=>n.id===choice.id);
- return {plans:plans.map(d=>d.id===n.id?{id:n.id,destination:n.home,action:"rest",goal:HOME_LUNCH_GOAL,say:""}:d),id:n.id};
+   shoppingBlocked(w,n)||w.shoppingTrip?.id===n.id||w.hobbyTrip?.id===n.id||n.id==="lan"&&cafeStockView(w).transit)return null;
+  const path=pathTo(n,PLACES[n.home]);if(!path)return null;
+  const ticks=Math.max(1,Math.ceil(path.length/NPC_STEP_TILES)),long=path.length>NPC_STEP_TILES;
+  if((long||continuing)&&(w.residentBenchSession?.npcId===n.id||w.residentLampGame?.ids?.includes(n.id))||path.length>HOME_LUNCH_MAX_ROUTE||remainingBlock(w,n)<ticks+(long&&!continuing?1:0)||hour+ticks/2>20||long&&!continuing&&(residentSatiety(n)>20||n.homeLunchAttemptDay===day))return null;
+  return {id:n.id,steps:path.length,satiety:residentSatiety(n)};
+ };
+ const choose=n=>({plans:plans.map(d=>d.id===n.id?{id:n.id,destination:n.home,action:"rest",goal:HOME_LUNCH_GOAL,say:""}:d),id:n.id});
+ for(const n of active){
+  if(suitable(n,true))return choose(n);
+  const depart=w.events.find(e=>e.id===n.homeLunchDepartureId&&e.eventType==="departure"&&e.npcId===n.id&&e.placeId===n.home&&e.journeyOrigin==="homeLunch");
+  delete n.destination;delete n.arrivalAction;delete n.arrivalGoal;delete n.routeOrigin;delete n.homeLunchDepartureId;
+  const e=event(w,"meal",n.name+" 的提前返家用餐行程因生活安排变化而中止，未领取简餐。");
+  Object.assign(e,{eventType:"homeLunchCancelled",npcId:n.id,placeId:n.home,...(depart?{evidenceIds:[depart.id]}:{})});remember(n,e);
+ }
+ if(hour<8||hour>=20)return {plans,id:null};
+ const choice=w.npcs.map(n=>suitable(n,false)).filter(Boolean).sort((a,b)=>a.satiety-b.satiety||a.steps-b.steps||a.id.localeCompare(b.id))[0];
+ if(!choice)return {plans,id:null};
+ const n=w.npcs.find(n=>n.id===choice.id);if(choice.steps>NPC_STEP_TILES)n.homeLunchAttemptDay=day;delete n.homeLunchDepartureId;
+ return choose(n);
 }
 // One non-tradable household ration per game day; never contributes to market
 // stock, player inventory, or wages. Only an actual rest at the home tile eats it.
@@ -3090,7 +3103,10 @@ function residentHomeMeal(w,n,homeLunch=false){
  n.satiety=bound(before+SATIETY_HOME_MEAL,0,100);n.lastHomeMealDay=day;if(n.portableRation?.day===day)delete n.portableRation;
  const lunch=homeLunch&&n.goal===HOME_LUNCH_GOAL&&!n.recovery;
  const e=event(w,"meal",n.name+" 在"+home.name+(lunch?"因饥饿提前享用":"休息时食用")+"每日家中简餐，饱腹 +"+(n.satiety-before)+"。");
- Object.assign(e,{eventType:"homeMeal",npcId:n.id,placeId:n.home,satietyGained:n.satiety-before,mealDay:day,...(lunch?{mealOrigin:"homeLunch"}:{})});
+ const arrival=lunch?w.events.findLast(x=>x.eventType==="arrival"&&x.npcId===n.id&&x.placeId===n.home&&x.journeyOrigin==="homeLunch"&&x.at===w.minute):null;
+ const departure=arrival?w.events.find(x=>x.id===n.homeLunchDepartureId&&x.eventType==="departure"&&x.npcId===n.id&&x.placeId===n.home&&x.journeyOrigin==="homeLunch"&&x.id<arrival.id&&Math.floor(x.at/1440)===day):null;
+ delete n.homeLunchDepartureId;
+ Object.assign(e,{eventType:"homeMeal",npcId:n.id,placeId:n.home,satietyGained:n.satiety-before,mealDay:day,...(lunch?{mealOrigin:"homeLunch",satietyBefore:before,satietyAfter:n.satiety,...(arrival?{evidenceIds:[...(departure?[departure.id]:[]),arrival.id]}:{})}:{})});
  n.lastMeal={source:"home",at:w.minute,eventId:e.id,gained:n.satiety-before};remember(n,e);
 }
 function portableRationOpenAction(w,data,shared=w){
