@@ -1067,6 +1067,29 @@ function postSortAction(w,data){
  Object.assign(e,{eventType:"postSortCompleted",placeId:"postoffice",sortDay:v.day,correct:POST_SORT_SIZE,errors:r.errors,reward});
  p.coins+=reward;save({...next,reward,at:w.minute,eventId:e.id});return e.text;
 }
+// A visit and each click are authoritative, no client-provided board/score.
+function workshopCircuitAction(w,data){
+ const v=workshopCircuitView(w),p=w.player;
+ if(!v.near)throw Error("请实际走到齿轮工坊3个合法通行格内再操作传动拼图。");
+ if(data.day!==v.day)throw Error("已到新的一天，请重新查看今日拼图。");
+ if(v.damaged)throw Error("今日拼图记录不完整，无法重复开始或领取奖励。");
+ const save=r=>{p.workshopCircuitRecords=[r,...workshopCircuitRecords(w).filter(x=>x.day!==v.day)].slice(0,WORKSHOP_CIRCUIT_KEEP)};
+ if(data.operation==="start"){
+  if(v.record)throw Error("今天已开始或完成传动拼图。");save({day:v.day,startedAt:w.minute,resets:0,moves:[]});return "已开启今日传动拼图，从左侧输入连接全部九格到右侧输出。";
+ }
+ const r=v.record;if(!r||v.complete)throw Error("请先开启今日拼图；完成后不会重复发奖。");
+ if(data.moveCount!==r.moves.length||data.resets!==r.resets)throw Error("拼图状态已变化，请重新同步。");
+ if(data.operation==="reset"){
+  if(!r.moves.length||r.resets>=999)throw Error("当前拼图无需重置。");save({...r,resets:r.resets+1,moves:[]});return "已还原今日的初始九格布局。";
+ }
+ if(data.operation!=="rotate"||!Number.isInteger(data.index)||data.index<0||data.index>8||r.moves.length>=WORKSHOP_CIRCUIT_MAX_MOVES)throw Error("请选择可旋转的格子，或重置本次布局。");
+ const moves=[...r.moves,data.index],replay=workshopCircuitReplay(v.day,moves);if(!replay)throw Error("拼图状态无效。");
+ if(!replay.complete){save({...r,moves});return "已旋转此格，当前连通 "+replay.powered.length+"/9 格。"}
+ if(!Number.isSafeInteger(p.coins)||p.coins<0||p.coins>Number.MAX_SAFE_INTEGER-WORKSHOP_CIRCUIT_REWARD)throw Error("钱包状态无效。");
+ const e=event(w,"daily","完成齿轮工坊传动拼图，九格真实连通！获得 "+WORKSHOP_CIRCUIT_REWARD+" 星币。");
+ Object.assign(e,{eventType:"workshopCircuitSolved",placeId:"workshop",circuitDay:v.day,board:replay.board,moves:moves.length,resets:r.resets,reward:WORKSHOP_CIRCUIT_REWARD});
+ p.coins+=WORKSHOP_CIRCUIT_REWARD;save({...r,moves,reward:WORKSHOP_CIRCUIT_REWARD,at:w.minute,eventId:e.id});return e.text;
+}
 function postalReviewAction(w,data){
  const p=w.player,v=postalReviewView(w),op=data.operation;
  if(op==="accept"){

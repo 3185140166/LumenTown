@@ -591,6 +591,7 @@ function currentLightPuzzleMap(snapshot,now){
 // Read-only gameplay finder. Curated locations point at existing panels;
 // never generate a route, dispatch a world action, or reveal puzzle answers.
 const GAMEPLAY_INDEX=Object.freeze([
+ ["workshopCircuit","齿轮工坊传动拼图","经营 · 小屋·采集","house","#workshopCircuitPanel","工坊 齿轮 传动 拼图 小游戏 旋转 解谜 星币"],
  ["districtStory","橙璃的街区生活档案","旅程 · 任务","quests","#districtStoryCard","橙璃 街区 档案 现场 调查 图书馆 集市 码头 居民"],
  ["medalShelf","星旅纪念架","经营 · 小屋·采集","house","#medalShelfPanel","纪念架 陈列 荣誉 奖章 水岸守护者 潮岸测绘员"],
  ["fishRelease","五鱼放流手册","经营 · 钓鱼","fish","#fishReleasePanel","放流 水岸守护者 鱼种 钓鱼 保护"],

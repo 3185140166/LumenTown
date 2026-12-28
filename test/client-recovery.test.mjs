@@ -260,8 +260,9 @@ test("category navigation remembers each last panel and follows cross-category s
 test("gameplay finder indexes actual panels, keyword rank and world-specific availability without exposing puzzle answers",()=>{
  const ctx=vm.createContext({}),nav=readFileSync("src/navigation.js","utf8"),html=readFileSync("src/index.html","utf8");
  vm.runInContext(nav.slice(nav.indexOf("const GAMEPLAY_INDEX="))+"\nthis.index=GAMEPLAY_INDEX;this.search=gameplaySearch",ctx);
- const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,69);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
+ const all=JSON.parse(JSON.stringify(ctx.search("","public")));assert.equal(all.length,70);assert.equal(new Set(all.map(r=>r.id)).size,all.length);
  const titles=rows=>JSON.parse(JSON.stringify(rows)).map(r=>r.id);
+ assert.equal(titles(ctx.search("齿轮工坊传动拼图","public"))[0],"workshopCircuit");
  assert.equal(titles(ctx.search("橙璃的街区生活档案","public"))[0],"districtStory");
  assert.equal(titles(ctx.search("星旅纪念架","public"))[0],"medalShelf");
  assert.equal(titles(ctx.search("五鱼放流手册","public"))[0],"fishRelease");
@@ -481,4 +482,19 @@ test("resident live route rows retain exact focused and pointer-target nodes acr
  c.worldEpoch++;update([row("post",2)]);const otherWorld=list.children[0];assert.notEqual(otherWorld,fresh);assert.equal(doc.activeElement,toggle);fresh.onclick();assert.deepEqual(observed,["post"]);otherWorld.onclick();assert.deepEqual(observed,["post","post"]);
  otherWorld.focus({});run("residentTravelMode=false;updateResidentTravelLegend()");assert.equal(doc.activeElement,toggle);assert.equal(host.hidden,true);assert.equal(list.children.length,0);otherWorld.onclick();assert.equal(observed.length,2);
  assert.match(readFileSync("src/index.html","utf8"),/\.resident-route-chip:focus-visible\{outline:2px/);
+});
+
+test("workshop puzzle keyboard focus survives busy background renders and never crosses worlds or steals other focus",()=>{
+ const body={},doc={body,activeElement:body};let panel,focusCount=0;
+ const make=(disabled=false)=>{
+  const cell={disabled,getAttribute:k=>k==="data-circuit-cell"?"2":null,focus:o=>{assert.equal(o.preventScroll,true);doc.activeElement=cell;focusCount++}};
+  const p={contains:x=>x===cell||x===p,querySelector:sel=>sel.includes('="2"')&&!cell.disabled?cell:null,focus:o=>{assert.equal(o.preventScroll,true);doc.activeElement=p;focusCount++},cell};return p;
+ };
+ panel=make();const c=vm.createContext({document:doc,$:()=>panel,worldEpoch:0,tab:"house",busy:false});
+ vm.runInContext(piece("let workshopCircuitFocusHold=","async function doWorkshopCircuit(b)"),c);const run=x=>vm.runInContext(x,c);
+ doc.activeElement=panel.cell;run("captureWorkshopCircuitFocus()");panel=make(true);doc.activeElement=body;c.busy=true;run("restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,body);
+ run("captureWorkshopCircuitFocus()");panel=make();c.busy=false;run("restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,panel.cell);assert.equal(focusCount,1);
+ run("captureWorkshopCircuitFocus()");panel=make(true);doc.activeElement=body;c.busy=true;run("restoreWorkshopCircuitFocus()");const outside={};doc.activeElement=outside;c.busy=false;panel=make();run("captureWorkshopCircuitFocus();restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,outside);assert.equal(focusCount,1);
+ doc.activeElement=panel.cell;run("captureWorkshopCircuitFocus()");panel=make(true);doc.activeElement=body;c.busy=true;run("restoreWorkshopCircuitFocus()");c.worldEpoch++;panel=make();c.busy=false;run("captureWorkshopCircuitFocus();restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,body);
+ doc.activeElement=panel.cell;run("captureWorkshopCircuitFocus()");panel=make(true);doc.activeElement=body;run("restoreWorkshopCircuitFocus()");assert.equal(doc.activeElement,panel);
 });

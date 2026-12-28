@@ -1533,6 +1533,63 @@ function postSortView(w){
  queue=postSortQueue(day),progress=record?.progress||0,next=record&&progress<POST_SORT_SIZE?queue[progress]:null;
  return {day,record,progress,damaged,near:landmarkNear(w.player,"postoffice"),done:progress===POST_SORT_SIZE,letter:next?{index:next.index,clue:next.clue,seal:next.seal}:null,bins:POST_SORT_BINS.map(b=>({id:b.id,icon:b.icon,count:queue.slice(0,progress).filter(l=>l.place===b.id).length})),history:records.filter(r=>r.progress===POST_SORT_SIZE)};
 }
+// Original nine-tile connecting puzzle, distinct from ordinary crafting.
+const WORKSHOP_CIRCUIT_PATHS=Object.freeze([
+ [0,1,2,5,4,3,6,7,8],[0,1,4,3,6,7,8,5,2],[0,3,6,7,8,5,4,1,2],[0,3,6,7,4,1,2,5,8],
+ [6,7,8,5,4,3,0,1,2],[6,7,4,3,0,1,2,5,8],[6,3,0,1,2,5,4,7,8],[6,3,0,1,4,7,8,5,2]
+].map(p=>Object.freeze(p)));
+const WORKSHOP_CIRCUIT_MASKS=Object.freeze([3,5,6,9,10,12]),WORKSHOP_CIRCUIT_KEEP=7,WORKSHOP_CIRCUIT_MAX_MOVES=80,WORKSHOP_CIRCUIT_REWARD=5;
+function workshopCircuitRotate(mask){return ((mask<<1)&15)|(mask>>3)}
+function workshopCircuitDirection(from,to){
+ const dx=to%3-from%3,dy=Math.floor(to/3)-Math.floor(from/3);
+ return dy===-1&&dx===0?1:dx===1&&dy===0?2:dy===1&&dx===0?4:dx===-1&&dy===0?8:0;
+}
+function workshopCircuitTrace(board,source,sink){
+ if(!Array.isArray(board)||board.length!==9||board.some(m=>!WORKSHOP_CIRCUIT_MASKS.includes(m))||![0,3,6].includes(source)||![2,5,8].includes(sink))return null;
+ const powered=[],seen=new Set();let cell=source,incoming=8;
+ for(let i=0;i<9;i++){
+  const mask=board[cell];if(seen.has(cell)||!(mask&incoming))return {powered,complete:false};
+  seen.add(cell);powered.push(cell);
+  const exit=mask^incoming,x=cell%3,y=Math.floor(cell/3),nx=x+(exit===2?1:exit===8?-1:0),ny=y+(exit===4?1:exit===1?-1:0);
+  if(nx<0||nx>=3||ny<0||ny>=3)return {powered,complete:cell===sink&&exit===2&&powered.length===9};
+  cell=ny*3+nx;incoming=exit===1?4:exit===2?8:exit===4?1:2;
+ }
+ return {powered,complete:false};
+}
+function workshopCircuitSpec(day){
+ if(!Number.isSafeInteger(day)||day<0)return null;
+ const path=WORKSHOP_CIRCUIT_PATHS[day%WORKSHOP_CIRCUIT_PATHS.length],source=path[0],sink=path.at(-1),solved=Array(9).fill(0);
+ for(let i=0;i<9;i++)solved[path[i]]=(i===0?8:workshopCircuitDirection(path[i],path[i-1]))|(i===8?2:workshopCircuitDirection(path[i],path[i+1]));
+ let seed=(Math.imul((day+1)>>>0,0x9e3779b9)>>>0)||1;
+ const initial=solved.map(mask=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;for(let j=0;j<(seed>>>0)%4;j++)mask=workshopCircuitRotate(mask);return mask});
+ if(workshopCircuitTrace(initial,source,sink).complete)initial[source]=workshopCircuitRotate(initial[source]);
+ return {source,sink,initial,solved};
+}
+function workshopCircuitReplay(day,moves){
+ const spec=workshopCircuitSpec(day);if(!spec||!Array.isArray(moves)||moves.length>WORKSHOP_CIRCUIT_MAX_MOVES||moves.some(i=>!Number.isInteger(i)||i<0||i>8))return null;
+ const board=[...spec.initial];let trace=workshopCircuitTrace(board,spec.source,spec.sink);
+ for(const i of moves){if(trace.complete)return null;board[i]=workshopCircuitRotate(board[i]);trace=workshopCircuitTrace(board,spec.source,spec.sink)}
+ return {board,source:spec.source,sink:spec.sink,...trace};
+}
+function workshopCircuitRecords(w){
+ const today=Math.floor(w.minute/1440),raw=Array.isArray(w.player?.workshopCircuitRecords)?w.player.workshopCircuitRecords:[],counts=new Map(),out=[];
+ for(const r of raw)if(Number.isSafeInteger(r?.day))counts.set(r.day,(counts.get(r.day)||0)+1);
+ for(const r of raw){
+  if(!Number.isSafeInteger(r?.day)||r.day<Math.max(0,today-WORKSHOP_CIRCUIT_KEEP+1)||r.day>today||counts.get(r.day)!==1||!Number.isSafeInteger(r.startedAt)||Math.floor(r.startedAt/1440)!==r.day||r.startedAt>w.minute||!Number.isSafeInteger(r.resets)||r.resets<0||r.resets>999)continue;
+  const replay=workshopCircuitReplay(r.day,r.moves);if(!replay)continue;
+  if(replay.complete){
+   if(r.reward!==WORKSHOP_CIRCUIT_REWARD||!Number.isSafeInteger(r.at)||r.at<r.startedAt||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>w.seq)continue;
+   const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="workshopCircuitSolved"||e.at!==r.at||e.circuitDay!==r.day||e.placeId!=="workshop"||e.reward!==r.reward||e.resets!==r.resets||e.moves!==r.moves.length||JSON.stringify(e.board)!==JSON.stringify(replay.board)))continue;
+  }else if(r.reward!==undefined||r.at!==undefined||r.eventId!==undefined)continue;
+  out.push({day:r.day,startedAt:r.startedAt,resets:r.resets,moves:[...r.moves],...(replay.complete?{at:r.at,eventId:r.eventId,reward:r.reward}:{})});
+ }
+ return out.sort((a,b)=>b.day-a.day).slice(0,WORKSHOP_CIRCUIT_KEEP);
+}
+function workshopCircuitView(w){
+ const day=Math.floor(w.minute/1440),records=workshopCircuitRecords(w),record=records.find(r=>r.day===day)||null,raw=w.player?.workshopCircuitRecords,
+ damaged=(!Array.isArray(raw)&&raw!==undefined)||(Array.isArray(raw)&&raw.some(r=>r?.day===day)&&!record),replay=workshopCircuitReplay(day,record?.moves||[]);
+ return {day,record,damaged,near:landmarkNear(w.player,"workshop"),...replay,history:records.filter(r=>r.eventId!==undefined),reward:WORKSHOP_CIRCUIT_REWARD};
+}
 function mailView(w){
  const history=mailHistory(w?.player),received=new Map(history.map(r=>[r.id,r]));
  const letters=TOWN_LETTERS.map(l=>{
