@@ -232,7 +232,7 @@ function captureAdventureEffect(j){
  if(j.relocated){adventureSelected=null;adventureEffect=null;closeAdventurePanel()}
  const a=j.adventureEffect;if(a?.victory&&typeof trackedQuest!=="undefined"&&trackedQuest==="adventure"&&adventureTrainingView(j.world)?.status==="ready")adventureSelected=null;
  if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
-  adventureEffect={...a,epoch:worldEpoch,mode:worldMode,start:performance.now()};
+  adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
 }
 function clearAdventureMapLabels(){
  for(const el of [...adventureMapLabels.values(),...adventureZoneLabels.values()])el.hidden=true;
@@ -306,14 +306,53 @@ function adventureMonsterAt(px,py){
  if(!W||!gameShellActive()||mapView==="resident")return null;
  return (adventureMapView||adventureView(W))?.monsters.find(m=>{const pos=adventureRenderPosition(m,performance.now());return Math.abs(px-pos.x)<=16&&Math.abs(py-pos.y)<=16})||null;
 }
+// A confirmed hit can visually turn the avatar, without changing saved
+// coordinates or walking orientation. Stale, moved or relocated hits do not.
+function adventureStrikePose(p,pose,hit,now,current){
+ if(!current||!p||!pose||pose.seated||pose.moving||!hit||hit.defeat||hit.damage<=0||!Number.isFinite(hit.start)||now<hit.start||now-hit.start>=220||p.x!==hit.fromX||p.y!==hit.fromY||!Number.isInteger(hit.x)||!Number.isInteger(hit.y))return pose;
+ const dx=hit.x-p.x,dy=hit.y-p.y;if(Math.abs(dx)+Math.abs(dy)>1)return pose;
+ const facing=dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":pose.facing||"south";
+ return {...pose,facing,attack:true,attackProgress:(now-hit.start)/220};
+}
+function currentAdventureStrikePose(w,pose,now){
+ return adventureStrikePose(w?.player,pose,adventureEffect,now,adventureContextCurrent(adventureEffect));
+}
+// Original pixel layers; lengths and silhouettes distinguish the actual items.
+function drawAdventureArmorPixels(g,armor,facing){
+ if(armor==="cloth")return;
+ const crystal=armor==="crystalArmor",side=facing==="east"||facing==="west",back=facing==="north";
+ if(!crystal&&armor!=="leather")return;
+ const dark=crystal?"#315b66":"#654835",main=crystal?"#79b7b7":"#b18b59",light=crystal?"#c8f0de":"#e4bf83";
+ g.save();if(facing==="west")g.scale(-1,1);
+ rect(g,side?-3:-5,0,side?8:10,5,dark);rect(g,side?-2:-4,0,side?6:8,4,main);
+ rect(g,side?-2:-5,0,side?6:10,1,light);
+ if(back){rect(g,-4,1,2,3,dark);rect(g,2,1,2,3,dark)}
+ else if(crystal){rect(g,-1,1,3,2,light);rect(g,0,1,1,3,"#e9fff0");rect(g,side?3:4,1,1,3,"#457b87")}
+ else {rect(g,-3,1,1,3,dark);rect(g,2,1,1,3,dark);rect(g,-1,3,2,1,light)}
+ rect(g,-3,4,6,1,dark);g.restore();
+}
+function drawAdventureWeaponPixels(g,weapon){
+ const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:null;
+ if(!look)return;
+ const {length,blade,edge,guard,width}=look;
+ rect(g,-1,-1,3,5,"#654639");rect(g,-1,3,3,1,guard);rect(g,-3,-3,7,2,guard);
+ rect(g,-1,-length-3,width,length,blade);rect(g,0,-length-3,1,length,edge);rect(g,0,-length-5,1,2,edge);
+ if(weapon==="forestBlade"){rect(g,-4,-5,2,2,"#8cc89f");rect(g,4,-5,2,2,"#8cc89f");rect(g,-2,-8,1,3,edge)}
+}
 function drawAdventureEquipped(g,x,y,size,pose,now){
- const v=adventureMapWorld===W?adventureMapView:null;if(!v?.zone||!gameShellActive()||pose?.seated)return;
- const weapon=v.gear.weapon,armor=v.gear.armor,active=adventureEffect&&adventureContextCurrent(adventureEffect)&&now-adventureEffect.start<220;
- g.save();g.translate(Math.round(x),Math.round(y));g.scale(size,size);if(pose?.facing==="west")g.scale(-1,1);
- if(armor!=="cloth"){const body=armor==="crystalArmor"?"#80b9be":"#b08b59",edge=armor==="crystalArmor"?"#c7ece5":"#edd0a0";rect(g,-9,-1,5,8,"#4e4d43");rect(g,-8,0,4,6,body);rect(g,-8,0,3,1,edge);rect(g,-7,2,1,3,edge)}
- const blade=weapon==="woodSword"?"#b88c5c":weapon==="forestBlade"?"#a3d5a5":"#d7e2e1",edge=weapon==="woodSword"?"#f0d2a0":weapon==="forestBlade"?"#d8f5c1":"#fff6dc";
- if(active&&!reducedMotion.matches){g.translate(2,0);g.rotate(.45)}
- rect(g,7,1,3,5,"#71533e");rect(g,7,0,5,2,"#e1b875");rect(g,9,-5,3,6,blade);rect(g,10,-8,3,4,edge);rect(g,11,-9,2,2,edge);g.restore();
+ const v=adventureMapWorld===W?adventureMapView:null;
+ if(!v?.zone||!gameShellActive()||pose?.seated||!adventureZoneAt({x:Math.floor(x/T),y:Math.floor((y+3)/T)}))return;
+ const facing=pose?.facing||"south",left=facing==="west",north=facing==="north",south=facing==="south",attack=!!pose?.attack;
+ g.save();g.translate(Math.round(x),Math.round(y));g.scale(size,size);g.translate(0,-(pose?.lift||0));
+ drawAdventureArmorPixels(g,v.gear.armor,facing);
+ const step=attack?0:pose?.step||0,anchor=left?-8:north?7:south?8:7;
+ g.translate(anchor,1+(left?-step:step));
+ const direction=left?-Math.PI/2:north?0:south?Math.PI:Math.PI/2;
+ // Resting art is carried beside the torso; only an accepted hit points
+ // outward. Reduced-motion users see a stationary striking pose.
+ const idle=left?-.42:north?-.08:south?.18:.42;
+ g.rotate(attack?direction+(reducedMotion.matches?0:((pose.attackProgress||0)-.5)*.68):idle);
+ drawAdventureWeaponPixels(g,v.gear.weapon);g.restore();
 }
 function adventureRenderPosition(m,now){
  const pos=adventureMotion.get(m.id),x=m.x*T+16,y=m.y*T+16;

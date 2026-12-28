@@ -367,3 +367,25 @@ test("combat forecast matches actual normal hits and non-lethal retaliation, det
  assert.deepEqual([ctx.adventureCombatForecast({hp:9},target).hits,ctx.adventureCombatForecast({hp:9},target).loss],[3,8]);
  assert.equal(ctx.adventureCombatForecast({hp:9},{...target,available:false}),null);assert.equal(ctx.adventureCombatForecast({hp:9},{...target,behavior:"returning"}),null);
 });
+
+test("confirmed strike visual turns in all four directions and rejects stale, moved, relocated or walking poses",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventureStrikePose("),source.indexOf("function currentAdventureStrikePose(")),c);
+ const p={x:53,y:25},pose={facing:"south",lift:0,moving:false},base={fromX:53,fromY:25,damage:6,start:100};
+ for(const [x,y,face] of [[54,25,"east"],[52,25,"west"],[53,24,"north"],[53,26,"south"]]){
+  const hit={...base,x,y};const visual=c.adventureStrikePose(p,pose,hit,150,true);assert.equal(visual.facing,face);assert.equal(visual.attack,true);assert.ok(visual.attackProgress>0);assert.equal(pose.attack,undefined);
+  assert.equal(c.adventureStrikePose(p,pose,hit,320,true),pose);assert.equal(c.adventureStrikePose(p,pose,hit,150,false),pose);assert.equal(c.adventureStrikePose({...p,x:50},pose,hit,150,true),pose);assert.equal(c.adventureStrikePose(p,pose,{...hit,defeat:true},150,true),pose);
+ }
+ const walking={...pose,moving:true};assert.equal(c.adventureStrikePose(p,walking,{...base,x:54,y:25},150,true),walking);
+ assert.equal(c.adventureStrikePose(p,pose,{...base,x:55,y:25},150,true),pose);
+});
+
+test("original weapon pixel silhouettes differ in length and armor layers use the actual equipped material",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),rects=[],ctx=vm.createContext({rect:(g,x,y,w,h,c)=>rects.push({x,y,w,h,c})});
+ vm.runInContext(source.slice(source.indexOf("function drawAdventureArmorPixels("),source.indexOf("function drawAdventureEquipped(")),ctx);
+ const g={save(){},restore(){},scale(){}},weapon=id=>{rects.length=0;ctx.drawAdventureWeaponPixels(g,id);return {tip:Math.min(...rects.map(r=>r.y)),colors:rects.map(r=>r.c)}};
+ const wood=weapon("woodSword"),iron=weapon("ironSword"),forest=weapon("forestBlade");
+ assert.ok(forest.tip<iron.tip&&iron.tip<wood.tip);assert.ok(wood.colors.includes("#bb8e5c"));assert.ok(iron.colors.includes("#a4b6c0"));assert.ok(forest.colors.includes("#67a990"));
+ const armor=id=>{rects.length=0;ctx.drawAdventureArmorPixels(g,id,"south");return rects.map(r=>r.c)};
+ assert.deepEqual(armor("cloth"),[]);assert.ok(armor("leather").includes("#b18b59"));assert.ok(armor("crystalArmor").includes("#79b7b7"));assert.deepEqual(armor("invalid"),[]);
+});
