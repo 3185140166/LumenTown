@@ -1020,6 +1020,15 @@ function updateNearbyLandmarkHUD(){
  const markup=bar.hidden?"":rows.map((r,i)=>{const label=r.kind==="service"?"玩法":r.kind==="landmark"?"地标":r.kind==="bench"?"长椅":"采集点",status=r.kind==="landmark"?r.stamped?"✓ 已盖章":"未盖章":r.status;return '<button type="button" class="'+(r.kind==="service"?"nearby-service":"")+'" data-nearby-landmark="'+esc(r.id)+'" data-nearby-kind="'+r.kind+'" '+(locked?"disabled":"")+' aria-label="查看附近'+label+' '+esc(r.name)+'">'+esc(r.icon)+' '+esc(r.name)+(r.kind==="gather"?"采集点":"")+' <span>'+r.distance+'格'+(i===0?" · F":"")+' · '+esc(status)+'</span></button>'}).join("");
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-nearby-landmark]").forEach(b=>b.onclick=()=>openNearbyLandmark(b.dataset.nearbyLandmark,b.dataset.nearbyKind))}
 }
+// A visible food cue is useful only when this traveler actually carries a meal
+// and the resident is hungry, stationary, and has not already received aid.
+function gameMealCue(w,n){
+ if(!w?.player||!n||!mapPassable(n.x,n.y)||!residentHungry(n))return null;
+ const choices=Object.keys(TRAVELER_MEALS).map(id=>shareMealView(w,n,id)).filter(v=>v.held>0&&!v.served&&v.stationary);
+ if(!choices.length)return null;
+ const primary=choices.find(v=>v.item==="riverSoup")||choices[0],ready=primary.eligible&&postcardNear(w,n);
+ return {id:n.id,meal:primary.item,name:ITEMS[primary.item].name,satiety:primary.satiety,gain:primary.gain,ready,detail:ready?"🍲 可分享"+ITEMS[primary.item].name:"🍲 饥饿"};
+}
 function updateNearbyHUD(){
  updateFriendshipHUD();updateHobbySignal();updateNearbyTravelerHUD();updateNearbyLandmarkHUD();updateGameFarmHUD();updateGameFishHUD();updateGameCookHUD();
  const host=$("nearbyChips");if(!host)return;
@@ -1028,7 +1037,7 @@ function updateNearbyHUD(){
  const greetingMarkup=greetings.map(g=>{const name=W.npcs.find(n=>n.id===g.npcId).name,labels={answered:"✓ 已回应",expired:"问候已过时",unknown:"原问候记录不可核验",far:"走近2格可回应",busy:"居民正在忙"};
   return '<span class="pill" role="status">👋 '+esc(name)+'：'+esc(g.line)+'</span>'+(g.eligible?'<button type="button" data-greeting-answer="'+esc(g.npcId)+'" data-greeting-event="'+g.eventId+'">👋 回应 '+esc(name)+'</button>':'<span class="pill">'+esc(labels[g.status]||"")+'</span>');
  }).join("");
- const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>{const h=!locked&&quickHobbyOpportunity(W,n.id),cue=h?(h.kind==="exchange"?"✧ 可聊爱好":"✧ 可建议休闲"):"";return '<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'"'+(cue?' aria-description="'+esc(cue)+'" title="'+esc(cue)+'"':'')+'>'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span>'+(cue?' <span class="pill">'+esc(cue)+'</span>':"")+'</button>'}).join("")+greetingMarkup;
+ const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>{const food=!locked&&gameShellActive()&&gameMealCue(W,W.npcs.find(a=>a.id===n.id)),h=!locked&&!food?.ready&&quickHobbyOpportunity(W,n.id),cue=food?.ready?food.detail:h?(h.kind==="exchange"?"✧ 可聊爱好":"✧ 可建议休闲"):"";return '<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'"'+(cue?' aria-description="'+esc(cue)+'" title="'+esc(cue)+'"':'')+'>'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span>'+(cue?' <span class="pill">'+esc(cue)+'</span>':"")+'</button>'}).join("")+greetingMarkup;
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc));host.querySelectorAll("[data-greeting-answer]").forEach(b=>b.onclick=()=>{const npc=b.dataset.greetingAnswer,eventId=Number(b.dataset.greetingEvent);if(!nearbyLocked()&&mapView!=="resident"&&travelerGreetingAnswerView(W,npc)?.eligible)act("travelerGreetingAnswer",{npc,eventId})})}
  if($("quickDialog").open)renderQuickResident();
 }
@@ -1078,7 +1087,7 @@ function renderQuickResident(){
  const stew=shareMealView(W,n,"herbFishStew");$("quickHerbFish").hidden=!n||stew.served||stew.satiety>SATIETY_HUNGRY||!stew.held;$("quickHerbFish").disabled=!can||!stew.eligible;$("quickHerbFish").textContent="分享月湾香草鱼煲 ×1 · 饱腹 +"+stew.gain;
  const rainFish=shareMealView(W,n,"rainFishSoup");$("quickRainFish").hidden=!n||rainFish.served||rainFish.satiety>SATIETY_HUNGRY||!rainFish.held;$("quickRainFish").disabled=!can||!rainFish.eligible;$("quickRainFish").textContent="分享雨湾鲜鱼汤 ×1 · 饱腹 +"+rainFish.gain;
  const eel=shareMealView(W,n,"nightEelStew");$("quickNightEel").hidden=!n||eel.served||eel.satiety>SATIETY_HUNGRY||!eel.held;$("quickNightEel").disabled=!can||!eel.eligible;$("quickNightEel").textContent="分享星夜鳗暖煲 ×1 · 饱腹 +"+eel.gain;
- const soup=shareMealView(W,n,"riverSoup");$("quickSoup").hidden=!n||soup.served||soup.satiety>SATIETY_HUNGRY;$("quickSoup").disabled=!can||!soup.eligible;$("quickSoup").textContent=soup.held?"分享鱼汤 ×1 · 饱腹 +"+soup.gain:"需要暖湾鱼汤 · 背包为空";
+ const soup=shareMealView(W,n,"riverSoup");$("quickSoup").hidden=!n||soup.served||soup.satiety>SATIETY_HUNGRY;const soupRouteBlocked=!!n&&soupStoryView(W)?.status==="cooked"&&!postcardNear(W,n);$("quickSoup").disabled=!can||!soup.eligible||soupRouteBlocked;$("quickSoup").textContent=soup.held?(soupRouteBlocked?"沿通行路线走近3格再分享":"分享鱼汤 ×1 · 饱腹 +"+soup.gain):"需要暖湾鱼汤 · 背包为空";
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
  renderQuickContext(n,can);
 }
@@ -1154,7 +1163,7 @@ $("quickBook").onclick=async()=>{
 };
 async function quickShareMeal(item){
  const id=quickNPC,n=W?.npcs.find(a=>a.id===id);
- if(nearbyLocked()||!shareMealView(W,n,item).eligible)return;
+ if(nearbyLocked()||!shareMealView(W,n,item).eligible||item===SOUP_STORY.item&&soupStoryView(W)?.status==="cooked"&&!postcardNear(W,n))return;
  const ok=await act("shareMeal",{npc:id,item});
  if($("quickDialog").open&&quickNPC===id){$("quickStatus").textContent=ok?"餐食已分享，居民实际恢复饱腹。":"分享未执行，请检查居民需求与背包。";renderQuickResident()}
 }
@@ -3605,6 +3614,11 @@ const mapLabels=Object.entries(sites).map(([id,p])=>{
  return {el,id,name:p.name,x:b?(b[0]+b[2]/2)*T:p.x*T+16,y:b?b[1]*T+(id==="lighthouse"?36:14):p.y*T+34};
 });
 let smartLabels=true,lastLabelLayout=-Infinity,mapNeedMode=false,needMapWorld=null,needMapFrame=new Map();
+let mealCueWorld=null,mealCueMap=new Map();
+function currentGameMealCues(){
+ if(mealCueWorld!==W){mealCueWorld=W;mealCueMap=new Map((W?.npcs||[]).map(n=>gameMealCue(W,n)).filter(Boolean).map(v=>[v.id,v]))}
+ return mealCueMap;
+}
 function currentMapNeeds(){
  if(needMapWorld!==W){needMapWorld=W;needMapFrame=new Map(residentNeedMap(W).map(r=>[r.id,r]))}
  return needMapFrame;
@@ -3994,10 +4008,10 @@ function actorLabel(n,x,y,activity=null,gear=null,cargo=null,postal=null,nightRe
  if(!el){el=document.createElement(n.id==="player"?"span":"button");el.className="actor-name";
   if(n.id!=="player"){el.type="button";el.title="查看档案或会合路线，不移动旅行者";const id=n.id;el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))openActorNameplate(id)}}else el.setAttribute("aria-hidden","true");
   $("mapLabels").append(el);actorLabels.set(n.id,el)}
- const need=mapNeedMode?currentMapNeeds().get(n.id):null;
- if(n.id!=="player"){const aria=need?("查看居民 "+n.name+" 的需求："+(need.food?"饱腹 "+need.satiety+(need.foodServed?"（今天已受助）":""):"")+(need.company?" 社交 "+need.social+(need.companyServed?"（今天已受助）":""):"")):(n.id.startsWith("remote-")?"查看旅人 ":"查看居民 ")+n.name+(n.id.startsWith("remote-")?" · "+n.id.slice(-4).toUpperCase():"")+" 的地图档案";if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);el.title=need?"查看居民实际需求，不移动或自动援助":"查看档案或会合路线，不移动旅行者"}
+ const need=mapNeedMode?currentMapNeeds().get(n.id):null,mealCue=!mapNeedMode&&gameShellActive()&&mapView!=="resident"?currentGameMealCues().get(n.id):null;
+ if(n.id!=="player"){const description=mealCue?"饱腹 "+mealCue.satiety+" · 背包有"+mealCue.name+"，请靠近后交谈":null;if(description!==el.getAttribute("aria-description")){if(description)el.setAttribute("aria-description",description);else el.removeAttribute("aria-description")}const aria=need?("查看居民 "+n.name+" 的需求："+(need.food?"饱腹 "+need.satiety+(need.foodServed?"（今天已受助）":""):"")+(need.company?" 社交 "+need.social+(need.companyServed?"（今天已受助）":""):"")):(n.id.startsWith("remote-")?"查看旅人 ":"查看居民 ")+n.name+(n.id.startsWith("remote-")?" · "+n.id.slice(-4).toUpperCase():"")+" 的地图档案";if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);el.title=need?"查看居民实际需求，不移动或自动援助":mealCue?"饱腹 "+mealCue.satiety+" · 背包有"+mealCue.name+"，靠近后交谈分享":"查看档案或会合路线，不移动旅行者"}
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
- const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&(observedConversation?W?.conversation?.id===observedConversation&&talking:observedNPC===n.id),greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":cargo?cargo.icon+" ":meal?meal.icon+" ":nightRest?"🌙 ":postal&&["travel","work"].includes(postal.phase)?"✉ ":activity?activity.icon+" ":gear?gear.label+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(talking?"交谈中":cargo?.label|| (meal?"刚用餐 · 饱腹 +"+meal.gain:null)|| (postal?"邮路 "+postal.count+"/2站":null)||(nightRest?"夜间归家休息":null)||activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("map-need-food",!!need?.food);el.classList.toggle("map-need-company",!!need?.company);el.classList.toggle("map-need-urgent",!!need?.urgent);el.classList.toggle("cargo-loaded",!!cargo);el.classList.toggle("meal-restored",!!meal);el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);const display=need?name+" · "+need.label:meal&&!watching&&!talking?name+" +"+meal.gain:name;if(el.textContent!==display)el.textContent=display;
+ const hidden=sx<10||sx>canvas.width-10||sy<10||sy>canvas.height-8;if(el.hidden!==hidden)el.hidden=hidden;const talking=W?.conversation?.participants?.some(p=>p.id===n.id),invited=!W?.conversation&&W?.socialInvitation?.expiresAt>Date.now()&&W?.socialInvitation?.expiresTurn>=W.turn&&W?.socialInvitation?.ids?.includes(n.id);const watching=mapView==="resident"&&(observedConversation?W?.conversation?.id===observedConversation&&talking:observedNPC===n.id),greeting=currentGreetingIds(W).has(n.id),name=(watching?"◎ ":talking?"💬 ":greeting?"👋 ":invited?"🤝 ":cargo?cargo.icon+" ":meal?meal.icon+" ":nightRest?"🌙 ":postal&&["travel","work"].includes(postal.phase)?"✉ ":activity?activity.icon+" ":gear?gear.label+" ":"")+(n.id.startsWith("remote-")?n.name+" · "+n.id.slice(-4).toUpperCase():n.name)+(watching?" · "+(talking?"交谈中":cargo?.label|| (meal?"刚用餐 · 饱腹 +"+meal.gain:null)|| (postal?"邮路 "+postal.count+"/2站":null)||(nightRest?"夜间归家休息":null)||activity?.label||actionNames[n.action]||n.action):"");el.classList.toggle("map-need-food",!!need?.food);el.classList.toggle("map-need-company",!!need?.company);el.classList.toggle("map-need-urgent",!!need?.urgent);el.classList.toggle("cargo-loaded",!!cargo);el.classList.toggle("meal-restored",!!meal);el.classList.toggle("observed",watching);el.classList.toggle("talking",!!talking);el.classList.toggle("greeting",greeting);el.classList.toggle("invited",!!invited);el.classList.toggle("meal-cue",!!mealCue);const display=need?name+" · "+need.label:mealCue?name+" 🍲":meal&&!watching&&!talking?name+" +"+meal.gain:name;if(el.textContent!==display)el.textContent=display;
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
@@ -4019,7 +4033,7 @@ function layoutMapLabels(now){
  const host=$("mapLabels"),box=host.getBoundingClientRect(),labels=[];
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
- for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
+ for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("meal-cue")?73:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
  const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),...Object.values(farmLabels),basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));

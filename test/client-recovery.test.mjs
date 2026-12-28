@@ -863,3 +863,17 @@ test("quick soup story action revalidates session, proximity, phase and single f
  const p=c.runQuickSoupStory(session,"accept");assert.equal(session.pending,true);assert.equal(await c.runQuickSoupStory(session,"accept"),false);c.resolve(true);assert.equal(await p,true);assert.equal(session.pending,false);assert.match(status.textContent,/已接取/);
  c.quickSoupStoryModel=()=>({operation:"finish",eligible:true});const p2=c.runQuickSoupStory(session,"finish");c.quickSession={...session,epoch:2};c.resolve(true);assert.equal(await p2,true);assert.match(status.textContent,/已接取/);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["story",{id:"warm-soup-story",operation:"accept"}],["story",{id:"warm-soup-story",operation:"finish"}]]);
 });
+
+test("food cue uses real inventory, hunger, rest, daily limit and legal interaction distance",()=>{
+ const c=vm.createContext({TRAVELER_MEALS:{honeyBread:40,riverSoup:65}});
+ const market=readFileSync("src/npc-market.js","utf8"),base=market.slice(market.indexOf("const SATIETY_INITIAL="),market.indexOf("// The remote residents"));
+ const share=market.slice(market.indexOf("function shareMealView("),market.indexOf("// A read-only list"));
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+base+"\n"+share+"\n"+piece("function gameMealCue(","function updateNearbyHUD("),c);
+ const n={id:"bai",x:19,y:7,satiety:25,action:"rest"},w={minute:480,player:{x:19,y:7,inventory:{riverSoup:1,honeyBread:1}},npcs:[n]};
+ let v=c.gameMealCue(w,n);assert.equal(v.meal,"riverSoup");assert.equal(v.ready,true);assert.equal(v.gain,65);assert.match(v.detail,/可分享暖湾鱼汤/);
+ w.player.inventory.riverSoup=0;assert.equal(c.gameMealCue(w,n).meal,"honeyBread");w.player.inventory.honeyBread=0;assert.equal(c.gameMealCue(w,n),null);
+ w.player.inventory.riverSoup=1;n.lastTravelerMealDay=0;assert.equal(c.gameMealCue(w,n),null);delete n.lastTravelerMealDay;n.satiety=46;assert.equal(c.gameMealCue(w,n),null);
+ n.satiety=25;n.action="walk";assert.equal(c.gameMealCue(w,n),null);n.action="rest";n.destination="cafe";assert.equal(c.gameMealCue(w,n),null);delete n.destination;
+ Object.assign(n,{x:1,y:23});Object.assign(w.player,{x:1,y:20});v=c.gameMealCue(w,n);assert.equal(v.ready,false);assert.match(v.detail,/饥饿/);
+ Object.assign(w.player,{x:1,y:23});assert.equal(c.gameMealCue(w,n).ready,true);
+});
