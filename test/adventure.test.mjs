@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync,readdirSync} from "node:fs";
+import vm from "node:vm";
+import {initialWorld,pathTo,movePlayer,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction} from "../worker/index.js";
+
+const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
+const go=(w,id)=>movePlayer(w,ADVENTURE_MONSTERS[id]);
+const strike=(w,id,now)=>adventureAction(w,{operation:"strike",target:id,damage:999,level:99,xp:99999,coins:99999},now);
+const defeat=(w,id,now)=>{go(w,id);let result;for(let i=0;i<30;i++){result=strike(w,id,now+=600);if(result.adventureEffect.victory)return now;if(result.relocated)throw Error("defeated in fixture")}throw Error("combat never finished")};
+
+test("legacy saves get a read-only starter profile; all eight monsters are on reachable wild tiles",()=>{
+ const w=initialWorld(),before=structuredClone(w),v=adventureView(w,100000);
+ assert.equal(v.level,1);assert.equal(v.hp,36);assert.equal(v.attack,6);assert.equal(v.defense,1);assert.equal(v.potions,1);assert.deepEqual(w,before);
+ assert.equal(v.monsters.length,8);assert.equal(new Set(v.monsters.map(m=>m.id)).size,8);
+ for(const m of v.monsters){assert.ok(pathTo(w.player,m)?.length>0);const z=ADVENTURE_ZONES[m.zone];assert.ok(m.x>=z.minX&&m.x<=z.maxX&&m.y>=z.minY&&m.y<=z.maxY);assert.equal(m.near,false);assert.equal(m.eligible,false)}
+ assert.throws(()=>strike(w,"moss1",100000),/相邻/);assert.throws(()=>strike(w,"bai",100000),/相邻/);assert.deepEqual(w,before);
+ assert.equal(adventureLevel(23),1);assert.equal(adventureLevel(24),2);assert.equal(adventureLevel(72),3);
+});
+
+test("authoritative damage, cooldown, loot, experience, one reward and timed respawn",()=>{
+ let w=initialWorld();go(w,"moss1");
+ const a=strike(w,"moss1",100000);assert.equal(a.adventureEffect.damage,6);assert.equal(a.adventureEffect.counter,3);assert.equal(find(w,"moss1",100000).currentHP,6);assert.equal(adventureState(w).hp,33);
+ const prior=structuredClone(w);assert.throws(()=>strike(w,"moss1",100100),/冷却/);assert.deepEqual(w,prior);
+ const win=strike(w,"moss1",100600);assert.equal(win.adventureEffect.victory,true);assert.equal(adventureState(w).xp,12);assert.equal(w.player.coins,33);assert.equal(adventureState(w).loot.mossGel,1);assert.equal(find(w,"moss1").alive,false);assert.equal(find(w,"moss1").remaining,60);
+ const after=structuredClone(w);assert.throws(()=>strike(w,"moss1",101200),/重新出现/);assert.deepEqual(w,after);
+ w=JSON.parse(JSON.stringify(w));assert.equal(adventureState(w).kills,1);
+ w.minute+=59;assert.equal(find(w,"moss1").alive,false);w.minute++;assert.equal(find(w,"moss1").currentHP,12);
+ const xp=adventureState(w).xp;go(w,"moss2");let now=defeat(w,"moss2",101200);assert.equal(adventureState(w).xp,xp+12);assert.equal(adventureView(w,now).level,2);assert.equal(adventureView(w,now).maxHP,42);
+ assert.equal(w.events.filter(e=>e.eventType==="adventureVictory").length,2);
+});
+
+test("gear, forge and healing are gated by actual location, owned materials, cost and phase",()=>{
+ const w=initialWorld(),inventory={sunroot:2};w.player.inventory=inventory;
+ assert.throws(()=>adventureAction(w,{operation:"buy",item:"ironSword"},100000),/工坊/);
+ assert.throws(()=>adventureAction(w,{operation:"equip",item:"ironSword"},100000),/拥有/);
+ movePlayer(w,{x:36,y:8});assert.throws(()=>adventureAction(w,{operation:"forge",item:"forestBlade"},100000),/材料/);
+ adventureAction(w,{operation:"buy",item:"ironSword"},100000);assert.equal(w.player.coins,20);assert.equal(adventureView(w).attack,6);
+ assert.throws(()=>adventureAction(w,{operation:"buy",item:"ironSword"},100001),/未拥有/);
+ adventureAction(w,{operation:"equip",item:"ironSword"},100000);assert.equal(adventureView(w).attack,9);
+ adventureAction(w,{operation:"buy",item:"leather"},100000);adventureAction(w,{operation:"equip",item:"leather"},100000);assert.equal(adventureView(w).defense,3);
+ let now=100000;go(w,"bat1");assert.throws(()=>strike(w,"bat1",now),/Lv.2/);
+ for(const id of ["moss1","moss2","moss3","bat1"])now=defeat(w,id,now);
+ assert.equal(adventureView(w,now).level,2);assert.equal(adventureState(w).loot.mossGel,3);assert.equal(adventureState(w).loot.wing,1);
+ movePlayer(w,{x:36,y:8});const coins=w.player.coins;adventureAction(w,{operation:"forge",item:"forestBlade"},now);
+ assert.equal(w.player.coins,coins-6);assert.equal(adventureState(w).loot.mossGel,0);assert.equal(adventureState(w).loot.wing,0);
+ const atk=adventureView(w,now).attack;adventureAction(w,{operation:"equip",item:"forestBlade"},now);assert.equal(adventureView(w,now).attack,atk+3);
+ adventureAction(w,{operation:"buyPotion"},now);assert.equal(adventureState(w).potions,2);
+ const hp=adventureState(w).hp;if(hp<adventureView(w).maxHP){adventureAction(w,{operation:"potion"},now);assert.equal(adventureState(w).hp,Math.min(adventureView(w).maxHP,hp+18));assert.equal(adventureState(w).potions,1)}
+ assert.deepEqual(w.player.inventory,inventory);
+});
+
+test("defeat is bounded, retains inventory and progress, and recovers without forged travel evidence",()=>{
+ const w=initialWorld();w.player.inventory={honeyBread:2};go(w,"moss1");w.player.adventure={...adventureState(w),hp:1};w.player.restBench={id:"pond"};
+ const before={coins:w.player.coins,inventory:structuredClone(w.player.inventory),quest:structuredClone(w.quest)},res=strike(w,"moss1",100000);
+ assert.equal(res.relocated,true);assert.equal(res.adventureEffect.defeat,true);assert.deepEqual([w.player.x,w.player.y],[12,10]);assert.equal(adventureState(w).hp,18);assert.equal(adventureState(w).xp,0);assert.equal(adventureState(w).kills,0);assert.equal(find(w,"moss1").currentHP,12);
+ assert.equal(w.player.coins,before.coins);assert.deepEqual(w.player.inventory,before.inventory);assert.deepEqual(w.quest,before.quest);assert.equal(w.player.restBench,undefined);
+ assert.equal(w.events.at(-1).eventType,"adventureFaint");
+ adventureAction(w,{operation:"rest"},101000);assert.equal(adventureState(w).hp,36);assert.throws(()=>adventureAction(w,{operation:"rest"},101000),/生命满/);
+ assert.throws(()=>adventureAction(w,{operation:"potion"},101000),/已满/);
+});
+
+const mkDB=()=>{let db=new DatabaseSync(":memory:");db.exec(readdirSync("drizzle").filter(p=>p.endsWith(".sql")).sort().map(p=>readFileSync("drizzle/"+p,"utf8")).join("\n").replaceAll("--> statement-breakpoint",""));return {prepare(sql){return{bind(...vals){const execute=()=>({meta:{changes:Number(db.prepare(sql).run(...vals).changes)}});return{execute,async run(){return execute()},async first(){return db.prepare(sql).get(...vals)||null},async all(){return {results:db.prepare(sql).all(...vals)}}}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(s=>s.execute());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}}};
+test("real API isolates PvE per player and world; simultaneous strike cannot double debit or reward",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const action=async(uid,state,world,type,data)=>call(uid,world,{revision:state.revision,playerRevision:state.playerRevision,type,...data});
+ try{
+  let a=(await call("a")).j,b=(await call("b")).j;
+  const m=ADVENTURE_MONSTERS.moss1,aGo=await action("a",a,"public","move",{x:m.x,y:m.y});assert.equal(aGo.status,200);a=aGo.j;
+  const bGo=await action("b",b,"public","move",{x:m.x,y:m.y});assert.equal(bGo.status,200);b=bGo.j;
+  const hits=await Promise.all([action("a",a,"public","adventure",{operation:"strike",target:"moss1",damage:999}),action("a",a,"public","adventure",{operation:"strike",target:"moss1",damage:999})]);
+  assert.deepEqual(hits.map(r=>r.status).sort(),[200,409]);a=hits.find(r=>r.status===200).j;assert.equal(a.adventureEffect.damage,6);assert.equal(find(a.world,"moss1",now).currentHP,6);
+  now+=600;const win=await action("a",a,"public","adventure",{operation:"strike",target:"moss1",xp:9999});assert.equal(win.status,200);assert.equal(win.j.adventureEffect.victory,true);assert.equal(adventureState(win.j.world).xp,12);assert.equal(win.j.world.player.coins,33);
+  const reload=(await call("a")).j;assert.equal(adventureState(reload.world).kills,1);assert.equal(find(reload.world,"moss1",now).alive,false);
+  const other=(await call("b")).j;assert.equal(adventureState(other.world).xp,0);assert.equal(find(other.world,"moss1",now).currentHP,12);assert.equal(other.world.player.coins,30);assert.ok(other.world.visitors.every(p=>!("adventure" in p)));
+  const personal=(await call("a","private")).j;assert.equal(adventureState(personal.world).xp,0);assert.equal(personal.world.player.coins,30);
+  const pGo=await action("a",personal,"private","move",{x:m.x,y:m.y});assert.equal(pGo.status,200);
+  const pHit=await action("a",pGo.j,"private","adventure",{operation:"strike",target:"moss1"});assert.equal(pHit.status,200);assert.equal(find(pHit.j.world,"moss1",now).currentHP,6);assert.equal(find((await call("a")).j.world,"moss1",now).alive,false);
+  assert.equal(win.j.model.used,0);
+ }finally{Date.now=origNow}
+});
+
+test("client target selection uses actual nearby enemy and explicit selection; stale UI cannot dispatch",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
+ const calls=[],s={epoch:1,mode:"public"},c=vm.createContext({worldEpoch:1,worldMode:"public",W:{player:{x:53,y:26,coins:30}},adventurePending:null,ADVENTURE_GEAR,adventureUILocked:()=>false,updateAdventureHUD(){},adventureView:()=>({hp:30,maxHP:36,potions:1,nearWorkshop:false,nearRest:false,monsters:[{id:"moss1",eligible:true,available:true,alive:true,near:true,x:53,y:26},{id:"moss2",eligible:false,available:true,alive:true,near:false,x:57,y:24}],gearChoices:[]}),act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>c.resolve=resolve)}});
+ vm.runInContext(piece("function adventureContextCurrent(","function adventureUILocked(")+piece("function adventureTargetModel(","function adventureProgress(")+piece("async function runAdventureAction(","async function adventureTravel("),c);
+ assert.equal(c.adventureTargetModel(c.W,c.adventureView(),"moss2").id,"moss2");assert.equal(c.adventureTargetModel(c.W,c.adventureView(),null).id,"moss1");
+ assert.equal(await c.runAdventureAction({epoch:0,mode:"public"},"strike","moss1"),false);assert.equal(await c.runAdventureAction(s,"strike","moss2"),false);
+ const p=c.runAdventureAction(s,"strike","moss1");assert.notEqual(c.adventurePending,null);c.adventureUILocked=()=>!!c.adventurePending;assert.equal(await c.runAdventureAction(s,"strike","moss1"),false);
+ c.resolve(true);assert.equal(await p,true);assert.equal(c.adventurePending,null);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"strike",target:"moss1"}]]);
+});

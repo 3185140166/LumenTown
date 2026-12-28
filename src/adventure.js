@@ -1,0 +1,129 @@
+// Optional PvE is personal to each traveler/save. The shared town and its
+// residents keep their existing life loop; combat neither calls nor trusts AI.
+const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60;
+const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢"},wing:{name:"夜林薄翼",icon:"🪽"},shard:{name:"潮晶碎片",icon:"💎"}});
+const ADVENTURE_ZONES=Object.freeze({
+ grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
+ dusk:Object.freeze({id:"dusk",name:"暮影林地",x:56,y:33,minX:53,maxX:58,minY:32,maxY:35,level:2,color:"#c9b9df"}),
+ reef:Object.freeze({id:"reef",name:"潮晶荒滩",x:64,y:36,minX:62,maxX:66,minY:35,maxY:39,level:3,color:"#92d3d4"})
+});
+const ADVENTURE_MONSTERS=Object.freeze({
+ moss1:Object.freeze({id:"moss1",kind:"slime",name:"星苔史莱姆",zone:"grove",x:53,y:26,level:1,hp:12,attack:4,defense:0,xp:12,coins:3,loot:"mossGel",quantity:1}),
+ moss2:Object.freeze({id:"moss2",kind:"slime",name:"星苔史莱姆",zone:"grove",x:57,y:24,level:1,hp:12,attack:4,defense:0,xp:12,coins:3,loot:"mossGel",quantity:1}),
+ moss3:Object.freeze({id:"moss3",kind:"slime",name:"星苔史莱姆",zone:"grove",x:55,y:27,level:1,hp:12,attack:4,defense:0,xp:12,coins:3,loot:"mossGel",quantity:1}),
+ bat1:Object.freeze({id:"bat1",kind:"bat",name:"暮影蝙蝠",zone:"dusk",x:56,y:33,level:2,hp:21,attack:7,defense:1,xp:18,coins:4,loot:"wing",quantity:1}),
+ bat2:Object.freeze({id:"bat2",kind:"bat",name:"暮影蝙蝠",zone:"dusk",x:54,y:34,level:2,hp:21,attack:7,defense:1,xp:18,coins:4,loot:"wing",quantity:1}),
+ crab1:Object.freeze({id:"crab1",kind:"crab",name:"潮晶蟹",zone:"reef",x:64,y:36,level:3,hp:32,attack:10,defense:2,xp:30,coins:6,loot:"shard",quantity:1}),
+ crab2:Object.freeze({id:"crab2",kind:"crab",name:"潮晶蟹",zone:"reef",x:66,y:36,level:3,hp:32,attack:10,defense:2,xp:30,coins:6,loot:"shard",quantity:1}),
+ guardian:Object.freeze({id:"guardian",kind:"guardian",name:"晶壳守卫",zone:"reef",x:65,y:38,level:4,hp:48,attack:13,defense:3,xp:45,coins:9,loot:"shard",quantity:2})
+});
+const ADVENTURE_GEAR=Object.freeze({
+ woodSword:Object.freeze({id:"woodSword",slot:"weapon",name:"木剑",icon:"🗡",attack:1,defense:0,level:1,price:0}),
+ cloth:Object.freeze({id:"cloth",slot:"armor",name:"旅行布衣",icon:"🧥",attack:0,defense:0,level:1,price:0}),
+ ironSword:Object.freeze({id:"ironSword",slot:"weapon",name:"练习铁剑",icon:"⚔",attack:4,defense:0,level:1,price:10}),
+ leather:Object.freeze({id:"leather",slot:"armor",name:"轻皮护甲",icon:"🛡",attack:0,defense:2,level:1,price:9}),
+ forestBlade:Object.freeze({id:"forestBlade",slot:"weapon",name:"风铃长剑",icon:"⚔",attack:7,defense:0,level:2,price:6,materials:Object.freeze({mossGel:3,wing:1})}),
+ crystalArmor:Object.freeze({id:"crystalArmor",slot:"armor",name:"潮晶护甲",icon:"🛡",attack:0,defense:5,level:3,price:8,materials:Object.freeze({shard:2,wing:1})})
+});
+function adventureInt(value,min,max,fallback=min){return Number.isSafeInteger(value)&&value>=min&&value<=max?value:fallback}
+function adventureXPFor(level){return 12*(level-1)*level}
+function adventureLevel(xp){
+ let level=1;while(level<ADVENTURE_LEVEL_MAX&&xp>=adventureXPFor(level+1))level++;return level;
+}
+function adventureMaxHP(level){return 36+6*(level-1)}
+function adventureState(w){
+ const p=w?.player;if(!p)return null;
+ const r=p.adventure&&typeof p.adventure==="object"?p.adventure:{},xp=adventureInt(r.xp,0,adventureXPFor(ADVENTURE_LEVEL_MAX)),level=adventureLevel(xp),maxHP=adventureMaxHP(level);
+ const owned=["woodSword","cloth",...Object.keys(ADVENTURE_GEAR).filter(id=>id!=="woodSword"&&id!=="cloth"&&Array.isArray(r.owned)&&r.owned.includes(id))];
+ const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
+ // Missing old-save data starts at level one, with the initial potion.
+ const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
+ const enemies={};for(const m of Object.values(ADVENTURE_MONSTERS)){
+  const a=r.enemies?.[m.id];if(!a)continue;
+  if(a.hp===0&&Number.isSafeInteger(a.respawnAt)&&a.respawnAt>w.minute&&a.respawnAt<=w.minute+ADVENTURE_RESPAWN_MIN)enemies[m.id]={hp:0,respawnAt:a.respawnAt};
+  else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<m.hp)enemies[m.id]={hp:a.hp};
+ }
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),kills:adventureInt(r.kills,0,999999),enemies,lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
+}
+function adventureStats(s){
+ const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
+ return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack,defense:1+Math.floor((level-1)/2)+armor.defense,
+  floorXP:adventureXPFor(level),nextXP:level<ADVENTURE_LEVEL_MAX?adventureXPFor(level+1):null};
+}
+function adventureNear(p,target,radius=1){
+ return !!p&&!!target&&Math.abs(p.x-target.x)+Math.abs(p.y-target.y)<=radius&&(mapRoute(p,target)?.length??Infinity)<=radius;
+}
+function adventureZoneAt(p){
+ return p&&Object.values(ADVENTURE_ZONES).find(z=>p.x>=z.minX&&p.x<=z.maxX&&p.y>=z.minY&&p.y<=z.maxY)||null;
+}
+function adventureView(w,now=Date.now()){
+ const s=adventureState(w);if(!s)return null;
+ const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
+ const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now));
+ const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
+  const r=s.enemies[m.id],hp=r?.hp??m.hp,near=adventureNear(w.player,m),available=hp>0&&stats.level>=m.level;
+  return {...m,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+ });
+ const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
+ return {...s,...stats,zone,nearWorkshop,nearRest,cooldown,monsters,gearChoices:gear};
+}
+function adventureAction(w,data,now=Date.now()){
+ if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
+ const p=w.player,s=adventureState(w),v=adventureView(w,now),op=data.operation;
+ const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="strike"){
+  const m=typeof data.target==="string"&&v.monsters.find(m=>m.id===data.target);
+  if(!m||!m.near)throw Error("先走到野外小怪相邻的可通行格。");
+  if(!m.alive)throw Error("小怪正在重新出现，请稍候。");
+  if(v.level<m.level)throw Error("需要达到 Lv."+m.level+" 再挑战。");
+  if(v.cooldown>0)throw Error("攻击冷却中，请稍候。");
+  if(!Number.isSafeInteger(now)||now<0)throw Error("攻击时间无效。");
+  let hp=Math.max(0,m.currentHP-m.damage),damage=m.currentHP-hp,counter=0;
+  s.lastAttackAt=now;
+  if(hp===0){
+   if(p.coins>Number.MAX_SAFE_INTEGER-m.coins)throw Error("钱包已满，无法结算。");
+   s.enemies[m.id]={hp:0,respawnAt:w.minute+ADVENTURE_RESPAWN_MIN};s.xp=Math.min(adventureXPFor(ADVENTURE_LEVEL_MAX),s.xp+m.xp);s.kills=Math.min(999999,s.kills+1);
+   s.loot[m.loot]=Math.min(999,s.loot[m.loot]+m.quantity);p.coins+=m.coins;
+   const level=adventureLevel(s.xp),levelUp=level>v.level;s.hp=Math.min(adventureMaxHP(level),s.hp+adventureMaxHP(level)-v.maxHP);
+   const actualXP=s.xp-v.xp,actualLoot=s.loot[m.loot]-v.loot[m.loot];
+   const receipt="击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"");
+   const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureVictory",monsterId:m.id,xp:actualXP,coins:m.coins,loot:m.loot,quantity:actualLoot,level});
+   return commit(receipt,{adventureEffect:{target:m.id,damage,counter:0,victory:true,levelUp},relocated:false});
+  }
+  counter=Math.min(s.hp,m.retaliation);s.hp-=counter;
+  if(s.hp<=0){
+   // A defeat resets this encounter and returns the traveler to safety, not a
+   // fraudulent travel/visit proof. No XP, item, or coin loss and no reward.
+   delete s.enemies[m.id];s.hp=Math.ceil(v.maxHP/2);p.x=MAP_CONFIG.places.plaza.x;p.y=MAP_CONFIG.places.plaza.y;delete p.restBench;delete p.harborWitnessPending;
+   const receipt="你被"+m.name+"击倒，已安全回到星灯广场；保留经验和装备，可在广场休整。";
+   const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
+   return commit(receipt,{adventureEffect:{target:m.id,damage,counter,defeat:true},relocated:true});
+  }
+  s.enemies[m.id]={hp};return commit("命中 "+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP",{adventureEffect:{target:m.id,damage,counter,victory:false}});
+ }
+ if(op==="buy"||op==="forge"){
+  const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);
+  if(!g||g.price<=0||!!ADVENTURE_GEAR[g.id].materials!==(op==="forge")||!g.canAcquire)throw Error("请在齿轮工坊确认等级、材料、星币和未拥有的装备。");
+  p.coins-=g.price;for(const m of g.materials)s.loot[m.id]-=m.count;s.owned.push(g.id);
+  const receipt="获得"+g.name+"（尚未装备），花费 "+g.price+" 星币。";
+  const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureEquipment",itemId:g.id,operation:op});return commit(receipt);
+ }
+ if(op==="equip"){
+  const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);
+  if(!g?.canEquip)throw Error("只能装备已经拥有且达到等级要求的物品。");
+  s.gear[g.slot]=g.id;return commit("已装备"+g.name+"。");
+ }
+ if(op==="buyPotion"){
+  if(!v.nearWorkshop||p.coins<4||s.potions>=9)throw Error("在齿轮工坊用4星币购买恢复药，最多携带9瓶。");
+  p.coins-=4;s.potions++;return commit("获得恢复药 ×1，花费4星币。");
+ }
+ if(op==="potion"){
+  if(s.hp>=v.maxHP||s.potions<1)throw Error("当前没有可使用的恢复药，或生命值已满。");
+  const gain=Math.min(18,v.maxHP-s.hp);s.potions--;s.hp+=gain;return commit("饮用恢复药 ×1，生命 +"+gain+"。");
+ }
+ if(op==="rest"){
+  if(!v.nearRest||s.hp>=v.maxHP)throw Error("在星灯广场或云朵咖啡馆3个合法格内可免费休整，生命满时无需休整。");
+  s.hp=v.maxHP;return commit("休整完成，生命已恢复至 "+s.hp+"。");
+ }
+ throw Error("未知冒险操作。");
+}
