@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingReply,retainMemory,ruleReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -320,4 +320,28 @@ test("quick adventure task UI checks exact current session, eligible phase and s
  assert.equal(await ctx.runQuickAdventureTraining({npc:"shi"},"acceptTraining"),false);assert.equal(await ctx.runQuickAdventureTraining(s,"claimTraining"),false);
  const pending=ctx.runQuickAdventureTraining(s,"acceptTraining");assert.equal(s.pending,true);assert.equal(await ctx.runQuickAdventureTraining(s,"acceptTraining"),false);
  ctx.finish(true);assert.equal(await pending,true);assert.equal(s.pending,false);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"acceptTraining"}]]);
+});
+
+test("training guide follows actual trainer and shortest reachable live slime, waits during respawn, and never mutates the world",()=>{
+ const w=initialWorld(),shi=w.npcs.find(n=>n.id==="shi");
+ const guide=()=>adventureTrainingGuide(w),initial=structuredClone(w);
+ assert.equal(guide().status,"available");assert.deepEqual([guide().target.x,guide().target.y],[shi.x,shi.y]);assert.deepEqual(w,initial);
+ shi.x=36;shi.y=8;assert.deepEqual([guide().target.x,guide().target.y],[36,8]);
+ movePlayer(w,shi);adventureAction(w,{operation:"acceptTraining"},100000);
+ const nearest=()=>adventureView(w).monsters.filter(m=>m.zone==="grove"&&m.available).map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(c=>c.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0].m;
+ for(let i=0;i<4;i++){w.minute+=30;const m=nearest(),before=structuredClone(w);assert.deepEqual([guide().target.id,guide().target.x,guide().target.y],[m.id,m.x,m.y]);assert.equal(guide().target.radius,1);assert.deepEqual(w,before)}
+ const unavailable=structuredClone(w);unavailable.player.adventure.enemies=Object.fromEntries(adventureView(w).monsters.filter(m=>m.zone==="grove").map(m=>[m.id,{hp:0,respawnAt:w.minute+30,x:m.x,y:m.y}]));
+ assert.equal(adventureTrainingGuide(unavailable).target,null);assert.match(adventureTrainingGuide(unavailable).wait.label,/等待/);
+ unavailable.minute+=30;assert.ok(adventureTrainingGuide(unavailable).target);
+ const id=guide().target.id,now=defeat(w,id,100000);assert.equal(guide().status,"ready");assert.equal(guide().progress,1);assert.equal(guide().target.id,"shi");
+ movePlayer(w,shi);adventureAction(w,{operation:"claimTraining"},now);assert.equal(guide().target,null);assert.match(guide().wait.label,/已认证/);
+});
+
+test("tracked adventure map objective only walks or selects a current resident or monster; waiting never attacks",async()=>{
+ const source=readFileSync("src/client.js","utf8"),calls=[],c=vm.createContext({trackedQuest:"adventure",W:{},busy:false,keyPosition:null,playerTraveling:()=>false,adventureSelected:"moss3",closeAdventurePanel:()=>calls.push("close"),mapView:"follow",navigation:()=>c.nav,currentQuestGuide:()=>c.guide,journeyTrack:()=>false,openQuickResident:id=>calls.push(["resident",id]),focusAdventureMonster:id=>calls.push(["select",id]),act:async(type,data)=>calls.push([type,data]),show(){},setView(){}});
+ vm.runInContext(source.slice(source.indexOf("function openTrackedObjective("),source.indexOf("const T=32")),c);
+ c.guide={target:{kind:"adventureTrainer",id:"shi"}};c.nav={path:[{x:1,y:2}],destination:{x:1,y:2}};await c.goTracked();assert.deepEqual(JSON.parse(JSON.stringify(calls)),["close",["move",{x:1,y:2}]]);assert.equal(c.adventureSelected,null);
+ calls.length=0;c.nav={path:[]};await c.goTracked();assert.deepEqual(calls,[["resident","shi"]]);
+ calls.length=0;c.guide={target:{kind:"adventureMonster",id:"moss2"}};await c.goTracked();assert.deepEqual(calls,[["select","moss2"]]);
+ calls.length=0;c.guide={wait:{label:"等待"}};c.nav=null;await c.goTracked();assert.deepEqual(calls,[]);
 });

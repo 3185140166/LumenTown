@@ -137,6 +137,20 @@ function adventureTrainingView(w,r=adventureTrainingRecord(w)){
  const status=r?.completionEventId?"complete":r?.defeatEventId?"ready":r?"accepted":"available";
  return {...ADVENTURE_TRAINING,status,near,canAccept:near&&status==="available",canClaim:near&&status==="ready"&&w.player.coins<=Number.MAX_SAFE_INTEGER-ADVENTURE_TRAINING.reward,progress:r?.defeatEventId?1:0,record:r,trainer:trainer?{x:trainer.x,y:trainer.y,name:trainer.name}:null};
 }
+// A guide describes the current authoritative objective, never an attack or an award.
+function adventureTrainingGuide(w){
+ const v=adventureTrainingView(w);if(!v)return null;
+ const guide={status:v.status,progress:v.progress,target:null};
+ if(v.status==="complete")return {...guide,wait:{label:"冒险训练已认证",detail:"已领取训练奖励，可停止追踪。"}};
+ if(v.status==="accepted"){
+  const candidates=adventureView(w).monsters.filter(m=>m.zone==="grove"&&m.kind==="slime"&&m.available).map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(c=>c.path!==null);
+  candidates.sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id));
+  const m=candidates[0]?.m;
+  return m?{...guide,target:{kind:"adventureMonster",id:m.id,x:m.x,y:m.y,name:m.name,label:"挑战"+m.name+"（0/1）",detail:"已到相邻格 · 选择小怪后主动攻击",radius:1,legal:true}}:{...guide,wait:{label:"等待星苔史莱姆",detail:"等待野怪复生、归位或出现可通行路线。"}};
+ }
+ const n=v.trainer;
+ return n&&mapPassable(n.x,n.y)?{...guide,target:{kind:"adventureTrainer",id:v.npc,x:n.x,y:n.y,name:n.name,label:v.status==="ready"?"返回砾石提交训练（1/1）":"找砾石接取冒险训练",detail:"已到合法交谈范围 · 与砾石交谈",radius:3,legal:true}}:{...guide,wait:{label:"等待砾石",detail:"居民当前位置暂时无法抵达。"}};
+}
 function adventureTrainingIntent(q){return /初次冒险训练|冒险训练|训练认证|砾石.{0,6}(?:冒险|训练)|星苔史莱姆.{0,7}(?:委托|任务)/.test(String(q??""))}
 function adventureTrainingReply(w,n){
  const v=adventureTrainingView(w);if(n.id!==ADVENTURE_TRAINING.npc)return {reply:"冒险训练由砾石负责，我没有参与认证，请去找他核实。",evidenceIds:[]};

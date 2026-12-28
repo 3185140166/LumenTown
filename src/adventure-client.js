@@ -99,7 +99,7 @@ function adventureTrainingDetail(v){
 function adventureTrainingPanelHTML(v,locked){
  if(!v)return "";
  const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
- return '<section class="adventure-section" aria-label="冒险训练任务"><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div></section>';
+ return '<section class="adventure-section" aria-label="冒险训练任务"><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
 }
 function quickAdventureTrainingMarkup(w,id,can){
  if(id!==ADVENTURE_TRAINING.npc)return "";
@@ -158,11 +158,13 @@ function updateAdventureHUD(){
   if(body.renderedHTML!==markup){const prior=document.activeElement?.dataset,priorOp=prior?.adventureOp,priorItem=prior?.adventureItem,priorTravel=prior?.adventureTravel;const context=adventurePanelContext;body.renderedHTML=markup;body.innerHTML=markup;
    body.querySelectorAll("[data-adventure-op]").forEach(b=>b.onclick=()=>runAdventureAction(context,b.dataset.adventureOp,b.dataset.adventureItem));
    body.querySelectorAll("[data-adventure-travel]").forEach(b=>b.onclick=()=>adventureTravel(context,b.dataset.adventureTravel));
+   const track=body.querySelector("[data-adventure-track]");if(track)track.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="adventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"adventure":"off");updateAdventureHUD()};
    if(priorOp||priorTravel){const next=[...body.querySelectorAll("button")].find(b=>!b.disabled&&(priorOp?b.dataset.adventureOp===priorOp&&b.dataset.adventureItem===priorItem:b.dataset.adventureTravel===priorTravel));if(next)next.focus({preventScroll:true})}
   }
  }else{panel.hidden=true;header.setAttribute("aria-expanded","false");document.body.classList.remove("game-adventure-open")}
  const visible=!adventurePanelOpen&&!gameDrawer&&mapView==="follow"&&!$("quickDialog").open&&!$("newDialog").open&&!gameFarmContext&&!gameFishContext&&!gameCookContext;
- const m=visible?adventureTargetModel(W,v,adventureSelected):null;
+ const returningToTrainer=trackedQuest==="adventure"&&v.trainingView.status==="ready"&&!adventureSelected&&!v.engaged.length;
+ const m=visible&&!returningToTrainer?adventureTargetModel(W,v,adventureSelected):null;
  hud.hidden=!m;document.body.classList.toggle("game-combat-active",!!m);if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
@@ -212,7 +214,8 @@ function captureAdventureEffect(j){
   }
  }
  if(j.relocated){adventureSelected=null;adventureEffect=null;closeAdventurePanel()}
- const a=j.adventureEffect;if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
+ const a=j.adventureEffect;if(a?.victory&&typeof trackedQuest!=="undefined"&&trackedQuest==="adventure"&&adventureTrainingView(j.world)?.status==="ready")adventureSelected=null;
+ if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
   adventureEffect={...a,epoch:worldEpoch,mode:worldMode,start:performance.now()};
 }
 function clearAdventureMapLabels(){

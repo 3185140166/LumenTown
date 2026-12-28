@@ -34,6 +34,8 @@
 
 **v1.4.3**：借鉴 [FLARE QuestLog/defeat_status](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 的实际任务状态与击败条件、[Luanti mod-tasks](https://github.com/AntumLuanti/mod-tasks) 的个人任务日志机制，把原有可战斗野区和居民砾石的面对面委托连成第一个完整冒险任务。接取后真实击败、返访认证、独立玩家奖励与可回忆凭证；后续扩展分阶段成长故事，不复制源码或素材。
 
+**v1.4.4**：参考 [FLARE 的任务日志与实时地图事件](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [RPGJS 地图事件](https://docs.rpgjs.dev/guide/create-event) 的实际接触与明确动作原则，原创将训练阶段接入已有地图导航；按真实怪物位置和合法路线择近，不增加管理界面，不自动攻击。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|
