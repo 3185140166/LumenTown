@@ -75,6 +75,13 @@ async function runAdventureAction(c,op,id){
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
  const v=adventureView(W),monsters=v.monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="market"?MAP_CONFIG.places.market:key==="plaza"?MAP_CONFIG.places.plaza:null;
+ if(key==="trainer"){
+  const n=W.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc),path=n&&mapLegalRadiusRoute(W.player,n,3);
+  if(!path)return false;
+  adventureSelected=null;closeAdventurePanel();
+  if(!path.length)return openQuickResident(n.id);
+  const {x,y}=path.at(-1);return act("move",{x,y});
+ }
  if(key==="retreat"){const path=v.retreatPath;if(!path?.length)return false;adventureSelected=null;closeAdventurePanel();const {x,y}=path.at(-1);return act("move",{x,y})}
  const target=m||z&&monsters.find(m=>m.zone===z.id&&m.alive&&m.behavior!=="returning")||z&&monsters.find(m=>m.zone===z.id);
  const path=target?mapLegalRadiusRoute(W.player,target,1):place?mapRoute(W.player,place):null;
@@ -83,9 +90,38 @@ async function adventureTravel(c,key){
  closeAdventurePanel();if(!path.length){updateAdventureHUD();return true}
  const {x,y}=path.at(-1);return act("move",{x,y});
 }
+function adventureTrainingDetail(v){
+ if(v.status==="available")return "到实际砾石身边接取初次训练。";
+ if(v.status==="accepted")return "已接取 · 风铃林外缘击败星苔史莱姆 0/1。";
+ if(v.status==="ready")return "已实际击败 1/1 · 回到砾石身边提交认证。";
+ return "已完成认证 · "+v.reward+" 星币与砾石好感奖励已领取。";
+}
+function adventureTrainingPanelHTML(v,locked){
+ if(!v)return "";
+ const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
+ return '<section class="adventure-section" aria-label="冒险训练任务"><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div></section>';
+}
+function quickAdventureTrainingMarkup(w,id,can){
+ if(id!==ADVENTURE_TRAINING.npc)return "";
+ const v=adventureTrainingView(w);if(!v)return "";
+ const op=v.status==="available"?"acceptTraining":v.status==="ready"?"claimTraining":null;
+ const text=v.status==="available"?"去风铃林外缘练一练：实际击败一只星苔史莱姆，再回来找我。我会给你8星币和训练认证。":adventureTrainingDetail(v);
+ return '<section class="quick-context-card" aria-label="砾石的初次冒险训练"><b>⚔ '+esc(v.title)+'</b><p>'+esc(text+(v.near?'':' 请沿可通行路线走到砾石3格内。'))+'</p>'+(op?'<button class="primary" type="button" data-quick-adventure-training="'+op+'" '+(!can||!(op==="acceptTraining"?v.canAccept:v.canClaim)?"disabled":"")+'>'+(op==="acceptTraining"?"接取冒险训练":"交付训练证明 · +"+v.reward+" 星币")+'</button>':'')+'</section>';
+}
+async function runQuickAdventureTraining(s,op){
+ if(!quickSessionCurrent(s)||quickSession!==s||s.pending||s.npc!==ADVENTURE_TRAINING.npc||nearbyLocked()||!$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
+ const v=adventureTrainingView(W);
+ if(!v||(op==="acceptTraining"?!v.canAccept:op==="claimTraining"?!v.canClaim:true))return false;
+ s.pending=true;renderQuickResident();
+ try{
+  const ok=await act("adventure",{operation:op});
+  if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="acceptTraining"?"冒险训练已接取，前往风铃林外缘。":"训练认证已完成，奖励已到账。"):"训练状态已变化，请重新查看。";
+  return ok;
+ }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
+}
 function adventurePanelHTML(v,locked,workshop=false,market=false){
  if(market){
-  const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 尚需打造 '+g.craftNeed+' 份':' · 当前装备无此材料需求')+'</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div>').join("");
+  const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 未打造装备共需 '+g.craftNeed+' 份':' · 当前装备无此材料需求')+'</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div>').join("");
   return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div><p class="adventure-help">每次仅出售一份已拥有战利品。材料也可用于工坊打造，确认后出售，F 或 Esc 返回游戏。</p><section class="adventure-section" aria-label="战利品收购"><h3>集市收购价</h3>'+rows+'</section>';
  }
  const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP;
@@ -99,7 +135,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small></div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>')+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>')+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button></div></section>'+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';

@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingReply,retainMemory,ruleReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -268,4 +268,56 @@ test("public D1 loot selling is atomic for one real earned material and private 
   assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);a=attempts.find(r=>r.status===200).j;assert.equal(a.world.player.coins,35);assert.equal(adventureState(a.world).loot.mossGel,0);assert.equal(a.model.used,0);
   const rejected=await act("other",b,"public","adventure",input);assert.notEqual(rejected.status,200);assert.equal((await call("other")).j.world.player.coins,30);assert.equal((await call("seller","private")).j.world.player.coins,30);
  }finally{Date.now=origNow}
+});
+
+
+test("first adventure training accepts at actual trainer, counts only a subsequent defeat, and certifies once with durable personal evidence",()=>{
+ let w=initialWorld(),shi=w.npcs.find(n=>n.id==="shi");
+ const v=()=>adventureTrainingView(w);assert.equal(v().status,"available");assert.throws(()=>adventureAction(w,{operation:"acceptTraining"},100000),/砾石/);
+ let now=defeat(w,"moss1",100000);assert.equal(v().progress,0);assert.equal(v().status,"available");
+ movePlayer(w,shi);const accept=adventureAction(w,{operation:"acceptTraining",target:"guardian",reward:999},now);assert.match(accept.receipt,/接取/);assert.equal(v().status,"accepted");assert.equal(v().progress,0);
+ const start=v().record;assert.ok(start.acceptedEventId);assert.equal(shi.memory.find(m=>m.eventId===start.acceptedEventId).type,"adventureTraining");assert.throws(()=>adventureAction(w,{operation:"claimTraining"},now),/实际击败/);
+ now=defeat(w,"moss2",now);assert.equal(v().status,"ready");assert.equal(v().progress,1);const ready=v().record;assert.ok(ready.defeatEventId>start.acceptedEventId);assert.equal(ready.monsterId,"moss2");
+ assert.throws(()=>adventureAction(w,{operation:"claimTraining"},now),/砾石/);
+ w=JSON.parse(JSON.stringify(w));shi=w.npcs.find(n=>n.id==="shi");w.events=[];assert.equal(v().status,"ready");
+ movePlayer(w,shi);const coins=w.player.coins,priorRelation=shi.relationships.player||0,xp=adventureState(w).xp,loot=structuredClone(adventureState(w).loot);
+ const finish=adventureAction(w,{operation:"claimTraining",reward:999,quantity:100},now);assert.match(finish.receipt,/8 星币/);assert.equal(w.player.coins,coins+8);assert.equal(shi.relationships.player,priorRelation+4);assert.equal(adventureState(w).xp,xp);assert.deepEqual(adventureState(w).loot,loot);
+ const completed=v().record;assert.equal(v().status,"complete");assert.ok(completed.completionEventId>ready.defeatEventId);assert.throws(()=>adventureAction(w,{operation:"claimTraining"},now),/一次/);assert.throws(()=>adventureAction(w,{operation:"acceptTraining"},now),/已经|已接取/);
+ const typed=retainMemory([...shi.memory,...Array.from({length:60},(_,i)=>({eventId:w.seq+i+1,at:w.minute,text:"后来生活 "+i}))]);assert.ok(typed.some(m=>m.trainingStatus==="accepted"&&m.eventId===start.acceptedEventId));assert.ok(typed.some(m=>m.trainingStatus==="complete"&&m.evidenceIds?.includes(ready.defeatEventId)));
+ assert.deepEqual(ruleReply(w,shi,"还记得初次冒险训练吗").evidenceIds,[completed.completionEventId]);assert.deepEqual(adventureTrainingReply(w,w.npcs.find(n=>n.id==="bai")).evidenceIds,[]);
+ assert.equal(adventureTrainingView(JSON.parse(JSON.stringify(w))).status,"complete");
+});
+
+test("adventure training rejects merely Manhattan near across a river and malformed old records never prove a defeat",()=>{
+ const w=initialWorld(),shi=w.npcs.find(n=>n.id==="shi");shi.x=10;shi.y=20;movePlayer(w,{x:10,y:23});
+ assert.equal(adventureTrainingView(w).near,false);assert.throws(()=>adventureAction(w,{operation:"acceptTraining"},100000),/合法/);
+ shi.x=36;shi.y=8;movePlayer(w,shi);adventureAction(w,{operation:"acceptTraining"},100000);const accepted=adventureTrainingView(w).record;
+ const corrupt={...accepted,defeatEventId:accepted.acceptedEventId,defeatedAt:w.minute,monsterId:"moss1",completionEventId:999999};
+ assert.equal(adventureTrainingRecord(w,corrupt).defeatEventId,undefined);assert.equal(adventureTrainingRecord(w,{...accepted,acceptedEventId:w.seq+100}),null);
+ assert.equal(adventureTrainingRecord(w,{...accepted,defeatEventId:w.seq,defeatedAt:w.minute,monsterId:"bat1"}).defeatEventId,undefined);
+});
+
+test("real public training accept and claim are individual, actual proof-based and concurrent claims cannot double reward",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,state,world,type,data)=>call(uid,world,{revision:state.revision,playerRevision:state.playerRevision,type,...data});
+ try{
+  let a=(await call("trainee")).j,b=(await call("other")).j;const shi=a.world.npcs.find(n=>n.id==="shi"),to={x:shi.x,y:shi.y};
+  a=(await act("trainee",a,"public","move",to)).j;b=(await act("other",b,"public","move",to)).j;
+  const accepted=await act("trainee",a,"public","adventure",{operation:"acceptTraining"});assert.equal(accepted.status,200);a=accepted.j;assert.equal(adventureTrainingView(a.world).status,"accepted");assert.equal(adventureTrainingView(b.world).status,"available");
+  a=(await act("trainee",a,"public","move",{x:53,y:26})).j;a=(await act("trainee",a,"public","adventure",{operation:"strike",target:"moss1"})).j;now+=600;a=(await act("trainee",a,"public","adventure",{operation:"strike",target:"moss1"})).j;
+  assert.equal(adventureTrainingView(a.world).status,"ready");assert.equal(a.world.player.coins,33);a=(await act("trainee",a,"public","move",to)).j;
+  const bad=await act("other",b,"public","adventure",{operation:"claimTraining",reward:999});assert.notEqual(bad.status,200);
+  const responses=await Promise.all([act("trainee",a,"public","adventure",{operation:"claimTraining"}),act("trainee",a,"public","adventure",{operation:"claimTraining"})]);assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);a=responses.find(r=>r.status===200).j;
+  assert.equal(a.world.player.coins,41);assert.equal(adventureTrainingView(a.world).status,"complete");assert.equal(a.world.npcs.find(n=>n.id==="shi").relationships.player,4);assert.equal(a.model.used,0);
+  const other=(await call("other")).j,privateSave=(await call("trainee","private")).j;assert.equal(adventureTrainingView(other.world).status,"available");assert.equal(adventureTrainingView(privateSave.world).status,"available");assert.equal(other.world.npcs.find(n=>n.id==="shi").relationships.player,0);assert.ok(!other.world.npcs.find(n=>n.id==="shi").memory.some(m=>m.type==="adventureTraining"));assert.equal(other.world.player.coins,30);
+ }finally{Date.now=origNow}
+});
+
+test("quick adventure task UI checks exact current session, eligible phase and single flight",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),s={npc:"shi",pending:false},w={},calls=[],ctx=vm.createContext({quickSession:s,W:w,ADVENTURE_TRAINING,quickSessionCurrent:x=>x===s,nearbyLocked:()=>false,nearbyResidentView:()=>[{id:"shi"}],adventureTrainingView:()=>({canAccept:true,canClaim:false}),renderQuickResident(){},$:()=>({open:true}),act:(type,data)=>{calls.push([type,data]);return new Promise(resolve=>ctx.finish=resolve)}});
+ vm.runInContext(source.slice(source.indexOf("async function runQuickAdventureTraining("),source.indexOf("function adventurePanelHTML(")),ctx);
+ assert.equal(await ctx.runQuickAdventureTraining({npc:"shi"},"acceptTraining"),false);assert.equal(await ctx.runQuickAdventureTraining(s,"claimTraining"),false);
+ const pending=ctx.runQuickAdventureTraining(s,"acceptTraining");assert.equal(s.pending,true);assert.equal(await ctx.runQuickAdventureTraining(s,"acceptTraining"),false);
+ ctx.finish(true);assert.equal(await pending,true);assert.equal(s.pending,false);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"acceptTraining"}]]);
 });

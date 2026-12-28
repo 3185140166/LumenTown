@@ -4033,6 +4033,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(adventureTrainingIntent(q))return adventureTrainingReply(w,n);
  if(districtStoryQuery(q)){
   const v=districtStoryView(w);
   if(n.id!==DISTRICT_STORY.npc)return {reply:"街区生活档案由橙璃整理，请向她本人核实。",evidenceIds:[]};

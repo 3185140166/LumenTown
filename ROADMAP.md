@@ -32,6 +32,8 @@
 
 **v1.4.2**：参考 [FLARE 交易与出售价格设定](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [RPG-JS 地图商店事件](https://github.com/RSamaium/RPG-JS) 的本地交易机制，真正接通掉落→集市星币→工坊装备的循环。原创固定低价、一份明确交易、当前锻造需求提示与个人存档隔离。
 
+**v1.4.3**：借鉴 [FLARE QuestLog/defeat_status](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 的实际任务状态与击败条件、[Luanti mod-tasks](https://github.com/AntumLuanti/mod-tasks) 的个人任务日志机制，把原有可战斗野区和居民砾石的面对面委托连成第一个完整冒险任务。接取后真实击败、返访认证、独立玩家奖励与可回忆凭证；后续扩展分阶段成长故事，不复制源码或素材。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

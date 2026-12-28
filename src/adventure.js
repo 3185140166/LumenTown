@@ -119,6 +119,32 @@ const ADVENTURE_GEAR=Object.freeze({
  forestBlade:Object.freeze({id:"forestBlade",slot:"weapon",name:"风铃长剑",icon:"⚔",attack:7,defense:0,level:2,price:6,materials:Object.freeze({mossGel:3,wing:1})}),
  crystalArmor:Object.freeze({id:"crystalArmor",slot:"armor",name:"潮晶护甲",icon:"🛡",attack:0,defense:5,level:3,price:8,materials:Object.freeze({shard:2,wing:1})})
 });
+const ADVENTURE_TRAINING=Object.freeze({id:"first-adventure",npc:"shi",title:"砾石的初次冒险训练",reward:8,relation:4});
+function adventureTrainingRecord(w,r=w?.player?.adventure?.training){
+ const validAt=at=>Number.isSafeInteger(at)&&at>=0&&at<=w.minute,validId=id=>Number.isSafeInteger(id)&&id>0&&id<=w.seq;
+ if(!w?.player||r?.id!==ADVENTURE_TRAINING.id||!validAt(r.acceptedAt)||!validId(r.acceptedEventId))return null;
+ const out={id:r.id,acceptedAt:r.acceptedAt,acceptedEventId:r.acceptedEventId};
+ const monster=Object.hasOwn(ADVENTURE_MONSTERS,r.monsterId)?ADVENTURE_MONSTERS[r.monsterId]:null;
+ if(monster?.kind==="slime"&&monster.zone==="grove"&&validId(r.defeatEventId)&&r.defeatEventId>r.acceptedEventId&&validAt(r.defeatedAt)&&r.defeatedAt>=r.acceptedAt){
+  Object.assign(out,{monsterId:monster.id,defeatEventId:r.defeatEventId,defeatedAt:r.defeatedAt});
+  if(validId(r.completionEventId)&&r.completionEventId>r.defeatEventId&&validAt(r.completedAt)&&r.completedAt>=r.defeatedAt)Object.assign(out,{completionEventId:r.completionEventId,completedAt:r.completedAt});
+ }
+ return out;
+}
+function adventureTrainingView(w,r=adventureTrainingRecord(w)){
+ if(!w?.player)return null;
+ const trainer=w.npcs?.find(n=>n.id===ADVENTURE_TRAINING.npc),near=adventureNear(w.player,trainer,3);
+ const status=r?.completionEventId?"complete":r?.defeatEventId?"ready":r?"accepted":"available";
+ return {...ADVENTURE_TRAINING,status,near,canAccept:near&&status==="available",canClaim:near&&status==="ready"&&w.player.coins<=Number.MAX_SAFE_INTEGER-ADVENTURE_TRAINING.reward,progress:r?.defeatEventId?1:0,record:r,trainer:trainer?{x:trainer.x,y:trainer.y,name:trainer.name}:null};
+}
+function adventureTrainingIntent(q){return /初次冒险训练|冒险训练|训练认证|砾石.{0,6}(?:冒险|训练)|星苔史莱姆.{0,7}(?:委托|任务)/.test(String(q??""))}
+function adventureTrainingReply(w,n){
+ const v=adventureTrainingView(w);if(n.id!==ADVENTURE_TRAINING.npc)return {reply:"冒险训练由砾石负责，我没有参与认证，请去找他核实。",evidenceIds:[]};
+ if(v.status==="complete")return {reply:"我记得，你实际击败了星苔史莱姆，并回来向我提交了训练证明。冒险训练认证已经完成，奖励也已发放。",evidenceIds:[v.record.completionEventId]};
+ if(v.status==="ready")return {reply:"你已实际击败一只星苔史莱姆。回来找我提交训练证明吧，材料可以留作打造或出售。",evidenceIds:[v.record.defeatEventId]};
+ if(v.status==="accepted")return {reply:"我已委托你到风铃林外缘挑战一只星苔史莱姆。先注意自己的生命值，受不了就撤回安全区。",evidenceIds:[v.record.acceptedEventId]};
+ return {reply:"要练习冒险，可以先来找我接取初次训练。到风铃林外缘击败一只星苔史莱姆，再回来领取认证。",evidenceIds:[]};
+}
 function adventureInt(value,min,max,fallback=min){return Number.isSafeInteger(value)&&value>=min&&value<=max?value:fallback}
 function adventureXPFor(level){return 12*(level-1)*level}
 function adventureLevel(xp){
@@ -138,7 +164,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<m.hp)enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,training:adventureTrainingRecord(w,r.training),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
@@ -166,12 +192,29 @@ function adventureView(w,now=Date.now()){
   const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
   return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
  });
- return {...s,...stats,zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,trainingView:adventureTrainingView(w,s.training),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),v=adventureView(w,now),op=data.operation;
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="acceptTraining"||op==="claimTraining"){
+  const t=v.trainingView,n=w.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc);
+  if(!n||!t.near)throw Error("请实际沿合法路线到砾石身边3格内。");
+  if(op==="acceptTraining"){
+   if(!t.canAccept)throw Error("冒险训练已接取或完成。");
+   const e=event(w,"adventure","砾石委托旅行者前往风铃林外缘实际击败一只星苔史莱姆，再回来完成训练认证。");
+   Object.assign(e,{eventType:"adventureTrainingAccepted",trainingId:t.id,npcId:n.id});s.training={id:t.id,acceptedEventId:e.id,acceptedAt:e.at};
+   remember(n,e,"我请旅行者到风铃林外缘实际挑战一只星苔史莱姆，确保安全后回来完成训练认证。");
+   return commit("已接取初次冒险训练：击败一只星苔史莱姆，再回来找砾石。");
+  }
+  if(!t.canClaim)throw Error("需要接取后实际击败星苔史莱姆，训练奖励只能领取一次。");
+  const before=n.relationships.player||0;p.coins+=t.reward;changeRelationship(n,"player",t.relation);
+  const e=event(w,"adventure","旅行者完成初次冒险训练：实际击败星苔史莱姆，亲自返回向砾石提交战斗证明，获得 "+t.reward+" 星币。");
+  Object.assign(e,{eventType:"adventureTrainingCompleted",trainingId:t.id,npcId:n.id,reward:t.reward,evidenceIds:[s.training.acceptedEventId,s.training.defeatEventId]});
+  s.training={...s.training,completionEventId:e.id,completedAt:e.at};remember(n,e,"旅行者在接取训练后实际击败了星苔史莱姆，并亲自回来向我提交训练证明，我已颁发冒险训练认证。");
+  return commit("获得初次冒险训练认证！"+t.reward+" 星币、砾石好感 +"+(n.relationships.player-before)+"。");
+ }
  if(op==="strike"||op==="powerStrike"){
   const power=op==="powerStrike";
   const m=typeof data.target==="string"&&v.monsters.find(m=>m.id===data.target);
@@ -193,6 +236,7 @@ function adventureAction(w,data,now=Date.now()){
    const actualXP=s.xp-v.xp,actualLoot=s.loot[m.loot]-v.loot[m.loot];
    const receipt=(power?"蓄力斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"");
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureVictory",monsterId:m.id,xp:actualXP,coins:m.coins,loot:m.loot,quantity:actualLoot,level});
+   if(s.training&&!s.training.defeatEventId&&m.kind==="slime"&&m.zone==="grove"&&e.id>s.training.acceptedEventId)s.training={...s.training,monsterId:m.id,defeatEventId:e.id,defeatedAt:e.at};
    return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:true,levelUp,power},relocated:false});
   }
   counter=Math.min(s.hp,m.retaliation);s.hp-=counter;
