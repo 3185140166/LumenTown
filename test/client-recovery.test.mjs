@@ -877,3 +877,17 @@ test("food cue uses real inventory, hunger, rest, daily limit and legal interact
  Object.assign(n,{x:1,y:23});Object.assign(w.player,{x:1,y:20});v=c.gameMealCue(w,n);assert.equal(v.ready,false);assert.match(v.detail,/饥饿/);
  Object.assign(w.player,{x:1,y:23});assert.equal(c.gameMealCue(w,n).ready,true);
 });
+
+test("café facade pantry is driven by valid shared stock, actual consumption and current day",()=>{
+ const c=vm.createContext({TRAVELER_MEALS:{honeyBread:40,riverSoup:65}});
+ const market=readFileSync("src/npc-market.js","utf8");vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+market.slice(market.indexOf("function cafePantryRecord("),market.indexOf("function cafePantryCookedStock("))+"\n"+piece("function cafePantrySceneView(","function currentNearbyInteraction(")+piece("function cafePantryShelfRects(","let pantryArtWorld="),c);
+ const w={minute:480,player:{x:19,y:7,inventory:{},cafePantryReceipt:{itemId:"riverSoup",eventId:8}},npcs:[]};
+ const row={entry:"cook:cafe",status:"查看食材与菜谱"},rows=[row,{entry:"other",status:"其他"}];assert.equal(c.cafePantrySceneView(w).phase,"empty");assert.equal(c.withPantrySceneStatus(w,rows),rows);
+ w.player.inventory.riverSoup=1;assert.match(c.withPantrySceneStatus(w,rows)[0].status,/可存放/);assert.equal(row.status,"查看食材与菜谱");
+ w.cafePantry={day:0,at:420,eventId:1,itemId:"riverSoup"};let v=c.cafePantrySceneView(w);assert.equal(v.phase,"waiting");assert.equal(v.status,"暖湾鱼汤待取用");
+ const filled=c.cafePantryShelfRects(v.phase,v.item),empty=c.cafePantryShelfRects("empty",null),bread=c.cafePantryShelfRects("waiting","honeyBread");
+ assert.ok(filled.some(r=>r.kind==="meal"));assert.ok(bread.some(r=>r.kind==="meal"));assert.notDeepEqual(filled,bread);assert.ok(!empty.some(r=>r.kind==="meal"));
+ assert.ok(filled.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=30&&r.y+r.h<=30));assert.equal(c.mapPassable(17,5),false);
+ Object.assign(w.cafePantry,{mealAt:450,mealEventId:2,npcId:"lan"});v=c.cafePantrySceneView(w);assert.equal(v.phase,"served");assert.ok(!c.cafePantryShelfRects(v.phase,v.item).some(r=>r.kind==="meal"));assert.ok(c.cafePantryShelfRects(v.phase,v.item).some(r=>r.kind==="check"));
+ w.minute=1500;assert.equal(c.cafePantrySceneView(w).phase,"empty");w.cafePantry.itemId="unknown";assert.equal(c.cafePantrySceneView(w).phase,"empty");
+});

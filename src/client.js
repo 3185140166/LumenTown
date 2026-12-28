@@ -818,7 +818,20 @@ function updateNearbyTravelerHUD(){
  const html=rows.map(v=>'<button type="button" data-nearby-wave="'+esc(v.id)+'" '+(locked?"disabled":"")+' aria-label="向附近旅人 '+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+' 挥手">👋 '+esc(v.name)+' <span>· '+v.distance+'格 · #'+esc(v.id.slice(-4).toUpperCase())+'</span></button>').join("")+'<button type="button" data-nearby-players>玩家列表</button>';
  if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players")}
 }
-function currentNearbyInteraction(){return gameShellActive()?nearbyGameInteractionView(W):nearbyInteractionView(W)}
+// The public-facing cabinet reflects the same authoritative pantry record as
+// the cooking panel. It never exposes a traveler's private donation receipt.
+function cafePantrySceneView(w){
+ if(!w?.player)return null;
+ const r=cafePantryRecord(w),today=Math.floor(w.minute/1440),held=Object.keys(TRAVELER_MEALS).some(id=>collectionCount(w.player.inventory?.[id])>0);
+ if(r&&!r.mealEventId)return {phase:"waiting",item:r.itemId,status:ITEMS[r.itemId].name+"待取用"};
+ if(r?.day===today&&r.mealEventId)return {phase:"served",item:null,status:"餐架今日已取用"};
+ return {phase:"empty",item:null,status:held?"餐架可存放":""};
+}
+function withPantrySceneStatus(w,rows){
+ if(!rows.some(row=>row.entry==="cook:cafe"))return rows;
+ const v=cafePantrySceneView(w);return v?.status?rows.map(row=>row.entry==="cook:cafe"?{...row,status:row.status+" · "+v.status}:row):rows;
+}
+function currentNearbyInteraction(){return gameShellActive()?withPantrySceneStatus(W,nearbyGameInteractionView(W)):nearbyInteractionView(W)}
 // In-world farming uses the same validated plot-specific server actions as
 // the full farm handbook. This view contains no automatic action or spend.
 function gameFarmModel(w,id){
@@ -4139,6 +4152,25 @@ function drawStarAtlas(){
  const x=34*T,y=28*T;rect(ctx,x+1,y+2,30,24,"#6c523f");rect(ctx,x+3,y+4,26,19,"#29425b");
  for(let i=0;i<4;i++){const n=v.charts[i]?.count||0,xx=x+5+i%2*12,yy=y+6+Math.floor(i/2)*8;rect(ctx,xx,yy,10,6,"#192e42");if(n){rect(ctx,xx+1,yy+1,2,2,"#fff3bf");rect(ctx,xx+7,yy+3,2,2,"#fff3bf");if(n===2){rect(ctx,xx+3,yy+2,4,1,"#a6d7f0");rect(ctx,xx+6,yy+3,2,1,"#a6d7f0")}}}
 }
+function cafePantryShelfRects(phase,item){
+ const r=[],add=(x,y,w,h,color,kind="cabinet")=>r.push({x,y,w,h,color,kind});
+ // Small cabinet inside the café's blocked façade; this is not a new obstacle.
+ add(1,5,29,24,"#554538");add(3,7,25,20,"#b78e62");add(5,9,21,13,"#574d3f");add(3,21,25,3,"#f0c98a");add(5,24,21,3,"#8b634b");add(2,28,6,2,"#574238");add(23,28,6,2,"#574238");
+ // Heart sign remains visible whether or not a meal is stocked.
+ add(11,0,4,4,"#ad625d");add(17,0,4,4,"#ad625d");add(11,3,10,3,"#d99078");add(13,6,6,2,"#d99078");add(15,8,2,2,"#d99078");
+ if(phase==="waiting"&&Object.hasOwn(TRAVELER_MEALS,item)){
+  if(item==="honeyBread"){add(8,15,15,5,"#a87046","meal");add(10,13,11,3,"#f0bd72","meal");add(12,14,2,2,"#fff0b7","meal");add(17,14,2,2,"#fff0b7","meal")}
+  else{add(7,15,18,3,"#e6cb9b","meal");add(9,18,14,3,"#bd8a62","meal");add(9,15,14,2,item==="riverSoup"?"#ebaa54":item==="mushroomSoup"?"#bfa37b":item==="herbFishStew"?"#9fc47d":"#d8a36e","meal");add(14,11,2,3,"#f7e8cc","meal");add(19,10,2,4,"#f7e8cc","meal")}
+ }else if(phase==="served"){add(12,15,3,3,"#b6df9e","check");add(15,18,3,2,"#b6df9e","check");add(18,13,3,5,"#b6df9e","check")}
+ return r;
+}
+let pantryArtWorld=null,pantryArtRects=[];
+function drawCafePantryShelf(){
+ if(!W)return;
+ if(pantryArtWorld!==W){pantryArtWorld=W;const v=cafePantrySceneView(W);pantryArtRects=cafePantryShelfRects(v?.phase,v?.item)}
+ const x=17*T+2,y=5*T;
+ for(const r of pantryArtRects)rect(ctx,x+r.x,y+r.y,r.w,r.h,r.color);
+}
 function drawReaderShelf(){
  const v=W?.readerShelf;if(worldMode!=="public"||!v||tab!=="coop"&&!(tab==="place"&&guidePlace==="library"))return;
  const x=7*T,y=7*T;rect(ctx,x+1,y+6,30,24,"#55443c");rect(ctx,x+3,y+8,26,20,"#b18b61");
@@ -4595,7 +4627,7 @@ function drawPetPerches(now){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
-if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots(now);drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
+if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawCafePantryShelf();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots(now);drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawResidentTravelLayer();drawNavigationRoute();drawObservedRoute();drawSameRoute(now);updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();updateResidentLampLiveHUD();if(tab==="place"&&guidePlace==="plaza"&&!busy&&!editing()&&residentLampPanelKey!==worldMode+":"+(currentResidentLampLive()?.startId||"none"))renderPanel();if(tab==="fish")updateFishingPeerLabels()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:(restBenchCurrent(W)&&!keyPosition?"🪑 ":"")+"你 · "+W.player.name+(travelPetVisual(W)?" · 星羽雀":"")}];

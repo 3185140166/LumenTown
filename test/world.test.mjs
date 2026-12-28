@@ -10133,7 +10133,7 @@ test("game-first nearby services open real local farm, fish, shops and home whil
  assert.deepEqual(JSON.parse(JSON.stringify(nav.nearbyGameInteractionView(null))),[]);
 });
 test("game-first service F rechecks live row and does not execute a transaction or steal legacy landmark interactions",()=>{
- const ctx=vm.createContext({});const s=readFileSync("src/client.js","utf8"),from=s.indexOf("function currentNearbyInteraction("),to=s.indexOf("function updateNearbyLandmarkHUD(",from);
+ const ctx=vm.createContext({});const s=readFileSync("src/client.js","utf8"),from=s.indexOf("function cafePantrySceneView("),to=s.indexOf("function updateNearbyLandmarkHUD(",from);
  vm.runInContext(`let W={},game=true,locked=false,modal=false,row={kind:"service",id:"market-shop",entry:"sell:starberry",tab:"farm"},calls=[];const gameShellActive=()=>game,nearbyLocked=()=>locked,nearbyGameInteractionView=()=>row?[row]:[],nearbyInteractionView=()=>[{kind:"landmark",id:"market"}],$=()=>({open:modal}),openJourneyEntry=r=>{calls.push(r.entry);return true},openPlaceGuide=id=>calls.push("place:"+id);`+s.slice(from,to)+`;this.run=(id,kind)=>openNearbyLandmark(id,kind);this.set=(r,l=false,m=false,g=true)=>{row=r;locked=l;modal=m;game=g;calls=[]};this.log=()=>calls;`,ctx);
  assert.equal(ctx.run("market-shop","service"),true);assert.deepEqual([...ctx.log()],["sell:starberry"]);
  const row={kind:"service",id:"market-shop",entry:"sell:silverfish",tab:"fish"};ctx.set(row);assert.equal(ctx.run("market-shop","service"),true);assert.deepEqual([...ctx.log()],["sell:silverfish"]);
