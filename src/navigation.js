@@ -590,6 +590,43 @@ function nearbyInteractionView(w){
  const materials=gatherView(w).filter(r=>r.near).map(r=>({kind:"gather",id:r.id,name:ITEMS[r.item].name,icon:ITEMS[r.item].icon,distance:mapRoute(p,r).length,status:r.record?"今日已采集":r.full?"背包已满":r.available?"可采集":"暂未开放"})).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
  return [...benches,...materials];
 }
+
+// Game-first contextual services, derived from actual legal interaction
+// cells. Keep the landmark/stamp and old workbench F behaviour accessible.
+// No action, currency use or movement is performed while computing this list.
+function nearbyGameInteractionView(w){
+ const p=w?.player;if(!p||!mapPassable(p.x,p.y))return [];
+ const base=nearbyInteractionView(w),services=[],held=id=>collectionCount(p.inventory?.[id]);
+ const add=(id,point,name,icon,status,tab,entry,priority=1)=>{
+  if(!point||Math.abs(p.x-point.x)+Math.abs(p.y-point.y)>3)return;
+  const path=mapRoute(p,point);if(!path||path.length>3)return;
+  const detail=typeof status==="function"?status():status;
+  services.push({kind:"service",id,name,icon,distance:path.length,status:detail,tab,entry,priority});
+ };
+ const place=MAP_CONFIG.places;
+ for(const [id,plot] of Object.entries(FARM_PLOTS)){
+  const v=cropView(w,id),unlocked=farmPlotUnlocked(w,id),status=!unlocked?"可开垦 · "+plot.cost+"星币":v.stage==="empty"?"可以播种":v.stage==="ready"?held(v.kind)+CROPS[v.kind].yield>ITEMS[v.kind].max?"成熟 · 背包已满":"成熟 · 可收获":v.canWater?"可浇水":v.remaining+"分钟成熟";
+  add("farm-"+id,plot,plot.name,"🌱",status,"farm","farm:"+id,v.stage==="ready"?0:1);
+ }
+ const line=fishingView(w);
+ for(const [id,spot] of Object.entries(FISHING)){
+  const current=line.spot===id,ready=current&&line.stage==="ready",status=ready?"已咬钩 · 可收竿":current?"等候 "+line.remaining+"分钟":line.stage==="idle"?"选择鱼种":"其他钓点有鱼线";
+  add("fish-"+id,spot,spot.name+"钓鱼","🎣",status,"fish","fish:"+id,ready?0:1);
+ }
+ add("bakery-shop",place.bakery,"面包房商店","🍞",()=>held("honeyBread")>=ITEMS.honeyBread.max?"背包已满":p.coins<ITEMS.honeyBread.price?"星币不足":"面包3星币","bag","bread");
+ const sale=Object.keys(CROPS).find(id=>held(id)>0)||Object.keys(FISH_SPECIES).find(id=>held(id)>0);
+ add("market-shop",place.market,"晨曦集市","🪙",()=>sale?"可售 "+ITEMS[sale].name:marketOrderView(w).held&&!marketOrderView(w).receipt?"有成品 · 可交订单":"查看今日料理订单",sale?(Object.hasOwn(CROPS,sale)?"farm":"fish"):"market",sale?"sell:"+sale:"order",sale?0:1);
+ const home=houseView(w),furniture=Object.keys(FURNITURE).find(id=>home.available[id]>0);
+ add("cottage-home",place.cottage,"我的小屋","🏡",furniture?"已有家具 · 可布置":"布置与储藏","house",furniture?"furnish:"+furniture:"home-room",furniture?0:1);
+ add("workshop-shop",place.workshop,"工坊家具","⚒",()=>"购买/制作家具","house","furniture-shop");
+ add("workshop-puzzle",place.workshop,"传动拼图","⚙",()=>{const v=workshopCircuitView(w);return v.complete?"今日已完成":v.record?"继续 "+v.powered.length+"/9":"今日可挑战"},"house","circuit",2);
+ add("postoffice-mail",place.postoffice,"游戏信箱","✉",()=>{const v=mailView(w);return v.ready||v.unread?"有待领取/阅读来信":"查看游戏邮件"},"mail","mail");
+ // Limit the floating list on phones. Keep a nearby landmark as a distinct
+ // fallback so an explicit stamp never silently turns into another action.
+ const ordered=services.sort((a,b)=>a.priority-b.priority||a.distance-b.distance||a.id.localeCompare(b.id));
+ if(!ordered.length)return base;
+ return [...ordered.slice(0,2),...base.slice(0,1)];
+}
 function placeGuide(w,id){
  if(!w?.player||!Object.hasOwn(MAP_CONFIG.places,id)||!Object.hasOwn(PLACE_GUIDES,id))return null;
  const p=MAP_CONFIG.places[id],path=mapRoute(w.player,p),meta=PLACE_GUIDES[id];

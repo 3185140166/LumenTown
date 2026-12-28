@@ -595,7 +595,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,travelerJourneyGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyGameInteractionView,nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,travelerJourneyGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -10111,4 +10111,31 @@ test("traveler journey first action proofs persist per authenticated shared trav
  assert.deepEqual(journeyProofs((await state("owner","private")).world),{});
  const same=await state("owner");assert.deepEqual(journeyProofs(same.world),journeyProofs(a.world));assert.equal(travelerJourneyView(same.world).count,2);
  const corrupt=structuredClone(b.world);corrupt.player.journeyProofs={catch:{kind:"catch",eventType:"fishCaught",eventId:8,at:480,itemId:"silverfish",placeId:"pond",quantity:1}};assert.deepEqual(journeyProofs(corrupt),{});
+});
+
+
+test("game-first nearby services open real local farm, fish, shops and home while preserving landmark fallback",()=>{
+ const nav=navigationFixture(),w=initialWorld(),view=()=>nav.nearbyGameInteractionView(w),rows=()=>view().map(r=>[r.kind,r.id,r.entry??null]);
+ assert.deepEqual(JSON.parse(JSON.stringify(rows())),[["landmark","plaza",null]]);
+ movePlayer(w,{x:34,y:18});const before=JSON.stringify(w),r=view();assert.equal(r[0].kind,"service");assert.equal(r[0].entry,"farm:first");assert.equal(r[0].status,"可以播种");assert.ok(r.some(r=>r.kind==="landmark"&&r.id==="orchard"));assert.equal(JSON.stringify(w),before);
+ assert.equal(nav.nearbyInteractionView(w)[0].kind,"landmark");
+ farmAction(w,{operation:"plant",item:"starberry"});assert.equal(view()[0].status,"可浇水");farmAction(w,{operation:"water",item:"starberry"});for(let i=0;i<2;i++)advanceLife(w,1000+i*7000);assert.equal(view()[0].status,"成熟 · 可收获");farmAction(w,{operation:"harvest",item:"starberry"});
+ movePlayer(w,{x:29,y:8});assert.equal(view()[0].entry,"sell:starberry");assert.equal(view()[0].status,"可售 星莓");assert.equal(w.player.inventory.starberry,2);assert.ok(view().some(r=>r.kind==="landmark"&&r.id==="market"));
+ movePlayer(w,{x:28,y:15});assert.equal(view()[0].entry,"bread");assert.equal(view()[0].status,"面包3星币");
+ movePlayer(w,{x:36,y:8});assert.equal(view()[0].entry,"furniture-shop");assert.ok(view().some(r=>r.entry==="circuit"));
+ houseAction(w,{operation:"buy",item:"plant"});movePlayer(w,{x:5,y:14});assert.equal(view()[0].entry,"furnish:plant");assert.equal(houseView(w).count,0);
+ movePlayer(w,{x:12,y:17});assert.equal(view()[0].entry,"fish:pond");fishAction(w,{operation:"cast",spot:"pond",item:"silverfish"});assert.match(view()[0].status,/等候/);advanceLife(w,16000);assert.match(view()[0].status,/已咬钩/);
+ movePlayer(w,{x:12,y:13});assert.ok(!view().some(x=>x.entry==="fish:pond"));assert.equal(fishingView(w).stage,"ready");
+ // In the legacy view F still prioritizes the original landmark/bench.
+ movePlayer(w,{x:15,y:17});assert.equal(nav.nearbyInteractionView(w)[0].kind,"bench");assert.ok(view().some(r=>r.entry==="fish:pond"));assert.ok(view().some(r=>r.kind==="bench"));
+ assert.deepEqual(JSON.parse(JSON.stringify(nav.nearbyGameInteractionView(null))),[]);
+});
+test("game-first service F rechecks live row and does not execute a transaction or steal legacy landmark interactions",()=>{
+ const ctx=vm.createContext({});const s=readFileSync("src/client.js","utf8"),from=s.indexOf("function currentNearbyInteraction("),to=s.indexOf("function updateNearbyLandmarkHUD(",from);
+ vm.runInContext(`let W={},game=true,locked=false,modal=false,row={kind:"service",id:"market-shop",entry:"sell:starberry",tab:"farm"},calls=[];const gameShellActive=()=>game,nearbyLocked=()=>locked,nearbyGameInteractionView=()=>row?[row]:[],nearbyInteractionView=()=>[{kind:"landmark",id:"market"}],$=()=>({open:modal}),openJourneyEntry=r=>{calls.push(r.entry);return true},openPlaceGuide=id=>calls.push("place:"+id);`+s.slice(from,to)+`;this.run=(id,kind)=>openNearbyLandmark(id,kind);this.set=(r,l=false,m=false,g=true)=>{row=r;locked=l;modal=m;game=g;calls=[]};this.log=()=>calls;`,ctx);
+ assert.equal(ctx.run("market-shop","service"),true);assert.deepEqual([...ctx.log()],["sell:starberry"]);
+ const row={kind:"service",id:"market-shop",entry:"sell:silverfish",tab:"fish"};ctx.set(row);assert.equal(ctx.run("market-shop","service"),true);assert.deepEqual([...ctx.log()],["sell:silverfish"]);
+ ctx.set(null);assert.equal(ctx.run("market-shop","service"),false);assert.deepEqual([...ctx.log()],[]);
+ ctx.set(row,true);assert.equal(ctx.run("market-shop","service"),false);ctx.set(row,false,true);assert.equal(ctx.run("market-shop","service"),false);
+ ctx.set(row,false,false,false);assert.equal(ctx.run("market-shop","service"),false);assert.equal(ctx.run("market","landmark"),true);assert.deepEqual([...ctx.log()],["place:market"]);
 });

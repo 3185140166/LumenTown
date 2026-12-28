@@ -806,8 +806,11 @@ function updateNearbyTravelerHUD(){
  const html=rows.map(v=>'<button type="button" data-nearby-wave="'+esc(v.id)+'" '+(locked?"disabled":"")+' aria-label="向附近旅人 '+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+' 挥手">👋 '+esc(v.name)+' <span>· '+v.distance+'格 · #'+esc(v.id.slice(-4).toUpperCase())+'</span></button>').join("")+'<button type="button" data-nearby-players>玩家列表</button>';
  if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players")}
 }
+function currentNearbyInteraction(){return gameShellActive()?nearbyGameInteractionView(W):nearbyInteractionView(W)}
 function openNearbyLandmark(id,kind="landmark"){
- if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!nearbyInteractionView(W).some(r=>r.id===id&&r.kind===kind))return false;
+ const row=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W)).find(r=>r.id===id&&r.kind===kind);
+ if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!row)return false;
+ if(kind==="service")return openJourneyEntry(row);
  if(kind==="landmark")openPlaceGuide(id);
  else if(kind==="gather"){setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})}
  else if(kind==="bench"){setTab("explore");$("restBench-"+id)?.scrollIntoView({block:"nearest"})}
@@ -816,11 +819,11 @@ function openNearbyLandmark(id,kind="landmark"){
 }
 function updateNearbyLandmarkHUD(){
  const bar=$("nearbyLandmarkBar"),host=$("nearbyLandmarkChips");if(!bar||!host)return;
- const rows=nearbyInteractionView(W),locked=nearbyLocked(),landmark=rows[0]?.kind==="landmark";
+ const rows=currentNearbyInteraction(),locked=nearbyLocked(),landmark=rows[0]?.kind==="landmark",service=rows[0]?.kind==="service";
  bar.hidden=mapView==="resident"||!rows.length;
- $("nearbyLandmarkTitle").textContent=landmark?"附近地标":"附近互动";
- bar.setAttribute("aria-label",landmark?"附近地标快捷交互":"附近对象快捷交互");
- const markup=bar.hidden?"":rows.map((r,i)=>{const label=r.kind==="landmark"?"地标":r.kind==="bench"?"长椅":"采集点",status=r.kind==="landmark"?r.stamped?"✓ 已盖章":"未盖章":r.status;return '<button type="button" data-nearby-landmark="'+esc(r.id)+'" data-nearby-kind="'+r.kind+'" '+(locked?"disabled":"")+' aria-label="查看附近'+label+' '+esc(r.name)+'">'+esc(r.icon)+' '+esc(r.name)+(r.kind==="gather"?"采集点":"")+' <span>'+r.distance+'格'+(i===0?" · F":"")+' · '+esc(status)+'</span></button>'}).join("");
+ $("nearbyLandmarkTitle").textContent=service?"附近玩法":landmark?"附近地标":"附近互动";
+ bar.setAttribute("aria-label",service?"附近玩法快捷交互":landmark?"附近地标快捷交互":"附近对象快捷交互");
+ const markup=bar.hidden?"":rows.map((r,i)=>{const label=r.kind==="service"?"玩法":r.kind==="landmark"?"地标":r.kind==="bench"?"长椅":"采集点",status=r.kind==="landmark"?r.stamped?"✓ 已盖章":"未盖章":r.status;return '<button type="button" class="'+(r.kind==="service"?"nearby-service":"")+'" data-nearby-landmark="'+esc(r.id)+'" data-nearby-kind="'+r.kind+'" '+(locked?"disabled":"")+' aria-label="查看附近'+label+' '+esc(r.name)+'">'+esc(r.icon)+' '+esc(r.name)+(r.kind==="gather"?"采集点":"")+' <span>'+r.distance+'格'+(i===0?" · F":"")+' · '+esc(status)+'</span></button>'}).join("");
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-nearby-landmark]").forEach(b=>b.onclick=()=>openNearbyLandmark(b.dataset.nearbyLandmark,b.dataset.nearbyKind))}
 }
 function updateNearbyHUD(){
@@ -1686,6 +1689,8 @@ function openJourneyEntry(entry){
  if(key==="order"){setTab("market");focusJourneyElement($("content").querySelector('[aria-label="每日料理订单"]'));return true}
  if(key==="bread"){setTab("bag");focusJourneyElement($("recipeShop"));return true}
  if(key==="furniture-shop"){setTab("house");focusJourneyElement($("content").querySelector('[data-house-buy="plant"]')?.closest(".furniture-shop-item"));return true}
+ if(key==="home-room"){setTab("house");focusJourneyElement($("content").querySelector(".house-room"));return true}
+ if(key==="circuit"){setTab("house");focusJourneyElement($("workshopCircuitPanel"));return true}
  if(split[0]==="furnish"){if(Object.hasOwn(FURNITURE,id)&&houseView(W).available[id]>0){houseTool=id;houseMoveSelection=null}setTab("house");focusJourneyElement($("content").querySelector(".house-room"));return true}
  if(key==="today"){setTab("quests");focusJourneyElement($("todayOpportunityPanel"));return true}
  setTab(entry.tab||"quests");focusJourneyElement($("travelerJourneyPanel"));return true;
@@ -4108,7 +4113,7 @@ document.addEventListener("keydown",e=>{
  if(gameShellActive()&&key==="i"){e.preventDefault();if(!e.repeat){setTab("bag");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(gameShellActive()&&key==="j"){e.preventDefault();if(!e.repeat){setTab("quests");$("gameMenuClose").focus({preventScroll:true})}return;}
  if(key==="e"){if(!nearbyLocked()){const first=nearbyResidentView(W)[0];if(first){e.preventDefault();if(!e.repeat)openQuickResident(first.id)}}return;}
- if(key==="f"){if(!nearbyLocked()){const first=nearbyInteractionView(W)[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id,first.kind)}}return;}
+ if(key==="f"){if(!nearbyLocked()){const first=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W))[0];if(first){e.preventDefault();if(!e.repeat)openNearbyLandmark(first.id,first.kind)}}return;}
  const d=DIRECTIONS[key];if(!d)return;
  e.preventDefault();if(e.repeat)return;startDirection(key,d);
 });

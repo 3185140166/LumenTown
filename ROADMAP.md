@@ -720,3 +720,5 @@
 - **v1.0.0**：参考 [AI Town 共享权威引擎和呈现分离](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 空间感知](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/perceive.py)，重构地图优先主界面与按需上下文交互。统一原始游戏控件、响应式相机、7项底部菜单和5组设置，按实际浏览器桌面87.9%/手机87.6%画面验收，不改服务器存档或模型预算。
 
 - **v1.1.0**：参考 [NPC 世界内获取任务和分阶段目标](https://github.com/fauxdetox/Rejects-Quest-Mod) 与 [Luanti 农作物实际生长](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua)，以原有权威动作和最小个人凭证串起七项成长、农田/水岸选择、地图动态下一步、实际交易与安家、今日自由生活；不增加资源或API。桌面完整0→7、手机真实农田档6→7、跨档独立。
+
+- **v1.1.1**：参考 [FLARE 场景商人交互](https://github.com/flareteam/flare-engine/blob/master/src/MenuVendor.cpp) 和 [Luanti 农事机制](https://github.com/luanti-org/minetest_game/blob/master/mods/farming/init.lua)，把原有农田、鱼线、集市、商店与家园从菜单连接到实际地图位置；动态附近玩法与原地标并列、F直接打开实际控制，真实步行/收竿/出售/播种/浇水及跨档验证。
