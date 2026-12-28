@@ -44,6 +44,8 @@
 
 **v1.4.8**：参考 [Cyber Survivor 的首次击败图鉴](https://github.com/tylertech234/cybersurvivor) 与 [JS-Dungeon 的战斗、锻造和图鉴循环](https://github.com/DarioFGonzalez/JS-Dungeon)，原创个人持久击败证据及按需冒险手册收录，独立于共享居民、其他玩家和物品库存，不复制素材或源码。
 
+**v1.4.9**：参考 [FLARE 掉落尸体与敌人目标生命周期](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)、[RPGJS 合法障碍绕行](https://docs.rpgjs.dev/api/movemanager)，把主动结束一场战斗后的下一只真实活怪选择与合法路线接到现场 HUD，不连续攻击、不强制移动。
+
 ## 参考项目（不是当前依赖）
 | 项目 | 可借鉴的机制 | 本项目拟实现 |
 |---|---|---|

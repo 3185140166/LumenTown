@@ -436,3 +436,24 @@ test("public bestiary evidence is durable and private to the traveler and distin
   b=(await call("peer")).j;assert.equal(adventureBestiaryView(b.world).count,0);assert.equal(adventureBestiaryView((await call("collector","private")).j.world).count,0);assert.ok(b.world.visitors.every(v=>!Object.hasOwn(v,"adventure")));assert.equal(a.model.used,0);
  }finally{Date.now=origNow}
 });
+
+test("next wild target chooses nearest legal reachable living mob in the same zone, skips gated or returning and never mutates",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({mapLegalRadiusRoute});
+ vm.runInContext(source.slice(source.indexOf("function adventureNextTarget("),source.indexOf("async function runAdventureNext(")),c);
+ const w=initialWorld();go(w,"moss1");assert.equal(c.adventureNextTarget(w,adventureView(w),find(w,"moss1")),null);
+ strike(w,"moss1",100000);strike(w,"moss1",100600);
+ const before=structuredClone(w),v=adventureView(w),from=v.monsters.find(m=>m.id==="moss1"),expected=v.monsters.filter(m=>m.id!==from.id&&m.zone===from.zone&&m.available).map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(r=>r.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
+ const next=c.adventureNextTarget(w,v,from);assert.equal(next.id,expected.m.id);assert.equal(next.distance,expected.path.length);assert.deepEqual(w,before);
+ const other=v.monsters.find(m=>m.id!==from.id&&m.zone===from.zone&&m.id!==next.id);v.monsters.find(m=>m.id===next.id).available=false;assert.equal(c.adventureNextTarget(w,v,from).id,other.id);
+ other.behavior="returning";assert.equal(c.adventureNextTarget(w,v,from),null);assert.equal(c.adventureNextTarget(w,{...adventureView(w),zone:null},from),null);
+});
+
+test("next-target dispatch only passes the currently matching explicit target to travel, rejects stale or blocked contexts",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],ctx=vm.createContext({W:{},adventureSelected:"moss1",adventurePanelOpen:false,adventureContextCurrent:c=>c?.epoch===1,adventureUILocked:()=>ctx.locked,locked:false,$:()=>({hidden:ctx.hidden}),hidden:false,adventureView:()=>({}),adventureTargetModel:()=>({id:ctx.adventureSelected}),adventureNextTarget:()=>ctx.next,next:{id:"moss2"},adventureTravel:async(c,id)=>{calls.push(id);return true}});
+ vm.runInContext(source.slice(source.indexOf("async function runAdventureNext("),source.indexOf("function adventureProgress(")),ctx);
+ const context={epoch:1};assert.equal(await ctx.runAdventureNext({epoch:0},"moss1","moss2"),false);
+ assert.equal(await ctx.runAdventureNext(context,"moss3","moss2"),false);assert.equal(await ctx.runAdventureNext(context,"moss1","moss3"),false);
+ ctx.locked=true;assert.equal(await ctx.runAdventureNext(context,"moss1","moss2"),false);ctx.locked=false;ctx.hidden=true;assert.equal(await ctx.runAdventureNext(context,"moss1","moss2"),false);
+ ctx.hidden=false;ctx.next=null;assert.equal(await ctx.runAdventureNext(context,"moss1","moss2"),false);assert.deepEqual(calls,[]);
+ ctx.next={id:"moss2"};assert.equal(await ctx.runAdventureNext(context,"moss1","moss2"),true);assert.deepEqual(calls,["moss2"]);
+});

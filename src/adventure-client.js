@@ -14,6 +14,22 @@ function adventureTargetModel(w,v,selectedId){
  const dist=m=>Math.abs(w.player.x-m.x)+Math.abs(w.player.y-m.y),active=m=>m.behavior==="engaged"||m.behavior==="pursuing";
  return v.monsters.filter(m=>dist(m)<=3).sort((a,b)=>Number(b.near)-Number(a.near)||Number(active(b))-Number(active(a))||Number(b.available)-Number(a.available)||Number(b.alive)-Number(a.alive)||dist(a)-dist(b)||a.id.localeCompare(b.id))[0]||null;
 }
+// Explicit continuation after a defeated or returning mob. Select only
+// a currently reachable, level-eligible live target in the actual same zone.
+function adventureNextTarget(w,v,from){
+ if(!w?.player||!v||!from||v.zone?.id!==from.zone||from.alive&&from.behavior!=="returning")return null;
+ const choices=v.monsters.filter(m=>m.id!==from.id&&m.zone===from.zone&&m.alive&&m.available&&m.behavior!=="returning").map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(c=>c.path!==null);
+ choices.sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id));
+ const first=choices[0];return first?{id:first.m.id,name:first.m.name,distance:first.path.length}:null;
+}
+async function runAdventureNext(c,fromId,targetId){
+ if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen||$("gameCombatHUD").hidden)return false;
+ const v=adventureView(W),from=adventureTargetModel(W,v,adventureSelected),next=adventureNextTarget(W,v,from);
+ if(from?.id!==fromId||!next||next.id!==targetId)return false;
+ // The existing travel path performs the latest authoritative move. It
+ // never strikes or consumes a combat resource; arrival is a separate choice.
+ return adventureTravel(c,next.id);
+}
 function adventureProgress(value,max,cls="",label="进度"){
  const p=Math.max(0,Math.min(100,max>0?100*value/max:100));
  return '<div class="adventure-progress '+cls+'" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+value+'"><i style="width:'+p.toFixed(1)+'%"></i></div>';
@@ -193,7 +209,7 @@ function updateAdventureHUD(){
  // Preserve native button identity and focus across live cooldown and HP
  // refreshes, especially between Space keydown and keyup.
  if(!$("combatPrimary")){
-  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button>';
+  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button>';
  }
  const estimate=adventureCombatForecast(v,m);
  const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"");
@@ -209,6 +225,8 @@ function updateAdventureHUD(){
  buttonState("combatPotion","药 ×"+v.potions,locked||v.hp>=v.maxHP||!v.potions,()=>runAdventureAction(c,"potion"));
  buttonState("combatPower",v.level<2?"🔒 Lv.2 解锁蓄力斩":"⚡ 蓄力斩 · Q · "+m.powerDamage+" 伤害",locked||!m.powerEligible,()=>runAdventureAction(c,"powerStrike",m.id));
  const retreat=$("combatRetreat"),retreatLength=v.retreatPath?.length||0;retreat.hidden=!retreatLength;buttonState("combatRetreat","撤出野区 · "+retreatLength+"格",locked||!retreatLength,()=>adventureTravel(c,"retreat"));
+ const next=adventureNextTarget(W,v,m),nextButton=$("combatNext");nextButton.hidden=!next;
+ buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
 }
 function adventureNativeFocus(e){
  const target=e.target,active=document.activeElement,selector='button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable]:not([contenteditable="false"])';
