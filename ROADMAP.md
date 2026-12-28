@@ -736,3 +736,5 @@
 - **v1.1.7**：参考 [Luanti 开源树种与自然材质](https://github.com/luanti-org/minetest_game/blob/master/mods/default/nodes.lua) 的地区辨识思路，原创东境松树、银杏公园和阔叶树季节像素轮廓；共享春日森林实际到达盖章、个人秋季样本银杏近景、独立存档切换验证，未复制素材。
 
 - **v1.1.8**：参考 [Luanti Farming 农作物阶段](https://github.com/luanti-org/minetest_game/wiki/Farming)，原创4种作物与播种/发芽/长叶/成熟像素、湿土水滴，完全映射原 cropView；实际种植收获星莓与日光萝卜，保留真实游戏时钟、经济、产量及存档隔离。
+
+- **v1.1.9**：参考 [Lookup Anything 的实时作物状态](https://github.com/vizv/LookupAnything)，独立双田地图简明状态牌、成熟高亮、真实剩余时间，避免长字截断；真实双田种植、开垦、浇水、收获和切档通过。为地图直接农务准备可读状态。

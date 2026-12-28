@@ -3760,7 +3760,7 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
- const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),farmLabel,basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),...Object.values(farmLabels),basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
@@ -3769,7 +3769,7 @@ function layoutMapLabels(now){
 }
 // Route overlay is calculated from the validated map, not a straight line.
 // During walks it displays the server-returned remaining route.
-const farmLabel=document.createElement("span");farmLabel.className="farm-map-label";farmLabel.hidden=true;$("mapLabels").append(farmLabel);
+const farmLabels=Object.fromEntries(Object.keys(FARM_PLOTS).map(id=>{const el=document.createElement("span");el.className="farm-map-label field-map-status"+(id==="second"?" field-map-status-above":"");el.hidden=true;$("mapLabels").append(el);return [id,el]}));
 const basketLabel=document.createElement("span");basketLabel.className="farm-map-label";basketLabel.hidden=true;$("mapLabels").append(basketLabel);
 const gardenLabel=document.createElement("span");gardenLabel.className="farm-map-label";gardenLabel.hidden=true;$("mapLabels").append(gardenLabel);
 const artLabel=document.createElement("span");artLabel.className="farm-map-label";artLabel.hidden=true;$( "mapLabels").append(artLabel);
@@ -4013,17 +4013,33 @@ function farmPlotRects(c){
  if(phase==="ready")add("ripe",27,25,2,4,"#ffe5a1");
  return out;
 }
+// Compact read-only status of each personal field. Field labels may be read
+// without the management drawer; actual harvest/plant/water actions still
+// use the server's range and inventory validation.
+function farmLabelState(id,c,game,selected,tab,view,distance){
+ if(!Object.hasOwn(FARM_PLOTS,id)||!c)return null;
+ const contextual=game&&view==="follow"&&(distance<=6||c.stage==="ready"||tab==="farm"&&selected===id);
+ const legacy=!game&&tab==="farm"&&selected===id;
+ if(!contextual&&!legacy)return null;
+ const phase=farmArtPhase(c),name=FARM_PLOTS[id].name,item=phase==="empty"?"":ITEMS[c.kind].name+" ",detail=phase==="empty"?"空地":phase==="ready"?"成熟 · 可收获":FARM_ART_LABELS[phase]+" · "+c.remaining+"分";
+ const compact=phase==="empty"?"空地":phase==="ready"?item+"可收获":item+"· "+c.remaining+"分";
+ return {text:game?(id==="first"?"田1":"田2")+" · "+compact:name+" · "+item+detail,label:name+" · "+item+detail,ready:phase==="ready"};
+}
 function drawFarmPlot(){
- if(!W){boardMapPin.hidden=true;farmLabel.hidden=true;return}
- farmLabel.hidden=true;
+ if(!W){for(const el of Object.values(farmLabels))el.hidden=true;return}
  for(const [id,plot] of Object.entries(FARM_PLOTS)){
- if(!farmPlotUnlocked(W,id))continue;
- const x=plot.x*T,y=plot.y*T,c=cropView(W,id),stage=c.stage;
- for(const r of farmPlotRects(c))rect(ctx,x+r.x,y+r.y,r.w,r.h,r.color);
- const sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+30-camera.y)*camera.scale;
- if(farmPlot!==id)continue;
- const visible=tab==="farm"&&sx>=10&&sx<=canvas.width-10&&sy>=8&&sy<=canvas.height-20;farmLabel.hidden=!visible;
- if(visible){const t=plot.name+" · "+(stage==="empty"?"空地":ITEMS[c.kind].name+" "+FARM_ART_LABELS[farmArtPhase(c)]);if(farmLabel.textContent!==t)farmLabel.textContent=t;farmLabel.style.left=(sx/canvas.width*100).toFixed(2)+"%";farmLabel.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
+  const el=farmLabels[id];if(!farmPlotUnlocked(W,id)){el.hidden=true;continue}
+  const x=plot.x*T,y=plot.y*T,c=cropView(W,id);
+  for(const r of farmPlotRects(c))rect(ctx,x+r.x,y+r.y,r.w,r.h,r.color);
+  const view=farmLabelState(id,c,gameShellActive(),farmPlot,tab,mapView,Math.abs(W.player.x-plot.x)+Math.abs(W.player.y-plot.y));
+  const above=id==="second",sx=camera.ox+(x+16-camera.x)*camera.scale,sy=camera.oy+(y+(above?-2:30)-camera.y)*camera.scale;
+  const visible=!!view&&sx>=10&&sx<=canvas.width-10&&sy>=(above?24:8)&&sy<=canvas.height-20;
+  el.hidden=!visible;
+  if(!visible)continue;
+  if(el.textContent!==view.text){el.textContent=view.text;el.title=view.label;el.setAttribute("aria-label",view.label)}
+  el.classList.toggle("ready",view.ready);
+  const left="clamp(76px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 76px))",top=(sy/canvas.height*100).toFixed(2)+"%";
+  if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top;
  }
 }
 let gatherMapMode=false;
@@ -4273,7 +4289,7 @@ function drawPetPerches(now){
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
-if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();farmLabel.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
+if(!W){for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots();drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawResidentTravelLayer();drawNavigationRoute();drawObservedRoute();drawSameRoute(now);updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();updateResidentLampLiveHUD();if(tab==="place"&&guidePlace==="plaza"&&!busy&&!editing()&&residentLampPanelKey!==worldMode+":"+(currentResidentLampLive()?.startId||"none"))renderPanel();if(tab==="fish")updateFishingPeerLabels()}
 let all=[...W.npcs,...(W.visitors||[]).map(v=>({...v,color:palette(v)[0],accent:palette(v)[1]})),{...W.player,...(keyPosition||{}),id:"player",color:palette(W.player)[0],accent:palette(W.player)[1],name:(restBenchCurrent(W)&&!keyPosition?"🪑 ":"")+"你 · "+W.player.name+(travelPetVisual(W)?" · 星羽雀":"")}];

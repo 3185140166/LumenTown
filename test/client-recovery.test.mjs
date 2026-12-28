@@ -670,5 +670,20 @@ test("farm art uses saved growth phase and water status with four original matur
   }
  }
  assert.equal(signatures.size,4);assert.equal(c.farmArtPhase({kind:"fake",stage:"ready",progress:100}),"empty");
- assert.match(client,/for\(const r of farmPlotRects\(c\)\)rect\(ctx,x\+r.x,y\+r.y/);assert.match(client,/c=cropView\(W,id\),stage=c.stage/);
+ assert.match(client,/for\(const r of farmPlotRects\(c\)\)rect\(ctx,x\+r.x,y\+r.y/);assert.match(client,/c=cropView\(W,id\)/);
+});
+
+test("two personal field badges show live separate status near the field, never another mode or locked crop",()=>{
+ const c=vm.createContext({CROPS:{starberry:{},sunroot:{}},FARM_PLOTS:{first:{name:"第一块田"},second:{name:"第二块田"}},ITEMS:{starberry:{name:"星莓"},sunroot:{name:"日光萝卜"}}});
+ vm.runInContext(piece("function farmArtPhase(","function farmPlotRects(")+piece("function farmLabelState(","function drawFarmPlot("),c);
+ const empty={stage:"empty",progress:0,remaining:0},sprout={kind:"starberry",stage:"growing",progress:35,remaining:60},ready={kind:"sunroot",stage:"ready",progress:100,remaining:0};
+ assert.equal(c.farmLabelState("first",sprout,true,"second","people","follow",4).text,"田1 · 星莓 · 60分");
+ assert.equal(c.farmLabelState("second",ready,true,"first","people","follow",15).text,"田2 · 日光萝卜 可收获");
+ assert.equal(c.farmLabelState("second",empty,true,"first","people","follow",4).text,"田2 · 空地");
+ assert.equal(c.farmLabelState("first",sprout,true,"second","people","follow",7),null);
+ for(const view of ["overview","resident","survey","forest"])assert.equal(c.farmLabelState("second",ready,true,"second","farm",view,0),null);
+ assert.equal(c.farmLabelState("first",sprout,false,"second","farm","overview",0),null);assert.equal(c.farmLabelState("second",ready,false,"second","farm","overview",20).label,"第二块田 · 日光萝卜 成熟 · 可收获");
+ assert.equal(c.farmLabelState("unknown",empty,true,"first","people","follow",0),null);
+ assert.match(client,/if\(!farmPlotUnlocked\(W,id\)\)\{el.hidden=true;continue\}/);assert.match(client,/Object.values\(farmLabels\).*el.hidden=true/);
+ assert.match(readFileSync("src/index.html","utf8"),/field-map-status-above\{transform:translate\(-50%,-100%\)\}/);
 });
