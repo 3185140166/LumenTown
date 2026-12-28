@@ -104,13 +104,34 @@ function updateAdventureHUD(){
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · 野外 PvE";$("combatDismiss").hidden=!adventureSelected;
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
  const primary=!m.alive?"等待重生":v.level<m.level?"等级不足":!m.near?"靠近小怪":"⚔ 攻击 · Space";
- const enable=!locked&&(m.near?m.eligible:m.alive&&v.level>=m.level),body=$("combatBody"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+'<div class="combat-actions"><button type="button" id="combatPrimary" '+(!enable?"disabled":"")+'>'+esc(primary)+'</button><button type="button" class="secondary" id="combatPotion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>药 ×'+v.potions+'</button></div><div class="combat-focus" aria-label="战意 '+v.focus+'/3">'+[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span></div><button type="button" class="combat-power" id="combatPower" '+(locked||!m.powerEligible?"disabled":"")+'>'+(v.level<2?"🔒 Lv.2 解锁蓄力斩":"⚡ 蓄力斩 · Q · "+m.powerDamage+" 伤害")+'</button>';
- if(body.renderedHTML!==markup){const prior=document.activeElement?.id;body.renderedHTML=markup;body.innerHTML=markup;$("combatPrimary").onclick=()=>m.near?runAdventureAction(c,"strike",m.id):adventureTravel(c,m.id);$("combatPotion").onclick=()=>runAdventureAction(c,"potion");$("combatPower").onclick=()=>runAdventureAction(c,"powerStrike",m.id);if(prior==="combatPrimary"||prior==="combatPotion"||prior==="combatPower"){const b=$(prior);if(!b.disabled)b.focus({preventScroll:true});else canvas.focus({preventScroll:true})}}
+ const enable=!locked&&(m.near?m.eligible:m.alive&&v.level>=m.level),body=$("combatBody");
+ // Preserve native button identity and focus across live cooldown and HP
+ // refreshes, especially between Space keydown and keyup.
+ if(!$("combatPrimary")){
+  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button>';
+ }
+ const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命");
+ if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
+ const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
+ if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}
+ // A transient busy/cooldown state must not force focus onto the map:
+ // otherwise releasing Space could unintentionally act on the canvas. These
+ // grouped controls stay focusable, expose aria-disabled, and recheck it
+ // synchronously before the authoritative action.
+ const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=()=>{if(b.getAttribute("aria-disabled")!=="true")action()}};
+ buttonState("combatPrimary",primary,!enable,()=>m.near?runAdventureAction(c,"strike",m.id):adventureTravel(c,m.id));
+ buttonState("combatPotion","药 ×"+v.potions,locked||v.hp>=v.maxHP||!v.potions,()=>runAdventureAction(c,"potion"));
+ buttonState("combatPower",v.level<2?"🔒 Lv.2 解锁蓄力斩":"⚡ 蓄力斩 · Q · "+m.powerDamage+" 伤害",locked||!m.powerEligible,()=>runAdventureAction(c,"powerStrike",m.id));
+}
+function adventureNativeFocus(e){
+ const target=e.target,active=document.activeElement,selector='button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable]:not([contenteditable="false"])';
+ return !!(target?.closest?.(selector)||active?.closest?.(selector));
 }
 function handleAdventureKey(key,e){
- if(!gameShellActive())return false;
+ if(e.defaultPrevented||!gameShellActive())return false;
  if(key==="escape"&&adventurePanelOpen){e.preventDefault();closeAdventurePanel({focus:true});return true}
  if((key===" "||key==="q")&&!adventurePanelOpen&&!gameDrawer&&!$("gameCombatHUD").hidden){
+  if(adventureNativeFocus(e))return false;
   e.preventDefault();if(!e.repeat&&!adventureUILocked()){const m=adventureTargetModel(W,adventureView(W),adventureSelected);if(m&&(key==="q"?m.powerEligible:m.eligible))runAdventureAction({epoch:worldEpoch,mode:worldMode},key==="q"?"powerStrike":"strike",m.id)}return true;
  }
  return false;

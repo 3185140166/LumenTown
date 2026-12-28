@@ -103,3 +103,16 @@ test("Lv.2 charged slash consumes three actual normal-hit focus points, applies 
  strike(w,"bat1",now+=600);assert.equal(view(now).focus,1);strike(w,"bat1",now+=600);assert.equal(view(now).focus,2);assert.equal(w.player.coins,before+4);
  assert.equal(adventureState(JSON.parse(JSON.stringify(w))).focus,2);
 });
+
+test("battle shortcuts preserve native focused controls, default-prevented events and actual canvas keys",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a))),seen=[];
+ const map={closest:()=>null},button={closest:()=>({tagName:"BUTTON"})},c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{},adventureView:()=>({}),adventureSelected:"moss1",adventureTargetModel:()=>({id:"moss1",eligible:true,powerEligible:true}),worldEpoch:1,worldMode:"public",document:{activeElement:map},runAdventureAction:(ctx,op,id)=>seen.push([op,id]),closeAdventurePanel:()=>seen.push(["close"])});
+ vm.runInContext(piece("function adventureNativeFocus(","function captureAdventureEffect("),c);
+ const key=(k,target=map,opt={})=>{let prevented=0;const event={target,defaultPrevented:false,repeat:false,preventDefault(){prevented++},...opt};return {handled:c.handleAdventureKey(k,event),prevented}};
+ for(const k of [" ","q"]){c.document.activeElement=button;assert.deepEqual(key(k,button),{handled:false,prevented:0});assert.deepEqual(key(k,map),{handled:false,prevented:0})}
+ c.document.activeElement=map;assert.deepEqual(key(" ",button),{handled:false,prevented:0});
+ assert.deepEqual(key(" ",map,{defaultPrevented:true}),{handled:false,prevented:0});assert.equal(seen.length,0);
+ assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(seen,[["strike","moss1"],["powerStrike","moss1"]]);
+ assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.equal(seen.length,2);
+ c.adventurePanelOpen=true;c.document.activeElement=button;assert.deepEqual(key("escape",button),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["close"]);
+});
