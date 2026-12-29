@@ -473,7 +473,8 @@ function adventureView(w,now=Date.now()){
  // Items remain the original personal adventure loot, not general inventory.
  const sellChoices=Object.entries(ADVENTURE_LOOT).map(([id,spec])=>{
   const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
-  return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
+  const surplus=Math.max(0,held-craftNeed);
+  return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
  return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
@@ -681,12 +682,16 @@ function adventureAction(w,data,now=Date.now()){
   if(guarded)current.guardAt=now;
   return commit(prefix+(power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP"+(guard?(guarded?" · 守势已就绪":" · 尚未接住预警"):""),{...accompanying,adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:false,power,guard,blocked:0,...(guarded?{guardArmed:true}:{})}});
  }
- if(op==="sellLoot"){
-  const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item);
+ if(op==="sellLoot"||op==="sellSurplus"){
+  const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item),batch=op==="sellSurplus";
   if(!item?.canSell)throw Error("请实际到晨曦集市3个合法格内，并持有可出售的战利品。");
-  s.loot[item.id]--;p.coins+=item.salePrice;
-  const receipt="出售"+item.name+" ×1，获得 "+item.salePrice+" 星币。";
-  const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureLootSale",itemId:item.id,quantity:1,coins:item.salePrice});return commit(receipt);
+  // A separate explicit batch action protects every still-unowned recipe.
+  // A stale displayed amount must never sell a different amount silently.
+  if(batch&&(!item.canSellSurplus||!Number.isSafeInteger(data.quantity)||data.quantity!==item.surplus))throw Error("可安全出售的余量已变化，请重新确认数量；打造材料不会自动出售。");
+  const quantity=batch?item.surplus:1,coins=quantity*item.salePrice;
+  s.loot[item.id]-=quantity;p.coins+=coins;
+  const receipt="出售"+item.name+" ×"+quantity+"，获得 "+coins+" 星币。"+(batch?" 已保留未打造装备所需材料。":"");
+  const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureLootSale",itemId:item.id,quantity,coins});return commit(receipt);
  }
  if(op==="buy"||op==="forge"){
   const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);

@@ -149,11 +149,12 @@ function focusAdventureMonster(id){
  if(!W||!Object.hasOwn(ADVENTURE_MONSTERS,id)||busy||heldKeys.size||keyPosition||playerTraveling()||!gameShellActive()||$("quickDialog").open||$("newDialog").open)return false;
  closeAdventurePanel();closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();adventureSelected=id;if(mapView!=="follow")setView("follow");canvas.focus({preventScroll:true});updateAdventureHUD();return true;
 }
-async function runAdventureAction(c,op,id){
+async function runAdventureAction(c,op,id,quantity){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
  const v=adventureView(W,adventureControlNow());
  if((c.workshop||c.market)&&(!adventurePanelOpen||adventurePanelContext!==c||c.workshop&&!v.nearWorkshop||c.market&&!v.nearMarket))return false;
  if(op==="sellLoot"&&(!c.market||!v.sellChoices.some(g=>g.id===id&&g.canSell)))return false;
+ if(op==="sellSurplus"&&(!c.market||!v.sellChoices.some(g=>g.id===id&&g.canSellSurplus&&g.surplus===quantity)))return false;
  if(["strike","powerStrike","guardStrike"].includes(op)&&!v.monsters.some(m=>m.id===id&&(op==="powerStrike"?m.powerEligible:op==="guardStrike"?m.guardEligible:m.eligible)))return false;
  if(["buy","forge","equip"].includes(op)){
   const g=v.gearChoices.find(g=>g.id===id);
@@ -161,9 +162,9 @@ async function runAdventureAction(c,op,id){
  }
  if(op==="potion"&&(v.hp>=v.maxHP||v.potions<1)||op==="buyPotion"&&(!v.nearWorkshop||v.potions>=9||W.player.coins<4)||op==="rest"&&(!v.nearRest||v.hp>=v.maxHP))return false;
  if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","eatMeal"].includes(op))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal"].includes(op))return false;
  const pending={...c,op};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","eatMeal"].includes(op)?{item:id}:{})})}
+ try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
@@ -412,8 +413,8 @@ function adventureFieldMealHTML(v,locked){
 }
 function adventurePanelHTML(v,locked,workshop=false,market=false){
  if(market){
-  const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 未打造装备共需 '+g.craftNeed+' 份':' · 当前装备无此材料需求')+'</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div>').join("");
-  return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div><p class="adventure-help">每次仅出售一份已拥有战利品。材料也可用于工坊打造，确认后出售，F 或 Esc 返回游戏。</p><section class="adventure-section" aria-label="战利品收购"><h3>集市收购价</h3>'+rows+'</section>';
+  const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 未打造装备共需 '+g.craftNeed+' 份':' · 无剩余打造需求')+'</small><small>安全余量 '+g.surplus+' 份</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><div class="adventure-sale-actions">'+(g.surplus>=2?'<button type="button" data-adventure-op="sellSurplus" data-adventure-item="'+g.id+'" data-adventure-quantity="'+g.surplus+'" aria-label="'+esc("出售余量 "+g.name+" "+g.surplus+"份，获得"+g.salePrice*g.surplus+"星币")+'" '+(locked||!g.canSellSurplus?"disabled":"")+'>出售余量 ×'+g.surplus+' · +'+g.salePrice*g.surplus+'币</button>':'')+'<button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div></div>').join("");
+  return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div><p class="adventure-help">“出售余量”一次出售超过所有未打造装备需求的材料；单份出售仍由你决定。数量变化后需重新确认。F 或 Esc 返回游戏。</p><section class="adventure-section" aria-label="战利品收购"><h3>集市收购价</h3>'+rows+'</section>';
  }
  const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP;
  const stats='<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>♥ '+v.hp+'/'+v.maxHP+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div>'+
@@ -456,7 +457,7 @@ function updateAdventureHUD(){
   const workshop=!!adventurePanelContext.workshop,market=!!adventurePanelContext.market;panel.setAttribute("aria-label",market?"晨曦集市战利品收购":workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=market?"💎 晨曦集市":workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=market?"战利品收购":workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
   const body=$("adventurePanelBody"),markup=adventurePanelHTML(v,locked,workshop,market);
   if(body.renderedHTML!==markup){const prior=document.activeElement?.dataset,priorOp=prior?.adventureOp,priorItem=prior?.adventureItem,priorTravel=prior?.adventureTravel,priorSource=prior?.adventureSource,priorLoot=prior?.adventureLoot;const context=adventurePanelContext;body.renderedHTML=markup;body.innerHTML=markup;
-   body.querySelectorAll("[data-adventure-op]").forEach(b=>b.onclick=()=>runAdventureAction(context,b.dataset.adventureOp,b.dataset.adventureItem));
+   body.querySelectorAll("[data-adventure-op]").forEach(b=>b.onclick=()=>runAdventureAction(context,b.dataset.adventureOp,b.dataset.adventureItem,b.dataset.adventureQuantity===undefined?undefined:Number(b.dataset.adventureQuantity)));
    body.querySelectorAll("[data-adventure-travel]").forEach(b=>b.onclick=()=>adventureTravel(context,b.dataset.adventureTravel));
    body.querySelectorAll("[data-adventure-source]").forEach(b=>b.onclick=()=>runAdventureCraftSource(context,b.dataset.adventureSource,b.dataset.adventureLoot,b.dataset.adventureTarget));
    const track=body.querySelector("[data-adventure-track]");if(track)track.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="adventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"adventure":"off");updateAdventureHUD()};

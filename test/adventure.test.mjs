@@ -1546,3 +1546,50 @@ test("anonymous welcome uses current map, residents and wilderness counts withou
  assert.match(html,new RegExp("探索 "+context.count+" 处地标"));assert.match(html,new RegExp("认识 "+initialWorld().npcs.length+" 位默认居民"));assert.match(html,new RegExp(Object.keys(ADVENTURE_ZONES).length+" 处野外冒险"));assert.doesNotMatch(html,/探索 17 处地点/);assert.match(html,/自由生活.*野外冒险.*AI 居民/s);assert.match(html,/登录后免费游玩.*公共小镇共享.*私人聊天独立.*每日额度/s);assert.match(html,/href="\/signin-with-chatgpt\?return_to=\/" target="_top"/);assert.match(html,/meta name="viewport"/);assert.match(html,/\.start:focus-visible/);assert.match(html,/aria-hidden="true"/);assert.doesNotMatch(html,/<script|https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
  const denied=await route(new Request("https://example.test/api/state"),env);assert.equal(denied.status,401);const auth=await route(new Request("https://example.test/",{headers:{"oai-authenticated-user-id":"fixture"}}),env);assert.equal(auth.status,200);assert.doesNotMatch(await auth.text(),/class="eyebrow">像素生活/);
 });
+
+test("market batch sale uses only real surplus and rejects remote, stale, forged and duplicate amounts without touching crafting stock",()=>{
+ const w=initialWorld();let now=100000;
+ for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);
+ w.minute+=60;for(const id of ["moss1","moss2"])now=defeat(w,id,now);
+ let view=adventureView(w,now),g=view.sellChoices.find(x=>x.id==="mossGel");assert.equal(g.held,5);assert.equal(g.craftNeed,3);assert.equal(g.surplus,2);assert.equal(g.canSellSurplus,false);
+ const attempt=q=>adventureAction(w,{operation:"sellSurplus",item:"mossGel",quantity:q,price:999},now);
+ let before=structuredClone(w);assert.throws(()=>attempt(2),/集市/);assert.deepEqual(w,before);
+ movePlayer(w,{x:29,y:8});view=adventureView(w,now);g=view.sellChoices.find(x=>x.id==="mossGel");assert.equal(g.canSellSurplus,true);
+ before=structuredClone(w);for(const q of [1,3,999,"2",undefined,NaN]){assert.throws(()=>attempt(q),/余量/);assert.deepEqual(w,before)}
+ const other=initialWorld();assert.match(attempt(2).receipt,/×2，获得 4 星币.*保留/);assert.equal(w.player.coins,before.player.coins+4);assert.equal(adventureState(w).loot.mossGel,3);assert.equal(adventureState(other).loot.mossGel,0);assert.equal(adventureState(w).xp,adventureState(before).xp);assert.deepEqual(w.player.inventory,before.player.inventory);assert.equal(adventureState(JSON.parse(JSON.stringify(w))).loot.mossGel,3);
+ const e=w.events.filter(e=>e.eventType==="adventureLootSale");assert.equal(e.length,1);assert.deepEqual([e[0].itemId,e[0].quantity,e[0].coins],["mossGel",2,4]);
+ before=structuredClone(w);assert.throws(()=>attempt(2),/余量/);assert.deepEqual(w,before);
+ w.player.adventure.loot.mossGel=5;w.player.coins=Number.MAX_SAFE_INTEGER-3;before=structuredClone(w);assert.throws(()=>attempt(2),/余量/);assert.deepEqual(w,before);
+});
+
+test("market surplus buttons show the exact quantity and price and reject stale or wrong-world inputs before dispatch",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],w=initialWorld();movePlayer(w,{x:29,y:8});w.player.adventure=adventureState(w);w.player.adventure.loot.mossGel=5;
+ const ctx=vm.createContext({W:w,adventureControlNow:()=>100000,adventurePanelOpen:true,adventurePending:null,adventureUILocked:()=>false,adventureContextCurrent:c=>c.epoch===1&&c.mode==="public",adventureView,act:async(type,data)=>{calls.push([type,data]);return true},updateAdventureHUD(){},esc:x=>String(x)});const c={epoch:1,mode:"public",market:true};ctx.adventurePanelContext=c;
+ const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));vm.runInContext(piece("async function runAdventureAction(","async function runAdventureExpeditionEquip(")+piece("function adventurePanelHTML(","function adventurePlayerHUD("),ctx);
+ const markup=ctx.adventurePanelHTML(adventureView(w),false,false,true);assert.match(markup,/data-adventure-op="sellSurplus" data-adventure-item="mossGel" data-adventure-quantity="2"/);assert.match(markup,/出售余量 ×2 · \+4币/);assert.match(markup,/未打造装备共需 3 份/);
+ assert.equal(await ctx.runAdventureAction(c,"sellSurplus","mossGel",3),false);assert.equal(await ctx.runAdventureAction({...c,mode:"private"},"sellSurplus","mossGel",2),false);assert.equal(calls.length,0);
+ assert.equal(await ctx.runAdventureAction(c,"sellSurplus","mossGel",2),true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"sellSurplus",item:"mossGel",quantity:2}]]);
+ w.player.adventure.loot.mossGel=3;const reserved=ctx.adventurePanelHTML(adventureView(w),false,false,true);assert.doesNotMatch(reserved,/data-adventure-op="sellSurplus"/);assert.match(reserved,/出售将减少打造所需材料/);assert.equal(await ctx.runAdventureAction(c,"sellSurplus","mossGel",2),false);assert.equal(calls.length,1);
+});
+
+test("public surplus sale settles once at the displayed amount across concurrent requests and stays private",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,state,type,data)=>call(uid,"public",{revision:state.revision,playerRevision:state.playerRevision,type,...data});
+ try{
+  let a=(await call("batch-seller")).j,b=(await call("batch-other")).j;
+  const step=async(type,data)=>{const r=await act("batch-seller",a,type,data);assert.equal(r.status,200,JSON.stringify(r.j));a=r.j;return a};
+  const kill=async id=>{const m=adventureView(a.world,now).monsters.find(x=>x.id===id);await step("move",{x:m.x,y:m.y});for(let i=0;i<10;i++){now+=600;await step("adventure",{operation:"strike",target:id});if(!adventureView(a.world,now).monsters.find(x=>x.id===id).alive)return}assert.fail("expected actual defeat")};
+  // Three initial gel drops, two further after sufficient real clock advance.
+  for(const id of ["moss1","moss2","moss3"])await kill(id);
+  for(let i=0;i<2;i++){now+=8000;await step("ruleStep",{})}
+  for(const id of ["moss1","moss2"])await kill(id);
+  assert.equal(adventureState(a.world).loot.mossGel,5);await step("move",{x:29,y:8});b=(await act("batch-other",b,"move",{x:29,y:8})).j;
+  const coins=a.world.player.coins,input={operation:"sellSurplus",item:"mossGel",quantity:2,price:999};
+  const wrong=await act("batch-seller",a,"adventure",{...input,quantity:3});assert.notEqual(wrong.status,200);
+  a=(await call("batch-seller")).j;
+  const attempts=await Promise.all([act("batch-seller",a,"adventure",input),act("batch-seller",a,"adventure",input)]);assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);a=attempts.find(r=>r.status===200).j;
+  assert.equal(a.world.player.coins,coins+4);assert.equal(adventureState(a.world).loot.mossGel,3);assert.equal(a.model.used,0);
+  assert.notEqual((await act("batch-other",b,"adventure",input)).status,200);assert.equal((await call("batch-other")).j.world.player.coins,30);assert.equal((await call("batch-seller","private")).j.world.player.coins,30);
+ }finally{Date.now=origNow}
+});
