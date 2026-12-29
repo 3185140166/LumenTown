@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -821,4 +821,88 @@ test("public bakery purchase near legal counter is one revision-protected person
   const peer=(await call("bread-peer")).j;assert.equal(peer.world.player.coins,b.world.player.coins);assert.equal(peer.world.player.inventory.honeyBread??0,0);const privateSave=(await call("bread-user","private")).j;assert.equal(privateSave.world.player.inventory.honeyBread??0,0);assert.equal(privateSave.world.player.coins,30);
   assert.equal(a.model.used,0);
  }finally{Date.now=origNow}
+});
+
+test("full health wild monster proactively notices, telegraphs and attacks once per real cooldown, no offline catch-up",()=>{
+ const w=initialWorld(),pulse=now=>adventureAction(w,{operation:"pulse",damage:999},now),v=()=>adventureView(w,100000),coins=w.player.coins;
+ movePlayer(w,{x:53,y:26});assert.equal(adventureThreatCandidate(w,v()).id,"moss1");
+ const first=pulse(100000);assert.match(first.receipt,/注意到了你/);assert.equal(v().hp,36);assert.equal(v().wildThreat.phase,"windup");assert.equal(v().monsters.find(m=>m.id==="moss1").currentHP,12);assert.ok(v().engaged.includes("moss1"));
+ assert.equal(pulse(100500).adventureThreatEffect,undefined);assert.equal(v().hp,36);
+ const hit=pulse(101100);assert.deepEqual(hit.adventureThreatEffect,{target:"moss1",x:53,y:26,damage:3,defeat:false});assert.equal(v().hp,33);assert.equal(v().wildThreat.phase,"recover");
+ assert.equal(pulse(101100).adventureThreatEffect,undefined);assert.equal(v().hp,33);assert.equal(pulse(102600).adventureThreatEffect,undefined);assert.equal(v().wildThreat.phase,"windup");
+ const resumed=pulse(200000);assert.equal(resumed.adventureThreatEffect,undefined);assert.equal(v().hp,33);assert.equal(v().wildThreat.phase,"windup");assert.equal(v().xp,0);assert.equal(w.player.coins,coins);
+ pulse(201100);assert.equal(v().hp,30);movePlayer(w,{x:12,y:10});assert.equal(v().wildThreat,undefined);assert.equal(v().zone,null);assert.equal(pulse(202500).adventureThreatEffect,undefined);assert.equal(v().hp,30);
+});
+
+test("automatic wild pursuit uses actual legal single steps; stop/leave dodges windup; stronger ineligible enemies do not trap low levels",()=>{
+ const w=initialWorld(),pulse=now=>adventureAction(w,{operation:"pulse"},now),v=()=>adventureView(w,100000);let start=null;
+ for(let x=52;x<=58&&!start;x++)for(let y=24;y<=28&&!start;y++){const candidate=initialWorld();try{movePlayer(candidate,{x,y})}catch{continue}const t=adventureThreatCandidate(candidate,adventureView(candidate));if(t&&!t.near)start={x,y}}
+ assert.ok(start);movePlayer(w,start);const target=adventureThreatCandidate(w,v()),base=ADVENTURE_MONSTERS[target.id];
+ pulse(100000);assert.equal(v().wildThreat.phase,"approach");const r=pulse(100700),step=r.adventureMovement.routes[target.id][0];assert.equal(r.adventureMovement.routes[target.id].length,1);assert.ok(adventureTerritory(base,step));assert.equal(adventureDistance(target,step),1);assert.equal(v().hp,36);
+ const h=v().hp;movePlayer(w,{x:12,y:10});assert.equal(v().wildThreat,undefined);assert.equal(pulse(102000).adventureThreatEffect,undefined);assert.equal(v().hp,h);
+ movePlayer(w,{x:64,y:36});assert.equal(v().level,1);assert.equal(adventureThreatCandidate(w,v()),null);assert.equal(pulse(103000).adventureThreatEffect,undefined);
+});
+
+test("manual strike postpones proactive attack, defeat grants no rewards and relocates safely",()=>{
+ const w=initialWorld(),pulse=now=>adventureAction(w,{operation:"pulse"},now),v=()=>adventureView(w,100000);
+ movePlayer(w,{x:53,y:26});pulse(100000);const a=strike(w,"moss1",100100);assert.equal(a.adventureEffect.counter,3);assert.equal(v().hp,33);assert.equal(v().wildThreat.phase,"recover");assert.equal(pulse(101100).adventureThreatEffect,undefined);assert.equal(v().hp,33);
+ const win=strike(w,"moss1",101200);assert.equal(win.adventureEffect.victory,true);assert.equal(v().wildThreat,undefined);assert.equal(v().xp,12);
+ const other=initialWorld();movePlayer(other,{x:53,y:26});other.player.adventure={hp:2};const a0=adventureAction(other,{operation:"pulse"},100000);assert.equal(a0.adventureThreatEffect,undefined);const faint=adventureAction(other,{operation:"pulse"},101100);assert.equal(faint.adventureThreatEffect.defeat,true);assert.equal(faint.relocated,true);assert.equal(adventureView(other).hp,18);assert.equal(adventureView(other).xp,0);assert.equal(other.player.coins,30);assert.deepEqual([other.player.x,other.player.y],[12,10]);assert.equal(adventureView(other).wildThreat,undefined);
+});
+
+test("public active enemy pulse is authoritative and concurrent stale requests cannot double hit, other saves unaffected",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("wild-user")).j,b=(await call("wild-peer")).j;
+  a=(await act("wild-user",a,"move",{x:53,y:26})).j;assert.equal(adventureView(a.world).hp,36);
+  a=(await act("wild-user",a,"adventure",{operation:"pulse",now:999999999999})).j;assert.equal(adventureView(a.world).wildThreat.phase,"windup");assert.equal(adventureView(a.world).hp,36);const revision=a.playerRevision,fast=await act("wild-user",a,"adventure",{operation:"pulse"});assert.equal(fast.status,200);assert.equal(fast.j.playerRevision,revision);assert.equal(fast.j.skipped,"敌人行动冷却中");a=fast.j;
+  now+=1100;const rs=await Promise.all([act("wild-user",a,"adventure",{operation:"pulse",damage:999}),act("wild-user",a,"adventure",{operation:"pulse",damage:999})]);assert.deepEqual(rs.map(x=>x.status).sort(),[200,409]);a=rs.find(x=>x.status===200).j;
+  assert.equal(a.adventureThreatEffect.damage,3);assert.equal(adventureView(a.world).hp,33);assert.equal(a.model.used,0);assert.equal(a.world.player.coins,30);
+  b=(await call("wild-peer")).j;assert.equal(adventureView(b.world).hp,36);assert.equal(adventureView(b.world).wildThreat,undefined);assert.equal(b.adventureThreatEffect,undefined);
+  const own=(await call("wild-user","private")).j;assert.equal(adventureView(own.world).hp,36);assert.equal(adventureView(own.world).wildThreat,undefined);
+  now+=60000;a=(await call("wild-user")).j;assert.equal(adventureView(a.world).hp,33);a=(await act("wild-user",a,"adventure",{operation:"pulse"})).j;assert.equal(adventureView(a.world).hp,33);assert.equal(a.adventureThreatEffect,undefined);
+ }finally{Date.now=origNow}
+});
+
+test("target cycling uses real reachable level-eligible targets, prioritizes the active threat and excludes dead or returning",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({mapLegalRadiusRoute});
+ vm.runInContext(source.slice(source.indexOf("function adventureTargetModel("),source.indexOf("function cycleAdventureTarget(")),c);
+ const w=initialWorld();movePlayer(w,{x:53,y:26});let v=adventureView(w,100000);
+ const choices=c.adventureLockCandidates(w,v);assert.ok(choices.length>=2);assert.ok(choices.every(x=>x.m.level===1&&x.path!==null));assert.equal(c.adventureCycleChoice(w,v,null).id,choices[0].m.id);const second=c.adventureCycleChoice(w,v,choices[0].m.id);assert.equal(second.id,choices[1].m.id);assert.equal(c.adventureCycleChoice(w,v,choices.at(-1).m.id).id,choices[0].m.id);
+ adventureAction(w,{operation:"pulse"},100000);v=adventureView(w,100000);assert.equal(c.adventureTargetModel(w,v,null).id,v.wildThreat.id);assert.equal(c.adventureLockCandidates(w,v)[0].m.id,v.wildThreat.id);
+ strike(w,"moss1",100100);strike(w,"moss1",100700);v=adventureView(w,100700);assert.ok(!c.adventureLockCandidates(w,v).some(x=>x.m.id==="moss1"));
+ assert.equal(c.adventureTargetModel(w,v,"moss1").alive,false); // explicit target can show respawn, J selects a new eligible target
+ movePlayer(w,{x:64,y:36});assert.equal(c.adventureCycleChoice(w,adventureView(w),null),null);
+});
+
+test("JKL control dispatch preserves legacy and native form behavior, T cycles and U remains outside battle handler",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),map={closest:()=>null},native={closest:()=>({tagName:"BUTTON"})},calls=[];
+ const c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{player:{}},adventureZoneAt:()=>({id:"grove"}),adventureView:()=>({}),adventureLockCandidates:()=>[{m:{id:"moss1"}}],adventureStridePending:()=>false,adventureSelected:null,document:{activeElement:map},canvas:map,cycleAdventureTarget:()=>calls.push("cycle"),adventureKeyboardAction:op=>calls.push(op)});
+ vm.runInContext(source.slice(source.indexOf("function adventureNativeFocus("),source.indexOf("// Visual feedback",source.indexOf("function adventureNativeFocus("))),c);
+ const key=(k,target=map,opt={})=>{let stopped=0;const e={target,defaultPrevented:false,repeat:false,shiftKey:false,preventDefault(){stopped++},...opt};return [c.handleAdventureKey(k,e),stopped]};
+ for(const k of ["j","k","l","t","tab"])assert.deepEqual(key(k),[true,1]);assert.deepEqual(calls,["strike","powerStrike","guardStrike","cycle","cycle"]);
+ assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.length,5);
+ c.document.activeElement=native;const form={closest:sel=>sel.includes("#gameCombat")?null:{tagName:"BUTTON"}};assert.deepEqual(key("j",form),[false,0]);assert.deepEqual(key("tab",form),[false,0]);
+});
+
+test("directional combat buffers exactly one explicit attack until synchronized position, J never auto-walks or silently switches targets",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],messages=[],c=vm.createContext({W:{player:{}},worldEpoch:1,worldMode:"public",adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventureSelected:"moss1",heldKeys:new Set(["d"]),keyPosition:{x:53,y:26},keyboardSending:true,performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[{id:"moss1",available:true,alive:true,near:false,eligible:false},{id:"moss2",available:true,alive:true,near:true,eligible:true}],hp:12,maxHP:36,potions:1,retreatPath:[{x:52,y:23}]},adventureTargetModel:(w,v,id)=>v.monsters.find(m=>m.id===id),adventureLockCandidates:()=>[{m:c.v.monsters[1]}],runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>messages.push(x),updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureKeyboardTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ assert.equal(await c.adventureKeyboardAction("strike"),true);assert.equal(c.adventureStridePending(),true);assert.equal(c.adventureStrideAttack.id,"moss1");assert.deepEqual(calls,[]);
+ assert.equal(await c.adventureKeyboardAction("strike"),false);assert.equal(calls.length,0);
+ // Actual authoritative movement arrives, but the direction pointer is held.
+ c.keyPosition=null;c.keyboardSending=false;c.v.monsters[0].near=true;c.v.monsters[0].eligible=true;await c.finishAdventureStride();assert.deepEqual(calls,[["strike","moss1"]]);assert.equal(c.adventureStridePending(),false);assert.equal(c.heldKeys.size,1);
+ c.heldKeys.clear();c.v.monsters[0].near=false;c.v.monsters[0].eligible=false;assert.equal(await c.adventureKeyboardAction("strike"),false);assert.match(messages.at(-1),/移动到相邻格/);assert.equal(calls.length,1);
+ c.v.monsters[0].alive=false;c.v.monsters[0].available=false;assert.equal(await c.adventureKeyboardAction("strike"),false);assert.match(messages.at(-1),/重新锁定/);assert.equal(calls.length,1);assert.equal(c.adventureSelected,"moss1");
+ c.adventureSelected="moss2";c.adventurePulseInFlight=true;assert.equal(await c.adventureKeyboardAction("strike"),true);assert.equal(c.adventureQueuedStrike.id,"moss2");assert.equal(await c.requestAdventureInput({epoch:1,mode:"public"},"retreat"),true);assert.equal(c.adventureQueuedStrike.op,"retreat");assert.equal(calls.length,1);
+ c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.heldKeys.add("w");assert.equal(await c.adventureKeyboardAction("strike"),true);c.now=4000;await c.finishAdventureStride();assert.equal(calls.length,1);assert.equal(c.adventureStridePending(),false);
+});
+
+test("keyboard movement pauses prediction, flushes actual queued steps and resumes held direction after one combat intent",()=>{
+ const source=readFileSync("src/client.js","utf8"),calls=[],c=vm.createContext({W:{player:{x:10,y:10}},document:{hidden:false},$:()=>({open:false}),adventureStridePending:()=>c.pending,pending:true,keyQueue:[{x:11,y:10}],keyPosition:{x:11,y:10},keyboardSending:false,busy:false,playerTraveling:()=>c.travel,travel:true,heldKeys:new Map([["d",[1,0]]]),flushKeyboard:()=>calls.push("flush"),finishAdventureStride:()=>calls.push("attack"),walkRoutes:{player:[]},mapPassable:()=>true,renderPos:{player:{x:0,y:0}},T:32,performance:{now:()=>1000},lastFlush:1000});
+ vm.runInContext(source.slice(source.indexOf("function keyboardTick("),source.indexOf("function releaseKeys(")),c);
+ c.keyboardTick();assert.deepEqual(calls,["flush"]);assert.equal(c.heldKeys.size,1);c.keyQueue=[];c.keyboardSending=true;c.keyboardTick();assert.deepEqual(calls,["flush"]);c.keyboardSending=false;c.keyboardTick();assert.equal(c.keyPosition,null);assert.deepEqual(calls,["flush"]);c.travel=false;c.keyboardTick();assert.deepEqual(calls,["flush","attack"]);assert.equal(c.heldKeys.size,1);
+ c.pending=false;c.keyboardTick();assert.deepEqual(JSON.parse(JSON.stringify(c.keyPosition)),{x:11,y:10});assert.equal(c.heldKeys.size,1);
 });

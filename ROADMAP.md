@@ -17,6 +17,7 @@
 | v1.4：野外动态战斗 | 真实怪物巡逻→受击→合法追击→撤退出战区→归位→继续巡逻 | 3野区8独立领地，合法逐步移动、血量与奖励正确、桌面手机、双账户隔离，零模型调用 |
 | v1.5：三幕冒险主线 | 原训练→暮影巡护→潮晶守护，等级和装备成为实际任务门槛，居民实际认证与公开世界个人隔离 | 真正击败、需要装备、合法返访、有效凭证、全流程桌面手机、并发与旧档验证 |
 | v1.6：远行补给闭环 | 田地／钓鱼／料理直接服务野外探险，已有餐点可自主选择给居民或作旅行餐 | 实际生产、熬汤、走到野区、脱战食用，旧库存与个人隔离，零模型调用 |
+| v2.0：动作战斗重构 | 主动怪物警戒、追击、预警攻击；明确锁定与常驻等级/HP/XP/任务；键鼠和手机操作分离 | 实际合法移动、及时闪避、J/K/L和手机操作、旧主线认证、并发与隔离，零模型调用 |
 | 后续二：地图与美术 | 街区视觉主题、建筑识别、像素细节、设施内部交互与昼夜环境层次 | 地图中自然辨认目标、按需进入交互画面；保持合法通行与旧存档 |
 | 后续三：居民与联机 | 更丰富的 NPC 可见互动、关系和任务链，旅人合作目标融入场景 | 实际靠近与到达、事件凭证、联机各自进度和隐私、规则模式完整可玩 |
 
@@ -59,6 +60,8 @@
 **v1.4.14**：参考 [FLARE 固定掉落与经验表](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [敌人等级经验收益机制](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)，复用已有本地真实固定收益与上限，给现场选择目标时提供显式的胜利条件收益预览。
 
 **v1.5 大版本（2026-12-29 06:00 JST）**：调研 [Rejects Quest Mod 的前置任务链](https://github.com/fauxdetox/Rejects-Quest-Mod)、[FLARE 的任务状态/装备门槛](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)、[Luanti mod-tasks 的个人任务进度](https://github.com/AntumLuanti/mod-tasks) 与 [RPG-JS 权威场景、事件及装备](https://github.com/RSamaium/RPG-JS)。原先初次训练结束后，刷怪、升级和锻造没有明确的长程目标。本次原创三幕故事，以实际居民面对面委托、真实指定装备、击败证明与返访认证连接现有玩法；地图路径随准备/接取/战斗/提交动态变化，不复制他人代码、美术，不把规则状态当作居民目击，也不增加模型调用。
+
+**v2.0（2026-12-29 用户直接要求大版本）**：研究 [BrowserQuest 怪物目标与归位](https://github.com/mozilla/BrowserQuest/blob/master/server/js/mob.js)（独立目标状态、出生与重生）、[FLARE 敌人行为/攻击能力](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)（攻击范围、攻击状态与 AI 触发分离）和 [RPGJS 自定义按键](https://docs.rpgjs.dev/guide/inputs)（输入到语义动作、桌面键与触控可同时支持）。玩家反馈现有攻击像点击面板、锁定不方便、常驻成长与任务信息不足、希望 J/K/L 以及小怪主动攻击移动。原创改造为独立常驻玩家状态、小而明确的目标/任务面板、右下触控战斗键、目标循环及视觉环；服务器为单个个人主动威胁处理在线警戒、合法追击、预警/恢复节拍和实际攻击。不把离线时间当战斗，不改旧玩家奖励与个人存档边界。为了保留旧守势反击的收益，手动攻击当前威胁后自动攻击恢复冷却，不同时瞬间扣血。
 
 **v1.6.1**：参考 [FLARE 商人库存和价格](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，将现有蜜果面包柜台接到旅行餐手册和冒险近场交互，真实路线、1份明确交易和实际库存共用原服务器，不新增商店经济或消耗API。
 

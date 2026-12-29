@@ -1,6 +1,7 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
+const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_WINDUP_MS=1100,ADVENTURE_RECOVER_MS=1500,ADVENTURE_CHASE_MS=700,ADVENTURE_PULSE_GAP_MS=5000;
 const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4}});
 const ADVENTURE_ZONES=Object.freeze({
  grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
@@ -83,30 +84,42 @@ function adventureRetreatPath(p){
  }
  return null;
 }
-// Only an accepted movement path can advance a previously struck creature.
+// A creature moves one legal cell toward the actual player. Never cross
+// its own territory or occupy the player's tile.
+function adventureChaseStep(m,pos,player){
+ const distance=mapRoute(pos,player)?.length??Infinity;
+ return ADVENTURE_NEIGHBORS.map(([dx,dy])=>({x:pos.x+dx,y:pos.y+dy})).filter(q=>adventureTerritory(m,q)&&adventureDistance(q,player)>0)
+  .map(q=>({q,distance:mapRoute(q,player)?.length??Infinity})).filter(q=>q.distance<distance).sort((a,b)=>a.distance-b.distance)[0]?.q||null;
+}
+function adventureLeash(m,player,pos=m){
+ const zone=ADVENTURE_ZONES[m.zone];
+ return adventureInside(zone,player)&&adventureDistance(m,player)<=ADVENTURE_LEASH&&adventureDistance(pos,player)<=ADVENTURE_LEASH&&(mapRoute(m,player)?.length??Infinity)<=ADVENTURE_LEASH;
+}
+function adventureThreatRecord(r){
+ if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt||r.nextAt-r.lastAt>ADVENTURE_RECOVER_MS)return null;
+ return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt};
+}
+// An accepted movement path can advance an alerted or previously struck creature.
 // Process each actual step, not just a distant clicked destination. Walking
 // never awards loot/XP or takes player HP. Crossing the leash resets the
 // monster and begins a safe return; future ticks use the shared game clock.
 function adventureAdvanceMovement(w,path){
  if(!w.player?.adventure||!path.length)return null;
- const s=adventureState(w),active=Object.values(ADVENTURE_MONSTERS).filter(m=>s.enemies[m.id]?.hp>0&&s.enemies[m.id].hp<m.hp);
+ const s=adventureState(w),active=Object.values(ADVENTURE_MONSTERS).filter(m=>s.enemies[m.id]?.hp>0&&(s.enemies[m.id].hp<m.hp||s.enemies[m.id].alert));
  if(!active.length)return null;
  const routes={},disengaged=[];
  for(const m of active){
   let r=s.enemies[m.id],points=[];
   for(const player of path){
-   const pos=adventureSavedPosition(m,r),dist=adventureDistance(pos,player),zone=ADVENTURE_ZONES[m.zone];
-   const leash=adventureInside(zone,player)&&adventureDistance(m,player)<=ADVENTURE_LEASH&&(mapRoute(m,player)?.length??Infinity)<=ADVENTURE_LEASH;
-   if(!leash||dist>ADVENTURE_LEASH){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
+   const pos=adventureSavedPosition(m,r);
+   if(!adventureLeash(m,player,pos)){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
    if(adventureNear(pos,player)){r={...r,chasing:false};continue}
-   const distance=mapRoute(pos,player)?.length??Infinity;
-   const candidates=ADVENTURE_NEIGHBORS.map(([dx,dy])=>({x:pos.x+dx,y:pos.y+dy})).filter(q=>adventureTerritory(m,q)&&adventureDistance(q,player)>0)
-    .map(q=>({q,distance:mapRoute(q,player)?.length??Infinity})).filter(q=>q.distance<distance).sort((a,b)=>a.distance-b.distance);
-   if(candidates.length){const q=candidates[0].q;r={hp:r.hp,...q,chasing:true};points.push(q)}
+   const distance=mapRoute(pos,player)?.length??Infinity,q=adventureChaseStep(m,pos,player);
+   if(q){r={...r,...q,chasing:true};points.push(q)}
    else if(distance>3){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
    else r={...r,chasing:false};
   }
-  s.enemies[m.id]=r;if(points.length)routes[m.id]=points;
+  s.enemies[m.id]=r;if(points.length)routes[m.id]=points;if(disengaged.includes(m.id)&&s.wildThreat?.id===m.id)delete s.wildThreat;
  }
  w.player.adventure=s;
  return {routes,disengaged};
@@ -301,13 +314,13 @@ function adventureState(w){
  const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
  // Missing old-save data starts at level one, with the initial potion.
  const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
- const enemies={};for(const m of Object.values(ADVENTURE_MONSTERS)){
+ const enemies={},threat=adventureThreatRecord(r.wildThreat);for(const m of Object.values(ADVENTURE_MONSTERS)){
   const a=r.enemies?.[m.id];if(!a)continue;
   if(a.hp===0&&Number.isSafeInteger(a.respawnAt)&&a.respawnAt>w.minute&&a.respawnAt<=w.minute+ADVENTURE_RESPAWN_MIN)enemies[m.id]={hp:0,respawnAt:a.respawnAt,...adventureSavedPosition(m,a)};
-  else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<m.hp)enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true};
+  else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
@@ -348,6 +361,49 @@ function adventureView(w,now=Date.now()){
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
  return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
+// Proactive combat is personal and online: only one level-eligible creature
+// at a time can notice a player, with legal range/territory and a visible windup.
+function adventureThreatCandidate(w,v){
+ if(!w?.player||!v?.zone)return null;
+ const p=w.player,choices=v.monsters.filter(m=>m.available&&m.zone===v.zone.id&&m.behavior!=="returning").map(m=>{
+  const prior=v.wildThreat?.id===m.id,path=mapRoute(m,p),limit=prior?ADVENTURE_LEASH:ADVENTURE_AGGRO_RADIUS,base=ADVENTURE_MONSTERS[m.id];
+  return {m,prior,distance:path?.length??Infinity,can:!!path&&path.length<=limit&&adventureLeash(base,p,m)&&(m.near||!!adventureChaseStep(base,m,p))};
+ }).filter(c=>c.can);
+ choices.sort((a,b)=>Number(b.prior)-Number(a.prior)||Number(v.engaged.includes(b.m.id))-Number(v.engaged.includes(a.m.id))||a.distance-b.distance||a.m.id.localeCompare(b.m.id));
+ return choices[0]?.m||null;
+}
+function adventurePulse(w,s,v,now){
+ if(!Number.isSafeInteger(now)||now<0)throw Error("战斗时刻无效。");
+ const p=w.player,prior=s.wildThreat,m=adventureThreatCandidate(w,v),movement={routes:{},disengaged:[]};
+ if(prior&&m?.id!==prior.id){
+  const old=ADVENTURE_MONSTERS[prior.id],r=s.enemies[prior.id];
+  if(r?.hp>0){s.enemies[old.id]=adventureReturnRecord(old,r,w.minute);movement.disengaged.push(old.id)}
+  delete s.wildThreat;
+ }
+ const commit=(receipt="",extra={})=>{p.adventure=s;return {receipt,...(movement.disengaged.length||Object.keys(movement.routes).length?{adventureMovement:movement}:{}),...extra}};
+ if(!m)return prior?commit():{skipped:"无主动威胁"};
+ const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureNear(p,m);
+ const set=(phase,delay,point=m)=>{s.wildThreat={id:m.id,phase,lastAt:now,nextAt:now+delay};s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
+ // No retroactive damage: first pulse, stale/offline gap, or clock change
+ // always starts a fresh readable windup/approach.
+ if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach",near?ADVENTURE_WINDUP_MS:ADVENTURE_CHASE_MS);return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
+ if(!near&&active.phase==="windup"){set("approach",ADVENTURE_CHASE_MS);return commit()}
+ if(now<active.nextAt)return {skipped:"敌人行动冷却中"};
+ if(!near){
+  const next=adventureChaseStep(base,m,p);
+  if(!next){s.enemies[m.id]=adventureReturnRecord(base,s.enemies[m.id],w.minute);delete s.wildThreat;movement.disengaged.push(m.id);return commit()}
+  const close=adventureNear(p,next);set(close?"windup":"approach",close?ADVENTURE_WINDUP_MS:ADVENTURE_CHASE_MS,next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
+ }
+ if(active.phase!=="windup"){set("windup",ADVENTURE_WINDUP_MS);return commit(m.name+"准备攻击，注意闪避！")}
+ const damage=Math.min(s.hp,m.retaliation);s.hp-=damage;const effect={target:m.id,x:m.x,y:m.y,damage,defeat:s.hp<=0};
+ if(effect.defeat){
+  for(const other of Object.values(ADVENTURE_MONSTERS)){const r=s.enemies[other.id];if(r?.hp>0&&(r.hp<other.hp||r.alert))s.enemies[other.id]=adventureReturnRecord(other,r,w.minute)}
+  delete s.wildThreat;s.focus=0;s.hp=Math.ceil(v.maxHP/2);p.x=MAP_CONFIG.places.plaza.x;p.y=MAP_CONFIG.places.plaza.y;delete p.restBench;delete p.harborWitnessPending;
+  const receipt=m.name+"主动攻击将你击倒，已安全返回星灯广场，保留经验和物品。",e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
+  return commit(receipt,{adventureThreatEffect:effect,relocated:true});
+ }
+ set("recover",ADVENTURE_RECOVER_MS);return commit(m.name+"主动攻击 · 生命 −"+damage+" HP",{adventureThreatEffect:effect});
+}
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){
  if(!m?.alive||!m.available||m.behavior==="returning"||!Number.isSafeInteger(m.currentHP)||m.currentHP<1||!Number.isSafeInteger(m.damage)||m.damage<1||!Number.isSafeInteger(m.retaliation)||m.retaliation<1)return null;
@@ -370,6 +426,7 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),v=adventureView(w,now),op=data.operation;
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="acceptTraining"||op==="claimTraining"){
   const t=v.trainingView,n=w.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc);
   if(!n||!t.near)throw Error("请实际沿合法路线到砾石身边3格内。");
@@ -421,7 +478,7 @@ function adventureAction(w,data,now=Date.now()){
   s.lastAttackAt=now;
   if(hp===0){
    const reward=adventureVictoryReward(v,m,p.coins);if(!reward?.canSettle)throw Error("钱包已满，无法结算。");
-   s.enemies[m.id]={hp:0,respawnAt:w.minute+ADVENTURE_RESPAWN_MIN,x:m.x,y:m.y};s.xp+=reward.xp;s.kills=Math.min(999999,s.kills+1);
+   s.enemies[m.id]={hp:0,respawnAt:w.minute+ADVENTURE_RESPAWN_MIN,x:m.x,y:m.y};if(s.wildThreat?.id===m.id)delete s.wildThreat;s.xp+=reward.xp;s.kills=Math.min(999999,s.kills+1);
    s.loot[reward.loot]+=reward.quantity;p.coins+=reward.coins;
    const {level,levelUp,xp:actualXP,quantity:actualLoot}=reward;s.hp=Math.min(adventureMaxHP(level),s.hp+adventureMaxHP(level)-v.maxHP);
    const discovering=!s.bestiary[m.kind],receipt=(power?"蓄力斩 · ":guard?"守势斩 · ":"")+"击败"+m.name+"！经验 +"+actualXP+"，星币 +"+m.coins+"，"+ADVENTURE_LOOT[m.loot].name+" ×"+actualLoot+(levelUp?" · 升至 Lv."+level+"！":"")+(discovering?" · 新图鉴收录":"");
@@ -435,12 +492,12 @@ function adventureAction(w,data,now=Date.now()){
   if(s.hp<=0){
    // A defeat resets this encounter and returns the traveler to safety, not a
    // fraudulent travel/visit proof. No XP, item, or coin loss and no reward.
-   delete s.enemies[m.id];for(const other of Object.values(ADVENTURE_MONSTERS)){const r=s.enemies[other.id];if(r?.hp>0&&r.hp<other.hp)s.enemies[other.id]=adventureReturnRecord(other,r,w.minute)}s.focus=0;s.hp=Math.ceil(v.maxHP/2);p.x=MAP_CONFIG.places.plaza.x;p.y=MAP_CONFIG.places.plaza.y;delete p.restBench;delete p.harborWitnessPending;
+   delete s.enemies[m.id];for(const other of Object.values(ADVENTURE_MONSTERS)){const r=s.enemies[other.id];if(r?.hp>0&&(r.hp<other.hp||r.alert))s.enemies[other.id]=adventureReturnRecord(other,r,w.minute)}delete s.wildThreat;s.focus=0;s.hp=Math.ceil(v.maxHP/2);p.x=MAP_CONFIG.places.plaza.x;p.y=MAP_CONFIG.places.plaza.y;delete p.restBench;delete p.harborWitnessPending;
    const receipt="你被"+m.name+"击倒，已安全回到星灯广场；保留经验和装备，可在广场休整。";
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
    return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,defeat:true,power,guard,blocked},relocated:true});
   }
-  s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false};return commit((power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP"+(guard?" · 格挡 "+blocked+" HP":"") ,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power,guard,blocked}});
+  s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false,...(s.wildThreat?.id===m.id?{alert:true}:{})};if(s.wildThreat?.id===m.id)s.wildThreat={id:m.id,phase:"recover",lastAt:now,nextAt:now+ADVENTURE_RECOVER_MS};return commit((power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP"+(guard?" · 格挡 "+blocked+" HP":"") ,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power,guard,blocked}});
  }
  if(op==="sellLoot"){
   const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item);
