@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.0.1**：参考 [FLARE 的独立技能冷却与动画节奏](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 及 [敌人移动和攻速属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创四类野怪的在线追击、预警、恢复时序，权威阶段决定真实攻击与画面预警环；不调整伤害或奖励，不复制源码或资源。下一步优先真实战斗操作体验。
+
 **v1.3.1**：增加真实战意、按等级解锁的蓄力斩和明确技能力量取舍，使野外战斗从单键普攻向可选择技能发展；继续保持权威动作与个人存档。
 
 **v1.3.3**：参考 [FLARE 敌人行为属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 中漫游范围、路点及被动战斗模式与 [BrowserQuest 历史浏览器 RPG](https://github.com/mozilla/BrowserQuest) 的权威场景状态。原创按世界时钟的合法闭合路线、受击停步、实际位置攻击判定和可见动作；为后续有范围的追击/脱战打基础，不复制源码或美术。

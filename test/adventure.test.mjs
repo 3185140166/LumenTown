@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -905,4 +905,34 @@ test("keyboard movement pauses prediction, flushes actual queued steps and resum
  vm.runInContext(source.slice(source.indexOf("function keyboardTick("),source.indexOf("function releaseKeys(")),c);
  c.keyboardTick();assert.deepEqual(calls,["flush"]);assert.equal(c.heldKeys.size,1);c.keyQueue=[];c.keyboardSending=true;c.keyboardTick();assert.deepEqual(calls,["flush"]);c.keyboardSending=false;c.keyboardTick();assert.equal(c.keyPosition,null);assert.deepEqual(calls,["flush"]);c.travel=false;c.keyboardTick();assert.deepEqual(calls,["flush","attack"]);assert.equal(c.heldKeys.size,1);
  c.pending=false;c.keyboardTick();assert.deepEqual(JSON.parse(JSON.stringify(c.keyPosition)),{x:11,y:10});assert.equal(c.heldKeys.size,1);
+});
+
+test("four enemy species have distinct actual windup and recovery rhythms without damage or reward changes",()=>{
+ const types=[["moss1",0,1100,1500],["bat1",24,900,1250],["crab1",72,1500,1850],["guardian",144,2050,2550]];
+ for(const [id,xp,windup,recover] of types){
+  const w=initialWorld();w.player.adventure={xp};go(w,id);
+  const pulse=now=>adventureAction(w,{operation:"pulse",windup:1,damage:999},now),v=()=>adventureView(w,100000);
+  const hp=v().hp,coins=w.player.coins,target=adventureThreatCandidate(w,v());assert.equal(target.id,id);
+  pulse(100000);let t=v().wildThreat;assert.equal(t.phase,"windup");assert.equal(t.nextAt-t.lastAt,windup);
+  assert.equal(adventureThreatProgress(t,100000),0);assert.equal(adventureThreatProgress(t,100000+windup/2),.5);assert.equal(adventureThreatProgress(t,t.nextAt),1);
+  assert.equal(pulse(t.nextAt-1).adventureThreatEffect,undefined);assert.equal(v().hp,hp);
+  const hit=pulse(t.nextAt);assert.equal(hit.adventureThreatEffect.damage,target.retaliation);assert.equal(v().hp,hp-target.retaliation);
+  t=v().wildThreat;assert.equal(t.phase,"recover");assert.equal(t.nextAt-t.lastAt,recover);assert.equal(pulse(t.nextAt-1).adventureThreatEffect,undefined);
+  pulse(t.nextAt);assert.equal(v().wildThreat.phase,"windup");assert.equal(v().wildThreat.nextAt-v().wildThreat.lastAt,windup);
+  assert.equal(v().xp,xp);assert.equal(w.player.coins,coins);
+  pulse(200000);assert.equal(v().hp,hp-target.retaliation);assert.equal(v().wildThreat.nextAt,200000+windup);
+ }
+ assert.equal(new Set(Object.values(ADVENTURE_RHYTHMS).map(r=>r.approach)).size,4);
+});
+
+test("legacy active threat timing survives a save migration; future warning uses species-specific duration",()=>{
+ const w=initialWorld();w.player.adventure={xp:24};go(w,"bat1");adventureAction(w,{operation:"pulse"},100000);
+ w.player.adventure.wildThreat.nextAt=101100;let loaded=JSON.parse(JSON.stringify(w));
+ assert.equal(adventureView(loaded,100000).wildThreat.nextAt,101100);
+ assert.equal(adventureThreatProgress(adventureView(loaded,100000).wildThreat,100550),.5);
+ assert.equal(adventureAction(loaded,{operation:"pulse"},100900).adventureThreatEffect,undefined);
+ assert.ok(adventureAction(loaded,{operation:"pulse"},101100).adventureThreatEffect);
+ assert.equal(adventureView(loaded,101100).wildThreat.nextAt,102350);
+ loaded.player.adventure.wildThreat.nextAt=Number.MAX_SAFE_INTEGER;
+ assert.equal(adventureView(loaded,101100).wildThreat,undefined);
 });

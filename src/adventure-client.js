@@ -413,7 +413,7 @@ function updateAdventureHUD(){
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+"正准备攻击 · 移动躲避":t.phase==="approach"?enemy.name+"正在主动靠近":enemy.name+"攻击冷却中"):"";if(threat.textContent!==threatText)threat.textContent=threatText;threat.dataset.danger=String(t?.phase==="windup");
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+ADVENTURE_RHYTHMS[enemy.kind].attack+"预警 · 移动躲避":t.phase==="approach"?enemy.name+"正在"+ADVENTURE_RHYTHMS[enemy.kind].move+"靠近":enemy.name+"攻击冷却中"):"";if(threat.textContent!==threatText)threat.textContent=threatText;threat.dataset.danger=String(t?.phase==="windup");
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
  const primary=!m.alive?"等待重生":m.behavior==="returning"?"等待归位":v.level<m.level?"等级不足":!m.near?"靠近小怪":"⚔ 普攻 · J";
  const stride=heldKeys.size>0||!!keyPosition,enable=!actionLocked&&(stride?m.available:m.near?m.eligible:m.available),body=$("combatBody");
@@ -786,7 +786,7 @@ function drawAdventureMap(now){
  for(const m of v.monsters){
   const {x,y}=adventureRenderPosition(m,now);
   if(m.alive){drawAdventureMonster(ctx,m,x,y,now);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(v.wildThreat?.id===m.id&&v.wildThreat.phase==="windup"){
-   ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=Math.max(0,Math.min(1,1-(v.wildThreat.nextAt-Date.now())/ADVENTURE_WINDUP_MS));
+   ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=adventureThreatProgress(v.wildThreat,Date.now());
    // Highlight only actual adjacent passable cells inside the enemy zone.
    ctx.fillStyle="rgba(251,104,89,.23)";for(const [dx,dy] of [[0,0],...ADVENTURE_NEIGHBORS]){const cell={x:m.x+dx,y:m.y+dy};if(adventureInside(z,cell)&&mapPassable(cell.x,cell.y))ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}
    ctx.strokeStyle="#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle="#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore()

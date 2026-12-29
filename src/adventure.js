@@ -1,7 +1,21 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
-const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_WINDUP_MS=1100,ADVENTURE_RECOVER_MS=1500,ADVENTURE_CHASE_MS=700,ADVENTURE_PULSE_GAP_MS=5000;
+const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000;
+// Enemy-specific rhythms; only the next real action time is persisted.
+// Slime retains the introductory timing. Heavy creatures are slower but
+// already hit harder, and every creature retains a readable warning.
+const ADVENTURE_RHYTHMS=Object.freeze({
+ slime:Object.freeze({windup:1100,recover:1500,approach:700,move:"弹跳",attack:"弹跳撞击"}),
+ bat:Object.freeze({windup:900,recover:1250,approach:500,move:"盘旋",attack:"俯冲"}),
+ crab:Object.freeze({windup:1500,recover:1850,approach:900,move:"横移",attack:"巨钳夹击"}),
+ guardian:Object.freeze({windup:2050,recover:2550,approach:1100,move:"踏步",attack:"晶壳重击"})
+});
+const ADVENTURE_LEGACY_RHYTHM=ADVENTURE_RHYTHMS.slime;
+function adventureThreatProgress(t,now){
+ if(!t||t.phase!=="windup"||t.nextAt<=t.lastAt)return 0;
+ return Math.max(0,Math.min(1,(now-t.lastAt)/(t.nextAt-t.lastAt)));
+}
 const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4}});
 const ADVENTURE_ZONES=Object.freeze({
  grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
@@ -96,7 +110,7 @@ function adventureLeash(m,player,pos=m){
  return adventureInside(zone,player)&&adventureDistance(m,player)<=ADVENTURE_LEASH&&adventureDistance(pos,player)<=ADVENTURE_LEASH&&(mapRoute(m,player)?.length??Infinity)<=ADVENTURE_LEASH;
 }
 function adventureThreatRecord(r){
- if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt||r.nextAt-r.lastAt>ADVENTURE_RECOVER_MS)return null;
+ if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt||![ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[ADVENTURE_MONSTERS[r.id].kind][r.phase]].includes(r.nextAt-r.lastAt))return null;
  return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt};
 }
 // An accepted movement path can advance an alerted or previously struck creature.
@@ -382,19 +396,19 @@ function adventurePulse(w,s,v,now){
  }
  const commit=(receipt="",extra={})=>{p.adventure=s;return {receipt,...(movement.disengaged.length||Object.keys(movement.routes).length?{adventureMovement:movement}:{}),...extra}};
  if(!m)return prior?commit():{skipped:"无主动威胁"};
- const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureNear(p,m);
+ const base=ADVENTURE_MONSTERS[m.id],rhythm=ADVENTURE_RHYTHMS[base.kind],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureNear(p,m);
  const set=(phase,delay,point=m)=>{s.wildThreat={id:m.id,phase,lastAt:now,nextAt:now+delay};s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
  // No retroactive damage: first pulse, stale/offline gap, or clock change
  // always starts a fresh readable windup/approach.
- if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach",near?ADVENTURE_WINDUP_MS:ADVENTURE_CHASE_MS);return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
- if(!near&&active.phase==="windup"){set("approach",ADVENTURE_CHASE_MS);return commit()}
+ if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach",near?rhythm.windup:rhythm.approach);return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
+ if(!near&&active.phase==="windup"){set("approach",rhythm.approach);return commit()}
  if(now<active.nextAt)return {skipped:"敌人行动冷却中"};
  if(!near){
   const next=adventureChaseStep(base,m,p);
   if(!next){s.enemies[m.id]=adventureReturnRecord(base,s.enemies[m.id],w.minute);delete s.wildThreat;movement.disengaged.push(m.id);return commit()}
-  const close=adventureNear(p,next);set(close?"windup":"approach",close?ADVENTURE_WINDUP_MS:ADVENTURE_CHASE_MS,next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
+  const close=adventureNear(p,next);set(close?"windup":"approach",close?rhythm.windup:rhythm.approach,next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
  }
- if(active.phase!=="windup"){set("windup",ADVENTURE_WINDUP_MS);return commit(m.name+"准备攻击，注意闪避！")}
+ if(active.phase!=="windup"){set("windup",rhythm.windup);return commit(m.name+"准备攻击，注意闪避！")}
  const damage=Math.min(s.hp,m.retaliation);s.hp-=damage;const effect={target:m.id,x:m.x,y:m.y,damage,defeat:s.hp<=0};
  if(effect.defeat){
   for(const other of Object.values(ADVENTURE_MONSTERS)){const r=s.enemies[other.id];if(r?.hp>0&&(r.hp<other.hp||r.alert))s.enemies[other.id]=adventureReturnRecord(other,r,w.minute)}
@@ -402,7 +416,7 @@ function adventurePulse(w,s,v,now){
   const receipt=m.name+"主动攻击将你击倒，已安全返回星灯广场，保留经验和物品。",e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
   return commit(receipt,{adventureThreatEffect:effect,relocated:true});
  }
- set("recover",ADVENTURE_RECOVER_MS);return commit(m.name+"主动攻击 · 生命 −"+damage+" HP",{adventureThreatEffect:effect});
+ set("recover",rhythm.recover);return commit(m.name+"主动攻击 · 生命 −"+damage+" HP",{adventureThreatEffect:effect});
 }
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){
@@ -497,7 +511,7 @@ function adventureAction(w,data,now=Date.now()){
    const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
    return commit(receipt,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,defeat:true,power,guard,blocked},relocated:true});
   }
-  s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false,...(s.wildThreat?.id===m.id?{alert:true}:{})};if(s.wildThreat?.id===m.id)s.wildThreat={id:m.id,phase:"recover",lastAt:now,nextAt:now+ADVENTURE_RECOVER_MS};return commit((power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP"+(guard?" · 格挡 "+blocked+" HP":"") ,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power,guard,blocked}});
+  s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false,...(s.wildThreat?.id===m.id?{alert:true}:{})};if(s.wildThreat?.id===m.id)s.wildThreat={id:m.id,phase:"recover",lastAt:now,nextAt:now+ADVENTURE_RHYTHMS[m.kind].recover};return commit((power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP · 受到反击 −"+counter+" HP"+(guard?" · 格挡 "+blocked+" HP":"") ,{adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter,victory:false,power,guard,blocked}});
  }
  if(op==="sellLoot"){
   const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item);
