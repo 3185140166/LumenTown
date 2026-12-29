@@ -1245,3 +1245,22 @@ test("device clock skew does not shorten or extend client attack/dodge readiness
  // Removing a timestamp or switching worlds restores the legacy fallback without spoofing the server.
  c.worldEpoch=2;assert.equal(c.adventureControlNow(),c.wall);c.captureAdventureClock({world:w});assert.equal(c.adventureControlNow(),c.wall);
 });
+
+test("visible recovery meter uses real bounded remaining time and clears after world change or exact deadline",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_ATTACK_MS:550});
+ vm.runInContext(source.slice(source.indexOf("function adventureSwingRemaining("),source.indexOf("async function executeAdventureFreeStrike(")),c);
+ const s={epoch:2,mode:"private",start:100},ctx={epoch:2,mode:"private"},serialize=v=>JSON.parse(JSON.stringify(v));
+ assert.equal(c.adventureSwingRemaining(s,ctx,100),550);
+ assert.equal(c.adventureSwingRemaining(s,ctx,325),325);
+ assert.equal(c.adventureSwingRemaining(s,ctx,650),0);
+ assert.equal(c.adventureSwingRemaining(s,{...ctx,epoch:3},325),0);
+ assert.equal(c.adventureSwingRemaining(s,{...ctx,mode:"public"},325),0);
+ assert.equal(c.adventureSwingRemaining(s,ctx,99),0);
+ assert.deepEqual(serialize(c.adventureRecoveryMeter(550,550)),{seconds:"0.6",progress:0});
+ assert.deepEqual(serialize(c.adventureRecoveryMeter(1,550)),{seconds:"0.1",progress:99});
+ assert.deepEqual(serialize(c.adventureRecoveryMeter(900,1800)),{seconds:"0.9",progress:50});
+ assert.equal(c.adventureRecoveryMeter(0,1800),null);assert.equal(c.adventureRecoveryMeter(NaN,1800),null);
+ const props=new Map(),button={dataset:{},style:{setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)}};
+ c.updateAdventureRecoveryMeter(button,c.adventureRecoveryMeter(900,1800));assert.equal(button.dataset.recovery,"true");assert.equal(props.get("--recovery-progress"),"50%");
+ c.updateAdventureRecoveryMeter(button,null);assert.equal(button.dataset.recovery,undefined);assert.equal(props.size,0);
+});

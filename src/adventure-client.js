@@ -444,10 +444,14 @@ function updateAdventureHUD(){
  const primary=$("combatPrimary"),queuedAttack=adventureKeyboardTap||adventureStrideAttack?.op==="freeStrike"||adventureQueuedStrike?.op==="freeStrike";
  primary.dataset.input=queuedAttack?"queued":adventureKeyboardHeld.size||adventureHeldAttack?"held":"idle";
  primary.title="J / Space：按住连续挥剑 · 松开停止；实际相邻才命中";
- buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!stride&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())),e=>{if(e.detail===0)adventureFreeAttack(false)});
+ const attackMeter=adventureRecoveryMeter(Math.max(v.cooldown,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),ADVENTURE_ATTACK_MS);
+ updateAdventureRecoveryMeter(primary,attackMeter);
+ buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!!attackMeter,e=>{if(e.detail===0)adventureFreeAttack(false)});
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
  const dodgeCanBuffer=adventureCanBufferDodge(v);
- buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":v.dodgeCooldown>0?"闪避 · "+(v.dodgeCooldown/1000).toFixed(1)+"s":"闪避 · Shift",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
+ const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
+ updateAdventureRecoveryMeter(dodge,dodgeMeter);
+ buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":"闪避 · Shift",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
  if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
@@ -515,8 +519,19 @@ function adventureSwingFrame(s,w,now,epoch,mode){
  const f=adventureSwingTrailFrame(s,w,now,epoch,mode);
  return f&&f.x===w.player.x&&f.y===w.player.y?f:null;
 }
-function adventureSwingCooldown(s,c,now){
- return !!s&&s.epoch===c.epoch&&s.mode===c.mode&&now>=s.start&&now-s.start<ADVENTURE_ATTACK_MS;
+function adventureSwingRemaining(s,c,now){
+ return s&&s.epoch===c.epoch&&s.mode===c.mode&&Number.isFinite(now)&&Number.isFinite(s.start)&&now>=s.start?Math.max(0,ADVENTURE_ATTACK_MS-(now-s.start)):0;
+}
+function adventureSwingCooldown(s,c,now){return adventureSwingRemaining(s,c,now)>0}
+// Present the actual cooldown in the existing button, not a separate panel.
+// Round remaining time upward so a disabled button never displays 0.0s.
+function adventureRecoveryMeter(remaining,duration){
+ if(!Number.isFinite(remaining)||!Number.isFinite(duration)||remaining<=0||duration<=0)return null;
+ const ms=Math.min(remaining,duration);return {seconds:(Math.ceil(ms/100)/10).toFixed(1),progress:Math.floor(100*(duration-ms)/duration)};
+}
+function updateAdventureRecoveryMeter(button,meter){
+ if(!meter){delete button.dataset.recovery;button.style.removeProperty("--recovery-progress");return}
+ button.dataset.recovery="true";button.style.setProperty("--recovery-progress",meter.progress+"%");
 }
 async function executeAdventureFreeStrike(c,v,lock){
  const now=performance.now();if(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,now))return false;

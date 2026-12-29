@@ -329,6 +329,9 @@ body.game-shell #gameCombatControls.free-swing-only.quick-supply:not([hidden]){g
 #gameCombatControls button{min-height:42px;font-weight:750;white-space:normal;border-radius:8px;padding:5px;background:#735741;border:1px solid #d9bd89;color:#fff0bf;font-size:12px}
 #gameCombatControls button.secondary,#gameCombatControls button.combat-guard{background:#305d59;border-color:#a0c7b8;color:#d9f2d4}
 #gameCombatControls button[aria-disabled="true"]{opacity:.55;cursor:default}
+#gameCombatControls button[data-recovery="true"]{position:relative;opacity:.88;padding-bottom:9px}
+#gameCombatControls button[data-recovery="true"]::after{content:"";position:absolute;height:3px;left:5px;right:5px;bottom:3px;border-radius:3px;background:linear-gradient(to right,#f5da93 var(--recovery-progress,0%),#353d36 var(--recovery-progress,0%));pointer-events:none}
+#gameCombatControls #combatDodge[data-recovery="true"]::after{background:linear-gradient(to right,#a9ecce var(--recovery-progress,0%),#263b33 var(--recovery-progress,0%))}
 #gameCombatControls #combatDodge{grid-column:1/-1;background:#366766;color:#d9f9e7;border-color:#b4ebcf;min-height:32px;padding:4px}
 #combatQuestSummary{display:flex;align-items:center;gap:5px;font-size:11px;line-height:1.35;color:#d9e7b1;background:#354b40;border:1px solid #779473;border-radius:6px;padding:4px;overflow-wrap:anywhere}
 #combatQuestSummary span{min-width:0;flex:1}#combatQuestGo{min-height:27px;max-width:63px;padding:3px 5px;font-size:10px;background:#546b4b;color:#eff4cc;border-color:#9bb783;border-radius:5px}#combatQuestGo[hidden]{display:none!important}
