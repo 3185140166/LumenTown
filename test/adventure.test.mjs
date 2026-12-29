@@ -1630,3 +1630,24 @@ test("free K uses facing while L uses the real threat; neither changes manual lo
  c.heldKeys.clear();c.adventureSelected=null;c.adventurePulseInFlight=true;assert.equal(await c.adventureKeyboardAction("guardStrike"),true);const queued=c.adventureQueuedStrike;c.adventureSelected=east.id;c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;assert.equal(await c.requestAdventureInput(queued,queued.op,queued.id),false);assert.equal(calls.length,3);
  c.adventureSelected=null;c.heldKeys.set("d",[1,0]);c.keyPosition={x:54,y:26};c.keyboardSending=true;assert.equal(await c.adventureKeyboardAction("powerStrike"),true);c.keyPosition=null;c.keyboardSending=false;east.near=false;east.powerEligible=false;await c.finishAdventureStride();assert.equal(calls.length,3);assert.equal(c.adventureSelected,null);assert.match(messages.at(-1),/移动到相邻格/);
 });
+
+test("persistent HP danger uses actual adjacent enemy windup and genuine guard mitigation, without inventing or settling a hit",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900});vm.runInContext(source.slice(source.indexOf("function adventureHealthRisk("),source.indexOf("function adventurePlayerHUD(")),c);
+ const w=initialWorld();w.player.adventure={xp:24,hp:3,focus:1,potions:1};go(w,"moss1");adventureAction(w,{operation:"pulse"},100000);let v=adventureView(w,100000);const before=structuredClone(w),danger=c.adventureHealthRisk(v,100000);
+ assert.equal(danger.severity,"lethal");assert.equal(danger.label,"致命风险");assert.match(danger.detail,/若实际命中将击倒.*3 HP/);assert.match(danger.detail,/恢复药/);assert.deepEqual(w,before);
+ // Neither a stale server clock nor an out-of-range enemy is said to be lethal.
+ assert.equal(c.adventureHealthRisk(v,106000).severity,"critical");assert.equal(c.adventureHealthRisk(v,99999).severity,"critical");const distant=structuredClone(v);distant.monsters.find(m=>m.id===v.wildThreat.id).near=false;assert.equal(c.adventureHealthRisk(distant,100000).severity,"critical");
+ // A real late guard reduces the pending strike rather than showing raw damage.
+ const guard=adventureAction(w,{operation:"guardStrike",target:"moss1"},100300);assert.equal(guard.adventureEffect.guardArmed,true);v=adventureView(w,100300);assert.equal(v.hp,3);assert.equal(c.adventureHealthRisk(v,100300).severity,"critical");
+ const settled=adventureAction(w,{operation:"pulse"},101100);assert.equal(settled.adventureThreatEffect.damage,1);assert.equal(adventureView(w,101100).hp,2);assert.equal(c.adventureHealthRisk(adventureView(w,101100),101100).severity,"critical");
+ movePlayer(w,{x:12,y:10});adventureAction(w,{operation:"rest"},101200);assert.equal(c.adventureHealthRisk(adventureView(w,101200),101200).severity,"normal");
+});
+
+test("HP HUD retains numeric life and XP while presenting textual severity, accessibility label and resetting after recovery or world close",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),nodes={},ctx=vm.createContext({ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900,$:id=>nodes[id]||(nodes[id]={hidden:true,dataset:{},textContent:"",title:"",innerHTML:"",setAttribute(k,v){this[k]=v}}),esc:x=>String(x)});const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));vm.runInContext(piece("function adventureProgress(","function closeAdventurePanel(")+piece("function adventureHealthRisk(","function updateAdventureHUD("),ctx);
+ const w=initialWorld(),v=adventureView(w,100000);ctx.adventurePlayerHUD(v,100000);assert.equal(nodes.hudHealthText.textContent,"生命 36/36");assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"normal");assert.match(nodes.hudHealthBar.innerHTML,/aria-valuenow="36"/);const xp=nodes.hudExperienceText.textContent;
+ ctx.adventurePlayerHUD({...v,hp:18},100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"low");assert.equal(nodes.hudHealthText.textContent,"生命 18/36 · 低血量");assert.match(nodes.hudHealthText["aria-label"],/低血量/);assert.equal(nodes.hudExperienceText.textContent,xp);
+ ctx.adventurePlayerHUD({...v,hp:9,potions:0},100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"critical");assert.match(nodes.hudHealthText.title,/免费休整/);assert.equal(nodes.hudHealthText.textContent,"生命 9/36 · 生命危急");
+ ctx.adventurePlayerHUD(v,100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"normal");assert.equal(nodes.hudHealthText.title,"");assert.equal(nodes.hudHealthText.textContent,"生命 36/36");ctx.adventurePlayerHUD(null,100000);assert.equal(nodes.gamePlayerHUD.hidden,true);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,undefined);
+ const css=readFileSync("src/index.html","utf8");assert.match(css,/data-health-risk="lethal"/);assert.match(css,/data-health-risk="low"/);
+});

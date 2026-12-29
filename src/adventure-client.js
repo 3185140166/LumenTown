@@ -433,22 +433,38 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
 }
-function adventurePlayerHUD(v){
- const hud=$("gamePlayerHUD");if(!hud)return;hud.hidden=!v;if(!v)return;
+// Explain danger from the actual personal state, not a predicted hit.
+// A warning is conditional on staying in the foe's real attack range.
+function adventureHealthRisk(v,now){
+ if(!v||!Number.isSafeInteger(v.hp)||!Number.isSafeInteger(v.maxHP)||v.hp<1||v.maxHP<v.hp)return {severity:"normal",label:"",detail:""};
+ const t=v.wildThreat,m=t&&v.monsters?.find(m=>m.id===t.id);
+ const windup=!!v.zone&&!!m&&m.zone===v.zone.id&&m.alive&&m.available&&m.near&&m.behavior!=="returning"&&t?.phase==="windup"&&Number.isFinite(now)&&Number.isSafeInteger(t.lastAt)&&Number.isSafeInteger(t.nextAt)&&t.nextAt>t.lastAt&&now>=t.lastAt&&now-t.lastAt<=ADVENTURE_PULSE_GAP_MS;
+ const guarded=windup&&Number.isSafeInteger(t.guardAt)&&t.guardAt>=t.lastAt&&t.guardAt<=now&&t.guardAt<t.nextAt&&t.nextAt-t.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
+ const hit=windup?(guarded?m.guardCounter:m.retaliation):null,lethal=Number.isSafeInteger(hit)&&hit>=v.hp;
+ if(lethal)return {severity:"lethal",label:"致命风险",detail:"当前"+m.name+"若实际命中将击倒你（预计 −"+hit+" HP）。移动或闪避离开相邻范围"+(v.potions>0?"，也可使用恢复药。":"。")};
+ const recovery=v.potions>0?"可用恢复药，或前往安全地点。":"可在广场或咖啡馆免费休整。";
+ if(v.hp*4<=v.maxHP)return {severity:"critical",label:"生命危急",detail:"生命值不超过25%。"+recovery};
+ if(v.hp*2<=v.maxHP)return {severity:"low",label:"低血量",detail:"生命值不超过50%。"+recovery};
+ return {severity:"normal",label:"",detail:""};
+}
+function adventurePlayerHUD(v,now=adventureControlNow()){
+ const hud=$("gamePlayerHUD");if(!hud)return;hud.hidden=!v;if(!v){delete hud.dataset.healthRisk;return;}
+ const risk=adventureHealthRisk(v,now);hud.dataset.healthRisk=risk.severity;
+ const healthText=$("hudHealthText");healthText.title=risk.detail;healthText.setAttribute("aria-label","旅人生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label+"。"+risk.detail:""));
  const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP,level="Lv."+v.level+(v.expeditionView?.complete>=3?" ✦":"");
- const texts={hudPlayerLevel:level,hudHealthText:"生命 "+v.hp+"/"+v.maxHP,hudExperienceText:v.nextXP===null?"最高等级":"经验 "+xp+"/"+total,hudNextLevel:v.nextXP===null?"Lv."+v.level:"Lv."+(v.level+1)};
+ const texts={hudPlayerLevel:level,hudHealthText:"生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label:""),hudExperienceText:v.nextXP===null?"最高等级":"经验 "+xp+"/"+total,hudNextLevel:v.nextXP===null?"Lv."+v.level:"Lv."+(v.level+1)};
  for(const [id,text] of Object.entries(texts))if($(id).textContent!==text)$(id).textContent=text;
  const health=adventureProgress(v.hp,v.maxHP,"hp","旅人生命"),experience=adventureProgress(xp,total,"","旅人经验");
  for(const [id,markup] of [["hudHealthBar",health],["hudExperienceBar",experience]]){const host=$(id);if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup}}
 }
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
- const shell=gameShellActive(),v=W?adventureView(W,adventureControlNow()):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null);
- if(!shell||!v){header.hidden=true;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active");return}
- header.hidden=false;const certified=v.expeditionView?.complete>=3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
+ const now=adventureControlNow(),shell=gameShellActive(),v=W?adventureView(W,now):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null,now);
+ if(!shell||!v){header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active");return}
+ header.hidden=false;const risk=adventureHealthRisk(v,now);header.dataset.healthRisk=risk.severity;const certified=v.expeditionView?.complete>=3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
- header.setAttribute("aria-label","打开冒险和装备 "+levelLabel+" · 生命 "+v.hp+"/"+v.maxHP+(certified?" · "+v.expeditionView.title:""));header.title=certified?v.expeditionView.title+" · "+v.expeditionView.complete+"幕真实认证完成":"打开冒险和装备";
+ header.setAttribute("aria-label","打开冒险和装备 "+levelLabel+" · 生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label:"" )+(certified?" · "+v.expeditionView.title:""));header.title=certified?v.expeditionView.title+" · "+v.expeditionView.complete+"幕真实认证完成":"打开冒险和装备";
  header.disabled=busy||playerTraveling()||heldKeys.size>0||!!keyPosition||$("quickDialog").open||$("newDialog").open;
  if(adventurePanelOpen&&(!adventureContextCurrent(adventurePanelContext)||adventurePanelContext.workshop&&!v.nearWorkshop||adventurePanelContext.market&&!v.nearMarket||mapView!=="follow"||gameDrawer||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext||playerTraveling()||heldKeys.size))closeAdventurePanel();
  const locked=adventureUILocked(),actionLocked=adventureUILocked({allowPulse:true,allowStride:true})||!!adventureStrideAttack||adventureStrideCommit,c={epoch:worldEpoch,mode:worldMode};
