@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.1.3**：参考 [FLARE 物品加入快捷栏并由实际库存验证](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [原生药水快捷栏自动加入](https://github.com/flareteam/flare-game/blob/master/mods/fantasycore/items/types.txt)。原创 P 键和地图恢复药动作、真实数量及生命增益显示、明确一次消耗及短暂药瓶/恢复数字，不改变其他玩法或伤害结算。
+
 **v2.1.2**：参考 [FLARE 定向冲刺与技能冷却](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 与 [Godot Action RPG 移动/闪避独立输入](https://github.com/rhian-cs/godot-action-rpg-tutorial)，原创 1–2 个合法格的主动闪避，采用真实权威移动路径、阻挡/怪物占格、个人时间冷却和敌人真实邻接判定，不提供无敌或生成攻击证据。
 
 **v2.1.1**：实际移动/挥剑复核，参考 [Godot 方向挥击与恢复帧](https://github.com/EnderMRG/rogue-like) 与 [GDQuest 独立命中盒与伤害盒](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)。原创拆分角色动作与短暂固定剑弧，按合法已确认的挥击格绘制完整时长，不追加攻击、伤害或移动暂停。

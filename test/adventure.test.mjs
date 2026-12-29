@@ -879,11 +879,11 @@ test("target cycling uses real reachable level-eligible targets, prioritizes the
 
 test("JKL control dispatch preserves legacy and native form behavior, T cycles and U remains outside battle handler",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),map={closest:()=>null},native={closest:()=>({tagName:"BUTTON"})},calls=[];
- const c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{player:{}},adventureZoneAt:()=>({id:"grove"}),adventureView:()=>({}),adventureLockCandidates:()=>[{m:{id:"moss1"}}],adventureStridePending:()=>false,adventureSelected:null,document:{activeElement:map},canvas:map,cycleAdventureTarget:()=>calls.push("cycle"),adventureKeyboardAction:op=>calls.push(op),adventureFreeAttack:repeat=>calls.push(repeat?"free-repeat":"free")});
+ const c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{player:{}},adventureZoneAt:()=>({id:"grove"}),adventureView:()=>({}),adventureLockCandidates:()=>[{m:{id:"moss1"}}],adventureStridePending:()=>false,adventureSelected:null,document:{activeElement:map},canvas:map,cycleAdventureTarget:()=>calls.push("cycle"),adventureKeyboardAction:op=>calls.push(op),adventureFreeAttack:repeat=>calls.push(repeat?"free-repeat":"free"),adventureRequestPotion:()=>calls.push("potion")});
  vm.runInContext(source.slice(source.indexOf("function adventureNativeFocus("),source.indexOf("// Visual feedback",source.indexOf("function adventureNativeFocus("))),c);
  const key=(k,target=map,opt={})=>{let stopped=0;const e={target,defaultPrevented:false,repeat:false,shiftKey:false,preventDefault(){stopped++},...opt};return [c.handleAdventureKey(k,e),stopped]};
  for(const k of ["j","k","l","t","tab"])assert.deepEqual(key(k),[true,1]);assert.deepEqual(calls,["free","powerStrike","guardStrike","cycle","cycle"]);
- assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.at(-1),"free-repeat");assert.deepEqual(key(" "),[true,1]);assert.equal(calls.at(-1),"free");c.adventureZoneAt=()=>null;c.$=()=>({hidden:true});assert.deepEqual(key("j"),[true,1]);assert.equal(calls.at(-1),"free");
+ assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.at(-1),"free-repeat");assert.deepEqual(key(" "),[true,1]);assert.equal(calls.at(-1),"free");c.adventureZoneAt=()=>null;c.$=()=>({hidden:true});assert.deepEqual(key("j"),[true,1]);assert.equal(calls.at(-1),"free");assert.deepEqual(key("p"),[true,1]);assert.equal(calls.at(-1),"potion");const count=calls.length;assert.deepEqual(key("p",map,{repeat:true}),[true,1]);assert.equal(calls.length,count);
  c.document.activeElement=native;const form={closest:sel=>sel.includes("#gameCombat")?null:{tagName:"BUTTON"}};assert.deepEqual(key("j",form),[false,0]);assert.deepEqual(key("tab",form),[false,0]);
 });
 
@@ -1083,4 +1083,27 @@ test("dodge input uses actual direction with buffered keyboard movement and give
  c.keyPosition=null;c.keyboardSending=false;await c.finishAdventureStride();assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"dodge",direction:"east"}]]);assert.equal(c.heldKeys.size,1);
  c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await c.adventureRequestDodge(),true);assert.equal(c.adventureQueuedStrike.id,"away");assert.equal(await c.requestAdventureInput({epoch:1,mode:"public"},"retreat"),true);assert.equal(c.adventureQueuedStrike.op,"retreat");
  c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.v.dodgeCooldown=1000;assert.equal(await c.adventureRequestDodge(),false);assert.equal(calls.length,1);
+});
+
+test("potion receipt gives only actual capped recovery and one consumed potion; invalid uses produce no mutation",()=>{
+ const w=initialWorld();w.player.adventure={hp:32,potions:2};const before=adventureView(w,100000);
+ const r=adventureAction(w,{operation:"potion",gain:999,potions:999},100000);
+ assert.deepEqual(r.adventurePotionEffect,{gain:4,before:32,after:36,potions:1,x:w.player.x,y:w.player.y});assert.equal(adventureView(w).hp,36);assert.equal(adventureView(w).potions,1);assert.equal(adventureView(w).xp,before.xp);assert.equal(w.player.coins,30);
+ const snapshot=structuredClone(w);assert.throws(()=>adventureAction(w,{operation:"potion"},100600),/已满/);assert.deepEqual(w,snapshot);
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventurePotionEffectReceipt("),source.indexOf("function drawAdventurePotion(")),c);
+ const j={...r,world:w},f=c.adventurePotionEffectReceipt(j,1,"public",1000);assert.equal(f.gain,4);assert.equal(f.potions,1);
+ for(const a of [{...r.adventurePotionEffect,gain:18},{...r.adventurePotionEffect,potions:2},{...r.adventurePotionEffect,after:38},{...r.adventurePotionEffect,x:-1}])assert.equal(c.adventurePotionEffectReceipt({world:w,adventurePotionEffect:a},1,"public",1000),null);
+ assert.equal(c.adventurePotionEffectReceipt({world:w},1,"public",1000),null);
+ const moved={...w,player:{...w.player,x:w.player.x+1}};assert.equal(c.adventurePotionEffectFrame(f,moved,1300,1,"public").gain,4);assert.equal(c.adventurePotionEffectFrame(f,moved,1900,1,"public"),null);assert.equal(c.adventurePotionEffectFrame(f,w,1300,2,"public"),null);
+});
+
+test("potion quick action is single explicit input, queues after real movement, and is lower priority than escape",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],messages=[],c=vm.createContext({W:{player:{x:53,y:26}},worldEpoch:1,worldMode:"public",adventureSelected:"moss1",adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventurePending:null,heldKeys:new Map([["d",[1,0]]]),keyPosition:{x:54,y:26},keyboardSending:true,renderPos:{player:{pose:{facing:"south"}}},performance:{now:()=>1000},document:{hidden:false},adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>c.v,v:{zone:{id:"grove"},dodgeCooldown:0,cooldown:0,hp:14,maxHP:36,potions:1,monsters:[],wildThreat:{id:"moss1"},retreatPath:[{x:51,y:26}]},ADVENTURE_ATTACK_MS:550,adventureDodgePlan:(w,v,d)=>({face:d,path:[{x:55,y:26}]}),runAdventureAction:async(ctx,op,id)=>{calls.push(op);return true},act:async()=>true,show:x=>messages.push(x),updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ assert.equal(await c.adventureRequestPotion(),true);assert.equal(c.adventureStrideAttack.op,"potion");assert.equal(await c.adventureRequestPotion(),false);assert.equal(calls.length,0);assert.equal(c.adventureSelected,"moss1");
+ c.keyPosition=null;c.keyboardSending=false;await c.finishAdventureStride();assert.deepEqual(calls,["potion"]);assert.equal(c.heldKeys.size,1);
+ c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await c.adventureRequestPotion(),true);assert.equal(c.adventureQueuedStrike.op,"potion");assert.equal(await c.adventureRequestDodge(),true);assert.equal(c.adventureQueuedStrike.op,"dodge");assert.equal(await c.adventureRequestPotion(),false);assert.equal(await c.requestAdventureInput({epoch:1,mode:"public"},"retreat"),true);assert.equal(c.adventureQueuedStrike.op,"retreat");
+ c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.v.hp=36;assert.equal(await c.adventureRequestPotion(),false);assert.match(messages.at(-1),/已满/);
+ c.v.hp=14;c.v.potions=0;assert.equal(await c.adventureRequestPotion(),false);assert.match(messages.at(-1),/没有恢复药/);assert.equal(calls.length,1);
 });

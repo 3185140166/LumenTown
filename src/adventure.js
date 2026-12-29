@@ -584,7 +584,7 @@ function adventureAction(w,data,now=Date.now()){
  }
  if(op==="potion"){
   if(s.hp>=v.maxHP||s.potions<1)throw Error("当前没有可使用的恢复药，或生命值已满。");
-  const gain=Math.min(18,v.maxHP-s.hp);s.potions--;s.hp+=gain;return commit("饮用恢复药 ×1，生命 +"+gain+"。");
+  const before=s.hp,gain=Math.min(18,v.maxHP-s.hp);s.potions--;s.hp+=gain;return commit("饮用恢复药 ×1，生命 +"+gain+"。",{adventurePotionEffect:{gain,before,after:s.hp,potions:s.potions,x:p.x,y:p.y}});
  }
  if(op==="rest"){
   if(!v.nearRest||s.hp>=v.maxHP)throw Error("在星灯广场或云朵咖啡馆3个合法格内可免费休整，生命满时无需休整。");
