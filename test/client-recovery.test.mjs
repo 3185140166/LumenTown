@@ -893,3 +893,22 @@ test("café facade pantry is driven by valid shared stock, actual consumption an
  Object.assign(w.cafePantry,{mealAt:450,mealEventId:2,npcId:"lan"});v=c.cafePantrySceneView(w);assert.equal(v.phase,"served");assert.ok(!c.cafePantryShelfRects(v.phase,v.item).some(r=>r.kind==="meal"));assert.ok(c.cafePantryShelfRects(v.phase,v.item).some(r=>r.kind==="check"));
  w.minute=1500;assert.equal(c.cafePantrySceneView(w).phase,"empty");w.cafePantry.itemId="unknown";assert.equal(c.cafePantrySceneView(w).phase,"empty");
 });
+
+test("mobile follow camera keeps the southern-edge traveler clear of touch controls without extending walkable map bounds",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function gameFollowCamera(","function relocateGameNode("),c);
+ const worldWidth=2176,worldHeight=1344,w=390,h=739,hero={x:65*32+16,y:38*32+16};
+ for(const zoom of [1.08,1.35,1.89]){
+  const base=c.gameFollowCamera(hero,w,h,worldWidth,worldHeight,zoom),oldScreen=(hero.y-base.y)*base.scale;
+  const r=c.gameFollowBottomSafeCamera(base,hero,w,h,w,true,0);
+  assert.ok(oldScreen>h*.58);assert.ok(r.pad>0&&r.pad<=h*.43);assert.ok((hero.y-r.camera.y)*r.camera.scale<=h*.58+1e-8);
+  assert.equal(r.camera.x,base.x);assert.equal(r.camera.scale,base.scale);assert.equal(r.camera.ox,base.ox);
+  const screen=(hero.y-r.camera.y)*r.camera.scale;assert.equal(Math.round(r.camera.y+screen/r.camera.scale),hero.y);assert.ok(r.camera.y+h/r.camera.scale>worldHeight);
+  // The actual canvas click inverse still rejects coordinates outside map.
+  assert.ok(r.camera.y+(h-2)/r.camera.scale>worldHeight);
+  let prev=r.pad;for(let i=0;i<50;i++){const next=c.gameFollowBottomSafeCamera(base,hero,w,h,w,false,prev);assert.ok(next.pad<=prev);prev=next.pad}assert.equal(prev,0);
+  assert.equal(c.gameFollowBottomSafeCamera(base,hero,w,h,w,false,r.pad,true).pad,0);
+ }
+ const middle={x:1000,y:650},base=c.gameFollowCamera(middle,w,h,worldWidth,worldHeight);assert.equal(c.gameFollowBottomSafeCamera(base,middle,w,h,w,true).pad,0);
+ const desktop=c.gameFollowCamera(hero,1363,823,worldWidth,worldHeight);assert.equal(c.gameFollowBottomSafeCamera(desktop,hero,1363,823,1363,true,100).camera,desktop);
+ assert.match(client,/if\(px<0\|\|py<0\|\|px>=ground.width\|\|py>=ground.height\)return/);
+});

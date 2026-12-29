@@ -3053,7 +3053,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -3626,7 +3626,7 @@ function drawTownLight(minute){
  if(p.shade>0||p.glow>0)ctx.drawImage(ambientLight,0,0);
 }
 let surveyCenter={x:C*T/2,y:R*T/2},surveyZoom=1,lastMiniDraw=-Infinity;
-let mapView="overview",observedNPC=null,observedConversation=null,observerKey="",observerCache=null,camera={x:0,y:0,scale:1,ox:0,oy:0};const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let mapView="overview",observedNPC=null,observedConversation=null,observerKey="",observerCache=null,camera={x:0,y:0,scale:1,ox:0,oy:0},gameFollowBottomPad=0;const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Labels remain sharp at any map scale and monitor DPR: the canvas only renders game art.
 const mapLabels=Object.entries(sites).map(([id,p])=>{
  const b=MAP_CONFIG.buildings.find(v=>v[7]===id),el=document.createElement("span");
@@ -3826,7 +3826,7 @@ function setMiniVisible(show){
 function cameraCenter(){return {x:camera.x+(canvas.width/2-camera.ox)/camera.scale,y:camera.y+(canvas.height/2-camera.oy)/camera.scale}}
 function setView(view,focus=null,sessionId=null){
  if(!VIEW_BUTTONS[view])return;
- if(view!=="follow"&&typeof cancelAdventureKeyboard==="function")cancelAdventureKeyboard();
+ if(view!=="follow"){gameFollowBottomPad=0;if(typeof cancelAdventureKeyboard==="function")cancelAdventureKeyboard()}
  if(view!=="survey"&&sameRouteChoice){clearSameRoute();if(W&&footfallMode)updateSameRouteLegend();}
  if(view==="survey"){if(focus)surveyCenter=focus;else if(mapView!=="survey")surveyCenter=cameraCenter();setMiniVisible(true)}
 
@@ -4011,8 +4011,12 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
  }else if(typeof gameShellActive==="function"&&gameShellActive()){
   const zoom=gameZoomScale(canvas.width,gameZoomIndex),point=mapView==="follow"&&typeof adventureCombatCameraAnchor==="function"?adventureCombatCameraAnchor(p,zoom,canvas.width,canvas.clientWidth,!$("gameCombatHUD").hidden):p;
   camera=gameFollowCamera(point,canvas.width,canvas.height,ground.width,ground.height,zoom);
+  if(mapView==="follow"){
+   const adjusted=gameFollowBottomSafeCamera(camera,p,canvas.width,canvas.height,canvas.clientWidth,!$("touchControls").hidden||!$("gameCombatHUD").hidden,gameFollowBottomPad,reducedMotion.matches);
+   camera=adjusted.camera;gameFollowBottomPad=adjusted.pad;
+  }else gameFollowBottomPad=0;
  }
- else camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0};
+ else{gameFollowBottomPad=0;camera={x:clamp(p.x-canvas.width/2,0,ground.width-canvas.width),y:clamp(p.y-canvas.height/2,0,ground.height-canvas.height),scale:1,ox:0,oy:0}};
 }
 function label(text,x,y,active=false){ctx.font="bold 12px system-ui,sans-serif";const width=ctx.measureText(text).width+12;rect(ctx,x-width/2,y-12,width,17,active?"#f1df9b":"#183c36");ctx.fillStyle=active?"#26312b":"#fff6dc";ctx.textAlign="center";ctx.fillText(text,x,y+1)}
 const actorLabels=new Map();
@@ -4640,7 +4644,7 @@ function drawPetPerches(now){
  }
 }
 let lastFrame=performance.now();
-function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
+function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);if(gameFollowBottomPad>0&&camera.y+canvas.height/camera.scale>ground.height){rect(ctx,0,ground.height,ground.width,3,"#365056");rect(ctx,0,ground.height+3,ground.width,2,"#293e43")}ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
 if(!W){if(typeof clearAdventureMapLabels==="function")clearAdventureMapLabels();for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawCafePantryShelf();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots(now);drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);if(typeof drawAdventureMap==="function")drawAdventureMap(now);
 if(worldMode==="public"&&W.lantern){const p=sites.plaza;for(let i=0;i<W.lantern.goal;i++){const x=(p.x+i-1)*T+16,y=(p.y-1)*T+13,lit=i<W.lantern.count;if(lit){ctx.fillStyle="rgba(255,215,103,.25)";ctx.beginPath();ctx.arc(x,y,17,0,Math.PI*2);ctx.fill()}rect(ctx,x-2,y+3,4,13,"#695342");rect(ctx,x-7,y-5,14,12,"#544c59");rect(ctx,x-5,y-3,10,8,lit?"#ffdc79":"#8f8991");rect(ctx,x-3,y-7,6,3,"#8d694d")}}
 drawResidentTravelLayer();drawNavigationRoute();drawObservedRoute();drawSameRoute(now);updateVisitorMarker();if(destinationKey&&now-destinationLastHUD>300){destinationLastHUD=now;updateDestinationHUD();}if(selectedVisitor&&now-lastVisitorHUDUpdate>500){lastVisitorHUDUpdate=now;updateVisitorHUD()}if(now-lastEmoteHUD>300){lastEmoteHUD=now;updateEmoteControls();updateCoopSignalHUD();updateNearbyTravelerHUD();updateResidentLampLiveHUD();if(tab==="place"&&guidePlace==="plaza"&&!busy&&!editing()&&residentLampPanelKey!==worldMode+":"+(currentResidentLampLive()?.startId||"none"))renderPanel();if(tab==="fish")updateFishingPeerLabels()}
@@ -4782,6 +4786,20 @@ function gameFollowCamera(p,width,height,worldWidth,worldHeight,zoom=width<600?1
  const scale=Math.max(zoom,width/worldWidth,height/worldHeight);
  return {x:Math.max(0,Math.min(worldWidth-width/scale,p.x-width/scale/2)),
   y:Math.max(0,Math.min(worldHeight-height/scale,p.y-height/scale/2)),scale,ox:0,oy:0};
+}
+// A small-screen follow camera needs a visible hero even at the bottom
+// edge of the real map. Only the view moves: the outside area remains
+// outside the world, non-interactive, and the regular minimap clips to it.
+function gameFollowBottomSafeCamera(base,point,width,height,cssWidth,active,previous=0,reduced=false){
+ if(!base||!point||![base.scale,base.y,point.y,width,height,cssWidth].every(Number.isFinite)||base.scale<=0||cssWidth<=0||cssWidth>680||width<=0||height<240)return {camera:base,pad:0};
+ const pixelRatio=width/cssWidth,safeY=Math.max(height*.5,Math.min(height*.58,height-225*pixelRatio)),projected=base.oy+(point.y-base.y)*base.scale;
+ // Cap additional view to the exact required displacement and at most
+ // 43% of the viewport. The centered interior and desktop stay unchanged.
+ const maxPad=height*.43,needed=active?Math.max(0,Math.min(maxPad,projected-safeY)):0,prior=Math.max(0,Math.min(maxPad,Number.isFinite(previous)?previous:0));
+ // Enter the safe band on the first frame; ease back when exiting so the
+ // camera does not jump when the target leaves the HUD or region.
+ const pad=reduced||needed>=prior||Math.abs(needed-prior)<.5?needed:prior+(needed-prior)*.24;
+ return {camera:pad?{...base,y:base.y+pad/base.scale}:base,pad};
 }
 function relocateGameNode(node,target,before=null){
  if(!node||!target||!node.parentNode)return;
