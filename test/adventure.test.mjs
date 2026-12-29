@@ -1184,3 +1184,21 @@ test("real combat impact frames distinguish a confirmed hit, victory, hostile da
  const guard={...hit,guard:true,blocked:3,counter:1};assert.equal(c.adventurePlayerImpactFrame(guard,null,w,1100,3,"private").blocked,3);
  const enemy={target:"moss1",x:53,y:26,damage:3,epoch:3,mode:"private",start:1080};assert.equal(c.adventurePlayerImpactFrame(guard,enemy,w,1200,3,"private").counter,3);assert.equal(c.adventurePlayerImpactFrame(guard,enemy,w,1200,3,"public"),null);
 });
+
+test("all four actual wild threat windups draw distinct bounded postures and countdown; the deadline cannot invent damage",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress});
+ vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
+ const kinds=[["moss1",0,"压身蓄跳"],["bat1",24,"展翼俯冲"],["crab1",72,"张钳蓄力"],["guardian",144,"晶核聚能"]];
+ for(const [id,xp,name] of kinds){
+  const w=initialWorld();w.player.adventure={xp};go(w,id);adventureAction(w,{operation:"pulse"},100000);
+  const view=adventureView(w,100000),m=view.monsters.find(a=>a.id===id),t=view.wildThreat;
+  assert.equal(t.id,id);assert.equal(t.phase,"windup");const snapshot=structuredClone(w);
+  const a=c.adventureWarningPose(t,m,t.lastAt),half=c.adventureWarningPose(t,m,(t.lastAt+t.nextAt)/2),due=c.adventureWarningPose(t,m,t.nextAt);
+  assert.equal(a.pose,name);assert.equal(a.progress,0);assert.equal(half.progress,.5);assert.ok(half.amount>a.amount&&due.amount>half.amount);assert.equal(a.label,(Math.ceil(ADVENTURE_RHYTHMS[m.kind].windup/100)/10).toFixed(1)+"秒");assert.equal(due.waiting,true);assert.equal(due.label,"待结算");
+  assert.equal(c.adventureWarningPose(t,m,t.lastAt+5100),null);assert.equal(c.adventureWarningPose(t,{...m,alive:false},t.lastAt),null);assert.equal(c.adventureWarningPose({...t,phase:"recover"},m,t.lastAt),null);assert.equal(c.adventureWarningPose({...t,id:"different"},m,t.lastAt),null);
+  assert.equal(c.adventureWarningPose(t,m,t.lastAt,true).amount,c.adventureWarningPose(t,m,t.nextAt,true).amount);assert.deepEqual(w,snapshot);
+  // The actual server action remains the only HP settlement.
+  const hp=adventureView(w,t.nextAt).hp;assert.equal(hp,adventureView(w,t.lastAt).hp);assert.ok(adventureAction(w,{operation:"pulse"},t.nextAt).adventureThreatEffect);
+  assert.ok(adventureView(w,t.nextAt).hp<hp);
+ }
+});

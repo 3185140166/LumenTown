@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.2.2 蓄力预警**：参考 [CodingQuests enemy AI](https://github.com/CodingQuests/godot-enemy-ai) 的状态机 telegraph 与 [FLARE 动画帧计时](https://github.com/flareteam/flare-engine/wiki/Animation-Definitions)，给四种既有真实预警状态绘制独立原创蓄力姿态和地图/现有预警栏服务器时间倒计时（兼顾手机地图边缘）；到达截止时等待权威结算，不模拟命中或更改时序。
+
 **v2.2.1 命中反馈**：参考 [FLARE combat text 与受击动画](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [GDQuest 命中盒/受击盒](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)，将真实服务端命中、反击、击败的视觉反馈与挥剑完全分离。原创像素冲击环、击破提示、脚边受击反馈和静态无运动效果模式，不改任何实际战斗结算。
 
 **v2.2.0 战斗响应重构（玩家14:57反馈）**：参考 [Godot Input](https://docs.godotengine.org/en/4.5/classes/class_input.html) 的按下边沿与持键状态分离、[GoInputBuffer](https://github.com/wokidoo/GoInputBuffer) 的有限寿命输入，以及 [FLARE Power Definitions](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 的动作冷却和目标校验。实际在隔离浏览器复现1.8秒持J仅1次、Shift+Tab误闪避和移动结算等待。原创实现物理按键状态、300ms单次攻击缓冲、500ms优先闪避缓冲、野区短路径同步、首个到达帧分发、X解除锁定与自动活怪优先。真实位置与550ms攻击/1800ms闪避冷却仍由服务端控制；空挥无请求、无凭据、无经验或资源增益。按键与触控统一用真实玩法验收，不复制参考项目代码或素材。

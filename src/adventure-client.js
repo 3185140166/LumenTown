@@ -437,7 +437,15 @@ function updateAdventureHUD(){
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+ADVENTURE_RHYTHMS[enemy.kind].attack+"预警 · 移动躲避":t.phase==="approach"?enemy.name+"正在"+ADVENTURE_RHYTHMS[enemy.kind].move+"靠近":enemy.name+"攻击冷却中"):"";if(threat.textContent!==threatText)threat.textContent=threatText;threat.dataset.danger=String(t?.phase==="windup");
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+ADVENTURE_RHYTHMS[enemy.kind].attack+"预警 · 移动躲避":t.phase==="approach"?enemy.name+"正在"+ADVENTURE_RHYTHMS[enemy.kind].move+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
+  // The countdown also lives in the existing warning HUD so it remains
+  // visible when the map clock is covered by touch controls near map edges.
+  threat.renderedText=threatText;threat.textContent=threatText;
+  if(t?.phase==="windup"&&threatText){const timer=document.createElement("b");timer.className="combat-threat-timer";timer.setAttribute("aria-hidden","true");threat.append(timer)}
+ }
+ const timer=threat.querySelector(".combat-threat-timer"),warning=t&&enemy?adventureWarningPose(t,enemy,Date.now()):null;
+ if(timer){const text=warning?warning.label:"同步中";if(timer.textContent!==text)timer.textContent=text}
+ threat.dataset.danger=String(t?.phase==="windup");
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText">'+(adventureSelected===m.id?"🔒 已锁定":"自动目标 · T 锁定")+'</div>'+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
@@ -878,21 +886,39 @@ function adventureTerrainRects(x,y,season,road=false){
  }
  return out;
 }
-function drawAdventureMonster(g,m,x,y,now){
+// Only the latest authoritative threat phase can animate a windup. At the
+// deadline we wait for the actual pulse instead of predicting a hit.
+function adventureWarningPose(threat,m,now,reduced=false){
+ if(!m?.alive||!Object.hasOwn(ADVENTURE_RHYTHMS,m.kind)||!threat||threat.id!==m.id||threat.phase!=="windup"||m.behavior==="returning"||!Number.isSafeInteger(threat.lastAt)||!Number.isSafeInteger(threat.nextAt)||!Number.isFinite(now)||threat.nextAt<=threat.lastAt||threat.nextAt-threat.lastAt>ADVENTURE_PULSE_GAP_MS||now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
+ const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
+ const pose={slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能"}[m.kind];
+ return {id:m.id,kind:m.kind,pose,progress,amount,remaining,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
+}
+function drawAdventureWarningClock(g,x,y,warning){
+ if(!warning||mapView!=="follow")return;
+ const text=warning.label,xx=Math.round(x),yy=Math.round(y+29);
+ g.save();g.font="bold 12px sans-serif";g.textAlign="center";g.textBaseline="middle";const ww=Math.ceil(g.measureText(text).width)+12;
+ g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
+ g.fillStyle="#ffdfb4";g.fillText(text,xx,yy);g.restore();
+}
+function drawAdventureMonster(g,m,x,y,now,warning=null){
  g.save();g.translate(Math.round(x),Math.round(y));
- const bob=reducedMotion.matches?0:Math.round(Math.sin(now/260+m.x)*1.4),scale=mapView==="overview"?Math.max(1.1,.8/camera.scale):1.25;g.scale(scale,scale);
- rect(g,-11,10,22,3,"#38534075");g.translate(0,bob);
+ const bob=reducedMotion.matches||warning?0:Math.round(Math.sin(now/260+m.x)*1.4),scale=mapView==="overview"?Math.max(1.1,.8/camera.scale):1.25;g.scale(scale,scale);
+ const charge=warning?.amount||0;
+ rect(g,-11,10,22,3,"#38534075");g.save();g.translate(0,bob);
+ if(warning&&m.kind==="slime"){g.translate(0,Math.round(charge*5));g.scale(1+charge*.24,1-charge*.32)}
+ if(warning&&m.kind==="guardian")g.translate(0,Math.round(charge*3));
  if(m.kind==="slime"){
   rect(g,-10,-2,20,11,"#36594d");rect(g,-8,-7,16,15,"#70a95f");rect(g,-6,-9,12,4,"#9bc974");rect(g,-10,2,20,5,"#83c36b");rect(g,-5,-3,3,4,"#243e43");rect(g,3,-3,3,4,"#243e43");rect(g,-4,-3,1,1,"#f4ffe4");rect(g,4,-3,1,1,"#f4ffe4");rect(g,-2,3,4,2,"#d3e2ab");
  }else if(m.kind==="bat"){
-  rect(g,-15,-9-bob,9,4,"#76628c");rect(g,-14,-5,10,6,"#514765");rect(g,6,-9-bob,9,4,"#76628c");rect(g,4,-5,10,6,"#514765");rect(g,-5,-8,10,13,"#736181");rect(g,-5,-12,3,5,"#514765");rect(g,2,-12,3,5,"#514765");rect(g,-3,-4,2,2,"#f8d98b");rect(g,2,-4,2,2,"#f8d98b");
+  const wing=Math.round(charge*7);rect(g,-15,-9-bob-wing,9,4,warning?"#ab8ebc":"#76628c");rect(g,-14,-5-wing,10,6,"#514765");rect(g,6,-9-bob-wing,9,4,warning?"#ab8ebc":"#76628c");rect(g,4,-5-wing,10,6,"#514765");rect(g,-5,-8,10,13,"#736181");rect(g,-5,-12,3,5,"#514765");rect(g,2,-12,3,5,"#514765");rect(g,-3,-4,2,2,"#f8d98b");rect(g,2,-4,2,2,"#f8d98b");
  }else if(m.kind==="crab"){
-  for(const side of [-1,1]){rect(g,side*10-3,4,6,3,"#456f72");rect(g,side*10-2,7,4,2,"#456f72");rect(g,side*12-3,-6,7,6,"#76ad9d");rect(g,side*13-2,-8,3,3,"#a1d4b8")}
+  const claw=Math.round(charge*6);for(const side of [-1,1]){rect(g,side*10-3,4,6,3,"#456f72");rect(g,side*10-2,7,4,2,"#456f72");rect(g,side*(12+Math.round(charge*2))-3,-6-claw,7,6,warning?"#cfad7b":"#76ad9d");rect(g,side*(13+Math.round(charge*2))-2,-8-claw,3,3,warning?"#f4dfad":"#a1d4b8")}
   rect(g,-9,-5,18,13,"#315761");rect(g,-7,-8,14,13,"#70acaf");rect(g,-4,-8,5,5,"#b9e1d2");rect(g,-7,-2,3,3,"#31474b");rect(g,4,-2,3,3,"#31474b");rect(g,-2,3,4,2,"#c4d9ab");
  }else{
-  rect(g,-10,-12,20,20,"#465b68");rect(g,-7,-15,14,9,"#78919a");rect(g,-11,-11,5,14,"#687f88");rect(g,7,-11,5,14,"#687f88");rect(g,-7,7,5,5,"#40545e");rect(g,2,7,5,5,"#40545e");rect(g,-4,-8,8,7,"#8fd6cb");rect(g,-2,-10,4,11,"#b9f1e0");rect(g,-4,-13,2,2,"#fbe0ad");rect(g,2,-13,2,2,"#fbe0ad");
+  rect(g,-10,-12,20,20,"#465b68");rect(g,-7,-15,14,9,"#78919a");rect(g,-11,-11,5,14,"#687f88");rect(g,7,-11,5,14,"#687f88");rect(g,-7,7,5,5,"#40545e");rect(g,2,7,5,5,"#40545e");rect(g,-4,-8,8,7,warning?"#e7b576":"#8fd6cb");rect(g,-2,-10,4,11,warning?"#fff1b2":"#b9f1e0");if(warning){const halo=Math.round(charge*3);rect(g,-3-halo,-7,2,2,"#ffe3a2");rect(g,2+halo,-7,2,2,"#ffe3a2")}rect(g,-4,-13,2,2,"#fbe0ad");rect(g,2,-13,2,2,"#fbe0ad");
  }
- g.translate(0,-bob);
+ g.restore();
  if(m.behavior==="pursuing"){rect(g,-2,-31,4,6,"#eeaa72");rect(g,-2,-23,4,2,"#eeaa72")}
  else if(m.behavior==="returning"){rect(g,-4,-29,8,3,"#a3dbac");rect(g,-4,-26,3,5,"#a3dbac");rect(g,2,-26,4,1,"#a3dbac")}
  rect(g,-11,-20,22,4,"#263b38");rect(g,-10,-19,Math.max(1,Math.round(20*m.currentHP/m.hp)),2,"#e5ae63");g.restore();
@@ -1082,11 +1108,11 @@ function drawAdventureMap(now){
  }
  for(const m of v.monsters){
   const pos=positions[m.id],x=pos.x+adventureContactMonsterOffset(m.id),y=pos.y;
-  if(m.alive){drawAdventureMonster(ctx,m,x,y,now);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(v.wildThreat?.id===m.id&&v.wildThreat.phase==="windup"){
-   ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=adventureThreatProgress(v.wildThreat,Date.now());
+  if(m.alive){const warning=adventureWarningPose(v.wildThreat,m,Date.now(),reducedMotion.matches);drawAdventureMonster(ctx,m,x,y,now,warning);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(warning){
+   ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=warning.progress;
    // Highlight only actual adjacent passable cells inside the enemy zone.
    ctx.fillStyle="rgba(251,104,89,.23)";for(const [dx,dy] of [[0,0],...ADVENTURE_NEIGHBORS]){const cell={x:m.x+dx,y:m.y+dy};if(adventureInside(z,cell)&&mapPassable(cell.x,cell.y))ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}
-   ctx.strokeStyle="#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle="#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore()
+   ctx.strokeStyle="#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle="#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning)
   }}else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
