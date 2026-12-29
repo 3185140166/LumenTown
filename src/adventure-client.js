@@ -486,10 +486,10 @@ function updateAdventureHUD(){
  const primary=$("combatPrimary"),queuedAttack=adventureKeyboardTap||adventureStrideAttack?.op==="freeStrike"||adventureQueuedStrike?.op==="freeStrike";
  primary.dataset.input=queuedAttack?"queued":adventureKeyboardHeld.size||adventureHeldAttack?"held":"idle";
  const defeatedLock=adventureConfirmedDefeatedLock(v,adventureSelected,adventureEffect);
- primary.title=defeatedLock?"已击败：松开后重新按 J / Space 恢复自由挥剑；实际相邻才命中":"J / Space：按住连续挥剑 · 松开停止；实际相邻才命中";
- const attackMeter=adventureRecoveryMeter(Math.max(v.cooldown,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),ADVENTURE_ATTACK_MS);
+ primary.title=defeatedLock?"已击败：松开后重新按 J / Space 或点击恢复自由挥剑；实际相邻才命中":"J / Space / 点击：按住连续挥剑，松开停止；冷却末0.3秒可缓冲一次短按；实际相邻才命中";
+ const attackRemaining=Math.max(v.cooldown,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),attackMeter=adventureRecoveryMeter(attackRemaining,ADVENTURE_ATTACK_MS);
  updateAdventureRecoveryMeter(primary,attackMeter);
- buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!!attackMeter,e=>{if(e.detail===0)adventureFreeAttack(false)});
+ buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS,e=>{if(e.detail===0)adventureButtonAttackTap()});
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
  const dodgeCanBuffer=adventureCanBufferDodge(v);
  const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
@@ -628,9 +628,9 @@ async function executeAdventureFreeStrike(c,v,lock){
  if(!m){if(lock&&!c.repeat)adventureInputFeedback(v,"strike",lock);return true}
  return runAdventureAction(c,"strike",m.id);
 }
-async function adventureFreeAttack(repeat=false){
+async function adventureFreeAttack(repeat=false,pointerId=null){
  if(!W)return false;
- const c={epoch:worldEpoch,mode:worldMode,facing:adventureSwingFacing(),repeat};
+ const c={epoch:worldEpoch,mode:worldMode,facing:adventureSwingFacing(),repeat,...(pointerId!==null?{pointerId,pointerHold:repeat,keyboardInput:true}:{})};
  return requestAdventureInput(c,"freeStrike",adventureSelected||null);
 }
 function adventureCanBufferDodge(v){
@@ -703,6 +703,8 @@ async function requestAdventureInput(c,op,id){
  if(op==="potion"&&!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="dodge"&&(!v.zone||v.dodgeCooldown>0))return false;
  if(op==="freeStrike"&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())))return false;
+ // An explicitly valid higher-priority action cancels an unexecuted tap.
+ if(typeof adventureKeyboardTap!=="undefined"&&adventureKeyboardTap&&["dodge","potion","retreat","guardStrike","powerStrike"].includes(op)&&adventureInputAllowed(v,op,id))adventureKeyboardTap=null;
  // A directional hold is briefly paused to settle its actual server path.
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
@@ -762,6 +764,13 @@ function cancelAdventureKeyboard(){
  if(adventureStrideAttack?.keyboardInput)adventureStrideAttack=null;
  if(adventureQueuedStrike?.keyboardInput)adventureQueuedStrike=null;
 }
+// Keyboard, short touch/mouse presses and native assistive button clicks
+// share one bounded explicit tap slot. It never becomes an unlimited queue.
+function adventureButtonAttackTap(pointerId=null){
+ if($("gameCombatControls").hidden||!adventureKeyboardContext({target:$("combatPrimary")},"j"))return false;
+ adventureKeyboardTap={epoch:worldEpoch,mode:worldMode,keyboardInput:true,buttonInput:true,key:"j",pointerId,lock:adventureSelected||null,facing:adventureSwingFacing(),expires:performance.now()+ADVENTURE_TAP_BUFFER_MS};
+ adventureKeyboardAttackTick();return true;
+}
 function adventureKeyAttackDown(key,e){
  if(!adventureKeyboardContext(e,key))return false;
  e.preventDefault();
@@ -780,7 +789,8 @@ function adventureKeyboardAttackTick(){
  if(adventureQuickDodge){adventureQuickDodgeTick();return}
  if(!adventureKeyboardHeld.size&&!adventureKeyboardTap)return;
  const held=[...adventureKeyboardHeld.values()].at(-1),tap=adventureKeyboardTap,now=performance.now();
- if(!adventureKeyboardContext(null,tap?.key||held?.key)){cancelAdventureKeyboard();return}
+ const target=tap?.buttonInput?{target:$("combatPrimary")}:null;
+ if(tap?.buttonInput&&$("gameCombatControls").hidden||!adventureKeyboardContext(target,tap?.key||held?.key)){cancelAdventureKeyboard();return}
  if(tap&&(!adventureContextCurrent(tap)||now>tap.expires||tap.lock!==(adventureSelected||null)))adventureKeyboardTap=null;
  if(held&&!adventureContextCurrent(held)){cancelAdventureKeyboard();return}
  const input=adventureKeyboardTap||held;if(!input)return;
@@ -790,7 +800,7 @@ function adventureKeyboardAttackTick(){
  if(adventureSwingCooldown(adventureFreeSwing,input,now))return;
  const v=adventureView(W,adventureControlNow());if(v.cooldown>0)return;
  const explicit=!!adventureKeyboardTap;adventureKeyboardTap=null;
- const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,keyboardHold:!explicit,repeat:!explicit,facing:explicit?input.facing:adventureSwingFacing()};
+ const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,keyboardHold:!explicit,repeat:!explicit,facing:explicit?input.facing:adventureSwingFacing(),...(explicit&&input.buttonInput&&input.pointerId!==null?{pointerId:input.pointerId,pointerHold:false}:{})};
  requestAdventureInput(c,"freeStrike",explicit?input.lock:adventureSelected||null);
 }
 function adventureCancelShiftChord(e){
@@ -1267,6 +1277,13 @@ function drawAdventureMap(now){
  const hit=adventureImpactFrame(adventureEffect,W,now,worldEpoch,worldMode,reducedMotion.matches);
  if(hit)drawAdventureImpactPixels(ctx,hit.x*T+16+adventureContactMonsterOffset(hit.target),hit.y*T+16,hit);
 }
+function releaseAdventurePointer(id,cancelled){
+ if(adventureHeldAttack?.pointerId!==id)return;
+ adventureHeldAttack=null;
+ if(cancelled&&adventureKeyboardTap?.buttonInput&&adventureKeyboardTap.pointerId===id)adventureKeyboardTap=null;
+ if(adventureStrideAttack?.pointerId===id&&(cancelled||adventureStrideAttack.pointerHold))adventureStrideAttack=null;
+ if(adventureQueuedStrike?.pointerId===id&&(cancelled||adventureQueuedStrike.pointerHold))adventureQueuedStrike=null;
+}
 function wireAdventureAttackButton(b){
  // Hold on touch/mouse attacks at the ordinary gameplay cooldown.
  // Only native keyboard/AT click (detail 0) is handled by the click callback.
@@ -1274,19 +1291,23 @@ function wireAdventureAttackButton(b){
   if(e.button!==0||adventureHeldAttack||$("gameCombatControls").hidden)return;
   e.preventDefault();adventureHeldAttack={epoch:worldEpoch,mode:worldMode,pointerId:e.pointerId};
   try{b.setPointerCapture(e.pointerId)}catch{adventureHeldAttack=null;return}
-  adventureFreeAttack(false);
+  if(!adventureButtonAttackTap(e.pointerId))releaseAdventurePointer(e.pointerId,true);
  });
- for(const type of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(type,e=>{if(adventureHeldAttack?.pointerId===e.pointerId)adventureHeldAttack=null});
+ // Normal release keeps one deliberate short tap but cancels held repeats;
+ // a cancelled gesture or unexpected lost capture cancels even that tap.
+ b.addEventListener("pointerup",e=>releaseAdventurePointer(e.pointerId,false));
+ for(const type of ["pointercancel","lostpointercapture"])b.addEventListener(type,e=>releaseAdventurePointer(e.pointerId,true));
  b.addEventListener("contextmenu",e=>e.preventDefault());
 }
 function adventureHeldAttackTick(){
  if(!adventureHeldAttack)return;
  if(typeof adventureQuickDodge!=="undefined"&&adventureQuickDodge)return;
- if(document.hidden||!adventureContextCurrent(adventureHeldAttack)||$("gameCombatControls").hidden){adventureHeldAttack=null;return}
- adventureFreeAttack(true);
+ if(document.hidden||!adventureContextCurrent(adventureHeldAttack)||$("gameCombatControls").hidden){releaseAdventurePointer(adventureHeldAttack.pointerId,true);return}
+ if(adventureKeyboardTap)return;
+ adventureFreeAttack(true,adventureHeldAttack.pointerId);
 }
 function wireAdventure(){
  $("adventureOpen").onclick=()=>adventurePanelOpen?closeAdventurePanel({focus:true}):openAdventurePanel();
  $("adventureClose").onclick=()=>{closeAdventurePanel({focus:true});updateAdventureHUD()};
- $("combatDismiss").onclick=()=>clearAdventureLock();$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&$("combatPrimary")?.getAttribute("aria-disabled")==="true"))updateAdventureHUD()},180);setInterval(adventureHeldAttackTick,60);setInterval(adventureKeyboardAttackTick,60);setInterval(maybeAdventurePulse,850);
+ $("combatDismiss").onclick=()=>clearAdventureLock();$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&($("combatPrimary")?.getAttribute("aria-disabled")==="true"||$("combatPrimary")?.dataset.recovery==="true"||$("combatPrimary")?.dataset.input==="queued")))updateAdventureHUD()},180);setInterval(adventureHeldAttackTick,60);setInterval(adventureKeyboardAttackTick,60);setInterval(maybeAdventurePulse,850);
 }

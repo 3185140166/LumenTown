@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.5 普攻缓冲跨输入设备**：参考 [Godot Input Buffer](https://github.com/drkitt/godot-input-buffer) 的短时单次输入和 [locomotion-godot 攻击接受与实际执行分离](https://github.com/Johnz86/locomotion-godot/blob/main/docs/educational_guide.md)，独立实现触屏/鼠标/键盘共用单次缓冲，取消或更高优先级时清理，不改变服务器冷却或命中判定。
+
 **v2.5.4 安全材料余量**：参考 [Veloren 道具和材料交易](https://veloren.net/blog/devblog-114/) 的独立资源流转设计，原创基于所有未拥有装备材料需求的保留量；集市显式批量售出当前余量，权威存档校验精确份数，个人交易保持隔离。
 
 **v2.5.3 首屏欢迎**：参考 [FLARE 游戏介绍](https://www.flarerpg.org/games.html) 的探索与成长定位，使用原创像素场景与真实地图定义展示生活和动作 RPG；移动响应式、可键盘聚焦的明确登录入口，不修改任何认证策略。

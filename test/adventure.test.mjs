@@ -1027,8 +1027,8 @@ test("unlocked attacks select only real eligible adjacent monsters, honor facing
 });
 
 test("touch attack hold starts once, repeats while pressed, and cancels on release, hidden controls or world switch",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),events={},calls=[],b={addEventListener:(type,fn)=>events[type]=fn,setPointerCapture:id=>calls.push("capture:"+id)},c=vm.createContext({adventureHeldAttack:null,worldEpoch:1,worldMode:"private",document:{hidden:false},$:()=>({hidden:c.hidden}),hidden:false,adventureFreeAttack:repeat=>calls.push(repeat?"repeat":"attack"),adventureContextCurrent:x=>x.epoch===c.worldEpoch&&x.mode===c.worldMode});
- vm.runInContext(source.slice(source.indexOf("function wireAdventureAttackButton("),source.indexOf("function wireAdventure(){")),c);
+ const source=readFileSync("src/adventure-client.js","utf8"),events={},calls=[],b={addEventListener:(type,fn)=>events[type]=fn,setPointerCapture:id=>calls.push("capture:"+id)},c=vm.createContext({adventureHeldAttack:null,worldEpoch:1,worldMode:"private",document:{hidden:false},$:()=>({hidden:c.hidden}),hidden:false,adventureKeyboardTap:null,adventureStrideAttack:null,adventureQueuedStrike:null,adventureButtonAttackTap:()=>{calls.push("attack");return true},adventureFreeAttack:repeat=>calls.push(repeat?"repeat":"attack"),adventureContextCurrent:x=>x.epoch===c.worldEpoch&&x.mode===c.worldMode});
+ vm.runInContext(source.slice(source.indexOf("function releaseAdventurePointer("),source.indexOf("function wireAdventure(){")),c);
  c.wireAdventureAttackButton(b);const event={button:0,pointerId:10,preventDefault(){}};
  events.pointerdown(event);events.pointerdown(event);c.adventureHeldAttackTick();assert.deepEqual(calls,["capture:10","attack","repeat"]);
  events.pointerup(event);c.adventureHeldAttackTick();assert.equal(calls.length,3);
@@ -1139,7 +1139,7 @@ test("potion receipt gives only actual capped recovery and one consumed potion; 
 test("potion quick action is single explicit input, queues after real movement, and is lower priority than escape",async()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),calls=[],messages=[],c=vm.createContext({adventureControlNow:()=>Date.now(),W:{player:{x:53,y:26}},worldEpoch:1,worldMode:"public",adventureSelected:"moss1",adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventurePending:null,heldKeys:new Map([["d",[1,0]]]),keyPosition:{x:54,y:26},keyboardSending:true,renderPos:{player:{pose:{facing:"south"}}},performance:{now:()=>1000},document:{hidden:false},adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>c.v,v:{zone:{id:"grove"},dodgeCooldown:0,cooldown:0,hp:14,maxHP:36,potions:1,monsters:[],wildThreat:{id:"moss1"},retreatPath:[{x:51,y:26}]},ADVENTURE_ATTACK_MS:550,adventureDodgePlan:(w,v,d)=>({face:d,path:[{x:55,y:26}]}),runAdventureAction:async(ctx,op,id)=>{calls.push(op);return true},act:async()=>true,show:x=>messages.push(x),updateAdventureHUD(){}});
  vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
- assert.equal(await c.adventureRequestPotion(),true);assert.equal(c.adventureStrideAttack.op,"potion");assert.equal(await c.adventureRequestPotion(),false);assert.equal(calls.length,0);assert.equal(c.adventureSelected,"moss1");
+ c.adventureKeyboardTap={buttonInput:true,pointerId:4};assert.equal(await c.adventureRequestPotion(),true);assert.equal(c.adventureKeyboardTap,null);assert.equal(c.adventureStrideAttack.op,"potion");assert.equal(await c.adventureRequestPotion(),false);assert.equal(calls.length,0);assert.equal(c.adventureSelected,"moss1");
  c.keyPosition=null;c.keyboardSending=false;await c.finishAdventureStride();assert.deepEqual(calls,["potion"]);assert.equal(c.heldKeys.size,1);
  c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await c.adventureRequestPotion(),true);assert.equal(c.adventureQueuedStrike.op,"potion");assert.equal(await c.adventureRequestDodge(),true);assert.equal(c.adventureQueuedStrike.op,"dodge");assert.equal(await c.adventureRequestPotion(),false);assert.equal(await c.requestAdventureInput({epoch:1,mode:"public"},"retreat"),true);assert.equal(c.adventureQueuedStrike.op,"retreat");
  c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.v.hp=36;assert.equal(await c.adventureRequestPotion(),false);assert.match(messages.at(-1),/已满/);
@@ -1433,7 +1433,7 @@ test("physical press and mobile pointer release then re-press restore free comba
  // The gesture that killed the locked target must not attack another one on repeat.
  c.adventureKeyboardHeld.set("j",{epoch:1,mode:"private",keyboardInput:true,key:"j",lock:dead.id,facing:"east",expires:950});c.adventureKeyboardAttackTick();assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,0);
  c.adventureKeyboardRelease(event("j"));c.now=1600;c.handleAdventureKey("j",event("j"));assert.equal(c.adventureSelected,null);assert.deepEqual(calls,[["strike",live.id]]);c.adventureKeyboardRelease(event("j"));
- const handlers={},button={addEventListener:(k,fn)=>handlers[k]=fn,setPointerCapture(){}};vm.runInContext(source.slice(source.indexOf("function wireAdventureAttackButton("),source.indexOf("function wireAdventure(){")),c);c.wireAdventureAttackButton(button);
+ const handlers={},button={addEventListener:(k,fn)=>handlers[k]=fn,setPointerCapture(){}};vm.runInContext(source.slice(source.indexOf("function releaseAdventurePointer("),source.indexOf("function wireAdventure(){")),c);c.wireAdventureAttackButton(button);
  c.adventureSelected=dead.id;c.adventureHeldAttack={epoch:1,mode:"private",pointerId:1};c.now=2200;c.adventureHeldAttackTick();assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,1);
  handlers.pointerup({pointerId:1});assert.equal(c.adventureHeldAttack,null);c.now=2800;handlers.pointerdown({button:0,pointerId:2,preventDefault(){}});assert.equal(c.adventureSelected,null);assert.deepEqual(calls,[["strike",live.id],["strike",live.id]]);
  handlers.pointerup({pointerId:2});c.now=3400;c.adventureHeldAttackTick();assert.equal(calls.length,2);
@@ -1592,4 +1592,27 @@ test("public surplus sale settles once at the displayed amount across concurrent
   assert.equal(a.world.player.coins,coins+4);assert.equal(adventureState(a.world).loot.mossGel,3);assert.equal(a.model.used,0);
   assert.notEqual((await act("batch-other",b,"adventure",input)).status,200);assert.equal((await call("batch-other")).j.world.player.coins,30);assert.equal((await call("batch-seller","private")).j.world.player.coins,30);
  }finally{Date.now=origNow}
+});
+
+test("brief mobile pointer and native button presses share the exact keyboard tap window, settle once, and discard cancelled or stale gestures",()=>{
+ const {c,calls,map}=combatPhysicalHarness(),source=readFileSync("src/adventure-client.js","utf8"),handlers={},button={addEventListener:(k,fn)=>handlers[k]=fn,setPointerCapture(){},closest:sel=>sel.includes("#gameCombat")?button:{tagName:"BUTTON"}};
+ Object.assign(c,{adventureHeldAttack:null,hidden:false,$:id=>id==="combatPrimary"?button:{hidden:c.hidden,open:false},adventureFreeAttack:()=>{assert.fail("a released press must not repeat")}});
+ vm.runInContext(source.slice(source.indexOf("function releaseAdventurePointer("),source.indexOf("function wireAdventure(){")),c);c.wireAdventureAttackButton(button);
+ const pointerId=1,p={button:0,pointerId,preventDefault(){}};
+ c.cooldownUntil=1200;handlers.pointerdown(p);assert.ok(c.adventureKeyboardTap?.buttonInput);assert.equal(c.adventureKeyboardTap.expires,1300);assert.equal(calls.length,0);
+ handlers.pointerup(p);handlers.lostpointercapture(p);assert.equal(c.adventureHeldAttack,null);assert.ok(c.adventureKeyboardTap);c.now=1199;c.adventureKeyboardAttackTick();assert.equal(calls.length,0);c.now=1200;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(calls[0].repeat,false);c.adventureHeldAttackTick();c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.now=1250;handlers.pointerdown(p);handlers.pointerup(p);c.now=1800;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(c.adventureKeyboardTap,null);
+ c.now=1900;c.cooldownUntil=2000;handlers.pointerdown(p);handlers.pointercancel(p);c.now=2000;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.now=2100;c.cooldownUntil=2200;handlers.pointerdown(p);handlers.lostpointercapture(p);c.now=2200;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.now=2300;c.cooldownUntil=2400;handlers.pointerdown(p);handlers.pointerup(p);c.adventureSelected="moss2";c.now=2400;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.adventureSelected=null;c.now=2500;c.cooldownUntil=2600;handlers.pointerdown(p);handlers.pointerup(p);c.worldMode="public";c.now=2600;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.now=2700;c.cooldownUntil=2800;c.document.activeElement=button;assert.equal(c.adventureButtonAttackTap(),true);c.now=2800;c.adventureKeyboardAttackTick();assert.equal(calls.length,2);assert.equal(calls[1].repeat,false);
+ c.now=2900;c.cooldownUntil=3000;c.document.activeElement=map;handlers.pointerdown(p);handlers.pointerup(p);c.hidden=true;c.now=3000;c.adventureKeyboardAttackTick();assert.equal(calls.length,2);assert.equal(c.adventureKeyboardTap,null);
+});
+
+test("normal pointer release drops only undelivered held repeats, whereas cancelled pointer releases clear explicit queued actions too",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureHeldAttack:{pointerId:3},adventureKeyboardTap:{buttonInput:true,pointerId:3},adventureStrideAttack:{pointerId:3,pointerHold:true},adventureQueuedStrike:{pointerId:3,pointerHold:false}});
+ vm.runInContext(source.slice(source.indexOf("function releaseAdventurePointer("),source.indexOf("function wireAdventureAttackButton(")),c);
+ c.releaseAdventurePointer(9,false);assert.ok(c.adventureHeldAttack);c.releaseAdventurePointer(3,false);assert.equal(c.adventureHeldAttack,null);assert.ok(c.adventureKeyboardTap);assert.equal(c.adventureStrideAttack,null);assert.ok(c.adventureQueuedStrike);c.releaseAdventurePointer(3,true);assert.ok(c.adventureQueuedStrike); // auto lost-capture after ordinary up is harmless
+ c.adventureHeldAttack={pointerId:3};c.adventureStrideAttack={pointerId:3,pointerHold:false};c.releaseAdventurePointer(3,true);assert.equal(c.adventureHeldAttack,null);assert.equal(c.adventureStrideAttack,null);assert.equal(c.adventureQueuedStrike,null);assert.equal(c.adventureKeyboardTap,null);
 });
