@@ -27,6 +27,9 @@ const ITEMS=Object.freeze({
  rainFishSoup:Object.freeze({name:"雨湾鲜鱼汤",icon:"🍲",description:"雨纹鲤与雨露菇熬制的原创雨日鲜汤，分享给实际饥饿的居民最多恢复80饱腹。",max:20}),
  moonBouquet:Object.freeze({name:"月铃花束",icon:"💐",description:"将金色月光花与淡紫风铃花搭配成原创花束。绘溪、青禾、夜铃尤其喜欢。",max:20,gift:8,favoriteGift:12,favorites:Object.freeze(["hui","qing","ye"])})
 });
+// Existing prepared food, not a second inventory. Field meals are deliberately
+// between fights; potions remain the fast recovery resource during combat.
+const ADVENTURE_MEAL_HP=Object.freeze({honeyBread:6,mushroomSoup:12,riverSoup:16,herbFishStew:20,rainFishSoup:22,nightEelStew:24});
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
 // Legacy first orchard plot and optional personal expansion. Growth uses the world clock.

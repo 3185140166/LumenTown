@@ -16,6 +16,7 @@
 | v1.3：野外 RPG 冒险 | 野怪、实际主动战斗、经验等级到装备成长循环，同时保留小镇安全与生活 | 3野区、8怪物、6装备、真实掉落/锻造/恢复，桌面手机实玩和API双账户隔离 |
 | v1.4：野外动态战斗 | 真实怪物巡逻→受击→合法追击→撤退出战区→归位→继续巡逻 | 3野区8独立领地，合法逐步移动、血量与奖励正确、桌面手机、双账户隔离，零模型调用 |
 | v1.5：三幕冒险主线 | 原训练→暮影巡护→潮晶守护，等级和装备成为实际任务门槛，居民实际认证与公开世界个人隔离 | 真正击败、需要装备、合法返访、有效凭证、全流程桌面手机、并发与旧档验证 |
+| v1.6：远行补给闭环 | 田地／钓鱼／料理直接服务野外探险，已有餐点可自主选择给居民或作旅行餐 | 实际生产、熬汤、走到野区、脱战食用，旧库存与个人隔离，零模型调用 |
 | 后续二：地图与美术 | 街区视觉主题、建筑识别、像素细节、设施内部交互与昼夜环境层次 | 地图中自然辨认目标、按需进入交互画面；保持合法通行与旧存档 |
 | 后续三：居民与联机 | 更丰富的 NPC 可见互动、关系和任务链，旅人合作目标融入场景 | 实际靠近与到达、事件凭证、联机各自进度和隐私、规则模式完整可玩 |
 
@@ -58,6 +59,8 @@
 **v1.4.14**：参考 [FLARE 固定掉落与经验表](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [敌人等级经验收益机制](https://github.com/flareteam/flare-engine/blob/master/RELEASE_NOTES.txt)，复用已有本地真实固定收益与上限，给现场选择目标时提供显式的胜利条件收益预览。
 
 **v1.5 大版本（2026-12-29 06:00 JST）**：调研 [Rejects Quest Mod 的前置任务链](https://github.com/fauxdetox/Rejects-Quest-Mod)、[FLARE 的任务状态/装备门槛](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)、[Luanti mod-tasks 的个人任务进度](https://github.com/AntumLuanti/mod-tasks) 与 [RPG-JS 权威场景、事件及装备](https://github.com/RSamaium/RPG-JS)。原先初次训练结束后，刷怪、升级和锻造没有明确的长程目标。本次原创三幕故事，以实际居民面对面委托、真实指定装备、击败证明与返访认证连接现有玩法；地图路径随准备/接取/战斗/提交动态变化，不复制他人代码、美术，不把规则状态当作居民目击，也不增加模型调用。
+
+**v1.6（2026-12-29 12:00 JST 大版本）**：研究 [Veloren 的食物恢复设计](https://veloren.net/blog/devblog-127/)（食物是战斗间的恢复资源）、[FLARE 的携带物分类](https://github.com/flareteam/flare-game/blob/master/mods/fantasycore/items/types.txt)（药水和普通消耗品保留差异）及 [RPGJS 的消耗品定义](https://docs.rpgjs.dev/database/item.html)（实际物品使用与参数效果绑定）。星灯已有种植、钓鱼、咖啡馆和野外战斗，但食材仅用于居民/销售，战斗补给完全依赖药水或回城。原创选择野区脱战使用实际已有料理，避免把食物变成战斗中免费替代药水；从手册的真实原料指引进入原有地图操作，料理明确双用途，地图中的补给和主线风险提示按真实库存选择，服务器明确扣除同一份餐。保持原私人经济与 NPC 生活，不复制源码或美术。
 
 **v1.5.2**：参考 [FLARE HP 与伤害属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 以及 [RPGJS HP 恢复参数](https://docs.rpgjs.dev/commands/parameter)，避免主线练级指引把低血量玩家引向普攻必败的高等级野怪。按当前真实属性和合法路径推荐可存活目标，不足时明确指向已有免费休整；没有自动行为或战斗机制变更。
 

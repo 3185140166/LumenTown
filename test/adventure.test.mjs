@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -683,4 +683,105 @@ test("level preparation prefers survivable reachable practice, routes to explici
  assert.ok(candidates.some(m=>m.kind==="crab"&&adventureNormalRisk(v,m).unsafe));assert.ok(candidates.some(m=>m.kind==="bat"&&!adventureNormalRisk(v,m).unsafe));
  const frozen=structuredClone(w),safe=guide().target;assert.equal(safe.kind,"adventureMonster");assert.equal(find(w,safe.id).kind,"bat");assert.equal(adventureNormalRisk(v,find(w,safe.id)).unsafe,false);assert.deepEqual(w,frozen);
  w.player.adventure.hp=v.maxHP;assert.equal(find(w,guide().target.id).kind,"crab");
+});
+
+test("real-grown carrots and caught fish become one existing soup serving for explicit out-of-combat healing",()=>{
+ const w=initialWorld(),view=()=>adventureView(w),now=100000;
+ movePlayer(w,{x:34,y:18});farmAction(w,{operation:"plant",item:"sunroot"});advanceLife(w);advanceLife(w);farmAction(w,{operation:"harvest",item:"sunroot"});
+ assert.equal(w.player.inventory.sunroot,2);
+ movePlayer(w,{x:12,y:17});fishAction(w,{operation:"cast",spot:"pond"});advanceLife(w);fishAction(w,{operation:"reel",spot:"pond"});assert.equal(w.player.inventory.silverfish,1);
+ movePlayer(w,{x:19,y:7});const coins=w.player.coins;economyAction(w,{operation:"craft",recipe:"riverSoup"});assert.equal(w.player.inventory.riverSoup,1);assert.equal(w.player.inventory.silverfish??0,0);assert.equal(w.player.inventory.sunroot,1);assert.equal(w.player.coins,coins);
+ const eat=item=>adventureAction(w,{operation:"eatMeal",item,quantity:99,healed:999},now+1800);
+ const full=structuredClone(w);assert.throws(()=>eat("riverSoup"),/脱战/);assert.deepEqual(w,full);
+ go(w,"moss1");strike(w,"moss1",now);const engaged=structuredClone(w);assert.throws(()=>eat("riverSoup"),/脱战/);assert.deepEqual(w,engaged);assert.equal(view().meals.preferred,null);
+ strike(w,"moss1",now+600);assert.equal(view().hp,33);assert.equal(view().meals.preferred.id,"riverSoup");assert.equal(view().meals.preferred.gain,3);
+ const before={xp:view().xp,coins:w.player.coins,kills:view().kills,potions:view().potions,focus:view().focus};const res=eat("riverSoup");assert.match(res.receipt,/暖湾鱼汤 ×1.*生命 \+3/);assert.deepEqual(res.adventureMealEffect,{itemId:"riverSoup",gain:3,x:w.player.x,y:w.player.y});assert.equal(view().hp,36);assert.equal(w.player.inventory.riverSoup??0,0);
+ assert.deepEqual({xp:view().xp,coins:w.player.coins,kills:view().kills,potions:view().potions,focus:view().focus},before);
+ assert.deepEqual([w.events.at(-1).eventType,w.events.at(-1).itemId,w.events.at(-1).quantity,w.events.at(-1).healed],["adventureMeal","riverSoup",1,3]);
+ const after=structuredClone(w);assert.throws(()=>eat("riverSoup"),/脱战/);assert.throws(()=>eat("sunroot"),/脱战/);assert.deepEqual(w,after);
+ assert.equal(adventureView(JSON.parse(JSON.stringify(w))).hp,36);
+});
+
+test("field meal choice is honest, minimizes wasted healing, rejects corrupt inventory and stays opt-in",()=>{
+ const w=initialWorld();movePlayer(w,{x:53,y:26});w.player.adventure={hp:31};w.player.inventory={honeyBread:1,riverSoup:2,nightEelStew:21,sunroot:9};
+ const v=adventureView(w),m=v.meals,before=structuredClone(w);
+ assert.equal(m.preferred.id,"honeyBread");assert.equal(m.preferred.gain,5);assert.equal(m.choices.find(c=>c.id==="nightEelStew").held,0);assert.equal(m.held,3);assert.deepEqual(w,before);
+ w.player.adventure.hp=16;assert.equal(adventureView(w).meals.preferred.id,"riverSoup");assert.equal(adventureView(w).meals.preferred.gain,16);
+ assert.throws(()=>adventureAction(w,{operation:"eatMeal",item:"nightEelStew"},100000),/实际持有/);
+ const old=structuredClone(w);delete old.player.adventure;assert.equal(adventureView(old).meals.preferred,null);
+ movePlayer(w,{x:12,y:10});assert.equal(adventureView(w).meals.preferred,null);assert.throws(()=>adventureAction(w,{operation:"eatMeal",item:"honeyBread"},100000),/三处野区/);
+ assert.equal(ADVENTURE_MEAL_HP.riverSoup,16);
+});
+
+test("main story field meal recommendation is explicit, uses actual prepared food and falls back to safe rest",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi");movePlayer(w,n);adventureAction(w,{operation:"acceptTraining"},100000);const now=defeat(w,"moss1",100000);movePlayer(w,n);adventureAction(w,{operation:"claimTraining"},now);
+ movePlayer(w,{x:53,y:26});w.player.adventure.hp=1;w.player.inventory.riverSoup=1;
+ const before=structuredClone(w),t=adventureJourneyGuide(w).target;assert.equal(t.kind,"adventureMeal");assert.equal(t.id,"riverSoup");assert.equal(t.radius,0);assert.deepEqual(w,before);
+ adventureAction(w,{operation:"eatMeal",item:t.id},now);assert.equal(adventureView(w).hp,17);assert.equal(adventureJourneyGuide(w).target.kind,"adventureMonster");assert.equal(w.player.inventory.riverSoup??0,0);
+ w.player.adventure.hp=1;assert.equal(adventureJourneyGuide(w).target.kind,"adventureRest");
+});
+
+test("explicit field meal controls reject stale world, stale choice, and locked interaction",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],c=vm.createContext({W:{},worldEpoch:1,worldMode:"private",adventurePanelOpen:false,adventureUILocked:()=>c.locked,locked:false,adventureContextCurrent:x=>x?.epoch===1,adventureMealRows:()=>c.rows,rows:[{entry:"adventure:meal:riverSoup"}],adventureJourneyGuide:()=>c.guide,guide:{target:{kind:"adventureMeal",id:"riverSoup",expedition:"dusk-patrol"}},runAdventureAction:async(c,op,id)=>{calls.push([op,id]);return true}});
+ vm.runInContext(source.slice(source.indexOf("async function runNearbyAdventureMeal("),source.indexOf("function adventureProgress("))+"\n"+source.slice(source.indexOf("async function runAdventureExpeditionMeal("),source.indexOf("async function adventureTravel(")),c);
+ assert.equal(await c.runNearbyAdventureMeal("honeyBread"),false);assert.equal(await c.runAdventureExpeditionMeal({epoch:0},"dusk-patrol","riverSoup"),false);assert.equal(await c.runAdventureExpeditionMeal({epoch:1},"reef-patrol","riverSoup"),false);
+ c.locked=true;assert.equal(await c.runNearbyAdventureMeal("riverSoup"),false);assert.equal(await c.runAdventureExpeditionMeal({epoch:1},"dusk-patrol","riverSoup"),false);c.locked=false;
+ assert.equal(await c.runNearbyAdventureMeal("riverSoup"),true);c.rows=[];assert.equal(await c.runNearbyAdventureMeal("riverSoup"),false);
+ assert.equal(await c.runAdventureExpeditionMeal({epoch:1},"dusk-patrol","riverSoup"),true);c.guide={target:{kind:"adventureRest"}};assert.equal(await c.runAdventureExpeditionMeal({epoch:1},"dusk-patrol","riverSoup"),false);assert.deepEqual(calls,[["eatMeal","riverSoup"],["eatMeal","riverSoup"]]);
+});
+
+test("public field meal consumes only one personal serving on concurrent stale clicks, cannot affect another player or private save",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("meal-user")).j,b=(await call("meal-peer")).j;
+  const moved=await act("meal-user",a,"move",{x:53,y:26});assert.equal(moved.status,200);
+  // Fictional test fixture only, never the production player's data.
+  const row=await env.DB.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("meal-user").first(),p=JSON.parse(row.state_json);
+  p.player.inventory={riverSoup:1};p.player.adventure={hp:12};await env.DB.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(p),"meal-user").run();
+  a=(await call("meal-user")).j;assert.equal(adventureView(a.world).hp,12);assert.equal(adventureView(a.world).meals.preferred.id,"riverSoup");
+  const actions=await Promise.all([act("meal-user",a,"adventure",{operation:"eatMeal",item:"riverSoup"}),act("meal-user",a,"adventure",{operation:"eatMeal",item:"riverSoup"})]);assert.deepEqual(actions.map(x=>x.status).sort(),[200,409]);a=actions.find(x=>x.status===200).j;
+  assert.equal(adventureView(a.world).hp,28);assert.equal(a.adventureMealEffect?.gain,16);assert.equal(a.world.player.inventory.riverSoup??0,0);assert.equal(a.world.events.filter(e=>e.eventType==="adventureMeal").length,1);
+  const peer=(await call("meal-peer")).j;assert.equal(adventureView(peer.world).hp,36);assert.equal(peer.adventureMealEffect,undefined);assert.equal(peer.world.player.inventory.riverSoup??0,0);assert.equal(peer.world.events.some(e=>e.eventType==="adventureMeal"),false);assert.equal(peer.world.player.coins,b.world.player.coins);
+  const personal=(await call("meal-user","private")).j;assert.equal(adventureView(personal.world).hp,36);assert.equal(personal.world.events.some(e=>e.eventType==="adventureMeal"),false);assert.equal(a.model.used,0);
+ }finally{Date.now=origNow}
+});
+
+test("field contextual meal row requires actual wild position and held preparation; it never hides higher-priority interactions",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureView,ADVENTURE_ZONES});
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/adventure.js","utf8").split("function adventureZoneAt(")[1].split("function adventureMealView(")[0].replace(/^/,"function adventureZoneAt(")+"\n"+source.slice(source.indexOf("function adventureMealRows("),source.indexOf("async function runNearbyAdventureMeal(")),c);
+ const w=initialWorld();w.player.inventory.riverSoup=1;w.player.adventure={hp:5};
+ assert.deepEqual(c.adventureMealRows(w,[]),[]);movePlayer(w,{x:53,y:26});
+ // Supply the same authoritative zone bounds for the isolated client VM.
+ const rows=c.adventureMealRows(w,[]);assert.equal(rows[0].entry,"adventure:meal:riverSoup");assert.match(rows[0].status,/恢复 16 HP/);
+ const important={kind:"service",entry:"sell:starberry",priority:0};assert.equal(c.adventureMealRows(w,[important])[0],important);
+ w.player.adventure.hp=36;assert.deepEqual(c.adventureMealRows(w,[]),[]);
+});
+
+test("basic soup source links follow authoritative crop and active fishing line then disappear when held",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],w=initialWorld();
+ const c=vm.createContext({W:w,recipeIngredientGuide,mapLegalRadiusRoute,FARM_PLOTS:{first:{x:34,y:18},second:{x:32,y:18}},FISHING:{pond:{x:12,y:17},harbor:{x:17,y:25}},adventureContextCurrent:c=>c?.epoch===1,adventureUILocked:()=>c.locked,locked:false,adventureSelected:"moss1",closeAdventurePanel(){},openGameFarm:id=>{calls.push(["farm",id]);return true},openGameFish:id=>{calls.push(["fish",id]);return true},act:async(op,p)=>{calls.push([op,p.x,p.y]);return true}});
+ vm.runInContext(source.slice(source.indexOf("function adventureSupplySources("),source.indexOf("async function adventureTravel(")),c);
+ const list=()=>c.adventureSupplySources(w),farm=()=>list().find(r=>r.id==="sunroot"),fish=()=>list().find(r=>r.id==="silverfish");
+ assert.equal(farm().source.target,"first");assert.equal(fish().source.target,"pond");assert.ok(farm().path.length>0);
+ const key=farm().key;assert.equal(await c.runAdventureMealSource({epoch:0},key),false);assert.equal(await c.runAdventureMealSource({epoch:1},key),true);assert.equal(calls[0][0],"move");
+ movePlayer(w,{x:34,y:18});assert.equal(await c.runAdventureMealSource({epoch:1},key),true);assert.deepEqual(calls.at(-1),["farm","first"]);
+ movePlayer(w,{x:17,y:25});fishAction(w,{operation:"cast",spot:"harbor"});assert.equal(fish().source.target,"harbor");assert.equal(await c.runAdventureMealSource({epoch:1},"meal-source:silverfish:fish:pond"),false);assert.equal(await c.runAdventureMealSource({epoch:1},fish().key),true);assert.deepEqual(calls.at(-1),["fish","harbor"]);
+ w.player.inventory.sunroot=1;w.player.inventory.silverfish=1;assert.equal(list().length,0);assert.equal(await c.runAdventureMealSource({epoch:1},key),false);
+});
+
+test("personal meal animation requires accepted receipt at same tile, world, and epoch; expires and respects reduced motion",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_MEAL_HP});
+ vm.runInContext(source.slice(source.indexOf("function adventureMealEffectReceipt("),source.indexOf("function drawAdventureFieldMeal(")),c);
+ const w={player:{x:53,y:26}},j={world:w,adventureMealEffect:{itemId:"riverSoup",gain:3,x:53,y:26}};
+ const effect=c.adventureMealEffectReceipt(j,1,"public",1000);assert.equal(effect.itemId,"riverSoup");assert.equal(effect.gain,3);
+ for(const a of [{...j.adventureMealEffect,gain:17},{...j.adventureMealEffect,gain:0},{...j.adventureMealEffect,x:52},{...j.adventureMealEffect,itemId:"sunroot"}])assert.equal(c.adventureMealEffectReceipt({world:w,adventureMealEffect:a},1,"public",1000),null);
+ assert.equal(c.adventureMealEffectReceipt({world:w},1,"public",1000),null);
+ const cam={x:20,ox:0,scale:1.35},worldX=20+195/1.35;
+ assert.equal(c.adventureMealLabelX(worldX,1363,cam,true),worldX);assert.equal(c.adventureMealLabelX(worldX,390,cam,false),worldX);
+ const shifted=c.adventureMealLabelX(worldX,390,cam,true);assert.ok((shifted-cam.x)*cam.scale>=250-1e-6);assert.ok((shifted-cam.x)*cam.scale<=352);
+ const f=c.adventureMealEffectFrame(effect,w,1500,1,"public");assert.equal(f.lift,7);assert.equal(f.gain,3);assert.equal(f.showPlate,true);
+ const still=c.adventureMealEffectFrame(effect,w,1900,1,"public",true);assert.equal(still.lift,0);assert.equal(still.alpha,1);assert.equal(still.showPlate,true);
+ assert.equal(c.adventureMealEffectFrame(effect,w,2000,1,"public"),null);assert.equal(c.adventureMealEffectFrame(effect,w,1500,2,"public"),null);assert.equal(c.adventureMealEffectFrame(effect,w,1500,1,"private"),null);assert.equal(c.adventureMealEffectFrame(effect,{player:{x:54,y:26}},1500,1,"public"),null);
 });

@@ -817,7 +817,7 @@ test("direct café model reports actual ingredient quantities, capacity and ever
  const c=vm.createContext({TRAVELER_MEALS:{honeyBread:40,riverSoup:65,mushroomSoup:55,herbFishStew:75,rainFishSoup:80,nightEelStew:85}});
  vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+"function cafePantryRecord("+readFileSync("src/npc-market.js","utf8").split("function cafePantryRecord(")[1].split("// One real ingredient")[0]+"\n"+piece("function gameCookModel(","function closeGameCook("),c);
  const w={player:{x:19,y:7,coins:30,inventory:{sunroot:2,silverfish:1}}};const before=structuredClone(w);
- const v=c.gameCookModel(w,"cafe");assert.equal(v.ready,1);assert.equal(v.choices.length,5);assert.equal(v.choices[0].recipe,"riverSoup");assert.equal(v.choices[0].gain,65);assert.deepEqual(JSON.parse(JSON.stringify(v.choices[0].ingredients.map(i=>[i.id,i.have,i.needed]))),[["silverfish",1,1],["sunroot",2,1]]);
+ const v=c.gameCookModel(w,"cafe");assert.equal(v.ready,1);assert.equal(v.choices.length,5);assert.equal(v.choices[0].recipe,"riverSoup");assert.equal(v.choices[0].gain,65);assert.equal(v.choices[0].playerHeal,16);assert.deepEqual(JSON.parse(JSON.stringify(v.choices[0].ingredients.map(i=>[i.id,i.have,i.needed]))),[["silverfish",1,1],["sunroot",2,1]]);
  assert.equal(c.gameCookAllowed(v,"riverSoup"),true);assert.equal(c.gameCookAllowed(v,"mushroomSoup"),false);assert.deepEqual(w,before);
  w.player.inventory.riverSoup=99;assert.equal(c.gameCookAllowed(c.gameCookModel(w),"riverSoup"),false);w.player.x=12;w.player.y=12;assert.equal(c.gameCookModel(w),null);assert.equal(c.gameCookModel(w,"bakery"),null);
 });

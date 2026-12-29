@@ -220,6 +220,8 @@ function adventureJourneyGuide(w){
   if(safe)return targetMonster(safe.m,"提升至 Lv."+q.level+"（当前 Lv."+v.level+"）","当前普攻预计损失 "+safe.risk.loss+" HP · 已到相邻格后主动挑战");
   if(!choices.length)return {...common,wait:{label:"等待可挑战野怪",detail:"当前没有可达且等级符合的活怪，稍候重生。"}};
   if(v.engaged.length)return {...common,wait:{label:"先撤出野区",detail:"当前生命不足以安全普攻练级，请先撤退或明确使用恢复道具。"}};
+  const meal=v.meals.preferred;
+  if(meal)return {...common,target:{kind:"adventureMeal",id:meal.id,expedition:q.id,x:w.player.x,y:w.player.y,name:meal.name,label:"战前补给："+meal.name,detail:"已有 "+meal.held+" 份 · 明确食用1份恢复 "+meal.gain+" HP，或选择免费回镇休整",radius:0,legal:true}};
   const rest=adventureSafeRestTarget(w,v);
   if(rest){const p=MAP_CONFIG.places[rest.id];return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"当前生命不足以安全普攻练级 · 点击免费休整",radius:3,legal:true}}}
   return {...common,wait:{label:"先准备战斗装备",detail:"当前普攻预计无法安全击败可达小怪，可换装、恢复或自行选择技能。"}};
@@ -318,6 +320,16 @@ function adventureNear(p,target,radius=1){
 function adventureZoneAt(p){
  return p&&Object.values(ADVENTURE_ZONES).find(z=>p.x>=z.minX&&p.x<=z.maxX&&p.y>=z.minY&&p.y<=z.maxY)||null;
 }
+function adventureMealView(w,v){
+ const missing=Math.max(0,v.maxHP-v.hp),outside=!!v.zone&&!v.engaged.length,inventory=w?.player?.inventory||{};
+ const choices=Object.entries(ADVENTURE_MEAL_HP).map(([id,hp])=>{
+  const raw=inventory[id],held=Number.isSafeInteger(raw)&&raw>0&&raw<=ITEMS[id].max?raw:0;
+  return {id,name:ITEMS[id].name,icon:ITEMS[id].icon,hp,held,gain:Math.min(hp,missing),canEat:outside&&missing>0&&held>0};
+ });
+ // Recover what we can with one serving, then avoid wasting larger meals.
+ const preferred=choices.filter(c=>c.canEat).sort((a,b)=>b.gain-a.gain||a.hp-b.hp||a.id.localeCompare(b.id))[0]||null;
+ return {choices,preferred,held:choices.reduce((n,c)=>n+c.held,0),outside,missing};
+}
 function adventureView(w,now=Date.now()){
  const s=adventureState(w);if(!s)return null;
  const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearMarket=adventureNear(w.player,MAP_CONFIG.places.market,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
@@ -333,7 +345,8 @@ function adventureView(w,now=Date.now()){
   const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
   return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
  });
- return {...s,...stats,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
+ return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){
@@ -451,6 +464,14 @@ function adventureAction(w,data,now=Date.now()){
  if(op==="buyPotion"){
   if(!v.nearWorkshop||p.coins<4||s.potions>=9)throw Error("在齿轮工坊用4星币购买恢复药，最多携带9瓶。");
   p.coins-=4;s.potions++;return commit("获得恢复药 ×1，花费4星币。");
+ }
+ if(op==="eatMeal"){
+  const meal=typeof data.item==="string"&&v.meals.choices.find(m=>m.id===data.item);
+  if(!meal?.canEat)throw Error("仅在三处野区脱战且生命未满时，可以食用一份实际持有的准备餐。");
+  const before=s.hp;recordCollection(p);p.inventory={...p.inventory};if(--p.inventory[meal.id]===0)delete p.inventory[meal.id];s.hp+=meal.gain;
+  const receipt="野外食用"+meal.name+" ×1，生命 +"+meal.gain+"（"+before+"→"+s.hp+"）。";
+  const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureMeal",itemId:meal.id,quantity:1,healed:meal.gain});
+  return commit(receipt,{adventureMealEffect:{itemId:meal.id,gain:meal.gain,x:p.x,y:p.y}});
  }
  if(op==="potion"){
   if(s.hp>=v.maxHP||s.potions<1)throw Error("当前没有可使用的恢复药，或生命值已满。");

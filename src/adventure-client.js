@@ -1,5 +1,5 @@
 // Adventure controls are an optional layer on the existing world canvas.
-let adventurePanelOpen=false,adventureSelected=null,adventurePending=null,adventureEffect=null,adventurePanelContext=null;
+let adventurePanelOpen=false,adventureSelected=null,adventurePending=null,adventureEffect=null,adventureMealEffect=null,adventurePanelContext=null;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null;
 const adventureMotion=new Map();
@@ -45,6 +45,16 @@ async function runNearbyAdventureRest(){
  if(adventurePanelOpen||adventureUILocked()||!adventureRestRows(W,[]).length)return false;
  return runAdventureAction({epoch:worldEpoch,mode:worldMode},"rest");
 }
+function adventureMealRows(w,rows){
+ if(!w?.player||!adventureZoneAt(w.player)||!Object.keys(ADVENTURE_MEAL_HP).some(id=>w.player.inventory?.[id]>0))return rows;
+ const meal=adventureView(w).meals.preferred;if(!meal)return rows;
+ const row={kind:"service",id:"adventure-meal-"+meal.id,name:"食用"+meal.name,icon:meal.icon,distance:0,status:"背包 "+meal.held+" · 恢复 "+meal.gain+" HP",entry:"adventure:meal:"+meal.id};
+ return rows[0]?.priority===0?[rows[0],row,...rows.slice(1)]:[row,...rows];
+}
+async function runNearbyAdventureMeal(item){
+ if(adventurePanelOpen||adventureUILocked()||!adventureMealRows(W,[]).some(r=>r.entry==="adventure:meal:"+item))return false;
+ return runAdventureAction({epoch:worldEpoch,mode:worldMode},"eatMeal",item);
+}
 function adventureProgress(value,max,cls="",label="进度"){
  const p=Math.max(0,Math.min(100,max>0?100*value/max:100));
  return '<div class="adventure-progress '+cls+'" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+value+'"><i style="width:'+p.toFixed(1)+'%"></i></div>';
@@ -55,7 +65,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();adventureSelected=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
@@ -98,9 +108,10 @@ async function runAdventureAction(c,op,id){
   if(!g||(op==="equip"?!g.canEquip:!g.canAcquire||!!ADVENTURE_GEAR[g.id].materials!==(op==="forge")))return false;
  }
  if(op==="potion"&&(v.hp>=v.maxHP||v.potions<1)||op==="buyPotion"&&(!v.nearWorkshop||v.potions>=9||W.player.coins<4)||op==="rest"&&(!v.nearRest||v.hp>=v.maxHP))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot"].includes(op))return false;
+ if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","eatMeal"].includes(op))return false;
  const pending={...c};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot"].includes(op)?{item:id}:{})})}
+ try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","eatMeal"].includes(op)?{item:id}:{})})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
@@ -108,6 +119,28 @@ async function runAdventureExpeditionEquip(c,expedition,item){
  const t=adventureJourneyGuide(W)?.target;
  if(t?.kind!=="adventureEquip"||t.expedition!==expedition||t.id!==item)return false;
  return runAdventureAction(c,"equip",item);
+}
+async function runAdventureExpeditionMeal(c,expedition,item){
+ if(!adventureContextCurrent(c)||adventureUILocked())return false;
+ const t=adventureJourneyGuide(W)?.target;
+ if(t?.kind!=="adventureMeal"||t.expedition!==expedition||t.id!==item)return false;
+ return runAdventureAction(c,"eatMeal",item);
+}
+// Reuse real life acquisition guidance. The source may change when a crop
+// matures or a different fishing line is cast, so revalidate each click.
+function adventureSupplySources(w){
+ return recipeIngredientGuide(w,"riverSoup").map(r=>{
+  const source=r.sources.find(s=>s.kind==="farm"||s.kind==="fish"),point=source?.kind==="farm"?FARM_PLOTS[source.target]:source?.kind==="fish"?FISHING[source.target]:null;
+  const path=source?.travel&&point?mapLegalRadiusRoute(w.player,point,3):null;
+  return {id:r.id,held:r.held,source,path,key:source?"meal-source:"+r.id+":"+source.kind+":"+source.target:null};
+ });
+}
+async function runAdventureMealSource(c,key){
+ if(!adventureContextCurrent(c)||adventureUILocked())return false;
+ const r=adventureSupplySources(W).find(r=>r.key===key&&r.path!==null);if(!r)return false;
+ adventureSelected=null;closeAdventurePanel();
+ if(!r.path.length)return r.source.kind==="farm"?openGameFarm(r.source.target):openGameFish(r.source.target);
+ const {x,y}=r.path.at(-1);return act("move",{x,y});
 }
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
@@ -122,9 +155,19 @@ async function adventureTravel(c,key){
  if(key?.startsWith("expeditionEquip:")){
   const [,expedition,item]=key.split(":");return runAdventureExpeditionEquip(c,expedition,item);
  }
+ if(key?.startsWith("expeditionMeal:")){
+  const [,expedition,item]=key.split(":");return runAdventureExpeditionMeal(c,expedition,item);
+ }
+ if(key?.startsWith("meal-source:"))return runAdventureMealSource(c,key);
+ if(key==="meal-cafe"){
+  const path=mapLegalRadiusRoute(W.player,MAP_CONFIG.places.cafe,3);if(path===null)return false;
+  adventureSelected=null;closeAdventurePanel();
+  if(!path.length)return openGameCook("cafe");
+  const {x,y}=path.at(-1);return act("move",{x,y});
+ }
  if(key?.startsWith("expedition:")){
   const q=v.expeditionView.current,g=adventureJourneyGuide(W),t=g?.target;
-  if(!q||key!=="expedition:"+q.id||!t||t.kind==="adventureEquip")return false;
+  if(!q||key!=="expedition:"+q.id||!t||["adventureEquip","adventureMeal"].includes(t.kind))return false;
   const path=mapLegalRadiusRoute(W.player,t,t.radius||3);if(path===null)return false;
   adventureSelected=t.kind==="adventureMonster"?t.id:null;closeAdventurePanel();
   if(!path.length){if(t.kind==="adventureTrainer")return openQuickResident(t.id);if(t.kind==="adventureWorkshop")return openAdventurePanel({workshop:true});updateAdventureHUD();return true}
@@ -169,9 +212,9 @@ function adventureTrainingPanelHTML(v,locked,story){
  if(!v)return "";
  if(v.status==="complete"&&story?.trained){
   const q=story.current,guide=q?adventureJourneyGuide(W):null,t=guide?.target;
-  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureEquip"?"就地装备"+t.name:t?.kind==="adventureRest"?"前往休整点":t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
+  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureEquip"?"就地装备"+t.name:t?.kind==="adventureRest"?"前往休整点":t?.kind==="adventureMeal"?"食用"+t.name+" ×1":t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
   const progress='<div class="adventure-chapters" aria-label="三幕冒险认证">① 初次训练 ✓ · '+(story.complete>=2?"② 暮影巡护 ✓":"② 暮影巡护")+' · '+(story.complete===3?"③ 潮晶守护 ✓":"③ 潮晶守护")+'</div>';
-  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small>'+(guide?.wait?'<small>'+esc(guide.wait.detail)+'</small>':'')+'<small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
+  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small>'+(guide?.wait?'<small>'+esc(guide.wait.detail)+'</small>':t?.kind==="adventureMeal"?'<small>'+esc(t.detail)+'</small>':'')+'<small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:t?.kind==="adventureMeal"?"expeditionMeal:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
  }
  const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
  return '<section class="adventure-section" aria-label="冒险训练任务"><h3>⚔ 冒险主线 0/3</h3><div class="adventure-chapters">① 初次训练 · ② 暮影巡护 🔒 · ③ 潮晶守护 🔒</div><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
@@ -262,6 +305,12 @@ async function runAdventureCraftSource(c,gearId,lootId,targetId){
  if(source?.status!=="ready"||source.id!==targetId)return false;
  return adventureTravel(c,source.id);
 }
+function adventureFieldMealHTML(v,locked){
+ const m=v.meals,rows=m.choices.filter(c=>c.held>0).map(c=>'<div class="adventure-row"><div><b>'+esc(c.icon+" "+c.name)+" ×"+c.held+'</b><small>每份最多恢复 '+c.hp+' HP · '+(c.canEat?"本次恢复 "+c.gain+" HP":"仅野区脱战、生命未满可食用")+'</small></div><button type="button" data-adventure-op="eatMeal" data-adventure-item="'+c.id+'" '+(locked||!c.canEat?"disabled":"")+' aria-label="'+esc("食用1份 "+c.name)+'">食用1份</button></div>').join("");
+ const sources=adventureSupplySources(W),requirements=Object.keys(RECIPES.riverSoup.inputs).map(id=>ITEMS[id].name+" "+collectionCount(W.player.inventory?.[id])+"/1").join(" · ");
+ const plan=sources.map(r=>'<div class="adventure-row"><div><b>'+esc(ITEMS[r.id].name)+'</b><small>'+esc(r.source?.status||"暂无直接来源")+'</small></div>'+(r.path!==null?'<button type="button" data-adventure-travel="'+esc(r.key)+'" '+(locked?"disabled":"")+'>'+esc((r.path.length?"前往":"打开")+r.source.label+(r.path.length?" · "+r.path.length+"格":""))+'</button>':"")+'</div>').join("");
+ return '<section class="adventure-section" aria-label="野外旅行餐"><h3>🍲 野外旅行餐 · '+m.held+'份</h3><p class="adventure-help">种植、钓鱼与料理提供实际背包补给。在野区脱战后明确食用1份，或保留给居民；交战时仍使用恢复药，回镇仍可免费休整。</p>'+ (rows||'<p class="adventure-help">尚未携带旅行餐</p>')+'<p class="adventure-help"><b>暖湾鱼汤 · 16 HP</b><br>'+esc(requirements)+'</p>'+plan+'<button type="button" data-adventure-travel="meal-cafe" '+(locked?"disabled":"")+'>前往咖啡馆准备旅行餐</button></section>';
+}
 function adventurePanelHTML(v,locked,workshop=false,market=false){
  if(market){
   const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 未打造装备共需 '+g.craftNeed+' 份':' · 当前装备无此材料需求')+'</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div>').join("");
@@ -280,7 +329,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
  return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">仅主动挑战武斗野怪，小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
- '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+
+ '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
 }
@@ -320,7 +369,7 @@ function updateAdventureHUD(){
  // Preserve native button identity and focus across live cooldown and HP
  // refreshes, especially between Space keydown and keyup.
  if(!$("combatPrimary")){
-  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button>';
+  body.innerHTML='<div id="combatStats"></div><div class="combat-actions"><button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
  }
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div class="combat-detail">你 Lv.'+v.level+' · ♥ '+v.hp+'/'+v.maxHP+'</div>'+adventureProgress(v.hp,v.maxHP,"hp","旅人生命")+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
@@ -341,6 +390,9 @@ function updateAdventureHUD(){
  buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
  const rest=(!m.alive||v.hp*2<=v.maxHP)?adventureRestTarget(W,v):null,restButton=$("combatRest");restButton.hidden=!rest?.distance;
  buttonState("combatRest",rest?"回镇休整："+rest.name+" · "+rest.distance+"格":"回镇休整",locked||!rest?.distance,()=>adventureTravel(c,"rest:"+rest?.id));
+ const meal=v.meals.preferred,mealButton=$("combatMeal");mealButton.hidden=!meal;
+ buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP":"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
+
 
 }
 function adventureNativeFocus(e){
@@ -356,6 +408,40 @@ function handleAdventureKey(key,e){
  }
  return false;
 }
+// Visual feedback follows only a successful action response at the actual
+// local traveler's tile, and is never reconstructed from a public event log.
+function adventureMealEffectReceipt(j,epoch,mode,start){
+ const a=j?.adventureMealEffect,p=j?.world?.player;
+ if(!a||!p||!Object.hasOwn(ADVENTURE_MEAL_HP,a.itemId)||!Number.isSafeInteger(a.gain)||a.gain<1||a.gain>ADVENTURE_MEAL_HP[a.itemId]||!Number.isInteger(a.x)||!Number.isInteger(a.y)||a.x!==p.x||a.y!==p.y)return null;
+ return {itemId:a.itemId,gain:a.gain,x:a.x,y:a.y,epoch,mode,start};
+}
+function adventureMealEffectFrame(effect,w,now,epoch,mode,reduced=false){
+ if(!effect||!w?.player||effect.epoch!==epoch||effect.mode!==mode||effect.x!==w.player.x||effect.y!==w.player.y||!Number.isFinite(now)||now<effect.start||now-effect.start>=1000)return null;
+ const progress=(now-effect.start)/1000;
+ return {itemId:effect.itemId,gain:effect.gain,alpha:reduced?1:1-progress*.8,lift:reduced?0:Math.round(progress*14),showPlate:reduced||progress<.65};
+}
+function adventureMealLabelX(x,width,view,combatVisible){
+ // On a small screen the left battle HUD can cover the above-avatar
+ // label. Keep the bowl on the player and shift just the recovery number.
+ if(width>=600||!combatVisible||!view?.scale||view.scale<=0)return x;
+ const low=7+Math.min(205,width*.58)+38,high=width-38;
+ if(low>high)return x;
+ const screen=view.ox+(x-view.x)*view.scale,clear=Math.max(low,Math.min(high,screen));
+ return view.x+(clear-view.ox)/view.scale;
+}
+function drawAdventureFieldMeal(g,x,y,size,pose,now){
+ const f=adventureMealEffectFrame(adventureMealEffect,W,now,worldEpoch,worldMode,reducedMotion.matches);
+ if(!f||pose?.moving||mapView!=="follow"||adventurePanelOpen)return;
+ g.save();g.globalAlpha=f.alpha;
+ if(f.showPlate){
+  g.save();g.translate(Math.round(x),Math.round(y));g.scale(size,size);
+  if(f.itemId==="honeyBread"){rect(g,7,-6,7,5,"#714b38");rect(g,8,-8,5,6,"#dda65e");rect(g,9,-7,3,2,"#f9df9b")}
+  else{rect(g,6,-9,9,3,"#f0d6a1");rect(g,7,-6,7,3,"#c28c5f");rect(g,8,-3,5,2,"#62487b");rect(g,8,-10,5,1,"#f7e3ae");if(!reducedMotion.matches){rect(g,9,-13,1,2,"#e9f5d8");rect(g,12,-15,1,2,"#d9ebd5")}}
+  g.restore();
+ }
+ g.font="bold 14px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#234a43";g.fillStyle="#bcffae";const label="+"+f.gain+" HP",lx=adventureMealLabelX(x,canvas.width,camera,!$("gameCombatHUD").hidden);g.strokeText(label,lx,y-52-f.lift);g.fillText(label,lx,y-52-f.lift);
+ g.restore();
+}
 function captureAdventureEffect(j){
  adventureMoveReceipt=null;
  const movement=j.adventureMovement;
@@ -367,7 +453,8 @@ function captureAdventureEffect(j){
    show("安全脱战 · "+escaped.map(id=>ADVENTURE_MONSTERS[id].name).join("、")+" 正在归位，未获得战斗奖励。");
   }
  }
- if(j.relocated){adventureSelected=null;adventureEffect=null;closeAdventurePanel()}
+ if(j.relocated){adventureSelected=null;adventureEffect=null;adventureMealEffect=null;closeAdventurePanel()}
+ const meal=adventureMealEffectReceipt(j,worldEpoch,worldMode,performance.now());if(meal)adventureMealEffect=meal;
  const a=j.adventureEffect;if(a?.victory&&typeof trackedQuest!=="undefined"&&trackedQuest==="adventure")adventureSelected=null;
  if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
   adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
