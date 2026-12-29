@@ -4,7 +4,7 @@
 
 An open-source AI-powered pixel town where residents live, work, socialise, remember events, and meet online travellers.
 
-[在线试玩](https://lumen-ai-town.docile-moth-3354.chatgpt.site) · [完整玩法](docs/GAMEPLAY.md) · [更新日志](CHANGELOG.md) · [开发路线图](ROADMAP.md) · [MIT 许可证](LICENSE)
+[在线试玩](https://lumen-ai-town.docile-moth-3354.chatgpt.site)（登录即可免费进入像素生活与动作冒险） · [完整玩法](docs/GAMEPLAY.md) · [更新日志](CHANGELOG.md) · [开发路线图](ROADMAP.md) · [MIT 许可证](LICENSE)
 
 ![License](https://img.shields.io/badge/license-MIT-green) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933) ![AI](https://img.shields.io/badge/AI-optional-blue)
 

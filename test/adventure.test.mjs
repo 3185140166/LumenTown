@@ -1539,3 +1539,10 @@ test("both public and private explicit patrol chat uses real rule facts even in 
   let privateState=(await call("dialog-a","private")).j;privateState=(await walkNPC("dialog-a","private",privateState)).j;const personal=await chat("dialog-a","private",privateState);assert.equal(personal.status,200,personal.j.error);assert.match(personal.j.reply,/先完成砾石/);assert.equal(adventureView(personal.j.world).dailyPatrolView,null);assert.equal(providerCalls,0);
  }finally{Date.now=origNow;globalThis.fetch=oldFetch}
 });
+
+test("anonymous welcome uses current map, residents and wilderness counts without database or model access and keeps the sign-in boundary",async()=>{
+ const source=readFileSync("src/map.js","utf8"),context=vm.createContext({});vm.runInContext(source.slice(source.indexOf("const MAP_CONFIG="),source.indexOf("// Original static street-lamp"))+"\nthis.count=Object.keys(MAP_CONFIG.places).length",context);
+ const env={DB:{prepare(){throw Error("welcome must not read or create player data")}}};const landing=await route(new Request("https://example.test/"),env);assert.equal(landing.status,200);assert.match(landing.headers.get("cache-control"),/no-store/);const html=await landing.text();
+ assert.match(html,new RegExp("探索 "+context.count+" 处地标"));assert.match(html,new RegExp("认识 "+initialWorld().npcs.length+" 位默认居民"));assert.match(html,new RegExp(Object.keys(ADVENTURE_ZONES).length+" 处野外冒险"));assert.doesNotMatch(html,/探索 17 处地点/);assert.match(html,/自由生活.*野外冒险.*AI 居民/s);assert.match(html,/登录后免费游玩.*公共小镇共享.*私人聊天独立.*每日额度/s);assert.match(html,/href="\/signin-with-chatgpt\?return_to=\/" target="_top"/);assert.match(html,/meta name="viewport"/);assert.match(html,/\.start:focus-visible/);assert.match(html,/aria-hidden="true"/);assert.doesNotMatch(html,/<script|https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+ const denied=await route(new Request("https://example.test/api/state"),env);assert.equal(denied.status,401);const auth=await route(new Request("https://example.test/",{headers:{"oai-authenticated-user-id":"fixture"}}),env);assert.equal(auth.status,200);assert.doesNotMatch(await auth.text(),/class="eyebrow">像素生活/);
+});

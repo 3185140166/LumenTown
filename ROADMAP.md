@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.3 首屏欢迎**：参考 [FLARE 游戏介绍](https://www.flarerpg.org/games.html) 的探索与成长定位，使用原创像素场景与真实地图定义展示生活和动作 RPG；移动响应式、可键盘聚焦的明确登录入口，不修改任何认证策略。
+
 **v2.5.2 日巡事实问答**：参考 [AI Town 对话与权威世界状态分层](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 经验记录原则](https://arxiv.org/abs/2304.03442)，区分日巡和永久委托意图，复用个人真实任务状态和负责居民的接取/交付凭证；明确事实查询不进入模型推理或隐式任务动作，不改变正常自由聊天。
 
 **v2.5.1 巡护目标可视化**：参考 [FLARE 任务日志与地图事件提示](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)；复用实际每日巡护条件，主地图名字与小地图提示同步，不改变战斗目标、行走或奖励规则。
