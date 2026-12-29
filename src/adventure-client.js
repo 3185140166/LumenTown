@@ -31,12 +31,7 @@ async function runAdventureNext(c,fromId,targetId){
  return adventureTravel(c,next.id);
 }
 // Rest guidance chooses a real shortest legal route to a healing radius.
-function adventureRestTarget(w,v){
- if(!w?.player||!v||v.hp>=v.maxHP||v.engaged.length)return null;
- const choices=["plaza","cafe"].map(id=>({id,name:MAP_CONFIG.places[id].name,path:mapLegalRadiusRoute(w.player,MAP_CONFIG.places[id],3)})).filter(r=>r.path!==null);
- choices.sort((a,b)=>a.path.length-b.path.length||a.id.localeCompare(b.id));
- const first=choices[0];return first?{id:first.id,name:first.name,distance:first.path.length,path:first.path}:null;
-}
+function adventureRestTarget(w,v){return adventureSafeRestTarget(w,v)}
 function adventureRestRows(w,rows){
  if(!w?.player)return rows;
  const places=["plaza","cafe"].filter(id=>adventureNear(w.player,MAP_CONFIG.places[id],3));
@@ -174,9 +169,9 @@ function adventureTrainingPanelHTML(v,locked,story){
  if(!v)return "";
  if(v.status==="complete"&&story?.trained){
   const q=story.current,guide=q?adventureJourneyGuide(W):null,t=guide?.target;
-  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureEquip"?"就地装备"+t.name:t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
+  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureEquip"?"就地装备"+t.name:t?.kind==="adventureRest"?"前往休整点":t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
   const progress='<div class="adventure-chapters" aria-label="三幕冒险认证">① 初次训练 ✓ · '+(story.complete>=2?"② 暮影巡护 ✓":"② 暮影巡护")+' · '+(story.complete===3?"③ 潮晶守护 ✓":"③ 潮晶守护")+'</div>';
-  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small><small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
+  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small>'+(guide?.wait?'<small>'+esc(guide.wait.detail)+'</small>':'')+'<small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
  }
  const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
  return '<section class="adventure-section" aria-label="冒险训练任务"><h3>⚔ 冒险主线 0/3</h3><div class="adventure-chapters">① 初次训练 · ② 暮影巡护 🔒 · ③ 潮晶守护 🔒</div><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
@@ -225,11 +220,9 @@ function adventureGearComparison(v,g){
  return g.equipped?"当前"+label+" "+before:"换装"+label+" "+before+" → "+(before+delta);
 }
 function adventureCombatForecast(v,m){
- if(!m?.alive||!m.available||m.behavior==="returning"||!Number.isSafeInteger(m.currentHP)||m.currentHP<1||!Number.isSafeInteger(m.damage)||m.damage<1||!Number.isSafeInteger(m.retaliation)||m.retaliation<1)return null;
- // Only non-lethal attack rounds incur retaliation. Never predict healing,
- // level-up recovery, future movement, or an automatically executed strike.
- const hits=Math.ceil(m.currentHP/m.damage),loss=(hits-1)*m.retaliation,unsafe=loss>=v.hp;
- return {hits,loss,unsafe,text:"仅普攻预计 "+hits+" 击 · 反击损失 "+loss+" HP"+(unsafe?" · 当前生命不足":"")};
+ const risk=adventureNormalRisk(v,m);if(!risk)return null;
+ const {hits,loss,unsafe}=risk;
+ return {...risk,text:"仅普攻预计 "+hits+" 击 · 反击损失 "+loss+" HP"+(unsafe?" · 当前生命不足":"")};
 }
 function adventureRewardForecast(w,v,m){
  const r=adventureVictoryReward(v,m,w?.player?.coins);if(!r)return null;

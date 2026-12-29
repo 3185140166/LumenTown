@@ -59,6 +59,8 @@
 
 **v1.5 大版本（2026-12-29 06:00 JST）**：调研 [Rejects Quest Mod 的前置任务链](https://github.com/fauxdetox/Rejects-Quest-Mod)、[FLARE 的任务状态/装备门槛](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)、[Luanti mod-tasks 的个人任务进度](https://github.com/AntumLuanti/mod-tasks) 与 [RPG-JS 权威场景、事件及装备](https://github.com/RSamaium/RPG-JS)。原先初次训练结束后，刷怪、升级和锻造没有明确的长程目标。本次原创三幕故事，以实际居民面对面委托、真实指定装备、击败证明与返访认证连接现有玩法；地图路径随准备/接取/战斗/提交动态变化，不复制他人代码、美术，不把规则状态当作居民目击，也不增加模型调用。
 
+**v1.5.2**：参考 [FLARE HP 与伤害属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 以及 [RPGJS HP 恢复参数](https://docs.rpgjs.dev/commands/parameter)，避免主线练级指引把低血量玩家引向普攻必败的高等级野怪。按当前真实属性和合法路径推荐可存活目标，不足时明确指向已有免费休整；没有自动行为或战斗机制变更。
+
 **v1.5.1**：参考 [RPGJS 的背包装备动作](https://docs.rpgjs.dev/commands/item) 与 [FLARE 独立库存及商人交易](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，修正三幕主线已拥有装备的导航：就地明确装备，未获得才提示走工坊，保持原服务器条件。
 
 ## 参考项目（不是当前依赖）

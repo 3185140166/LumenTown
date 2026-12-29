@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -356,7 +356,7 @@ test("gear comparisons show actual total stats before and after explicit equip, 
 });
 
 test("combat forecast matches actual normal hits and non-lethal retaliation, detects exact lethal threshold, and ignores unavailable targets",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR});
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR,adventureNormalRisk});
  vm.runInContext(source.slice(source.indexOf("function adventureCombatForecast("),source.indexOf("function adventurePanelHTML(")),ctx);
  const w=initialWorld(),m=()=>find(w,"moss1"),f=()=>ctx.adventureCombatForecast(adventureView(w),m());
  const before=structuredClone(w);assert.deepEqual([f().hits,f().loss,f().unsafe],[2,3,false]);assert.deepEqual(w,before);
@@ -503,7 +503,7 @@ test("public guard strike shares cooldown and player revision; concurrent attemp
 });
 
 test("injured traveler's recovery guidance chooses the closest legal rest radius without automatic recovery",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureView,adventureNear});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureView,adventureNear,adventureSafeRestTarget});
  vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+source.slice(source.indexOf("function adventureRestTarget("),source.indexOf("function adventureProgress(")),c);
  const w=initialWorld(),v=()=>adventureView(w),target=()=>c.adventureRestTarget(w,v()),rows=()=>c.adventureRestRows(w,[]);
  assert.equal(target(),null);assert.deepEqual(rows(),[]);
@@ -664,4 +664,23 @@ test("local expedition equipment action rejects stale stage, wrong item, already
  assert.equal(await ctx.runAdventureExpeditionEquip({epoch:0},"dusk-patrol","ironSword"),false);assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"reef-patrol","ironSword"),false);assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","forestBlade"),false);
  ctx.locked=true;assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","ironSword"),false);ctx.locked=false;
  assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","ironSword"),true);assert.deepEqual(calls,[["equip","ironSword"]]);ctx.guide={target:{kind:"adventureTrainer",id:"qing"}};assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","ironSword"),false);assert.equal(calls.length,1);
+});
+
+test("level preparation prefers survivable reachable practice, routes to explicit rest if needed, and never changes player state",()=>{
+ const w=initialWorld(),n=id=>w.npcs.find(n=>n.id===id),guide=()=>adventureJourneyGuide(w),view=()=>adventureView(w);let now=100000;
+ movePlayer(w,n("shi"));adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);movePlayer(w,n("shi"));adventureAction(w,{operation:"claimTraining"},now);
+ w.player.adventure.hp=1;
+ const before=structuredClone(w),rest=adventureSafeRestTarget(w,view()),target=guide().target;
+ assert.equal(target.kind,"adventureRest");assert.equal(target.id,rest.id);assert.deepEqual(w,before);
+ if(rest.path.length)movePlayer(w,rest.path.at(-1));assert.equal(view().hp,1);assert.equal(guide().target.kind,"adventureRest");
+ adventureAction(w,{operation:"rest"},now);assert.equal(view().hp,view().maxHP);assert.equal(guide().target.kind,"adventureMonster");
+ now=defeat(w,"moss2",now);movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"buy",item:"ironSword"},now);adventureAction(w,{operation:"equip",item:"ironSword"},now);
+ movePlayer(w,n("qing"));adventureAction(w,{operation:"acceptExpedition",expedition:"dusk-patrol"},now);now=defeat(w,"bat1",now);movePlayer(w,{x:12,y:10});adventureAction(w,{operation:"rest"},now);now=defeat(w,"bat2",now);movePlayer(w,n("qing"));adventureAction(w,{operation:"claimExpedition",expedition:"dusk-patrol"},now);
+ now=defeat(w,"moss3",now);movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"forestBlade"},now);adventureAction(w,{operation:"equip",item:"forestBlade"},now);
+ w.minute+=60;movePlayer(w,{x:56,y:32});w.player.adventure.hp=8;
+ const v=view();assert.equal(v.level,3);assert.equal(v.expeditionView.current.id,"reef-patrol");
+ const candidates=v.monsters.filter(m=>m.available&&m.behavior!=="returning"&&mapLegalRadiusRoute(w.player,m,1)!==null);
+ assert.ok(candidates.some(m=>m.kind==="crab"&&adventureNormalRisk(v,m).unsafe));assert.ok(candidates.some(m=>m.kind==="bat"&&!adventureNormalRisk(v,m).unsafe));
+ const frozen=structuredClone(w),safe=guide().target;assert.equal(safe.kind,"adventureMonster");assert.equal(find(w,safe.id).kind,"bat");assert.equal(adventureNormalRisk(v,find(w,safe.id)).unsafe,false);assert.deepEqual(w,frozen);
+ w.player.adventure.hp=v.maxHP;assert.equal(find(w,guide().target.id).kind,"crab");
 });

@@ -213,8 +213,16 @@ function adventureJourneyGuide(w){
  const nearest=monsters=>monsters.map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0]?.m;
  const targetMonster=(m,label,detail)=>({...common,target:{kind:"adventureMonster",id:m.id,x:m.x,y:m.y,name:m.name,label,detail,radius:1,legal:true}});
  if(q.status==="prepare"&&!q.levelReady){
-  const able=v.monsters.filter(m=>m.available&&m.behavior!=="returning"),best=Math.max(0,...able.map(m=>m.level)),m=nearest(able.filter(m=>m.level===best));
-  return m?targetMonster(m,"提升至 Lv."+q.level+"（当前 Lv."+v.level+"）","已到相邻格 · 主动挑战以积累经验"):{...common,wait:{label:"等待可挑战野怪",detail:"当前没有可达且等级符合的活怪，稍候重生。"}};
+  // Practice is optional: recommend only reachable fights the current HP
+  // can survive using normal strikes, not hypothetical potions or skills.
+  const choices=v.monsters.map(m=>({m,risk:adventureNormalRisk(v,m),path:m.available&&m.behavior!=="returning"?mapLegalRadiusRoute(w.player,m,1):null})).filter(c=>c.risk&&c.path!==null);
+  const safe=choices.filter(c=>!c.risk.unsafe).sort((a,b)=>b.m.level-a.m.level||a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
+  if(safe)return targetMonster(safe.m,"提升至 Lv."+q.level+"（当前 Lv."+v.level+"）","当前普攻预计损失 "+safe.risk.loss+" HP · 已到相邻格后主动挑战");
+  if(!choices.length)return {...common,wait:{label:"等待可挑战野怪",detail:"当前没有可达且等级符合的活怪，稍候重生。"}};
+  if(v.engaged.length)return {...common,wait:{label:"先撤出野区",detail:"当前生命不足以安全普攻练级，请先撤退或明确使用恢复道具。"}};
+  const rest=adventureSafeRestTarget(w,v);
+  if(rest){const p=MAP_CONFIG.places[rest.id];return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"当前生命不足以安全普攻练级 · 点击免费休整",radius:3,legal:true}}}
+  return {...common,wait:{label:"先准备战斗装备",detail:"当前普攻预计无法安全击败可达小怪，可换装、恢复或自行选择技能。"}};
  }
  if((q.status==="prepare"||q.status==="accepted")&&!q.equipped){
   // Existing owned equipment may be swapped anywhere. Only acquiring a
@@ -326,6 +334,18 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
  });
  return {...s,...stats,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+}
+// Same deterministic estimates and legal rest route for map guidance and HUD.
+function adventureNormalRisk(v,m){
+ if(!m?.alive||!m.available||m.behavior==="returning"||!Number.isSafeInteger(m.currentHP)||m.currentHP<1||!Number.isSafeInteger(m.damage)||m.damage<1||!Number.isSafeInteger(m.retaliation)||m.retaliation<1)return null;
+ const hits=Math.ceil(m.currentHP/m.damage),loss=(hits-1)*m.retaliation;
+ return {hits,loss,unsafe:loss>=v.hp};
+}
+function adventureSafeRestTarget(w,v){
+ if(!w?.player||!v||v.hp>=v.maxHP||v.engaged.length)return null;
+ const choices=["plaza","cafe"].map(id=>({id,name:MAP_CONFIG.places[id].name,path:mapLegalRadiusRoute(w.player,MAP_CONFIG.places[id],3)})).filter(r=>r.path!==null);
+ choices.sort((a,b)=>a.path.length-b.path.length||a.id.localeCompare(b.id));
+ const first=choices[0];return first?{id:first.id,name:first.name,distance:first.path.length,path:first.path}:null;
 }
 // One capped reward calculation for HUD forecasts and authoritative victory.
 function adventureVictoryReward(v,m,coins){
