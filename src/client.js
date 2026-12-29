@@ -516,7 +516,7 @@ function renderLifeJournal(){
  }
 }
 
-function economyNear(place){const p=sites[place];return !playerTraveling()&&Math.abs(W.player.x-p.x)+Math.abs(W.player.y-p.y)<=3}
+function economyNear(place){const p=sites[place];return !playerTraveling()&&(place==="bakery"?landmarkNear(W.player,place):Math.abs(W.player.x-p.x)+Math.abs(W.player.y-p.y)<=3)}
 function economyButton(op,place,label){
  return '<div class="actions"><button data-economy-go="'+place+'" '+(busy||playerTraveling()?'disabled':'')+'>前往'+esc(sites[place].name)+'</button><button class="primary" data-economy="'+op+'" '+(busy||!economyNear(place)?"disabled":"")+'>'+label+'</button></div><p class="tiny">'+(playerTraveling()?"正在行走，抵达后即可操作":economyNear(place)?"已到柜台附近":"抵达柜台 3 格内即可操作")+'</p>';
 }
@@ -832,7 +832,7 @@ function withPantrySceneStatus(w,rows){
  if(!rows.some(row=>row.entry==="cook:cafe"))return rows;
  const v=cafePantrySceneView(w);return v?.status?rows.map(row=>row.entry==="cook:cafe"?{...row,status:row.status+" · "+v.status}:row):rows;
 }
-function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);return typeof adventureMealRows==="function"?adventureMealRows(W,rows):rows}
+function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
 // In-world farming uses the same validated plot-specific server actions as
 // the full farm handbook. This view contains no automatic action or spend.
 function gameFarmModel(w,id){
@@ -1018,7 +1018,7 @@ function updateGameCookHUD(){
 function openNearbyLandmark(id,kind="landmark"){
  const row=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W)).find(r=>r.id===id&&r.kind===kind);
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!row)return false;
- if(kind==="service"){if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
+ if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
  if(kind==="landmark")openPlaceGuide(id);
  else if(kind==="gather"){setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})}
  else if(kind==="bench"){setTab("explore");$("restBench-"+id)?.scrollIntoView({block:"nearest"})}

@@ -60,6 +60,8 @@
 
 **v1.5 大版本（2026-12-29 06:00 JST）**：调研 [Rejects Quest Mod 的前置任务链](https://github.com/fauxdetox/Rejects-Quest-Mod)、[FLARE 的任务状态/装备门槛](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)、[Luanti mod-tasks 的个人任务进度](https://github.com/AntumLuanti/mod-tasks) 与 [RPG-JS 权威场景、事件及装备](https://github.com/RSamaium/RPG-JS)。原先初次训练结束后，刷怪、升级和锻造没有明确的长程目标。本次原创三幕故事，以实际居民面对面委托、真实指定装备、击败证明与返访认证连接现有玩法；地图路径随准备/接取/战斗/提交动态变化，不复制他人代码、美术，不把规则状态当作居民目击，也不增加模型调用。
 
+**v1.6.1**：参考 [FLARE 商人库存和价格](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，将现有蜜果面包柜台接到旅行餐手册和冒险近场交互，真实路线、1份明确交易和实际库存共用原服务器，不新增商店经济或消耗API。
+
 **v1.6（2026-12-29 12:00 JST 大版本）**：研究 [Veloren 的食物恢复设计](https://veloren.net/blog/devblog-127/)（食物是战斗间的恢复资源）、[FLARE 的携带物分类](https://github.com/flareteam/flare-game/blob/master/mods/fantasycore/items/types.txt)（药水和普通消耗品保留差异）及 [RPGJS 的消耗品定义](https://docs.rpgjs.dev/database/item.html)（实际物品使用与参数效果绑定）。星灯已有种植、钓鱼、咖啡馆和野外战斗，但食材仅用于居民/销售，战斗补给完全依赖药水或回城。原创选择野区脱战使用实际已有料理，避免把食物变成战斗中免费替代药水；从手册的真实原料指引进入原有地图操作，料理明确双用途，地图中的补给和主线风险提示按真实库存选择，服务器明确扣除同一份餐。保持原私人经济与 NPC 生活，不复制源码或美术。
 
 **v1.5.2**：参考 [FLARE HP 与伤害属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 以及 [RPGJS HP 恢复参数](https://docs.rpgjs.dev/commands/parameter)，避免主线练级指引把低血量玩家引向普攻必败的高等级野怪。按当前真实属性和合法路径推荐可存活目标，不足时明确指向已有免费休整；没有自动行为或战斗机制变更。

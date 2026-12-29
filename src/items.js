@@ -30,6 +30,15 @@ const ITEMS=Object.freeze({
 // Existing prepared food, not a second inventory. Field meals are deliberately
 // between fights; potions remain the fast recovery resource during combat.
 const ADVENTURE_MEAL_HP=Object.freeze({honeyBread:6,mushroomSoup:12,riverSoup:16,herbFishStew:20,rainFishSoup:22,nightEelStew:24});
+// One actual bakery trade; use the same local legal-radius and inventory
+// conditions in the ordinary shop, adventure handbook and server.
+function breadShopView(w,withPath=false){
+ const p=w?.player,item=ITEMS.honeyBread;if(!p)return null;
+ const raw=p.inventory?.honeyBread??0,valid=Number.isSafeInteger(raw)&&raw>=0&&raw<=item.max,held=valid?raw:0,room=valid&&held<item.max,affordable=Number.isSafeInteger(p.coins)&&p.coins>=item.price,near=landmarkNear(p,item.place);
+ const path=near?[]:withPath&&room&&affordable?mapLegalRadiusRoute(p,MAP_CONFIG.places[item.place],3):null;
+ const status=!valid?"背包数量无效":!room?"背包已满":!affordable?"星币不足":near?"已到面包坊 · 可购买":"每份 "+item.price+" 星币";
+ return {held,price:item.price,max:item.max,heal:ADVENTURE_MEAL_HP.honeyBread,near,path,room,affordable,canBuy:near&&room&&affordable,status};
+}
 const FRUIT_ERRAND=Object.freeze({title:"面包房的晨露果篮",reward:8});
 
 // Legacy first orchard plot and optional personal expansion. Growth uses the world clock.

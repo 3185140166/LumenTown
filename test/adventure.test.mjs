@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -784,4 +784,41 @@ test("personal meal animation requires accepted receipt at same tile, world, and
  const f=c.adventureMealEffectFrame(effect,w,1500,1,"public");assert.equal(f.lift,7);assert.equal(f.gain,3);assert.equal(f.showPlate,true);
  const still=c.adventureMealEffectFrame(effect,w,1900,1,"public",true);assert.equal(still.lift,0);assert.equal(still.alpha,1);assert.equal(still.showPlate,true);
  assert.equal(c.adventureMealEffectFrame(effect,w,2000,1,"public"),null);assert.equal(c.adventureMealEffectFrame(effect,w,1500,2,"public"),null);assert.equal(c.adventureMealEffectFrame(effect,w,1500,1,"private"),null);assert.equal(c.adventureMealEffectFrame(effect,{player:{x:54,y:26}},1500,1,"public"),null);
+});
+
+test("travel bread source only suggests legal route, explicit bakery purchase costs exactly three coins and feeds the existing inventory",()=>{
+ const w=initialWorld(),before=structuredClone(w),v=breadShopView(w,true);
+ assert.equal(v.canBuy,false);assert.ok(v.path.length>0);assert.equal(v.heal,6);assert.deepEqual(w,before);
+ assert.throws(()=>economyAction(w,{operation:"buy",item:"honeyBread",quantity:1}),/前往/);assert.deepEqual(w,before);
+ movePlayer(w,v.path.at(-1));assert.equal(breadShopView(w,true).canBuy,true);assert.deepEqual(breadShopView(w,true).path,[]);assert.equal(w.player.coins,before.player.coins);
+ economyAction(w,{operation:"buy",item:"honeyBread",quantity:1,price:0});assert.equal(w.player.coins,before.player.coins-3);assert.equal(w.player.inventory.honeyBread,1);
+ movePlayer(w,{x:53,y:26});w.player.adventure={hp:26};assert.equal(adventureView(w).meals.preferred.id,"honeyBread");adventureAction(w,{operation:"eatMeal",item:"honeyBread"},100000);
+ assert.equal(adventureView(w).hp,32);assert.equal(w.player.inventory.honeyBread??0,0);assert.equal(w.player.coins,before.player.coins-3);
+ movePlayer(w,{x:28,y:15});for(const count of [-1,1.5,"2",20,21]){w.player.inventory.honeyBread=count;const snapshot=structuredClone(w);assert.equal(breadShopView(w).canBuy,false);assert.throws(()=>economyAction(w,{operation:"buy",item:"honeyBread"}),/上限|无效/);assert.deepEqual(w,snapshot)}
+ w.player.inventory.honeyBread=0;w.player.coins=2;assert.equal(breadShopView(w,true).canBuy,false);assert.throws(()=>economyAction(w,{operation:"buy",item:"honeyBread"}),/不足/);
+});
+
+test("adventure-only local bread cue retains original shop in other journeys and rejects stale purchase controls",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],w=initialWorld(),ctx=vm.createContext({W:w,breadShopView,worldEpoch:1,worldMode:"private",adventureContextCurrent:c=>c?.epoch===1,adventureUILocked:()=>ctx.locked,locked:false,adventurePanelOpen:false,adventurePanelContext:null,adventurePending:null,trackedQuest:"adventure",updateAdventureHUD(){},act:async(op,p)=>{calls.push([op,p]);return true}});
+ vm.runInContext(source.slice(source.indexOf("function adventureBreadRows("),source.indexOf("function adventureProgress(")),ctx);
+ const rows=[{entry:"bread",id:"bakery-shop",name:"面包房商店",priority:1},{entry:"place:bakery",id:"bakery"}];assert.equal(ctx.adventureBreadRows(w,rows,true),rows);movePlayer(w,{x:28,y:15});assert.equal(ctx.adventureBreadRows(w,rows,false),rows);const updated=ctx.adventureBreadRows(w,rows,true);assert.equal(updated[0].entry,"adventure:buy-bread");assert.match(updated[0].status,/3星币/);assert.equal(updated[1],rows[1]);assert.equal(rows[0].entry,"bread");
+ assert.equal(await ctx.runAdventureBreadPurchase({epoch:0},{nearby:true}),false);ctx.trackedQuest="journey";assert.equal(await ctx.runNearbyAdventureBread(),false);ctx.trackedQuest="adventure";ctx.locked=true;assert.equal(await ctx.runNearbyAdventureBread(),false);ctx.locked=false;
+ assert.equal(await ctx.runNearbyAdventureBread(),true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["economy",{operation:"buy",item:"honeyBread",quantity:1}]]);
+ const c={epoch:1};ctx.adventurePanelOpen=true;ctx.adventurePanelContext=c;assert.equal(await ctx.runAdventureBreadPurchase({epoch:1}),false);assert.equal(await ctx.runAdventureBreadPurchase(c),true);ctx.adventurePanelOpen=false;assert.equal(await ctx.runAdventureBreadPurchase(c),false);
+ w.player.coins=2;assert.equal(ctx.adventureBreadRows(w,rows,true),rows);assert.equal(await ctx.runNearbyAdventureBread(),false);assert.equal(calls.length,2);
+});
+
+test("public bakery purchase near legal counter is one revision-protected personal transaction",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("bread-user")).j,b=(await call("bread-peer")).j;const path=breadShopView(a.world,true).path;
+  let r=await act("bread-user",a,"move",path.at(-1));assert.equal(r.status,200);a=r.j;assert.equal(breadShopView(a.world).canBuy,true);assert.equal(a.world.player.coins,30);
+  const data={operation:"buy",item:"honeyBread",quantity:1};
+  const rs=await Promise.all([act("bread-user",a,"economy",data),act("bread-user",a,"economy",data)]);assert.deepEqual(rs.map(x=>x.status).sort(),[200,409]);a=rs.find(x=>x.status===200).j;
+  assert.equal(a.world.player.inventory.honeyBread,1);assert.equal(a.world.player.coins,27);
+  const peer=(await call("bread-peer")).j;assert.equal(peer.world.player.coins,b.world.player.coins);assert.equal(peer.world.player.inventory.honeyBread??0,0);const privateSave=(await call("bread-user","private")).j;assert.equal(privateSave.world.player.inventory.honeyBread??0,0);assert.equal(privateSave.world.player.coins,30);
+  assert.equal(a.model.used,0);
+ }finally{Date.now=origNow}
 });

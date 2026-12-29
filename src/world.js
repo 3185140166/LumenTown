@@ -252,9 +252,10 @@ function economyAction(w,data){
  if(op==="buy"){
   if(data.item!=="honeyBread"||(data.quantity!==undefined&&data.quantity!==1))throw Error("商品或购买数量无效。");
   const item=ITEMS.honeyBread;at(item.place);
-  const count=bag.honeyBread||0;if(count>=item.max)throw Error("蜜果面包已达背包上限。");
-  if(!Number.isSafeInteger(p.coins)||p.coins<item.price)throw Error("星币不足。");
-  return write(stage,{...bag,honeyBread:count+1},p.coins-item.price,"购买蜜果面包 ×1，花费 "+item.price+" 星币。");
+  const shop=breadShopView(w);if(!shop.near)throw Error("请沿可通行路径走到面包坊柜台3格内。");
+  if(!shop.room)throw Error("蜜果面包已达背包上限或背包数量无效。");
+  if(!shop.affordable)throw Error("星币不足。");
+  return write(stage,{...bag,honeyBread:shop.held+1},p.coins-item.price,"购买蜜果面包 ×1，花费 "+item.price+" 星币。");
  }
  if(op==="craft"){
   if(typeof data.recipe!=="string"||!Object.hasOwn(RECIPES,data.recipe)||(data.quantity!==undefined&&data.quantity!==1))throw Error("配方或制作数量无效。");

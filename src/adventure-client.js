@@ -55,6 +55,21 @@ async function runNearbyAdventureMeal(item){
  if(adventurePanelOpen||adventureUILocked()||!adventureMealRows(W,[]).some(r=>r.entry==="adventure:meal:"+item))return false;
  return runAdventureAction({epoch:worldEpoch,mode:worldMode},"eatMeal",item);
 }
+// Only while explicitly tracking adventure does the existing local shop chip
+// become a one-serving purchase; other journeys retain the ordinary shop.
+function adventureBreadRows(w,rows,tracking=false){
+ if(!tracking||!rows.some(r=>r.entry==="bread"))return rows;
+ const shop=breadShopView(w);if(!shop?.canBuy)return rows;
+ return rows.map(r=>r.entry==="bread"?{...r,name:"购买1份蜜果面包",status:shop.price+"星币 · 背包 "+shop.held+"/"+shop.max+" · 野外+"+shop.heal+" HP",entry:"adventure:buy-bread"}:r);
+}
+async function runAdventureBreadPurchase(c,{nearby=false}={}){
+ if(!adventureContextCurrent(c)||adventureUILocked()||!breadShopView(W)?.canBuy)return false;
+ if(nearby?(adventurePanelOpen||trackedQuest!=="adventure"):(!adventurePanelOpen||adventurePanelContext!==c))return false;
+ const pending={...c};adventurePending=pending;updateAdventureHUD();
+ try{return await act("economy",{operation:"buy",item:"honeyBread",quantity:1})}
+ finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
+}
+async function runNearbyAdventureBread(){return runAdventureBreadPurchase({epoch:worldEpoch,mode:worldMode},{nearby:true})}
 function adventureProgress(value,max,cls="",label="进度"){
  const p=Math.max(0,Math.min(100,max>0?100*value/max:100));
  return '<div class="adventure-progress '+cls+'" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+value+'"><i style="width:'+p.toFixed(1)+'%"></i></div>';
@@ -159,6 +174,11 @@ async function adventureTravel(c,key){
   const [,expedition,item]=key.split(":");return runAdventureExpeditionMeal(c,expedition,item);
  }
  if(key?.startsWith("meal-source:"))return runAdventureMealSource(c,key);
+ if(key==="meal-bread-buy")return runAdventureBreadPurchase(c);
+ if(key==="meal-bakery"){
+  const shop=breadShopView(W,true);if(!shop?.path?.length)return false;
+  adventureSelected=null;closeAdventurePanel();const {x,y}=shop.path.at(-1);return act("move",{x,y});
+ }
  if(key==="meal-cafe"){
   const path=mapLegalRadiusRoute(W.player,MAP_CONFIG.places.cafe,3);if(path===null)return false;
   adventureSelected=null;closeAdventurePanel();
@@ -307,9 +327,11 @@ async function runAdventureCraftSource(c,gearId,lootId,targetId){
 }
 function adventureFieldMealHTML(v,locked){
  const m=v.meals,rows=m.choices.filter(c=>c.held>0).map(c=>'<div class="adventure-row"><div><b>'+esc(c.icon+" "+c.name)+" ×"+c.held+'</b><small>每份最多恢复 '+c.hp+' HP · '+(c.canEat?"本次恢复 "+c.gain+" HP":"仅野区脱战、生命未满可食用")+'</small></div><button type="button" data-adventure-op="eatMeal" data-adventure-item="'+c.id+'" '+(locked||!c.canEat?"disabled":"")+' aria-label="'+esc("食用1份 "+c.name)+'">食用1份</button></div>').join("");
+ const bread=breadShopView(W,true),breadButton=bread.canBuy?'<button type="button" data-adventure-travel="meal-bread-buy" '+(locked?"disabled":"")+'>购买1份 · '+bread.price+'星币</button>':bread.path?.length?'<button type="button" data-adventure-travel="meal-bakery" '+(locked?"disabled":"")+'>前往面包坊 · '+bread.path.length+'格</button>':"";
+ const quickBread='<div class="adventure-row"><div><b>🍞 蜜果面包 · '+bread.heal+' HP</b><small>快速补给 · 背包 '+bread.held+'/'+bread.max+' · '+esc(bread.status)+'</small></div>'+breadButton+'</div>';
  const sources=adventureSupplySources(W),requirements=Object.keys(RECIPES.riverSoup.inputs).map(id=>ITEMS[id].name+" "+collectionCount(W.player.inventory?.[id])+"/1").join(" · ");
  const plan=sources.map(r=>'<div class="adventure-row"><div><b>'+esc(ITEMS[r.id].name)+'</b><small>'+esc(r.source?.status||"暂无直接来源")+'</small></div>'+(r.path!==null?'<button type="button" data-adventure-travel="'+esc(r.key)+'" '+(locked?"disabled":"")+'>'+esc((r.path.length?"前往":"打开")+r.source.label+(r.path.length?" · "+r.path.length+"格":""))+'</button>':"")+'</div>').join("");
- return '<section class="adventure-section" aria-label="野外旅行餐"><h3>🍲 野外旅行餐 · '+m.held+'份</h3><p class="adventure-help">种植、钓鱼与料理提供实际背包补给。在野区脱战后明确食用1份，或保留给居民；交战时仍使用恢复药，回镇仍可免费休整。</p>'+ (rows||'<p class="adventure-help">尚未携带旅行餐</p>')+'<p class="adventure-help"><b>暖湾鱼汤 · 16 HP</b><br>'+esc(requirements)+'</p>'+plan+'<button type="button" data-adventure-travel="meal-cafe" '+(locked?"disabled":"")+'>前往咖啡馆准备旅行餐</button></section>';
+ return '<section class="adventure-section" aria-label="野外旅行餐"><h3>🍲 野外旅行餐 · '+m.held+'份</h3><p class="adventure-help">种植、钓鱼与料理提供实际背包补给。在野区脱战后明确食用1份，或保留给居民；交战时仍使用恢复药，回镇仍可免费休整。</p>'+ (rows||'<p class="adventure-help">尚未携带旅行餐</p>')+quickBread+'<p class="adventure-help"><b>暖湾鱼汤 · 16 HP</b><br>'+esc(requirements)+'</p>'+plan+'<button type="button" data-adventure-travel="meal-cafe" '+(locked?"disabled":"")+'>前往咖啡馆准备旅行餐</button></section>';
 }
 function adventurePanelHTML(v,locked,workshop=false,market=false){
  if(market){
