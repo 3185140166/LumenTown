@@ -1169,3 +1169,18 @@ test("an automatic target never lingers on a defeated or returning monster; an e
  assert.equal(c.adventureTargetModel(w,v,null).id,"moss3");assert.equal(c.adventureTargetModel(w,v,"moss1").id,"moss1");
  assert.equal(c.adventureTargetModel(w,{...v,zone:null},null),null);
 });
+
+test("real combat impact frames distinguish a confirmed hit, victory, hostile damage and blocked damage; no fabricated or stale feedback",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_MONSTERS,adventureTerritory});
+ vm.runInContext(source.slice(source.indexOf("function adventureImpactFrame("),source.indexOf("function drawAdventureImpactPixels(")),c);
+ const w=initialWorld();movePlayer(w,{x:53,y:26});
+ const a=strike(w,"moss1",100000),hit={...a.adventureEffect,epoch:3,mode:"private",start:1000};
+ const before=structuredClone(w),f=c.adventureImpactFrame(hit,w,1100,3,"private");
+ assert.equal(f.damage,6);assert.equal(f.counter,3);assert.equal(f.victory,false);assert.equal(f.blocked,0);assert.ok(f.burst>0);assert.deepEqual(w,before);
+ for(const invalid of [{...hit,target:"fake"},{...hit,x:3},{...hit,damage:0},{...hit,damage:1000},{...hit,defeat:true},{...hit,victory:true,counter:3},{...hit,epoch:2},{...hit,mode:"public"}])assert.equal(c.adventureImpactFrame(invalid,w,1100,3,"private"),null);
+ assert.equal(c.adventureImpactFrame(hit,w,999,3,"private"),null);assert.equal(c.adventureImpactFrame(hit,w,1700,3,"private"),null);assert.equal(c.adventureImpactFrame(null,w,1100,3,"private"),null);
+ const staticA=c.adventureImpactFrame(hit,w,1100,3,"private",true),staticB=c.adventureImpactFrame(hit,w,1400,3,"private",true);assert.equal(staticA.burst,staticB.burst);assert.equal(staticA.lift,0);assert.equal(staticA.alpha,1);
+ const win=strike(w,"moss1",100600),victory={...win.adventureEffect,epoch:3,mode:"private",start:1600};assert.equal(c.adventureImpactFrame(victory,w,2400,3,"private").victory,true);assert.equal(c.adventureImpactFrame(victory,w,2600,3,"private"),null);assert.equal(c.adventurePlayerImpactFrame(victory,null,w,1700,3,"private"),null);
+ const guard={...hit,guard:true,blocked:3,counter:1};assert.equal(c.adventurePlayerImpactFrame(guard,null,w,1100,3,"private").blocked,3);
+ const enemy={target:"moss1",x:53,y:26,damage:3,epoch:3,mode:"private",start:1080};assert.equal(c.adventurePlayerImpactFrame(guard,enemy,w,1200,3,"private").counter,3);assert.equal(c.adventurePlayerImpactFrame(guard,enemy,w,1200,3,"public"),null);
+});

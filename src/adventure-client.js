@@ -1009,6 +1009,52 @@ function drawAdventureDodgeTrail(g,now){
  const a={x:f.from.x*T+16,y:f.from.y*T+16},b={x:f.to.x*T+16,y:f.to.y*T+16};
  g.save();g.globalAlpha=.62*(1-f.progress);g.strokeStyle="#b4f0df";g.lineWidth=3;g.setLineDash([8,5]);g.beginPath();g.moveTo(a.x,a.y+9);g.lineTo(b.x,b.y+9);g.stroke();g.restore();
 }
+// Scene feedback is an expiring receipt, never inferred from sword pose,
+// event history, predicted movement or a target's existing defeated state.
+function adventureImpactFrame(effect,world,now,epoch,mode,reduced=false,hostile=false){
+ const spec=effect&&ADVENTURE_MONSTERS[effect.target];
+ if(!spec||!world?.player||effect.epoch!==epoch||effect.mode!==mode||effect.defeat||!Number.isFinite(effect.start)||!Number.isFinite(now)||now<effect.start||!Number.isSafeInteger(effect.damage)||effect.damage<1||!Number.isInteger(effect.x)||!Number.isInteger(effect.y)||!adventureTerritory(spec,effect))return null;
+ if(!hostile&&(effect.damage>spec.hp||!Number.isSafeInteger(effect.counter)||effect.counter<0||effect.victory&&effect.counter!==0))return null;
+ const victory=!hostile&&effect.victory===true,duration=victory?1000:hostile?800:700,elapsed=now-effect.start;
+ if(elapsed>=duration)return null;
+ const progress=elapsed/duration,burst=reduced?.5:Math.min(1,elapsed/340);
+ return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:!hostile&&effect.guard&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
+}
+function adventurePlayerImpactFrame(strike,hostile,world,now,epoch,mode,reduced=false){
+ const attack=adventureImpactFrame(strike,world,now,epoch,mode,reduced),enemy=adventureImpactFrame(hostile,world,now,epoch,mode,reduced,true);
+ const candidates=[attack,enemy].filter(f=>f&&(f.counter>0||f.blocked>0));
+ return candidates.sort((a,b)=>b.start-a.start)[0]||null;
+}
+function drawAdventureImpactPixels(g,x,y,f){
+ const p=f.burst,color=f.victory?"#ffcf74":f.guard?"#b4f9da":f.power?"#ffe49b":"#fff1b4",outline="#604a39";
+ g.save();g.globalAlpha=f.alpha;g.strokeStyle=outline;g.lineWidth=4;g.beginPath();g.arc(x,y-2,15+6*p,0,Math.PI*2);g.stroke();
+ g.strokeStyle=color;g.lineWidth=f.victory?3:2;g.stroke();
+ // Original pixel sparks; deterministic offsets, no randomized jitter.
+ for(const [dx,dy] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1]]){
+  const d=13+Math.round(p*(f.victory?18:11)),xx=Math.round(x+dx*d),yy=Math.round(y-2+dy*d*.8);
+  rect(g,xx-1,yy-1,f.victory?4:3,f.victory?4:3,color);
+ }
+ g.font="bold 15px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#302a24";g.fillStyle=color;
+ const label=(f.victory?"击破 ":"")+"−"+f.damage;
+ // Stand above the fixed nameplate, rather than underneath its DOM overlay.
+ g.strokeText(label,x,y-50-f.lift);g.fillText(label,x,y-50-f.lift);g.restore();
+}
+function drawAdventurePlayerImpact(g,x,y,size,now){
+ if(mapView!=="follow"||adventurePanelOpen||gameDrawer||document.hidden)return;
+ const f=adventurePlayerImpactFrame(adventureEffect,adventureHostileEffect,W,now,worldEpoch,worldMode,reducedMotion.matches);if(!f)return;
+ g.save();g.globalAlpha=f.alpha;
+ const shield=f.blocked>0;g.strokeStyle=shield?"#b3f5e5":"#ff9b89";g.lineWidth=shield?3:2;
+ g.beginPath();g.ellipse(x,y+5,19+f.burst*3,13+f.burst*3,0,0,Math.PI*2);g.stroke();
+ if(f.counter){
+  const color="#ffb6a3";for(const side of [-1,1]){rect(g,Math.round(x+side*(16+f.burst*5)),Math.round(y-8),3,6,color);rect(g,Math.round(x+side*13),Math.round(y-13-f.burst*3),3,3,color)}
+ }
+ // Feedback below the feet leaves both the target label and traveling name
+ // readable, even when the two actors legally share a tile.
+ g.font="bold 13px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#362d29";g.fillStyle=shield?"#c6f9ed":"#ffb6a3";
+ const label=(shield?"格挡 "+f.blocked+" · ":"")+(f.counter?"−"+f.counter+" HP":"");
+ const lx=adventureMealLabelX(x,canvas.width,camera,!$("gameCombatHUD").hidden),ly=y+32+f.lift;
+ g.strokeText(label,lx,ly);g.fillText(label,lx,ly);g.restore();
+}
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
  if(adventureMapWorld!==W){
@@ -1048,17 +1094,14 @@ function drawAdventureMap(now){
   if(el.textContent!==name)el.textContent=name;if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);
   el.classList.toggle("selected",adventureRenderedTarget===m.id);el.classList.toggle("resting",!m.alive||m.behavior==="returning");el.classList.toggle("pursuing",m.behavior==="pursuing");adventureMapPosition(el,x,y-20,12);
  }
- const hit=adventureHostileEffect;
- if(hit&&adventureContextCurrent(hit)&&now-hit.start<900&&now>=hit.start){
-  const progress=(now-hit.start)/900,x=hit.x*T+16+adventureContactMonsterOffset(hit.target),y=hit.y*T+16,p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16},lift=reducedMotion.matches?0:Math.round(progress*12);
-  ctx.save();ctx.globalAlpha=1-progress*.65;ctx.strokeStyle="#ff9e8f";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,19+progress*5,-1.7,1.7);ctx.stroke();ctx.font="bold 14px sans-serif";ctx.textAlign="center";ctx.fillStyle="#ffad9a";ctx.strokeStyle="#3e2725";const lx=adventureMealLabelX(p.x+adventureContactPlayerOffset(),canvas.width,camera,!$("gameCombatHUD").hidden);ctx.strokeText("−"+hit.damage+" HP",lx,p.y-53-lift);ctx.fillText("−"+hit.damage+" HP",lx,p.y-53-lift);ctx.restore();
+ if(mapView!=="follow"||adventurePanelOpen||gameDrawer||document.hidden)return;
+ const hostile=adventureImpactFrame(adventureHostileEffect,W,now,worldEpoch,worldMode,reducedMotion.matches,true);
+ if(hostile){
+  const x=hostile.x*T+16+adventureContactMonsterOffset(hostile.target),y=hostile.y*T+16;
+  ctx.save();ctx.globalAlpha=hostile.alpha;ctx.strokeStyle="#ff9e8f";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,19+hostile.burst*5,-1.7,1.7);ctx.stroke();ctx.restore();
  }
- const a=adventureEffect;if(!a||!adventureContextCurrent(a)||now-a.start>800)return;
- const m=ADVENTURE_MONSTERS[a.target],progress=Math.min(1,(now-a.start)/800),x=(Number.isInteger(a.x)?a.x:m.x)*T+16+adventureContactMonsterOffset(a.target),y=(Number.isInteger(a.y)?a.y:m.y)*T+16,dy=reducedMotion.matches?0:Math.round(progress*14);
- if(a.defeat)return;
- ctx.save();ctx.globalAlpha=1-progress*.8;ctx.strokeStyle=a.power?"#ffe18b":a.guard?"#9cece1":"#fff0bd";ctx.lineWidth=a.power?5:3;ctx.beginPath();ctx.arc(x,y,(a.power?22:15)+progress*6,-1.8,1);ctx.stroke();ctx.fillStyle="#ffde9c";ctx.strokeStyle="#352f2a";ctx.lineWidth=3;ctx.font="bold 13px sans-serif";ctx.textAlign="center";const damage="-"+a.damage;ctx.strokeText(damage,x,y-23-dy);ctx.fillText(damage,x,y-23-dy);
- if(a.guard&&a.blocked>0){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.strokeStyle="#9cece1";ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(p.x+adventureContactPlayerOffset(),p.y,19+progress*3,22+progress*3,0,0,Math.PI*2);ctx.stroke()}
- if(a.counter){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.fillStyle="#ffb1a3";ctx.strokeText("-"+a.counter,p.x+adventureContactPlayerOffset(),p.y-23-dy);ctx.fillText("-"+a.counter,p.x+adventureContactPlayerOffset(),p.y-23-dy)}ctx.restore();
+ const hit=adventureImpactFrame(adventureEffect,W,now,worldEpoch,worldMode,reducedMotion.matches);
+ if(hit)drawAdventureImpactPixels(ctx,hit.x*T+16+adventureContactMonsterOffset(hit.target),hit.y*T+16,hit);
 }
 function wireAdventureAttackButton(b){
  // Hold on touch/mouse attacks at the ordinary gameplay cooldown.
