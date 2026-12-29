@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.1.1**：实际移动/挥剑复核，参考 [Godot 方向挥击与恢复帧](https://github.com/EnderMRG/rogue-like) 与 [GDQuest 独立命中盒与伤害盒](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)。原创拆分角色动作与短暂固定剑弧，按合法已确认的挥击格绘制完整时长，不追加攻击、伤害或移动暂停。
+
 **v2.1.0 自由动作战斗（12月29日玩家追加大版本反馈）**：调研 [FLARE 技能施放是否必须选目标、冷却](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)，[Godot Action RPG 的 WASD/J 自由攻击](https://github.com/ryanito/godot-action-rpg)，[GDQuest 2D RPG 的多段挥剑与独立命中盒](https://github.com/DamienMSV/2D-RPG)，以及 [独立方向与挥击恢复帧](https://github.com/EnderMRG/rogue-like)。原先 J 被目标面板与选怪门控；原创将挥击动画、主动输入和真实伤害结算拆开，一直可练习挥剑、近身自动辅助目标或明确锁定、四方向三段视觉节奏、移动后权威位置、手机独立攻击与靠近入口。空挥不发请求，只有原服务端合法命中才改变数据；不复制他人实现或素材。
 
 **v2.0.2**：实际试玩发现同格旅人与守卫重叠。参考 [RPGJS 图形和碰撞分离](https://docs.rpgjs.dev/classes/sprite) 和 [Godot 2D 图层绘制顺序](https://docs.godotengine.org/en/3.2/tutorials/optimization/batching.html)，原创仅跟随视图的同格双锚点和一致的鼠标判定、伤害文字与锁定圈，不改变服务器坐标、碰撞或攻击条件。

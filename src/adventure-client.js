@@ -469,9 +469,17 @@ function adventureSwingFacing(){
  const vector=Array.from(heldKeys.values()).at(-1);
  return vector?vector[0]>0?"east":vector[0]<0?"west":vector[1]>0?"south":"north":renderPos.player?.pose?.facing||"south";
 }
+// The sword pose belongs to the player, but its brief trail belongs to
+// the actual tile at which the authorized input was executed. Walking may
+// resume immediately; it must not erase the already-started visual feedback.
+function adventureSwingTrailFrame(s,w,now,epoch,mode,tile=32){
+ if(!s||!w?.player||s.epoch!==epoch||s.mode!==mode||!Number.isInteger(s.x)||!Number.isInteger(s.y)||now<s.start||now-s.start>=ADVENTURE_SWING_MS)return null;
+ const offset=Number.isFinite(s.offset)?Math.max(-14,Math.min(0,s.offset)):0;
+ return {...s,drawX:(s.x+.5)*tile+offset,drawY:(s.y+.5)*tile-3,progress:(now-s.start)/ADVENTURE_SWING_MS};
+}
 function adventureSwingFrame(s,w,now,epoch,mode){
- if(!s||!w?.player||s.epoch!==epoch||s.mode!==mode||s.x!==w.player.x||s.y!==w.player.y||now<s.start||now-s.start>=ADVENTURE_SWING_MS)return null;
- return {...s,progress:(now-s.start)/ADVENTURE_SWING_MS};
+ const f=adventureSwingTrailFrame(s,w,now,epoch,mode);
+ return f&&f.x===w.player.x&&f.y===w.player.y?f:null;
 }
 function adventureSwingCooldown(s,c,now){
  return !!s&&s.epoch===c.epoch&&s.mode===c.mode&&now>=s.start&&now-s.start<ADVENTURE_ATTACK_MS;
@@ -481,7 +489,7 @@ async function executeAdventureFreeStrike(c,v,lock){
  const facing=c.facing||adventureSwingFacing(),m=adventureFreeTarget(W,v,lock,facing),dx=m?m.x-W.player.x:0,dy=m?m.y-W.player.y:0;
  const aim=m?(dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east"):facing;
  const previous=adventureFreeSwing,chain=adventureContextCurrent(previous)&&now-previous.start<=1250?(previous.chain%3)+1:1;
- adventureFreeSwing={epoch:c.epoch,mode:c.mode,x:W.player.x,y:W.player.y,facing:aim,start:now,chain,target:m?.id||null};
+ adventureFreeSwing={epoch:c.epoch,mode:c.mode,x:W.player.x,y:W.player.y,facing:aim,start:now,chain,target:m?.id||null,offset:typeof adventureContactPlayerOffset==="function"?adventureContactPlayerOffset():0};
  updateAdventureHUD();
  // Empty swings are entirely local: no request, no invented damage, no
  // focus/XP/loot, no movement and no mutation of the current save.
@@ -823,10 +831,10 @@ function drawAdventureEquipped(g,x,y,size,pose,now){
  drawAdventureWeaponPixels(g,v.gear.weapon);g.restore();
 }
 function drawAdventureFreeSwing(g,x,y,pose,now){
- if(!pose?.freeSwing||mapView!=="follow"||adventurePanelOpen)return;
- const swing=adventureSwingFrame(adventureFreeSwing,W,now,worldEpoch,worldMode);if(!swing)return;
+ if(pose?.seated||mapView!=="follow"||adventurePanelOpen||gameDrawer||document.hidden||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext)return;
+ const swing=adventureSwingTrailFrame(adventureFreeSwing,W,now,worldEpoch,worldMode,T);if(!swing)return;
  const direction={east:0,south:Math.PI/2,west:Math.PI,north:-Math.PI/2}[swing.facing]??0,p=reducedMotion.matches?.5:swing.progress,reverse=swing.chain===2?-1:1;
- g.save();g.translate(x+Math.cos(direction)*5,y+Math.sin(direction)*5);g.globalAlpha=1-p*.41;g.lineCap="round";
+ g.save();g.translate(swing.drawX+Math.cos(direction)*5,swing.drawY+Math.sin(direction)*5);g.globalAlpha=1-p*.41;g.lineCap="round";
  const start=direction+reverse*(-1.05+p*.85),end=direction+reverse*(.15+p*.92),radius=swing.chain===3?32:29;
  g.strokeStyle="#49645a";g.lineWidth=swing.chain===3?7:6;g.beginPath();g.arc(0,0,radius,Math.min(start,end),Math.max(start,end));g.stroke();
  g.strokeStyle="#fff3bc";g.lineWidth=swing.chain===3?4:3;g.stroke();g.strokeStyle="#ddebc5";g.lineWidth=1.5;g.beginPath();g.arc(0,0,radius-5,Math.min(start,end),Math.max(start,end));g.stroke();g.restore();

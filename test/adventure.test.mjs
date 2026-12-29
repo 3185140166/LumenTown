@@ -1006,3 +1006,14 @@ test("mobile combat camera smoothly nudges the hero clear of the HUD without alt
  assert.equal(offset,24);for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,false);assert.ok(next<=offset&&next>=0);offset=next}
  assert.equal(offset,0);assert.equal(c.adventureCombatCameraBias(0,1363,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true),24);
 });
+
+test("moving after a real free swing preserves its fixed visual trail for the whole 420 ms while restoring walking pose",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_SWING_MS:420});
+ vm.runInContext(source.slice(source.indexOf("function adventureSwingTrailFrame("),source.indexOf("function adventureSwingCooldown(")),c);
+ const swing={epoch:1,mode:"public",x:53,y:26,offset:-14,facing:"east",chain:2,start:1000,target:"moss1"},at={player:{x:53,y:26}},moving={player:{x:55,y:26}},before=structuredClone(swing);
+ const pose=c.adventureSwingFrame(swing,at,1100,1,"public");assert.ok(pose);assert.equal(c.adventureSwingFrame(swing,moving,1100,1,"public"),null);
+ const trail=c.adventureSwingTrailFrame(swing,moving,1210,1,"public");assert.equal(trail.drawX,53*32+16-14);assert.equal(trail.drawY,26*32+16-3);assert.equal(trail.progress,.5);assert.equal(trail.facing,"east");
+ assert.ok(c.adventureSwingTrailFrame(swing,moving,1419,1,"public"));assert.equal(c.adventureSwingTrailFrame(swing,moving,1420,1,"public"),null);
+ assert.equal(c.adventureSwingTrailFrame(swing,moving,1100,2,"public"),null);assert.equal(c.adventureSwingTrailFrame(swing,moving,1100,1,"private"),null);
+ assert.deepEqual(swing,before);assert.deepEqual(moving,{player:{x:55,y:26}});
+});
