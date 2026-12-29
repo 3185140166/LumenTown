@@ -21,7 +21,7 @@ test("legacy saves get a read-only starter profile; all eight monsters are on re
 
 test("authoritative damage, cooldown, loot, experience, one reward and timed respawn",()=>{
  let w=initialWorld();go(w,"moss1");
- const a=strike(w,"moss1",100000);assert.equal(a.adventureEffect.damage,6);assert.equal(a.adventureEffect.counter,3);assert.equal(find(w,"moss1",100000).currentHP,6);assert.equal(adventureState(w).hp,33);
+ const a=strike(w,"moss1",100000);assert.equal(a.adventureEffect.damage,6);assert.equal(a.adventureEffect.counter,0);assert.equal(find(w,"moss1",100000).currentHP,6);assert.equal(adventureState(w).hp,36);assert.equal(adventureState(w).wildThreat.nextAt,101100);
  const prior=structuredClone(w);assert.throws(()=>strike(w,"moss1",100100),/冷却/);assert.deepEqual(w,prior);
  const win=strike(w,"moss1",100600);assert.equal(win.adventureEffect.victory,true);assert.equal(adventureState(w).xp,12);assert.equal(w.player.coins,33);assert.equal(adventureState(w).loot.mossGel,1);assert.equal(find(w,"moss1").alive,false);assert.equal(find(w,"moss1").remaining,60);
  const after=structuredClone(w);assert.throws(()=>strike(w,"moss1",101200),/重新出现/);assert.deepEqual(w,after);
@@ -53,8 +53,8 @@ test("gear, forge and healing are gated by actual location, owned materials, cos
 
 test("defeat is bounded, retains inventory and progress, and recovers without forged travel evidence",()=>{
  const w=initialWorld();w.player.inventory={honeyBread:2};go(w,"moss1");w.player.adventure={...adventureState(w),hp:1};w.player.restBench={id:"pond"};
- const before={coins:w.player.coins,inventory:structuredClone(w.player.inventory),quest:structuredClone(w.quest)},res=strike(w,"moss1",100000);
- assert.equal(res.relocated,true);assert.equal(res.adventureEffect.defeat,true);assert.deepEqual([w.player.x,w.player.y],[12,10]);assert.equal(adventureState(w).hp,18);assert.equal(adventureState(w).xp,0);assert.equal(adventureState(w).kills,0);assert.equal(find(w,"moss1").currentHP,12);
+ const before={coins:w.player.coins,inventory:structuredClone(w.player.inventory),quest:structuredClone(w.quest)};const opener=strike(w,"moss1",100000);assert.equal(opener.adventureEffect.counter,0);assert.equal(adventureState(w).hp,1);const res=strike(w,"moss1",101100);
+ assert.equal(res.relocated,true);assert.equal(res.adventureThreatEffect.defeat,true);assert.equal(res.adventureEffect,undefined);assert.deepEqual([w.player.x,w.player.y],[12,10]);assert.equal(adventureState(w).hp,18);assert.equal(adventureState(w).xp,0);assert.equal(adventureState(w).kills,0);assert.equal(find(w,"moss1").currentHP,12);
  assert.equal(w.player.coins,before.coins);assert.deepEqual(w.player.inventory,before.inventory);assert.deepEqual(w.quest,before.quest);assert.equal(w.player.restBench,undefined);
  assert.equal(w.events.at(-1).eventType,"adventureFaint");
  adventureAction(w,{operation:"rest"},101000);assert.equal(adventureState(w).hp,36);assert.throws(()=>adventureAction(w,{operation:"rest"},101000),/生命满/);
@@ -165,15 +165,15 @@ test("wild chase is triggered only by a real attack and follows legal accepted s
  const prior=structuredClone(w);assert.throws(()=>movePlayerPath(w,{steps:[{x:53,y:24},{x:50,y:24}]}),/不可通行/);assert.deepEqual(w,prior);
  const chase=movePlayerPath(w,{steps:[{x:53,y:24},{x:52,y:24}]});
  assert.deepEqual(chase.adventureMovement.routes.moss1,[{x:53,y:25},{x:53,y:24}]);assert.deepEqual(chase.adventureMovement.disengaged,[]);
- const hunted=find(w,"moss1");assert.equal(hunted.behavior,"pursuing");assert.equal(hunted.currentHP,6);assert.deepEqual([hunted.x,hunted.y],[53,24]);assert.ok(hunted.near);assert.equal(adventureState(w).hp,33);
+ const hunted=find(w,"moss1");assert.equal(hunted.behavior,"pursuing");assert.equal(hunted.currentHP,6);assert.deepEqual([hunted.x,hunted.y],[53,24]);assert.ok(hunted.near);assert.equal(adventureState(w).hp,36);
  const route=adventureView(w).retreatPath;assert.ok(route?.length);assert.equal(route.length,1);assert.equal(route[0].y,23);
- const escaped=movePlayer(w,route.at(-1));assert.deepEqual(escaped.adventureMovement.disengaged,["moss1"]);assert.equal(adventureView(w).zone,null);assert.equal(adventureView(w).retreatPath,null);assert.equal(adventureState(w).hp,33);assert.equal(w.player.coins,30);assert.equal(adventureState(w).xp,0);assert.equal(adventureState(w).kills,0);
+ const escaped=movePlayer(w,route.at(-1));assert.deepEqual(escaped.adventureMovement.disengaged,["moss1"]);assert.equal(adventureView(w).zone,null);assert.equal(adventureView(w).retreatPath,null);assert.equal(adventureState(w).hp,36);assert.equal(w.player.coins,30);assert.equal(adventureState(w).xp,0);assert.equal(adventureState(w).kills,0);
  let m=find(w,"moss1");assert.equal(m.behavior,"returning");assert.equal(m.currentHP,12);assert.equal(m.available,false);const returnStart={x:m.x,y:m.y};
  w=JSON.parse(JSON.stringify(w));movePlayer(w,returnStart);assert.throws(()=>strike(w,"moss1",101000),/归位/);
  let count=0;
  while(m.behavior==="returning"&&count++<20){w.minute+=30;let next=find(w,"moss1");assert.ok(adventureDistance(m,next)<=1);assert.ok(adventureTerritory(ADVENTURE_MONSTERS.moss1,next));m=next}
  assert.equal(m.behavior,"patrolling");assert.equal(m.currentHP,12);assert.deepEqual([m.x,m.y],[adventurePatrol(ADVENTURE_MONSTERS.moss1,w.minute).x,adventurePatrol(ADVENTURE_MONSTERS.moss1,w.minute).y]);
- assert.equal(adventureState(w).hp,33);assert.equal(w.events.filter(e=>e.eventType==="adventureVictory").length,0);
+ assert.equal(adventureState(w).hp,36);assert.equal(w.events.filter(e=>e.eventType==="adventureVictory").length,0);
 });
 
 test("all territories are disjoint and connected; return plans use actual adjacent paths to scheduled patrol points",()=>{
@@ -205,7 +205,7 @@ test("public API returns personal chase path and retreat receipt without leaking
   const steps=[{x:53,y:24},{x:52,y:24}],moved=await act("chaser",a,"public","movePath",{steps,adventureMovement:{disengaged:["moss2"]}});assert.equal(moved.status,200);a=moved.j;
   assert.deepEqual(a.adventureMovement.routes.moss1,[{x:53,y:25},{x:53,y:24}]);assert.deepEqual(a.adventureMovement.disengaged,[]);assert.deepEqual(a.path,steps);
   const neutral=await act("other",b,"public","movePath",{steps});assert.equal(neutral.status,200);assert.equal(neutral.j.adventureMovement,undefined);assert.equal(find(neutral.j.world,"moss1").behavior,"patrolling");assert.equal(find(neutral.j.world,"moss1").currentHP,12);assert.equal(adventureState(neutral.j.world).hp,36);assert.ok(neutral.j.world.visitors.every(p=>!("adventure" in p)));
-  const exit=await act("chaser",a,"public","move",{x:52,y:23});assert.equal(exit.status,200);assert.deepEqual(exit.j.adventureMovement.disengaged,["moss1"]);assert.equal(find(exit.j.world,"moss1").behavior,"returning");assert.equal(adventureState(exit.j.world).hp,33);assert.equal(exit.j.world.player.coins,30);
+  const exit=await act("chaser",a,"public","move",{x:52,y:23});assert.equal(exit.status,200);assert.deepEqual(exit.j.adventureMovement.disengaged,["moss1"]);assert.equal(find(exit.j.world,"moss1").behavior,"returning");assert.equal(adventureState(exit.j.world).hp,36);assert.equal(exit.j.world.player.coins,30);
   const personal=(await call("chaser","private")).j;assert.equal(find(personal.world,"moss1").behavior,"patrolling");assert.equal(adventureState(personal.world).hp,36);assert.equal(exit.j.model.used,0);
  }finally{Date.now=origNow}
 });
@@ -356,17 +356,17 @@ test("gear comparisons show actual total stats before and after explicit equip, 
  adventureAction(w,{operation:"equip",item:"ironSword"},100000);assert.equal(view().attack,9);assert.equal(preview("ironSword"),"当前攻击 9");assert.equal(preview("woodSword"),"换装攻击 9 → 6");
 });
 
-test("combat forecast matches actual normal hits and non-lethal retaliation, detects exact lethal threshold, and ignores unavailable targets",()=>{
+test("combat forecast shows actual normal hit count and single telegraph risk without claiming guaranteed damage",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR,adventureNormalRisk});
  vm.runInContext(source.slice(source.indexOf("function adventureCombatForecast("),source.indexOf("function adventurePanelHTML(")),ctx);
  const w=initialWorld(),m=()=>find(w,"moss1"),f=()=>ctx.adventureCombatForecast(adventureView(w),m());
- const before=structuredClone(w);assert.deepEqual([f().hits,f().loss,f().unsafe],[2,3,false]);assert.deepEqual(w,before);
- go(w,"moss1");strike(w,"moss1",100000);assert.deepEqual([f().hits,f().loss,f().unsafe],[1,0,false]);assert.equal(adventureState(w).hp,33);
- strike(w,"moss1",100600);assert.equal(f(),null);assert.equal(adventureState(w).hp,33);
+ const before=structuredClone(w);assert.deepEqual([f().hits,f().loss,f().unsafe],[2,3,false]);assert.match(f().text,/敌人单次 3 HP/);assert.deepEqual(w,before);
+ go(w,"moss1");strike(w,"moss1",100000);assert.deepEqual([f().hits,f().loss,f().unsafe],[1,3,false]);assert.equal(adventureState(w).hp,36);
+ strike(w,"moss1",100600);assert.equal(f(),null);assert.equal(adventureState(w).hp,36);
  const target={alive:true,available:true,currentHP:13,damage:6,retaliation:4,behavior:"engaged"};
- assert.equal(ctx.adventureCombatForecast({hp:8},target).unsafe,true);assert.equal(ctx.adventureCombatForecast({hp:9},target).unsafe,false);
- assert.deepEqual([ctx.adventureCombatForecast({hp:9},target).hits,ctx.adventureCombatForecast({hp:9},target).loss],[3,8]);
- assert.equal(ctx.adventureCombatForecast({hp:9},{...target,available:false}),null);assert.equal(ctx.adventureCombatForecast({hp:9},{...target,behavior:"returning"}),null);
+ assert.equal(ctx.adventureCombatForecast({hp:4},target).unsafe,true);assert.equal(ctx.adventureCombatForecast({hp:5},target).unsafe,false);
+ assert.deepEqual([ctx.adventureCombatForecast({hp:5},target).hits,ctx.adventureCombatForecast({hp:5},target).loss],[3,4]);
+ assert.equal(ctx.adventureCombatForecast({hp:5},{...target,available:false}),null);assert.equal(ctx.adventureCombatForecast({hp:5},{...target,behavior:"returning"}),null);
 });
 
 test("confirmed strike visual turns in all four directions and rejects stale, moved, relocated or walking poses",()=>{
@@ -480,15 +480,21 @@ test("material source dispatch revalidates exact gear/material/source in current
  assert.equal(await ctx.runAdventureCraftSource(c,"forestBlade","mossGel","moss1"),true);assert.deepEqual(calls,["moss1"]);
 });
 
-test("guard strike is explicit level-two focus tradeoff, normal damage and one-round half counter with shared cooldown and no extra loot",()=>{
- const w=initialWorld(),guard=(id,now)=>adventureAction(w,{operation:"guardStrike",target:id,damage:999,blocked:99},now);
+test("guard strike is a timed level-two focus tradeoff that halves a real incoming attack once",()=>{
+ const w=initialWorld(),guard=(id,now)=>adventureAction(w,{operation:"guardStrike",target:id,damage:999,blocked:99},now),pulse=now=>adventureAction(w,{operation:"pulse"},now);
  go(w,"moss1");assert.throws(()=>guard("moss1",100000),/Lv.2/);
  let now=defeat(w,"moss1",100000);now=defeat(w,"moss2",now);assert.equal(adventureState(w).focus,3);
- go(w,"bat1");const m=find(w,"bat1",now+600),before=adventureState(w),cash=w.player.coins;assert.equal(m.guardCounter,3);assert.equal(m.guardEligible,true);
- const r=guard("bat1",now+=600);assert.equal(r.adventureEffect.damage,m.damage);assert.equal(r.adventureEffect.counter,3);assert.equal(r.adventureEffect.blocked,3);assert.equal(r.adventureEffect.guard,true);assert.equal(adventureState(w).focus,2);assert.equal(adventureState(w).hp,before.hp-3);assert.equal(w.player.coins,cash);
+ go(w,"bat1");now+=600;const noWarning=structuredClone(w);assert.throws(()=>guard("bat1",now),/预警/);assert.deepEqual(w,noWarning);
+ pulse(now);const due=adventureState(w).wildThreat.nextAt;now+=100;const m=find(w,"bat1",now),before=adventureState(w),cash=w.player.coins;
+ assert.equal(m.guardCounter,3);assert.equal(m.guardEligible,true);
+ const r=guard("bat1",now);assert.equal(r.adventureEffect.damage,m.damage);assert.equal(r.adventureEffect.counter,0);assert.equal(r.adventureEffect.blocked,0);assert.equal(r.adventureEffect.guardArmed,true);assert.equal(adventureState(w).focus,2);assert.equal(adventureState(w).hp,before.hp);assert.equal(w.player.coins,cash);
  const locked=structuredClone(w);assert.throws(()=>strike(w,"bat1",now),/冷却/);assert.throws(()=>adventureAction(w,{operation:"powerStrike",target:"bat1"},now),/冷却/);assert.deepEqual(w,locked);
- strike(w,"bat1",now+=600);assert.equal(adventureState(w).focus,3);assert.equal(adventureState(w).hp,before.hp-9);const kill=guard("bat1",now+=600);assert.equal(kill.adventureEffect.victory,true);assert.equal(kill.adventureEffect.counter,0);assert.equal(kill.adventureEffect.blocked,0);assert.equal(adventureState(w).focus,2);assert.equal(w.player.coins,cash+4);assert.equal(adventureState(w).loot.wing,1);
- go(w,"bat2");w.player.adventure.focus=0;const empty=structuredClone(w);assert.throws(()=>guard("bat2",now+600),/战意/);assert.deepEqual(w,empty);
+ assert.throws(()=>guard("bat1",now+600),/预警/);assert.equal(adventureState(w).focus,2);
+ assert.equal(pulse(due-1).adventureThreatEffect,undefined);assert.equal(adventureState(w).hp,before.hp);
+ const block=pulse(due);assert.equal(block.adventureThreatEffect.damage,3);assert.equal(block.adventureThreatEffect.blocked,3);assert.equal(adventureState(w).hp,before.hp-3);assert.equal(adventureState(w).wildThreat.guardAt,undefined);
+ assert.equal(pulse(due).adventureThreatEffect,undefined);
+ strike(w,"bat1",due+50);assert.equal(adventureState(w).focus,3);const kill=strike(w,"bat1",due+650);assert.equal(kill.adventureEffect.victory,true);assert.equal(kill.adventureEffect.counter,0);assert.equal(adventureState(w).focus,3);assert.equal(w.player.coins,cash+4);assert.equal(adventureState(w).loot.wing,1);
+ go(w,"bat2");w.player.adventure.focus=0;const empty=structuredClone(w);assert.throws(()=>guard("bat2",due+1250),/战意/);assert.deepEqual(w,empty);
 });
 
 test("public guard strike shares cooldown and player revision; concurrent attempts spend at most one focus",async()=>{
@@ -497,9 +503,9 @@ test("public guard strike shares cooldown and player revision; concurrent attemp
  const act=async(uid,s,type,data)=>call(uid,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
  try{
   let a=(await call("guard-user")).j;for(const [id,x,y] of [["moss1",53,26],["moss2",57,24]]){a=(await act("guard-user",a,"move",{x,y})).j;now+=600;a=(await act("guard-user",a,"adventure",{operation:"strike",target:id})).j;now+=600;a=(await act("guard-user",a,"adventure",{operation:"strike",target:id})).j}
-  a=(await act("guard-user",a,"move",{x:56,y:33})).j;now+=600;const before=adventureState(a.world);assert.equal(before.focus,3);
+  a=(await act("guard-user",a,"move",{x:56,y:33})).j;now+=600;a=(await act("guard-user",a,"adventure",{operation:"pulse"})).j;const due=adventureState(a.world).wildThreat.nextAt;now+=100;const before=adventureState(a.world);assert.equal(before.focus,3);
   const hits=await Promise.all([act("guard-user",a,"adventure",{operation:"guardStrike",target:"bat1"}),act("guard-user",a,"adventure",{operation:"guardStrike",target:"bat1"})]);assert.deepEqual(hits.map(r=>r.status).sort(),[200,409]);a=hits.find(r=>r.status===200).j;
-  assert.equal(a.adventureEffect.counter,3);assert.equal(adventureState(a.world).focus,2);assert.equal(adventureState(a.world).hp,before.hp-3);assert.equal(a.world.player.coins,36);assert.equal(adventureState((await call("other-guard")).j.world).focus,0);assert.equal(a.model.used,0);
+  assert.equal(a.adventureEffect.counter,0);assert.equal(a.adventureEffect.guardArmed,true);assert.equal(adventureState(a.world).focus,2);assert.equal(adventureState(a.world).hp,before.hp);now=due;const block=await act("guard-user",a,"adventure",{operation:"pulse"});assert.equal(block.status,200);a=block.j;assert.equal(a.adventureThreatEffect.damage,3);assert.equal(a.adventureThreatEffect.blocked,3);assert.equal(adventureState(a.world).hp,before.hp-3);assert.equal(a.world.player.coins,36);assert.equal(adventureState((await call("other-guard")).j.world).focus,0);assert.equal(a.model.used,0);
  }finally{Date.now=origNow}
 });
 
@@ -508,7 +514,7 @@ test("injured traveler's recovery guidance chooses the closest legal rest radius
  vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+source.slice(source.indexOf("function adventureRestTarget("),source.indexOf("function adventureProgress(")),c);
  const w=initialWorld(),v=()=>adventureView(w),target=()=>c.adventureRestTarget(w,v()),rows=()=>c.adventureRestRows(w,[]);
  assert.equal(target(),null);assert.deepEqual(rows(),[]);
- go(w,"moss1");strike(w,"moss1",100000);assert.equal(target(),null);strike(w,"moss1",100600);
+ go(w,"moss1");strike(w,"moss1",100000);assert.equal(target(),null);adventureAction(w,{operation:"pulse"},101100);strike(w,"moss1",101200);
  const before=structuredClone(w),rest=target(),places=[{x:12,y:10},{x:19,y:7}],expected=Math.min(...places.map(p=>mapLegalRadiusRoute(w.player,p,3).length));
  assert.equal(rest.distance,expected);assert.ok(rest.distance>0);assert.equal(rows().length,0);assert.deepEqual(w,before);
  assert.throws(()=>adventureAction(w,{operation:"rest"},101200),/3个合法格/);
@@ -695,7 +701,7 @@ test("real-grown carrots and caught fish become one existing soup serving for ex
  const eat=item=>adventureAction(w,{operation:"eatMeal",item,quantity:99,healed:999},now+1800);
  const full=structuredClone(w);assert.throws(()=>eat("riverSoup"),/脱战/);assert.deepEqual(w,full);
  go(w,"moss1");strike(w,"moss1",now);const engaged=structuredClone(w);assert.throws(()=>eat("riverSoup"),/脱战/);assert.deepEqual(w,engaged);assert.equal(view().meals.preferred,null);
- strike(w,"moss1",now+600);assert.equal(view().hp,33);assert.equal(view().meals.preferred.id,"riverSoup");assert.equal(view().meals.preferred.gain,3);
+ adventureAction(w,{operation:"pulse"},now+1100);strike(w,"moss1",now+1200);assert.equal(view().hp,33);assert.equal(view().meals.preferred.id,"riverSoup");assert.equal(view().meals.preferred.gain,3);
  const before={xp:view().xp,coins:w.player.coins,kills:view().kills,potions:view().potions,focus:view().focus};const res=eat("riverSoup");assert.match(res.receipt,/暖湾鱼汤 ×1.*生命 \+3/);assert.deepEqual(res.adventureMealEffect,{itemId:"riverSoup",gain:3,x:w.player.x,y:w.player.y});assert.equal(view().hp,36);assert.equal(w.player.inventory.riverSoup??0,0);
  assert.deepEqual({xp:view().xp,coins:w.player.coins,kills:view().kills,potions:view().potions,focus:view().focus},before);
  assert.deepEqual([w.events.at(-1).eventType,w.events.at(-1).itemId,w.events.at(-1).quantity,w.events.at(-1).healed],["adventureMeal","riverSoup",1,3]);
@@ -844,11 +850,11 @@ test("automatic wild pursuit uses actual legal single steps; stop/leave dodges w
  movePlayer(w,{x:64,y:36});assert.equal(v().level,1);assert.equal(adventureThreatCandidate(w,v()),null);assert.equal(pulse(103000).adventureThreatEffect,undefined);
 });
 
-test("manual strike postpones proactive attack, defeat grants no rewards and relocates safely",()=>{
+test("normal strikes preserve a real telegraph and a due enemy attack settles before late lethal player input",()=>{
  const w=initialWorld(),pulse=now=>adventureAction(w,{operation:"pulse"},now),v=()=>adventureView(w,100000);
- movePlayer(w,{x:53,y:26});pulse(100000);const a=strike(w,"moss1",100100);assert.equal(a.adventureEffect.counter,3);assert.equal(v().hp,33);assert.equal(v().wildThreat.phase,"recover");assert.equal(pulse(101100).adventureThreatEffect,undefined);assert.equal(v().hp,33);
- const win=strike(w,"moss1",101200);assert.equal(win.adventureEffect.victory,true);assert.equal(v().wildThreat,undefined);assert.equal(v().xp,12);
- const other=initialWorld();movePlayer(other,{x:53,y:26});other.player.adventure={hp:2};const a0=adventureAction(other,{operation:"pulse"},100000);assert.equal(a0.adventureThreatEffect,undefined);const faint=adventureAction(other,{operation:"pulse"},101100);assert.equal(faint.adventureThreatEffect.defeat,true);assert.equal(faint.relocated,true);assert.equal(adventureView(other).hp,18);assert.equal(adventureView(other).xp,0);assert.equal(other.player.coins,30);assert.deepEqual([other.player.x,other.player.y],[12,10]);assert.equal(adventureView(other).wildThreat,undefined);
+ movePlayer(w,{x:53,y:26});pulse(100000);const a=strike(w,"moss1",100100);assert.equal(a.adventureEffect.counter,0);assert.equal(v().hp,36);assert.equal(v().wildThreat.phase,"windup");assert.equal(v().wildThreat.nextAt,101100);assert.equal(pulse(101099).adventureThreatEffect,undefined);
+ const win=strike(w,"moss1",101100);assert.equal(win.adventureEffect.victory,true);assert.equal(win.adventureThreatEffect.damage,3);assert.equal(v().hp,33);assert.equal(v().wildThreat,undefined);assert.equal(v().xp,12);
+ const other=initialWorld();movePlayer(other,{x:53,y:26});other.player.adventure={hp:2};const opener=strike(other,"moss1",100000);assert.equal(opener.adventureEffect.counter,0);const faint=strike(other,"moss1",101100);assert.equal(faint.adventureThreatEffect.defeat,true);assert.equal(faint.adventureEffect,undefined);assert.equal(faint.relocated,true);assert.equal(adventureView(other).hp,18);assert.equal(adventureView(other).xp,0);assert.equal(other.player.coins,30);assert.deepEqual([other.player.x,other.player.y],[12,10]);assert.equal(adventureView(other).wildThreat,undefined);
 });
 
 test("public active enemy pulse is authoritative and concurrent stale requests cannot double hit, other saves unaffected",async()=>{
@@ -1176,13 +1182,13 @@ test("real combat impact frames distinguish a confirmed hit, victory, hostile da
  const w=initialWorld();movePlayer(w,{x:53,y:26});
  const a=strike(w,"moss1",100000),hit={...a.adventureEffect,epoch:3,mode:"private",start:1000};
  const before=structuredClone(w),f=c.adventureImpactFrame(hit,w,1100,3,"private");
- assert.equal(f.damage,6);assert.equal(f.counter,3);assert.equal(f.victory,false);assert.equal(f.blocked,0);assert.ok(f.burst>0);assert.deepEqual(w,before);
+ assert.equal(f.damage,6);assert.equal(f.counter,0);assert.equal(f.victory,false);assert.equal(f.blocked,0);assert.ok(f.burst>0);assert.deepEqual(w,before);
  for(const invalid of [{...hit,target:"fake"},{...hit,x:3},{...hit,damage:0},{...hit,damage:1000},{...hit,defeat:true},{...hit,victory:true,counter:3},{...hit,epoch:2},{...hit,mode:"public"}])assert.equal(c.adventureImpactFrame(invalid,w,1100,3,"private"),null);
  assert.equal(c.adventureImpactFrame(hit,w,999,3,"private"),null);assert.equal(c.adventureImpactFrame(hit,w,1700,3,"private"),null);assert.equal(c.adventureImpactFrame(null,w,1100,3,"private"),null);
  const staticA=c.adventureImpactFrame(hit,w,1100,3,"private",true),staticB=c.adventureImpactFrame(hit,w,1400,3,"private",true);assert.equal(staticA.burst,staticB.burst);assert.equal(staticA.lift,0);assert.equal(staticA.alpha,1);
  const win=strike(w,"moss1",100600),victory={...win.adventureEffect,epoch:3,mode:"private",start:1600};assert.equal(c.adventureImpactFrame(victory,w,2400,3,"private").victory,true);assert.equal(c.adventureImpactFrame(victory,w,2600,3,"private"),null);assert.equal(c.adventurePlayerImpactFrame(victory,null,w,1700,3,"private"),null);
  const guard={...hit,guard:true,blocked:3,counter:1};assert.equal(c.adventurePlayerImpactFrame(guard,null,w,1100,3,"private").blocked,3);
- const enemy={target:"moss1",x:53,y:26,damage:3,epoch:3,mode:"private",start:1080};assert.equal(c.adventurePlayerImpactFrame(guard,enemy,w,1200,3,"private").counter,3);assert.equal(c.adventurePlayerImpactFrame(guard,enemy,w,1200,3,"public"),null);
+ const enemy={target:"moss1",x:53,y:26,damage:1,guarded:true,blocked:2,epoch:3,mode:"private",start:1080};assert.equal(c.adventurePlayerImpactFrame(hit,enemy,w,1200,3,"private").counter,1);assert.equal(c.adventurePlayerImpactFrame(hit,enemy,w,1200,3,"private").blocked,2);assert.equal(c.adventurePlayerImpactFrame(hit,enemy,w,1200,3,"public"),null);assert.equal(c.adventurePlayerImpactFrame(hit,{...enemy,damage:0,blocked:1},w,1200,3,"private").blocked,1);assert.equal(c.adventurePlayerImpactFrame(hit,{...enemy,damage:0,blocked:0},w,1200,3,"private"),null);
 });
 
 test("all four actual wild threat windups draw distinct bounded postures and countdown; the deadline cannot invent damage",()=>{
@@ -1263,4 +1269,24 @@ test("visible recovery meter uses real bounded remaining time and clears after w
  const props=new Map(),button={dataset:{},style:{setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)}};
  c.updateAdventureRecoveryMeter(button,c.adventureRecoveryMeter(900,1800));assert.equal(button.dataset.recovery,"true");assert.equal(props.get("--recovery-progress"),"50%");
  c.updateAdventureRecoveryMeter(button,null);assert.equal(button.dataset.recovery,undefined);assert.equal(props.size,0);
+});
+
+test("guard has an exact 900ms server window, does not spend focus early/late or protect another target",()=>{
+ const w=initialWorld();w.player.adventure={xp:144,focus:3};go(w,"guardian");
+ const G=(now,id="guardian")=>adventureAction(w,{operation:"guardStrike",target:id,guardAt:100000},now),pulse=now=>adventureAction(w,{operation:"pulse"},now);
+ pulse(100000);const d=adventureState(w).wildThreat.nextAt;assert.equal(d,102050);
+ const before=structuredClone(w);assert.throws(()=>G(d-901),/预警/);assert.deepEqual(w,before);assert.throws(()=>G(d),/预警/);assert.deepEqual(w,before);
+ const r=G(d-900);assert.equal(r.adventureEffect.guardArmed,true);assert.equal(adventureView(w,d-900).focus,2);assert.equal(adventureState(w).wildThreat.guardAt,d-900);
+ assert.throws(()=>G(d-200),/预警/);assert.equal(adventureState(w).focus,2);
+ const hit=pulse(d);assert.equal(hit.adventureThreatEffect.damage,5);assert.equal(hit.adventureThreatEffect.blocked,6);assert.equal(adventureView(w,d).hp,49);
+ assert.equal(adventureState(w).wildThreat.guardAt,undefined);
+ assert.equal(pulse(d).adventureThreatEffect,undefined);
+ pulse(d+2550);const next=adventureState(w).wildThreat.nextAt;assert.equal(adventureState(w).wildThreat.guardAt,undefined);const full=pulse(next);assert.equal(full.adventureThreatEffect.damage,11);assert.equal(full.adventureThreatEffect.blocked,undefined);
+});
+test("armed guard and active telegraph cannot leak across actual retreat, stale/offline time or malformed old save",()=>{
+ const fixture=()=>{const w=initialWorld();w.player.adventure={xp:144,focus:3};go(w,"guardian");adventureAction(w,{operation:"pulse"},100000);adventureAction(w,{operation:"guardStrike",target:"guardian"},101500);return w};
+ const w=fixture();assert.equal(adventureState(JSON.parse(JSON.stringify(w))).wildThreat.guardAt,101500);
+ w.player.adventure.wildThreat.guardAt=100000;assert.equal(adventureState(w).wildThreat.guardAt,undefined);w.player.adventure.wildThreat.guardAt=102050;assert.equal(adventureState(w).wildThreat.guardAt,undefined);
+ const stale=fixture(),hp=adventureView(stale,101500).hp,res=adventureAction(stale,{operation:"pulse"},200000);assert.equal(res.adventureThreatEffect,undefined);assert.equal(adventureView(stale,200000).hp,hp);assert.equal(adventureState(stale).wildThreat.guardAt,undefined);
+ const retreat=fixture();movePlayer(retreat,{x:12,y:10});assert.equal(adventureState(retreat).wildThreat,undefined);assert.equal(adventureView(retreat).hp,54);assert.equal(adventureAction(retreat,{operation:"pulse"},102050).adventureThreatEffect,undefined);
 });

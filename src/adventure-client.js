@@ -322,7 +322,7 @@ function adventureGearComparison(v,g){
 function adventureCombatForecast(v,m){
  const risk=adventureNormalRisk(v,m);if(!risk)return null;
  const {hits,loss,unsafe}=risk;
- return {...risk,text:"仅普攻预计 "+hits+" 击 · 反击损失 "+loss+" HP"+(unsafe?" · 当前生命不足":"")};
+ return {...risk,text:"普攻 "+hits+" 击 · 敌人单次 "+loss+" HP"+(unsafe?" · 一击危险":"")};
 }
 function adventureRewardForecast(w,v,m){
  const r=adventureVictoryReward(v,m,w?.player?.coins);if(!r)return null;
@@ -377,7 +377,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
  }
  const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP;
  const stats='<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>♥ '+v.hp+'/'+v.maxHP+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div>'+
- adventureProgress(v.hp,v.maxHP,"hp","生命值")+'<div class="adventure-help">'+(v.nextXP===null?"已达最高等级":"经验 "+xp+"/"+total+" · 下一级 Lv."+(v.level+1))+' · 击败 '+v.kills+' 只</div>'+adventureProgress(xp,total,"","等级经验")+'<div class="adventure-help">⚡ 战意 '+v.focus+'/3 · Lv.2 解锁技能：普攻 +1；K 蓄力斩耗3；L 守势斩耗1（Q/G 兼容），普通伤害，本次反击减半（向下取整）。</div>';
+ adventureProgress(v.hp,v.maxHP,"hp","生命值")+'<div class="adventure-help">'+(v.nextXP===null?"已达最高等级":"经验 "+xp+"/"+total+" · 下一级 Lv."+(v.level+1))+' · 击败 '+v.kills+' 只</div>'+adventureProgress(xp,total,"","等级经验")+'<div class="adventure-help">⚡ 战意 '+v.focus+'/3 · Lv.2 解锁技能：普攻 +1；K 蓄力斩耗3；L 守势斩耗1（Q/G 兼容），仅在当前敌人预警末0.9秒可用，命中并使本次实际预警攻击减半。</div>';
  const zoneLinks=Object.values(ADVENTURE_ZONES).map(z=>'<button type="button" data-adventure-travel="'+z.id+'" '+(locked?"disabled":"")+'><b>'+esc(z.name)+'</b><small>推荐 Lv.'+z.level+' · '+esc(v.zone?.id===z.id?"已在野外":"步行前往")+'</small></button>').join("");
  const rest=adventureRestTarget(W,v);
  const loot=Object.keys(ADVENTURE_LOOT).map(id=>esc(ADVENTURE_LOOT[id].icon+" "+ADVENTURE_LOOT[id].name)+" ×"+v.loot[id]).join(" · ");
@@ -463,9 +463,9 @@ function updateAdventureHUD(){
   if(t?.phase==="windup"&&threatText){const timer=document.createElement("b");timer.className="combat-threat-timer";timer.setAttribute("aria-hidden","true");threat.append(timer)}
  }
  const timer=threat.querySelector(".combat-threat-timer"),warning=t&&enemy?adventureWarningPose(t,enemy,adventureWarningNow()):null;
- if(timer){const text=warning?warning.label:"同步中";if(timer.textContent!==text)timer.textContent=text}
- threat.dataset.danger=String(t?.phase==="windup");
- const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
+ if(timer){const text=warning?warning.label+(t?.guardAt!==undefined?" · 守势":""):"同步中";if(timer.textContent!==text)timer.textContent=text}
+ threat.dataset.danger=String(t?.phase==="windup");threat.dataset.guarded=String(t?.phase==="windup"&&Number.isSafeInteger(t?.guardAt));
+ const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText">'+(adventureSelected===m.id?"🔒 已锁定":"自动目标 · T 锁定")+'</div>'+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
@@ -478,7 +478,9 @@ function updateAdventureHUD(){
  const approach=$("combatApproach");approach.hidden=!m.available||m.near;
  buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
  buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+m.powerDamage,actionLocked||!(stride?m.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:m.powerEligible),()=>requestAdventureInput(c,"powerStrike",m.id));
- const guardButton=$("combatGuard");guardButton.hidden=false;buttonState("combatGuard",v.level<2?"🔒 守势 L · Lv.2":"🛡 守势 L · "+m.retaliation+"→"+m.guardCounter,actionLocked||!(stride?m.available&&v.level>=2&&v.focus>=1:m.guardEligible),()=>requestAdventureInput(c,"guardStrike",m.id));
+ const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m;guardButton.hidden=false;guardButton.dataset.guard=guardTarget.guardArmed?"armed":guardTarget.guardEligible?"ready":"idle";
+ guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际击中你的那次攻击减半，成功后显示真实格挡值";
+ buttonState("combatGuard",v.level<2?"🔒 守势 L · Lv.2":guardTarget.guardArmed?"🛡 守势已架起":v.focus<1?"🛡 守势 L · 缺战意":guardTarget.guardEligible?"🛡 守势 L · 时机！":"🛡 守势 L · 等预警",actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
  const retreat=$("combatRetreat"),retreatLength=v.retreatPath?.length||0;retreat.hidden=!retreatLength;buttonState("combatRetreat","撤出野区 · "+retreatLength+"格",actionLocked||stride||!retreatLength,()=>requestAdventureInput(c,"retreat"));
  const next=adventureNextTarget(W,v,m),nextButton=$("combatNext");nextButton.hidden=!next;
  buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
@@ -592,6 +594,7 @@ function adventureInputFeedback(v,op,id){
  if(!m?.available||!m.alive){show("目标不可攻击，按 T 重新锁定。");return}
  if(!m.near){show("已锁定"+m.name+" · 移动到相邻格再攻击。");return}
  if(!m.eligible){show("攻击冷却中。");return}
+ if(op==="guardStrike"&&v.level>=2&&v.focus>=1){show(m.guardArmed?"守势已架起，等待实际敌攻。":"守势斩请等当前敌人的预警最后0.9秒。");return}
  if(op!=="strike")show("技能尚未解锁或战意不足。");
 }
 async function executeAdventureInput(c,op,id){
@@ -828,7 +831,7 @@ function captureAdventureEffect(j){
  if(j.relocated){cancelAdventureKeyboard();adventurePotionEffect=null;adventureDodgeEffect=null;adventureHeldAttack=null;adventureFreeSwing=null;adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
  const dodge=j.dodge;
  if(dodge&&dodge.from&&dodge.to&&[dodge.from.x,dodge.from.y,dodge.to.x,dodge.to.y].every(Number.isInteger)&&adventureDistance(dodge.from,dodge.to)>=1&&adventureDistance(dodge.from,dodge.to)<=2&&j.world?.player?.x===dodge.to.x&&j.world?.player?.y===dodge.to.y)adventureDodgeEffect={...dodge,start:performance.now(),epoch:worldEpoch,mode:worldMode};
- const hostile=j.adventureThreatEffect;if(hostile&&!hostile.defeat&&Object.hasOwn(ADVENTURE_MONSTERS,hostile.target)&&Number.isSafeInteger(hostile.damage)&&hostile.damage>0&&Number.isInteger(hostile.x)&&Number.isInteger(hostile.y))adventureHostileEffect={...hostile,epoch:worldEpoch,mode:worldMode,start:performance.now()};
+ const hostile=j.adventureThreatEffect;if(hostile&&!hostile.defeat&&Object.hasOwn(ADVENTURE_MONSTERS,hostile.target)&&Number.isSafeInteger(hostile.damage)&&(hostile.damage>0||hostile.damage===0&&hostile.guarded===true&&Number.isSafeInteger(hostile.blocked)&&hostile.blocked>0)&&Number.isInteger(hostile.x)&&Number.isInteger(hostile.y))adventureHostileEffect={...hostile,epoch:worldEpoch,mode:worldMode,start:performance.now()};
  const meal=adventureMealEffectReceipt(j,worldEpoch,worldMode,performance.now());if(meal)adventureMealEffect=meal;
  const potion=adventurePotionEffectReceipt(j,worldEpoch,worldMode,performance.now());if(potion)adventurePotionEffect=potion;
  const a=j.adventureEffect; // An explicit lock remains explicit after a kill.
@@ -924,13 +927,13 @@ function adventureWarningPose(threat,m,now,reduced=false){
  if(!Number.isFinite(now))return {id:m.id,kind:m.kind,pose,progress:1,amount:1,remaining:null,waiting:false,label:"同步中"};
  if(now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
  const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
- return {id:m.id,kind:m.kind,pose,progress,amount,remaining,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
+ return {id:m.id,kind:m.kind,pose,progress,amount,remaining,guarded:Number.isSafeInteger(threat.guardAt)&&threat.guardAt>=threat.lastAt&&threat.guardAt<threat.nextAt,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
 }
 function drawAdventureWarningClock(g,x,y,warning){
  if(!warning||mapView!=="follow")return;
  const text=warning.label,xx=Math.round(x),yy=Math.round(y+29);
  g.save();g.font="bold 12px sans-serif";g.textAlign="center";g.textBaseline="middle";const ww=Math.ceil(g.measureText(text).width)+12;
- g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
+ g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.guarded?"#abedc8":warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
  g.fillStyle="#ffdfb4";g.fillText(text,xx,yy);g.restore();
 }
 function drawAdventureMonster(g,m,x,y,now,warning=null){
@@ -1071,12 +1074,12 @@ function drawAdventureDodgeTrail(g,now){
 // event history, predicted movement or a target's existing defeated state.
 function adventureImpactFrame(effect,world,now,epoch,mode,reduced=false,hostile=false){
  const spec=effect&&ADVENTURE_MONSTERS[effect.target];
- if(!spec||!world?.player||effect.epoch!==epoch||effect.mode!==mode||effect.defeat||!Number.isFinite(effect.start)||!Number.isFinite(now)||now<effect.start||!Number.isSafeInteger(effect.damage)||effect.damage<1||!Number.isInteger(effect.x)||!Number.isInteger(effect.y)||!adventureTerritory(spec,effect))return null;
+ if(!spec||!world?.player||effect.epoch!==epoch||effect.mode!==mode||effect.defeat||!Number.isFinite(effect.start)||!Number.isFinite(now)||now<effect.start||!Number.isSafeInteger(effect.damage)||effect.damage<0||effect.damage===0&&!(hostile&&effect.guarded===true&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0)||!Number.isInteger(effect.x)||!Number.isInteger(effect.y)||!adventureTerritory(spec,effect))return null;
  if(!hostile&&(effect.damage>spec.hp||!Number.isSafeInteger(effect.counter)||effect.counter<0||effect.victory&&effect.counter!==0))return null;
  const victory=!hostile&&effect.victory===true,duration=victory?1000:hostile?800:700,elapsed=now-effect.start;
  if(elapsed>=duration)return null;
  const progress=elapsed/duration,burst=reduced?.5:Math.min(1,elapsed/340);
- return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:!hostile&&effect.guard&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
+ return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:(hostile?effect.guarded===true:!!effect.guard)&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
 }
 function adventurePlayerImpactFrame(strike,hostile,world,now,epoch,mode,reduced=false){
  const attack=adventureImpactFrame(strike,world,now,epoch,mode,reduced),enemy=adventureImpactFrame(hostile,world,now,epoch,mode,reduced,true);
@@ -1144,7 +1147,7 @@ function drawAdventureMap(now){
    ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=warning.progress;
    // Highlight only actual adjacent passable cells inside the enemy zone.
    ctx.fillStyle="rgba(251,104,89,.23)";for(const [dx,dy] of [[0,0],...ADVENTURE_NEIGHBORS]){const cell={x:m.x+dx,y:m.y+dy};if(adventureInside(z,cell)&&mapPassable(cell.x,cell.y))ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}
-   ctx.strokeStyle="#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle="#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning)
+   ctx.strokeStyle="#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle=warning.guarded?"#b4ebcf":"#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning)
   }}else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
@@ -1156,7 +1159,7 @@ function drawAdventureMap(now){
  const hostile=adventureImpactFrame(adventureHostileEffect,W,now,worldEpoch,worldMode,reducedMotion.matches,true);
  if(hostile){
   const x=hostile.x*T+16+adventureContactMonsterOffset(hostile.target),y=hostile.y*T+16;
-  ctx.save();ctx.globalAlpha=hostile.alpha;ctx.strokeStyle="#ff9e8f";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,19+hostile.burst*5,-1.7,1.7);ctx.stroke();ctx.restore();
+  ctx.save();ctx.globalAlpha=hostile.alpha;ctx.strokeStyle=hostile.blocked?"#b3f5e5":"#ff9e8f";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,19+hostile.burst*5,-1.7,1.7);ctx.stroke();ctx.restore();
  }
  const hit=adventureImpactFrame(adventureEffect,W,now,worldEpoch,worldMode,reducedMotion.matches);
  if(hit)drawAdventureImpactPixels(ctx,hit.x*T+16+adventureContactMonsterOffset(hit.target),hit.y*T+16,hit);
