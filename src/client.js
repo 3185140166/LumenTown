@@ -3572,10 +3572,14 @@ rect(ctx,wx-6,wy+9,12,4,"#ceb37e");
 // walkable gateways; the river and fifth bridge use shared collision tiles.
 for(let y=1;y<=39;y++)if(!mapPassable(59,y)&&y!==21&&y!==22)tree(59*T,y*T-7);
 for(let x=60;x<=66;x++)for(let y=1;y<=34;y++){
- if(pathTile(x,y)||y===21||y===22)continue;const xx=x*T,yy=y*T;
+ if(pathTile(x,y)||y===21||y===22||mapPassable(x,y)&&adventureZoneAt({x,y}))continue;const xx=x*T,yy=y*T;
  if(y<=16){const shades=["#f3b9c3","#e9cb78","#c4b0ed","#e9e4b1"];rect(ctx,xx+3,yy+7,26,20,"#557e5a");for(let k=0;k<4;k++){const dx=5+k*6,dy=8+(k%2)*8;rect(ctx,xx+dx,yy+dy,4,4,shades[Math.floor(rnd(x+k,y)*4)]);rect(ctx,xx+dx+1,yy+dy+4,2,5,land.tuft)}}
  else if(rnd(x,y)<.27)tree(xx,yy-7);else if(rnd(y,x)<.65){rect(ctx,xx+8,yy+10,7,5,"#9ea990");rect(ctx,xx+8,yy+10,6,2,"#c3c9b0")}
 }
+// The optional highland entrance uses a low trail marker on the safe
+// side of the border. Do not draw props or flowerbeds over arena tiles.
+for(const x of [62,64]){const xx=x*T,yy=8*T;rect(ctx,xx+8,yy+16,16,12,"#666378");rect(ctx,xx+10,yy+10,12,13,"#9e96b7");rect(ctx,xx+13,yy+9,6,6,"#f0e0ac");rect(ctx,xx+15,yy+8,2,10,"#eee2c2")}
+for(let y=8;y<=9;y++){const xx=63*T,yy=y*T;rect(ctx,xx+5,yy+1,22,30,"#a8a1aa");rect(ctx,xx+7,yy+7,18,3,"#cfc4cb");rect(ctx,xx+6,yy+21,21,2,"#bfb4c5")}
 const vx=63*T+16,vy=10*T+16;rect(ctx,vx-42,vy-19,84,9,"#837b63");rect(ctx,vx-38,vy-20,76,4,"#d1bb8a");rect(ctx,vx-7,vy-14,14,25,"#715241");rect(ctx,vx-16,vy-24,32,14,"#9b7652");rect(ctx,vx-12,vy-21,24,8,"#f0d7a8");rect(ctx,vx-3,vy-20,6,6,"#e9a8a6");
 const dx=64*T+16,dy=29*T+16;
 rect(ctx,dx-48,dy-40,96,71,"#725845");rect(ctx,dx-44,dy-36,88,63,"#b99469");for(let i=0;i<8;i++)rect(ctx,dx-44,dy-35+i*8,88,2,"#8e6e50");

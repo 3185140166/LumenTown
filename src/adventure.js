@@ -10,9 +10,19 @@ const ADVENTURE_RHYTHMS=Object.freeze({
  slime:Object.freeze({windup:1100,recover:1500,approach:700,move:"弹跳",attack:"弹跳撞击"}),
  bat:Object.freeze({windup:900,recover:1250,approach:500,move:"盘旋",attack:"俯冲"}),
  crab:Object.freeze({windup:1500,recover:1850,approach:900,move:"横移",attack:"巨钳夹击"}),
- guardian:Object.freeze({windup:2050,recover:2550,approach:1100,move:"踏步",attack:"晶壳重击"})
+ guardian:Object.freeze({windup:2050,recover:2550,approach:1100,move:"踏步",attack:"晶壳重击"}),
+ fox:Object.freeze({windup:1200,recover:1450,approach:550,move:"疾跑",attack:"岚尾横扫"}),
+ skyWarden:Object.freeze({windup:2400,recover:2300,approach:950,move:"踏风",attack:"裂空重击"})
 });
 const ADVENTURE_LEGACY_RHYTHM=ADVENTURE_RHYTHMS.slime;
+// Phase two accelerates only the next actual transition, not an existing warning.
+const ADVENTURE_WARDEN_FURY=Object.freeze({windup:1600,recover:1600,approach:750,move:"疾步",attack:"狂岚重击"});
+function adventureWardenFury(m,hp=m.currentHP){return m.kind==="skyWarden"&&Number.isSafeInteger(hp)&&hp>0&&hp*2<=m.hp}
+function adventureRhythm(m,hp=m.currentHP){return adventureWardenFury(m,hp)?ADVENTURE_WARDEN_FURY:ADVENTURE_RHYTHMS[m.kind]}
+function adventureCreateThreat(m,phase,now,hp=m.currentHP){
+ const fury=adventureWardenFury(m,hp);
+ return {id:m.id,phase,lastAt:now,nextAt:now+adventureRhythm(m,hp)[phase],...(fury?{fury:true}:{})};
+}
 function adventureGuardWindow(t,id,now){
  return !!t&&t.id===id&&t.phase==="windup"&&!Number.isSafeInteger(t.guardAt)&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt&&t.nextAt-now<=ADVENTURE_GUARD_WINDOW_MS;
 }
@@ -20,11 +30,12 @@ function adventureThreatProgress(t,now){
  if(!t||t.phase!=="windup"||t.nextAt<=t.lastAt)return 0;
  return Math.max(0,Math.min(1,(now-t.lastAt)/(t.nextAt-t.lastAt)));
 }
-const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4}});
+const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4},windCore:{name:"岚息晶核",icon:"✦",salePrice:6}});
 const ADVENTURE_ZONES=Object.freeze({
  grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
  dusk:Object.freeze({id:"dusk",name:"暮影林地",x:56,y:33,minX:53,maxX:58,minY:32,maxY:35,level:2,color:"#c9b9df"}),
- reef:Object.freeze({id:"reef",name:"潮晶荒滩",x:64,y:36,minX:62,maxX:66,minY:35,maxY:39,level:3,color:"#92d3d4"})
+ reef:Object.freeze({id:"reef",name:"潮晶荒滩",x:64,y:36,minX:62,maxX:66,minY:35,maxY:39,level:3,color:"#92d3d4"}),
+ highland:Object.freeze({id:"highland",name:"岚石高地",x:63,y:6,minX:60,maxX:66,minY:2,maxY:7,level:5,color:"#d8c6f1"})
 });
 const ADVENTURE_MONSTERS=Object.freeze({
  moss1:Object.freeze({id:"moss1",kind:"slime",name:"星苔史莱姆",zone:"grove",x:53,y:26,level:1,hp:12,attack:4,defense:0,xp:12,coins:3,loot:"mossGel",quantity:1}),
@@ -34,13 +45,17 @@ const ADVENTURE_MONSTERS=Object.freeze({
  bat2:Object.freeze({id:"bat2",kind:"bat",name:"暮影蝙蝠",zone:"dusk",x:54,y:34,level:2,hp:21,attack:7,defense:1,xp:18,coins:4,loot:"wing",quantity:1}),
  crab1:Object.freeze({id:"crab1",kind:"crab",name:"潮晶蟹",zone:"reef",x:64,y:36,level:3,hp:32,attack:10,defense:2,xp:30,coins:6,loot:"shard",quantity:1}),
  crab2:Object.freeze({id:"crab2",kind:"crab",name:"潮晶蟹",zone:"reef",x:66,y:36,level:3,hp:32,attack:10,defense:2,xp:30,coins:6,loot:"shard",quantity:1}),
- guardian:Object.freeze({id:"guardian",kind:"guardian",name:"晶壳守卫",zone:"reef",x:65,y:38,level:4,hp:48,attack:13,defense:3,xp:45,coins:9,loot:"shard",quantity:2})
+ guardian:Object.freeze({id:"guardian",kind:"guardian",name:"晶壳守卫",zone:"reef",x:65,y:38,level:4,hp:48,attack:13,defense:3,xp:45,coins:9,loot:"shard",quantity:2}),
+ fox1:Object.freeze({id:"fox1",kind:"fox",name:"岚尾灵狐",zone:"highland",x:61,y:6,level:5,hp:65,attack:17,defense:5,xp:60,coins:10,loot:"windCore",quantity:1}),
+ fox2:Object.freeze({id:"fox2",kind:"fox",name:"岚尾灵狐",zone:"highland",x:65,y:6,level:5,hp:65,attack:17,defense:5,xp:60,coins:10,loot:"windCore",quantity:1}),
+ skyWarden:Object.freeze({id:"skyWarden",kind:"skyWarden",name:"岚石巨像",zone:"highland",x:63,y:3,level:6,hp:90,attack:23,defense:7,xp:90,coins:15,loot:"windCore",quantity:3})
 });
 // Each four-step route is a closed walk, wholly inside its own zone.
 const ADVENTURE_PATROLS=Object.freeze(Object.fromEntries(Object.entries({
  moss1:[[53,26],[54,26],[55,26],[54,26]],moss2:[[57,24],[58,24],[58,25],[58,24]],moss3:[[55,27],[55,28],[54,28],[55,28]],
  bat1:[[56,33],[57,33],[58,33],[57,33]],bat2:[[54,34],[55,34],[56,34],[55,34]],
- crab1:[[64,36],[65,36],[65,37],[65,36]],crab2:[[66,36],[66,37],[66,38],[66,37]],guardian:[[65,38],[65,39],[66,39],[65,39]]
+ crab1:[[64,36],[65,36],[65,37],[65,36]],crab2:[[66,36],[66,37],[66,38],[66,37]],guardian:[[65,38],[65,39],[66,39],[65,39]],
+ fox1:[[61,6],[62,6],[62,7],[61,7]],fox2:[[65,6],[66,6],[66,7],[65,7]],skyWarden:[[63,3],[63,2],[64,2],[63,2]]
 }).map(([id,points])=>[id,Object.freeze(points.map(([x,y])=>Object.freeze({x,y})))])));
 function adventurePatrol(m,minute){
  const points=ADVENTURE_PATROLS[m.id],step=Math.floor((minute-480)/30);
@@ -114,9 +129,11 @@ function adventureLeash(m,player,pos=m){
  return adventureInside(zone,player)&&adventureDistance(m,player)<=ADVENTURE_LEASH&&adventureDistance(pos,player)<=ADVENTURE_LEASH&&(mapRoute(m,player)?.length??Infinity)<=ADVENTURE_LEASH;
 }
 function adventureThreatRecord(r){
- if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt||![ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[ADVENTURE_MONSTERS[r.id].kind][r.phase]].includes(r.nextAt-r.lastAt))return null;
+ if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt)return null;
+ const m=ADVENTURE_MONSTERS[r.id],fury=r.fury===true,durations=fury&&m.kind==="skyWarden"?[ADVENTURE_WARDEN_FURY[r.phase]]:fury?[]:[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]];
+ if(!durations.includes(r.nextAt-r.lastAt))return null;
  const guarded=r.phase==="windup"&&Number.isSafeInteger(r.guardAt)&&r.guardAt>=r.lastAt&&r.guardAt<r.nextAt&&r.nextAt-r.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
- return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt,...(guarded?{guardAt:r.guardAt}:{})};
+ return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt,...(fury?{fury:true}:{}),...(guarded?{guardAt:r.guardAt}:{})};
 }
 // An accepted movement path can advance an alerted or previously struck creature.
 // Process each actual step, not just a distant clicked destination. Walking
@@ -153,7 +170,9 @@ const ADVENTURE_GEAR=Object.freeze({
  ironSword:Object.freeze({id:"ironSword",slot:"weapon",name:"练习铁剑",icon:"⚔",attack:4,defense:0,level:1,price:10}),
  leather:Object.freeze({id:"leather",slot:"armor",name:"轻皮护甲",icon:"🛡",attack:0,defense:2,level:1,price:9}),
  forestBlade:Object.freeze({id:"forestBlade",slot:"weapon",name:"风铃长剑",icon:"⚔",attack:7,defense:0,level:2,price:6,materials:Object.freeze({mossGel:3,wing:1})}),
- crystalArmor:Object.freeze({id:"crystalArmor",slot:"armor",name:"潮晶护甲",icon:"🛡",attack:0,defense:5,level:3,price:8,materials:Object.freeze({shard:2,wing:1})})
+ crystalArmor:Object.freeze({id:"crystalArmor",slot:"armor",name:"潮晶护甲",icon:"🛡",attack:0,defense:5,level:3,price:8,materials:Object.freeze({shard:2,wing:1})}),
+ stormBlade:Object.freeze({id:"stormBlade",slot:"weapon",name:"岚风长刃",icon:"⚔",attack:10,defense:0,level:5,price:10,materials:Object.freeze({windCore:2,shard:2})}),
+ skyArmor:Object.freeze({id:"skyArmor",slot:"armor",name:"苍岚护甲",icon:"🛡",attack:0,defense:8,level:6,price:12,materials:Object.freeze({windCore:3,shard:2})})
 });
 const ADVENTURE_TRAINING=Object.freeze({id:"first-adventure",npc:"shi",title:"砾石的初次冒险训练",reward:8,relation:4});
 function adventureTrainingRecord(w,r=w?.player?.adventure?.training){
@@ -191,7 +210,8 @@ function adventureTrainingGuide(w){
 // are personal, with chronological evidence and actual equipment at defeat.
 const ADVENTURE_EXPEDITIONS=Object.freeze([
  Object.freeze({id:"dusk-patrol",npc:"qing",npcName:"青禾",title:"暮影林地巡护",zone:"dusk",kind:"bat",monsterName:"暮影蝙蝠",level:2,slot:"weapon",gear:Object.freeze(["ironSword","forestBlade"]),gearLabel:"练习铁剑或风铃长剑",reward:16,relation:5,intro:"暮影林地的暮影蝙蝠打扰了林缘采集。请带可靠的剑巡护一次，回来告诉我结果。"}),
- Object.freeze({id:"reef-patrol",npc:"xi",npcName:"汐舟",title:"潮晶荒滩守护",zone:"reef",kind:"guardian",monsterName:"晶壳守卫",level:4,slot:"armor",gear:Object.freeze(["crystalArmor"]),gearLabel:"潮晶护甲",reward:30,relation:7,intro:"潮晶荒滩的晶壳守卫让沿岸探访变得危险。穿好潮晶护甲、确认安全，再挑战守卫并回来交付证明。"})
+ Object.freeze({id:"reef-patrol",npc:"xi",npcName:"汐舟",title:"潮晶荒滩守护",zone:"reef",kind:"guardian",monsterName:"晶壳守卫",level:4,slot:"armor",gear:Object.freeze(["crystalArmor"]),gearLabel:"潮晶护甲",reward:30,relation:7,intro:"潮晶荒滩的晶壳守卫让沿岸探访变得危险。穿好潮晶护甲、确认安全，再挑战守卫并回来交付证明。"}),
+ Object.freeze({id:"highland-watch",npc:"ye",npcName:"夜铃",title:"岚石高地守望",zone:"highland",kind:"skyWarden",monsterName:"岚石巨像",level:6,slot:"weapon",gear:Object.freeze(["stormBlade"]),gearLabel:"岚风长刃",reward:44,relation:8,intro:"北面的岚石高地有一尊守望星空的巨像失去了秩序。先从岚尾灵狐收集晶核，打造岚风长刃，再用它击败巨像并把星象记录带回来。"})
 ]);
 function adventurePersonalProofId(w,id){
  return Number.isSafeInteger(id)&&id>0&&id<=w.seq&&(w.player.publicId?id>=1000000000:id<1000000000);
@@ -222,7 +242,7 @@ function adventureExpeditionView(w,s=adventureState(w)){
   const row={...spec,chapter:i+2,status,near,equipped,levelReady,currentLevel:level,record:r,progress:r?.defeatEventId?1:0,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.reward,trainer:trainer?{x:trainer.x,y:trainer.y,name:trainer.name}:null};unlocked=status==="complete";return row;
  });
  const complete=(trained?1:0)+rows.filter(r=>r.status==="complete").length;
- return {rows,current:trained?rows.find(r=>r.status!=="complete")||null:null,trained,complete,total:3,title:complete===3?"星灯巡护者":complete===2?"林地巡护员":trained?"受训旅人":"初到旅人"};
+ return {rows,current:trained?rows.find(r=>r.status!=="complete")||null:null,trained,complete,total:1+ADVENTURE_EXPEDITIONS.length,title:complete>=4?"岚石守望者":complete===3?"星灯巡护者":complete===2?"林地巡护员":trained?"受训旅人":"初到旅人"};
 }
 function adventureRecordExpeditionVictory(s,v,m,e){
  const q=v.expeditionView?.current;
@@ -243,9 +263,9 @@ function adventureExpeditionDetail(q){
 function adventureJourneyGuide(w){
  const training=adventureTrainingView(w);if(!training||training.status!=="complete")return adventureTrainingGuide(w);
  const v=adventureView(w),story=v.expeditionView,q=story.current;
- if(!story.trained)return {status:"locked",chapter:1,completed:0,total:3,progress:0,target:null,wait:{label:"训练凭证无法核验",detail:"旧训练记录保留，但无法据此解锁后续巡护。"}};
- const common={chapter:q?.chapter||3,completed:story.complete,total:story.total,progress:q?.progress??1,status:q?.status||"complete",target:null};
- if(!q)return {...common,wait:{label:"星灯巡护者 · 主线认证完成",detail:"三幕真实冒险均已认证，可自由生活或继续探索。"}};
+ if(!story.trained)return {status:"locked",chapter:1,completed:0,total:story.total,progress:0,target:null,wait:{label:"训练凭证无法核验",detail:"旧训练记录保留，但无法据此解锁后续巡护。"}};
+ const common={chapter:q?.chapter||story.total,completed:story.complete,total:story.total,progress:q?.progress??1,status:q?.status||"complete",target:null};
+ if(!q)return {...common,wait:{label:story.title+" · 冒险认证完成",detail:"四幕真实冒险均已认证，可自由生活或继续探索。"}};
  const nearest=monsters=>monsters.map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0]?.m;
  const targetMonster=(m,label,detail)=>({...common,target:{kind:"adventureMonster",id:m.id,x:m.x,y:m.y,name:m.name,label,detail,radius:1,legal:true}});
  if(q.status==="prepare"&&!q.levelReady){
@@ -267,6 +287,14 @@ function adventureJourneyGuide(w){
   // missing item needs the workshop; choosing a guide does not equip it.
   const gear=v.gearChoices.filter(g=>g.canEquip&&q.gear.includes(g.id)).sort((a,b)=>b.attack+b.defense-a.attack-a.defense||a.id.localeCompare(b.id))[0];
   if(gear)return {...common,target:{kind:"adventureEquip",id:gear.id,expedition:q.id,x:w.player.x,y:w.player.y,name:gear.name,label:"就地装备"+gear.name,detail:"已经拥有 · 明确装备即可，不需要走路或花星币",radius:0,legal:true}};
+  if(q.id==="highland-watch"&&q.status==="prepare"){
+   const required=v.gearChoices.find(g=>q.gear.includes(g.id)&&!g.owned),missing=required?.materials.find(m=>m.held<m.count);
+   if(missing){
+    const options=v.monsters.filter(m=>m.available&&m.loot===missing.id&&m.kind!==q.kind&&m.behavior!=="returning"&&!adventureNormalRisk(v,m)?.unsafe);
+    const source=nearest(options);if(source)return targetMonster(source,"收集"+missing.name+" "+missing.held+"/"+missing.count,"实际击败野怪收集材料 · 不自动攻击");
+    return {...common,wait:{label:"等待"+missing.name+"来源",detail:"等待可安全挑战的活怪复生或先回复生命。"}};
+   }
+  }
   const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"装备"+q.gearLabel,detail:"在齿轮工坊购买或打造，并明确装备",radius:3,legal:true}};
  }
  if(q.status==="accepted"){
@@ -276,9 +304,9 @@ function adventureJourneyGuide(w){
  const n=q.trainer;
  return n&&mapPassable(n.x,n.y)?{...common,target:{kind:"adventureTrainer",id:q.npc,x:n.x,y:n.y,name:n.name,label:q.status==="ready"?"返回"+q.npcName+"提交证明（1/1）":"找"+q.npcName+"接取"+q.title,detail:"已到合法交谈范围 · 与"+q.npcName+"交谈",radius:3,legal:true}}:{...common,wait:{label:"等待"+q.npcName,detail:"居民当前位置暂时无法抵达。"}};
 }
-function adventureExpeditionIntent(q){return /暮影(?:林地)?巡护|潮晶(?:荒滩)?守护|星灯巡护者|林地巡护员|巡护委托/.test(String(q??""))}
+function adventureExpeditionIntent(q){return /暮影(?:林地)?巡护|潮晶(?:荒滩)?守护|星灯巡护者|林地巡护员|岚石(?:高地)?守望|岚石守望者|巡护委托/.test(String(q??""))}
 function adventureExpeditionReply(w,n,question){
- const v=adventureExpeditionView(w),query=String(question??""),q=/暮影|林地巡护员/.test(query)?v?.rows[0]:/潮晶|星灯巡护者/.test(query)?v?.rows[1]:v?.rows.find(r=>r.npc===n.id)||v?.current;
+ const v=adventureExpeditionView(w),query=String(question??""),q=/岚石/.test(query)?v?.rows[2]:/暮影|林地巡护员/.test(query)?v?.rows[0]:/潮晶|星灯巡护者/.test(query)?v?.rows[1]:v?.rows.find(r=>r.npc===n.id)||v?.current;
  if(!q)return {reply:"请先完成砾石的初次训练，再了解后续巡护委托。",evidenceIds:[]};
  if(n.id!==q.npc)return {reply:q.title+"由"+q.npcName+"负责，我没有参与认证，请向本人核实。",evidenceIds:[]};
  if(q.status==="complete")return {reply:"我记得你亲自回来交付了"+q.title+"的实际战斗证明。我已经完成认证并给你"+q.reward+"星币。",evidenceIds:[q.record.completionEventId]};
@@ -295,7 +323,7 @@ function adventureDefeatLedger(w,r=w?.player?.adventure){
   if(!m||kind&&m.kind!==kind||!validId(eventId)||!Number.isSafeInteger(at)||at<0||at>w.minute)return;
   const old=out[m.kind];if(!old||eventId<old.eventId)out[m.kind]={monsterId:m.id,at,eventId};
  };
- for(const kind of ["slime","bat","crab","guardian"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
+ for(const kind of ["slime","bat","crab","guardian","fox","skyWarden"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
  // Older saves can recover only actual, still-retained personal victory
  // events or the durable first-training proof. Missing history stays unknown.
  for(const e of w.events||[]){
@@ -310,7 +338,7 @@ function adventurePreserveDefeats(w){
  const r=w?.player?.adventure;if(Number.isSafeInteger(r?.kills)&&r.kills>0&&!Object.hasOwn(r,"bestiary"))r.bestiary=adventureDefeatLedger(w,r);
 }
 function adventureBestiaryView(w,record=adventureDefeatLedger(w)){
- const rows=["slime","bat","crab","guardian"].map(kind=>{
+ const rows=["slime","bat","crab","guardian","fox","skyWarden"].map(kind=>{
   const m=Object.values(ADVENTURE_MONSTERS).find(x=>x.kind===kind),proof=record[kind]||null;
   return {kind,name:m.name,zone:m.zone,level:m.level,unlocked:!!proof,proof,...(proof?{hp:m.hp,attack:m.attack,defense:m.defense,xp:m.xp,coins:m.coins,loot:ADVENTURE_LOOT[m.loot].name,quantity:m.quantity}:{})};
  });
@@ -343,7 +371,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
@@ -405,19 +433,19 @@ function adventurePulse(w,s,v,now){
  }
  const commit=(receipt="",extra={})=>{p.adventure=s;return {receipt,...(movement.disengaged.length||Object.keys(movement.routes).length?{adventureMovement:movement}:{}),...extra}};
  if(!m)return prior?commit():{skipped:"无主动威胁"};
- const base=ADVENTURE_MONSTERS[m.id],rhythm=ADVENTURE_RHYTHMS[base.kind],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureNear(p,m);
- const set=(phase,delay,point=m)=>{s.wildThreat={id:m.id,phase,lastAt:now,nextAt:now+delay};s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
+ const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureNear(p,m);
+ const set=(phase,point=m)=>{s.wildThreat=adventureCreateThreat(m,phase,now);s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
  // No retroactive damage: first pulse, stale/offline gap, or clock change
  // always starts a fresh readable windup/approach.
- if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach",near?rhythm.windup:rhythm.approach);return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
- if(!near&&active.phase==="windup"){set("approach",rhythm.approach);return commit()}
+ if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach");return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
+ if(!near&&active.phase==="windup"){set("approach");return commit()}
  if(now<active.nextAt)return {skipped:"敌人行动冷却中"};
  if(!near){
   const next=adventureChaseStep(base,m,p);
   if(!next){s.enemies[m.id]=adventureReturnRecord(base,s.enemies[m.id],w.minute);delete s.wildThreat;movement.disengaged.push(m.id);return commit()}
-  const close=adventureNear(p,next);set(close?"windup":"approach",close?rhythm.windup:rhythm.approach,next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
+  const close=adventureNear(p,next);set(close?"windup":"approach",next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
  }
- if(active.phase!=="windup"){set("windup",rhythm.windup);return commit(m.name+"准备攻击，注意闪避！")}
+ if(active.phase!=="windup"){set("windup");return commit(m.name+"准备攻击，注意闪避！")}
  const guarded=Number.isSafeInteger(active.guardAt)&&active.guardAt>=active.lastAt&&active.guardAt<active.nextAt&&active.nextAt-active.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
  const raw=Math.min(s.hp,m.retaliation),damage=Math.min(s.hp,guarded?m.guardCounter:m.retaliation),blocked=Math.max(0,raw-damage);s.hp-=damage;const effect={target:m.id,x:m.x,y:m.y,damage,defeat:s.hp<=0,...(guarded?{guarded:true,blocked}:{})};
  if(effect.defeat){
@@ -426,7 +454,7 @@ function adventurePulse(w,s,v,now){
   const receipt=m.name+"主动攻击将你击倒，已安全返回星灯广场，保留经验和物品。",e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
   return commit(receipt,{adventureThreatEffect:effect,relocated:true});
  }
- set("recover",rhythm.recover);return commit(m.name+"主动攻击 · 生命 −"+damage+" HP"+(guarded?" · 守势格挡 "+blocked+" HP":""),{adventureThreatEffect:effect});
+ set("recover");return commit(m.name+"主动攻击 · 生命 −"+damage+" HP"+(guarded?" · 守势格挡 "+blocked+" HP":""),{adventureThreatEffect:effect});
 }
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){
@@ -473,7 +501,7 @@ function adventureDodge(w,s,v,data,now){
  let escaped=!!oldThreat&&!after.wildThreat;
  if(oldThreat&&after.wildThreat?.id===oldThreat&&after.wildThreat.phase==="windup"){
   const m=adventureView(w,now).monsters.find(a=>a.id===oldThreat);
-  if(m&&!m.near){after.wildThreat={id:m.id,phase:"approach",lastAt:now,nextAt:now+ADVENTURE_RHYTHMS[m.kind].approach};after.enemies[m.id].chasing=true;escaped=true}
+  if(m&&!m.near){after.wildThreat=adventureCreateThreat(m,"approach",now);after.enemies[m.id].chasing=true;escaped=true}
  }
  w.player.adventure=after;
  const greeting=travelerArrivalGreeting(w,from,path);
@@ -518,7 +546,7 @@ function adventureAction(w,data,now=Date.now()){
   const e=event(w,"adventure","旅行者完成"+q.title+"：实际装备"+q.gearLabel+"击败"+q.monsterName+"并返回向"+n.name+"交付证明，获"+q.reward+"星币。");
   Object.assign(e,{eventType:"adventureExpeditionCompleted",expeditionId:q.id,npcId:n.id,reward:q.reward,evidenceIds:[q.record.acceptedEventId,q.record.defeatEventId]});
   s.expeditions[q.id]={...q.record,completionEventId:e.id,completedAt:e.at};remember(n,e,"旅行者亲自返回提交"+q.title+"的实际战斗证明，我已核验并发放认证奖励。");
-  return commit(q.title+"认证完成！"+q.reward+" 星币、"+n.name+"好感 +"+(n.relationships.player-before)+(q.chapter===3?" · 获得星灯巡护者称号。":" · 开启下一幕冒险准备。"));
+  return commit(q.title+"认证完成！"+q.reward+" 星币、"+n.name+"好感 +"+(n.relationships.player-before)+(q.chapter===4?" · 获得岚石守望者称号。":q.chapter===3?" · 获得星灯巡护者称号，开启高地进阶冒险。":" · 开启下一幕冒险准备。"));
  }
  if(op==="strike"||op==="powerStrike"||op==="guardStrike"){
   const power=op==="powerStrike",guard=op==="guardStrike";
@@ -564,7 +592,7 @@ function adventureAction(w,data,now=Date.now()){
   }
   // Attacking never inflicts involuntary damage or postpones an existing
   // enemy windup. The first valid surviving target gets a real telegraph.
-  if(!s.wildThreat)s.wildThreat={id:m.id,phase:"windup",lastAt:now,nextAt:now+ADVENTURE_RHYTHMS[m.kind].windup};
+  if(!s.wildThreat)s.wildThreat=adventureCreateThreat(m,"windup",now,hp);
   const current=s.wildThreat?.id===m.id?s.wildThreat:null;
   s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false,...(current?{alert:true}:{})};
   const guarded=guard&&adventureGuardWindow(current,m.id,now);
@@ -596,7 +624,7 @@ function adventureAction(w,data,now=Date.now()){
  }
  if(op==="eatMeal"){
   const meal=typeof data.item==="string"&&v.meals.choices.find(m=>m.id===data.item);
-  if(!meal?.canEat)throw Error("仅在三处野区脱战且生命未满时，可以食用一份实际持有的准备餐。");
+  if(!meal?.canEat)throw Error("仅在实际野区脱战且生命未满时，可以食用一份实际持有的准备餐。");
   const before=s.hp;recordCollection(p);p.inventory={...p.inventory};if(--p.inventory[meal.id]===0)delete p.inventory[meal.id];s.hp+=meal.gain;
   const receipt="野外食用"+meal.name+" ×1，生命 +"+meal.gain+"（"+before+"→"+s.hp+"）。";
   const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureMeal",itemId:meal.id,quantity:1,healed:meal.gain});

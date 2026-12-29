@@ -333,6 +333,11 @@ test("water motion envelopes use visible pixels in all four water regions and ne
  vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/adventure.js","utf8")+"\n"+adventureClient.slice(adventureClient.indexOf("function adventureTerrainRects("),adventureClient.indexOf("function drawAdventureMonster("))+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
  for(const season of ["spring","summer","autumn","winter"]){
   ctx.season=season;const anchors=vm.runInContext("mapArtSeason=season;mapBase();buildWaterSurfaceAnchors(pixels,width,height)",ctx),kinds=Object.fromEntries(["river","pond","spring","sea"].map(k=>[k,anchors.filter(a=>a.kind===k).length]));
+  // A later flower-valley layer must not overwrite the new highland's
+  // original terrain, and the normal flower slope remains outside it.
+  const index=((4*32+1)*width+63*32+1)*4,highlandBase=vm.runInContext('parseInt(adventureTerrainRects(63,4,mapArtSeason,false)[0].color.slice(1),16)',ctx);
+  assert.equal((pixels[index]<<16)|(pixels[index+1]<<8)|pixels[index+2],highlandBase);
+  assert.equal(vm.runInContext('adventureZoneAt({x:63,y:10})',ctx),null);
   assert.ok(kinds.river>=60,JSON.stringify(kinds));assert.ok(kinds.pond>=6,JSON.stringify(kinds));assert.ok(kinds.spring>=4,JSON.stringify(kinds));assert.ok(kinds.sea>=60,JSON.stringify(kinds));assert.ok(anchors.length<250);
   for(const a of anchors){const x=Math.floor(a.x/32),y=Math.floor(a.y/32);assert.ok(a.x+a.w<=(x+1)*32&&a.y+a.h<=(y+1)*32);
    if(a.kind==="river")assert.ok(vm.runInContext(`!mapPassable(${x},${y})` ,ctx));

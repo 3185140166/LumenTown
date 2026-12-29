@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.4.0 岚石高地进阶冒险**：参考 [FLARE 区域与难度递进](https://github.com/flareteam/flare-game/wiki/Codename-Empyrean-design-guide)、[区域连接设计](https://github.com/flareteam/flare-game/wiki/World-Layout) 与 [Solarus 独立场景挑战](https://github.com/solarus-games/zelda-roth-se)。原创第四个野区、两类敌人、两件进阶装备与夜铃第四幕认证，真实击败、材料锻造、装备和返访组成新成长闭环；阶段二只从下一次状态切换启用，不缩短已显示预警。保留普通小镇地形与23个地点的合法路线、前三幕凭证及个人存档隔离，未复制素材或新增模型调用。
+
 **v2.3.0 动作战斗公平性**：参考 [CodingQuests Enemy AI 明确预警/命中/恢复状态](https://github.com/CodingQuests/godot-enemy-ai)、[GDQuest 真实命中/受击组件](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox) 与 [FLARE Power 冷却/范围](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)。原权威引擎中持续普攻每次强制反击且重置预警，四种怪实测 Lv.4 木剑守卫在第5次攻击前后倒下。原创独立敌方截止结算与守势时机，基础属性与所有游戏进度保持。确定性服务器基线中同样1次蓄力预警后每600ms攻击，守卫6击成功、剩43/54HP；不是保证实战伤害。只在真实来击且合法邻接结算，0 API。
 
 **v2.2.6 冷却可见性**：参考 [Godot TextureProgressBar](https://docs.godotengine.org/en/stable/classes/class_textureprogressbar.html) 与 [godot-gameplay-abilities 的冷却生命周期](https://github.com/OctoD/godot-gameplay-abilities)，将实际冷却进度映射到既有 J 和闪避按钮底部，正数向上取整显示剩余时间，保持原世界隔离和输入节拍，不增加界面占地。
