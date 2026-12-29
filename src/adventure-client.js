@@ -1,5 +1,7 @@
 // Adventure controls are an optional layer on the existing world canvas.
 let adventurePanelOpen=false,adventureSelected=null,adventureRenderedTarget=null,adventurePending=null,adventureEffect=null,adventureMealEffect=null,adventureHostileEffect=null,adventurePanelContext=null,adventurePulseInFlight=false,adventureQueuedStrike=null,adventureStrideAttack=null,adventureStrideCommit=false;
+const ADVENTURE_SWING_MS=420;
+let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
@@ -98,7 +100,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}const controls=$("gameCombatControls");if(controls){controls.hidden=true;controls.replaceChildren()}if($("gamePlayerHUD"))$("gamePlayerHUD").hidden=true;
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
@@ -407,22 +409,24 @@ function updateAdventureHUD(){
  const visible=!adventurePanelOpen&&!gameDrawer&&mapView==="follow"&&!$("quickDialog").open&&!$("newDialog").open&&!gameFarmContext&&!gameFishContext&&!gameCookContext;
  // A completed encounter must not cover the next tracked story step.
  // An explicit target or ongoing encounter always keeps its combat controls.
- const target=visible?adventureTargetModel(W,v,adventureSelected):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
+ const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?(ready||adventureTargetModel(W,v,adventureSelected)):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
  const m=target&&(!tracked||tracked.target?.kind==="adventureMonster"&&tracked.target.id===target.id)?target:null;
- hud.hidden=!m;if(controls)controls.hidden=!m;adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);if(!m)return;
+ hud.hidden=!m;adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);
+ const stride=heldKeys.size>0||!!keyPosition,body=$("combatBody");
+ if(!$("combatPrimary")){
+  body.innerHTML='<div id="combatStats"></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
+  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button>';wireAdventureAttackButton($("combatPrimary"));
+ }
+ controls.hidden=!visible;if(!visible)adventureHeldAttack=null;controls.classList.toggle("free-swing-only",!m);
+ for(const id of ["combatPotion","combatPower","combatGuard"])$(id).hidden=!m;
+ const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=e=>{if(b.getAttribute("aria-disabled")!=="true")action(e)}};
+ buttonState("combatPrimary",ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!stride&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())),e=>{if(e.detail===0)adventureFreeAttack(false)});
+ if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
  const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+ADVENTURE_RHYTHMS[enemy.kind].attack+"预警 · 移动躲避":t.phase==="approach"?enemy.name+"正在"+ADVENTURE_RHYTHMS[enemy.kind].move+"靠近":enemy.name+"攻击冷却中"):"";if(threat.textContent!==threatText)threat.textContent=threatText;threat.dataset.danger=String(t?.phase==="windup");
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
- const primary=!m.alive?"等待重生":m.behavior==="returning"?"等待归位":v.level<m.level?"等级不足":!m.near?"靠近小怪":"⚔ 普攻 · J";
- const stride=heldKeys.size>0||!!keyPosition,enable=!actionLocked&&(stride?m.available:m.near?m.eligible:m.available),body=$("combatBody");
- // Preserve native button identity and focus across live cooldown and HP
- // refreshes, especially between Space keydown and keyup.
- if(!$("combatPrimary")){
-  body.innerHTML='<div id="combatStats"></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
-  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button>';
- }
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText">'+(adventureSelected===m.id?"🔒 已锁定":"自动目标 · T 锁定")+'</div>'+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
@@ -432,8 +436,8 @@ function updateAdventureHUD(){
  // otherwise releasing Space could unintentionally act on the canvas. These
  // grouped controls stay focusable, expose aria-disabled, and recheck it
  // synchronously before the authoritative action.
- const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=()=>{if(b.getAttribute("aria-disabled")!=="true")action()}};
- buttonState("combatPrimary",stride?"⚔ 普攻 · J":primary,!enable,()=>requestAdventureInput(c,m.near||heldKeys.size||keyPosition?"strike":"approach",m.id));
+ const approach=$("combatApproach");approach.hidden=!m.available||m.near;
+ buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
  buttonState("combatPotion","药 ×"+v.potions,actionLocked||stride||v.hp>=v.maxHP||!v.potions,()=>requestAdventureInput(c,"potion"));
  buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+m.powerDamage,actionLocked||!(stride?m.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:m.powerEligible),()=>requestAdventureInput(c,"powerStrike",m.id));
  const guardButton=$("combatGuard");guardButton.hidden=false;buttonState("combatGuard",v.level<2?"🔒 守势 L · Lv.2":"🛡 守势 L · "+m.retaliation+"→"+m.guardCounter,actionLocked||!(stride?m.available&&v.level>=2&&v.focus>=1:m.guardEligible),()=>requestAdventureInput(c,"guardStrike",m.id));
@@ -452,10 +456,48 @@ function adventureKeyboardTarget(w,v,selected,op){
  if(op==="strike"&&!selected&&(!m?.available||!m.alive))m=adventureLockCandidates(w,v)[0]?.m||null;
  return m;
 }
+// A free swing does not require target selection. A manual lock may never
+// silently turn into a different target, and the safe town is practice-only.
+function adventureFreeTarget(w,v,lock,facing){
+ if(!w?.player||!v?.zone)return null;
+ const candidates=v.monsters.filter(m=>m.zone===v.zone.id&&m.alive&&m.available&&m.near&&m.behavior!=="returning");
+ if(lock)return candidates.find(m=>m.id===lock)||null;
+ const face=m=>{const dx=m.x-w.player.x,dy=m.y-w.player.y;return dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east"};
+ return candidates.sort((a,b)=>Number(face(b)===facing)-Number(face(a)===facing)||Number(b.id===v.wildThreat?.id)-Number(a.id===v.wildThreat?.id)||adventureDistance(a,w.player)-adventureDistance(b,w.player)||a.id.localeCompare(b.id))[0]||null;
+}
+function adventureSwingFacing(){
+ const vector=Array.from(heldKeys.values()).at(-1);
+ return vector?vector[0]>0?"east":vector[0]<0?"west":vector[1]>0?"south":"north":renderPos.player?.pose?.facing||"south";
+}
+function adventureSwingFrame(s,w,now,epoch,mode){
+ if(!s||!w?.player||s.epoch!==epoch||s.mode!==mode||s.x!==w.player.x||s.y!==w.player.y||now<s.start||now-s.start>=ADVENTURE_SWING_MS)return null;
+ return {...s,progress:(now-s.start)/ADVENTURE_SWING_MS};
+}
+function adventureSwingCooldown(s,c,now){
+ return !!s&&s.epoch===c.epoch&&s.mode===c.mode&&now>=s.start&&now-s.start<ADVENTURE_ATTACK_MS;
+}
+async function executeAdventureFreeStrike(c,v,lock){
+ const now=performance.now();if(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,now))return false;
+ const facing=c.facing||adventureSwingFacing(),m=adventureFreeTarget(W,v,lock,facing),dx=m?m.x-W.player.x:0,dy=m?m.y-W.player.y:0;
+ const aim=m?(dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east"):facing;
+ const previous=adventureFreeSwing,chain=adventureContextCurrent(previous)&&now-previous.start<=1250?(previous.chain%3)+1:1;
+ adventureFreeSwing={epoch:c.epoch,mode:c.mode,x:W.player.x,y:W.player.y,facing:aim,start:now,chain,target:m?.id||null};
+ updateAdventureHUD();
+ // Empty swings are entirely local: no request, no invented damage, no
+ // focus/XP/loot, no movement and no mutation of the current save.
+ if(!m){if(lock&&!c.repeat)adventureInputFeedback(v,"strike",lock);return true}
+ return runAdventureAction(c,"strike",m.id);
+}
+async function adventureFreeAttack(repeat=false){
+ if(!W)return false;
+ const c={epoch:worldEpoch,mode:worldMode,facing:adventureSwingFacing(),repeat};
+ return requestAdventureInput(c,"freeStrike",adventureSelected||null);
+}
 function adventureKeyEligible(m,op){
  return !!m&&(op==="powerStrike"?m.powerEligible:op==="guardStrike"?m.guardEligible:m.eligible);
 }
 function adventureInputAllowed(v,op,id){
+ if(op==="freeStrike")return v.cooldown===0;
  if(op==="potion")return v.hp<v.maxHP&&v.potions>0;
  if(op==="retreat")return !!v.retreatPath?.length;
  const m=v.monsters.find(m=>m.id===id);
@@ -472,6 +514,7 @@ function adventureInputFeedback(v,op,id){
 async function executeAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen)return false;
  const v=adventureView(W);
+ if(op==="freeStrike")return executeAdventureFreeStrike(c,v,id);
  if(!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="retreat"||op==="approach")return adventureTravel(c,op==="retreat"?"retreat":id);
  if(op!=="potion")adventureSelected=id;
@@ -479,12 +522,13 @@ async function executeAdventureInput(c,op,id){
 }
 async function requestAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked({allowPulse:true,allowStride:true}))return false;
- const v=adventureView(W),attack=["strike","powerStrike","guardStrike"].includes(op);
+ const v=adventureView(W),attack=["strike","powerStrike","guardStrike","freeStrike"].includes(op);
+ if(op==="freeStrike"&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())))return false;
  // A directional hold is briefly paused to settle its actual server path.
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
-  if(!adventureStrideAttack&&v.monsters.some(m=>m.id===id&&m.available)){
-   adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};return true;
+  if(!adventureStrideAttack&&(op==="freeStrike"||v.monsters.some(m=>m.id===id&&m.available))){
+   if(op!=="freeStrike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};return true;
   }
   return false;
  }
@@ -532,12 +576,16 @@ function handleAdventureKey(key,e){
   if(!W||adventureUILocked({allowPulse:true,allowStride:true})||adventureStridePending()||!adventureLockCandidates(W,adventureView(W)).length)return false;
   e.preventDefault();if(!e.repeat)cycleAdventureTarget();return true;
  }
- if(["j","k","l"].includes(key)&&!adventurePanelOpen&&!gameDrawer&&W&&(adventureZoneAt(W.player)||!$("gameCombatHUD").hidden)){
+ if(["j","k","l"].includes(key)&&!adventurePanelOpen&&!gameDrawer&&W&&(key==="j"||adventureZoneAt(W.player)||!$("gameCombatHUD").hidden)){
   const ownControl=e.target?.closest?.("#gameCombatControls,#gameCombatHUD");
   if(adventureNativeFocus(e)&&!ownControl)return false;
-  e.preventDefault();if(!e.repeat)adventureKeyboardAction(key==="k"?"powerStrike":key==="l"?"guardStrike":"strike");else if(key==="j"&&!adventureUILocked()&&adventureSelected){const m=adventureView(W)?.monsters.find(m=>m.id===adventureSelected);if(m?.eligible)runAdventureAction({epoch:worldEpoch,mode:worldMode},"strike",m.id)}return true;
+  if(key==="j"&&adventureUILocked({allowPulse:true,allowStride:true}))return false;
+  e.preventDefault();if(key==="j")adventureFreeAttack(!!e.repeat);else if(!e.repeat)adventureKeyboardAction(key==="k"?"powerStrike":"guardStrike");return true;
  }
- if((key===" "||key==="q"||key==="g")&&!adventurePanelOpen&&!gameDrawer&&!$("gameCombatHUD").hidden){
+ if(key===" "&&!adventurePanelOpen&&!gameDrawer&&W&&!adventureNativeFocus(e)&&!adventureUILocked({allowPulse:true,allowStride:true})){
+  e.preventDefault();adventureFreeAttack(!!e.repeat);return true;
+ }
+ if((key==="q"||key==="g")&&!adventurePanelOpen&&!gameDrawer&&!$("gameCombatHUD").hidden){
   if(adventureNativeFocus(e))return false;
   e.preventDefault();if(!e.repeat&&!adventureUILocked()){const m=adventureTargetModel(W,adventureView(W),adventureSelected);if(m&&(key==="q"?m.powerEligible:key==="g"?m.guardEligible:m.eligible))runAdventureAction({epoch:worldEpoch,mode:worldMode},key==="q"?"powerStrike":key==="g"?"guardStrike":"strike",m.id)}return true;
  }
@@ -588,10 +636,10 @@ function captureAdventureEffect(j){
    show("安全脱战 · "+escaped.map(id=>ADVENTURE_MONSTERS[id].name).join("、")+" 正在归位，未获得战斗奖励。");
   }
  }
- if(j.relocated){adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
+ if(j.relocated){adventureHeldAttack=null;adventureFreeSwing=null;adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
  const hostile=j.adventureThreatEffect;if(hostile&&!hostile.defeat&&Object.hasOwn(ADVENTURE_MONSTERS,hostile.target)&&Number.isSafeInteger(hostile.damage)&&hostile.damage>0&&Number.isInteger(hostile.x)&&Number.isInteger(hostile.y))adventureHostileEffect={...hostile,epoch:worldEpoch,mode:worldMode,start:performance.now()};
  const meal=adventureMealEffectReceipt(j,worldEpoch,worldMode,performance.now());if(meal)adventureMealEffect=meal;
- const a=j.adventureEffect;if(a?.victory&&typeof trackedQuest!=="undefined"&&trackedQuest==="adventure")adventureSelected=null;
+ const a=j.adventureEffect; // An explicit lock remains explicit after a kill.
  if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
   adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
 }
@@ -698,6 +746,14 @@ function drawAdventureMonster(g,m,x,y,now){
 // Same-cell contact is legal in legacy saves. Separate the two sprite
 // anchors within that cell, without moving either authoritative position.
 // Fade in as their rendered feet reach the shared cell; overview stays exact.
+function adventureCombatCameraBias(previous,width,active,reduced=false){
+ const target=active&&width<=680?24:0,delta=target-previous;
+ return reduced||Math.abs(delta)<.5?target:previous+delta*.2;
+}
+function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){
+ adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches);
+ return {...p,x:p.x-adventureMobileBias*width/Math.max(1,cssWidth)/zoom};
+}
 function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
  const none={player:0,monsterId:null,monster:0};
  if(!follow||!player||!visual)return none;
@@ -725,6 +781,8 @@ function adventureStrikePose(p,pose,hit,now,current){
  return {...pose,facing,attack:true,attackProgress:(now-hit.start)/220};
 }
 function currentAdventureStrikePose(w,pose,now){
+ const swing=adventureSwingFrame(adventureFreeSwing,w,now,worldEpoch,worldMode);
+ if(swing&&!pose?.seated&&!pose?.moving)return {...pose,facing:swing.facing,attack:true,attackProgress:swing.progress,freeSwing:true,chain:swing.chain};
  return adventureStrikePose(w?.player,pose,adventureEffect,now,adventureContextCurrent(adventureEffect));
 }
 // Original pixel layers; lengths and silhouettes distinguish the actual items.
@@ -751,7 +809,7 @@ function drawAdventureWeaponPixels(g,weapon){
 }
 function drawAdventureEquipped(g,x,y,size,pose,now){
  const v=adventureMapWorld===W?adventureMapView:null;
- if(!v?.zone||!gameShellActive()||pose?.seated||!adventureZoneAt({x:Math.floor(x/T),y:Math.floor((y+3)/T)}))return;
+ if(!v||!gameShellActive()||pose?.seated||!pose?.freeSwing&&(!v.zone||!adventureZoneAt({x:Math.floor(x/T),y:Math.floor((y+3)/T)})))return;
  const facing=pose?.facing||"south",left=facing==="west",north=facing==="north",south=facing==="south",attack=!!pose?.attack;
  g.save();g.translate(Math.round(x),Math.round(y));g.scale(size,size);g.translate(0,-(pose?.lift||0));
  drawAdventureArmorPixels(g,v.gear.armor,facing);
@@ -761,8 +819,17 @@ function drawAdventureEquipped(g,x,y,size,pose,now){
  // Resting art is carried beside the torso; only an accepted hit points
  // outward. Reduced-motion users see a stationary striking pose.
  const idle=left?-.42:north?-.08:south?.18:.42;
- g.rotate(attack?direction+(reducedMotion.matches?0:((pose.attackProgress||0)-.5)*.68):idle);
+ g.rotate(attack?direction+(reducedMotion.matches?0:((pose.attackProgress||0)-.5)*.68*(pose.chain===2?-1:1)):idle);
  drawAdventureWeaponPixels(g,v.gear.weapon);g.restore();
+}
+function drawAdventureFreeSwing(g,x,y,pose,now){
+ if(!pose?.freeSwing||mapView!=="follow"||adventurePanelOpen)return;
+ const swing=adventureSwingFrame(adventureFreeSwing,W,now,worldEpoch,worldMode);if(!swing)return;
+ const direction={east:0,south:Math.PI/2,west:Math.PI,north:-Math.PI/2}[swing.facing]??0,p=reducedMotion.matches?.5:swing.progress,reverse=swing.chain===2?-1:1;
+ g.save();g.translate(x+Math.cos(direction)*5,y+Math.sin(direction)*5);g.globalAlpha=1-p*.41;g.lineCap="round";
+ const start=direction+reverse*(-1.05+p*.85),end=direction+reverse*(.15+p*.92),radius=swing.chain===3?32:29;
+ g.strokeStyle="#49645a";g.lineWidth=swing.chain===3?7:6;g.beginPath();g.arc(0,0,radius,Math.min(start,end),Math.max(start,end));g.stroke();
+ g.strokeStyle="#fff3bc";g.lineWidth=swing.chain===3?4:3;g.stroke();g.strokeStyle="#ddebc5";g.lineWidth=1.5;g.beginPath();g.arc(0,0,radius-5,Math.min(start,end),Math.max(start,end));g.stroke();g.restore();
 }
 function adventureRenderPosition(m,now){
  const pos=adventureMotion.get(m.id),x=m.x*T+16,y=m.y*T+16;
@@ -829,8 +896,25 @@ function drawAdventureMap(now){
  if(a.guard&&a.blocked>0){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.strokeStyle="#9cece1";ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(p.x+adventureContactPlayerOffset(),p.y,19+progress*3,22+progress*3,0,0,Math.PI*2);ctx.stroke()}
  if(a.counter){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.fillStyle="#ffb1a3";ctx.strokeText("-"+a.counter,p.x+adventureContactPlayerOffset(),p.y-23-dy);ctx.fillText("-"+a.counter,p.x+adventureContactPlayerOffset(),p.y-23-dy)}ctx.restore();
 }
+function wireAdventureAttackButton(b){
+ // Hold on touch/mouse attacks at the ordinary gameplay cooldown.
+ // Only native keyboard/AT click (detail 0) is handled by the click callback.
+ b.addEventListener("pointerdown",e=>{
+  if(e.button!==0||adventureHeldAttack||$("gameCombatControls").hidden)return;
+  e.preventDefault();adventureHeldAttack={epoch:worldEpoch,mode:worldMode,pointerId:e.pointerId};
+  try{b.setPointerCapture(e.pointerId)}catch{adventureHeldAttack=null;return}
+  adventureFreeAttack(false);
+ });
+ for(const type of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(type,e=>{if(adventureHeldAttack?.pointerId===e.pointerId)adventureHeldAttack=null});
+ b.addEventListener("contextmenu",e=>e.preventDefault());
+}
+function adventureHeldAttackTick(){
+ if(!adventureHeldAttack)return;
+ if(document.hidden||!adventureContextCurrent(adventureHeldAttack)||$("gameCombatControls").hidden){adventureHeldAttack=null;return}
+ adventureFreeAttack(true);
+}
 function wireAdventure(){
  $("adventureOpen").onclick=()=>adventurePanelOpen?closeAdventurePanel({focus:true}):openAdventurePanel();
  $("adventureClose").onclick=()=>{closeAdventurePanel({focus:true});updateAdventureHUD()};
- $("combatDismiss").onclick=()=>{adventureSelected=null;canvas.focus({preventScroll:true});updateAdventureHUD()};$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&!$("gameCombatHUD").hidden)updateAdventureHUD()},180);setInterval(maybeAdventurePulse,850);
+ $("combatDismiss").onclick=()=>{adventureSelected=null;canvas.focus({preventScroll:true});updateAdventureHUD()};$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&$("combatPrimary")?.getAttribute("aria-disabled")==="true"))updateAdventureHUD()},180);setInterval(adventureHeldAttackTick,100);setInterval(maybeAdventurePulse,850);
 }

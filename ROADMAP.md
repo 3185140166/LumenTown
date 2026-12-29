@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.1.0 自由动作战斗（12月29日玩家追加大版本反馈）**：调研 [FLARE 技能施放是否必须选目标、冷却](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)，[Godot Action RPG 的 WASD/J 自由攻击](https://github.com/ryanito/godot-action-rpg)，[GDQuest 2D RPG 的多段挥剑与独立命中盒](https://github.com/DamienMSV/2D-RPG)，以及 [独立方向与挥击恢复帧](https://github.com/EnderMRG/rogue-like)。原先 J 被目标面板与选怪门控；原创将挥击动画、主动输入和真实伤害结算拆开，一直可练习挥剑、近身自动辅助目标或明确锁定、四方向三段视觉节奏、移动后权威位置、手机独立攻击与靠近入口。空挥不发请求，只有原服务端合法命中才改变数据；不复制他人实现或素材。
+
 **v2.0.2**：实际试玩发现同格旅人与守卫重叠。参考 [RPGJS 图形和碰撞分离](https://docs.rpgjs.dev/classes/sprite) 和 [Godot 2D 图层绘制顺序](https://docs.godotengine.org/en/3.2/tutorials/optimization/batching.html)，原创仅跟随视图的同格双锚点和一致的鼠标判定、伤害文字与锁定圈，不改变服务器坐标、碰撞或攻击条件。
 
 **v2.0.1**：参考 [FLARE 的独立技能冷却与动画节奏](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 及 [敌人移动和攻速属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原创四类野怪的在线追击、预警、恢复时序，权威阶段决定真实攻击与画面预警环；不调整伤害或奖励，不复制源码或资源。下一步优先真实战斗操作体验。

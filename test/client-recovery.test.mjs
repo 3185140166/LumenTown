@@ -626,7 +626,7 @@ test("game view distance cycles locally without disturbing follow, resident obse
  c.mapView="follow";c.W=null;assert.equal(run("cycleGameZoom()"),false);
  assert.deepEqual(writes.filter(x=>Array.isArray(x)).map(x=>x[1]),["2","0","1","2"]);assert.ok(writes.filter(x=>x==="camera").length===4);
  const html=readFileSync("src/index.html","utf8");assert.equal((html.match(/id="gameZoom"/g)||[]).length,1);assert.match(html,/body\.game-shell #gameZoom\{position:absolute;top:35px;right:0/);
- assert.match(client,/gameFollowCamera\(p,canvas.width,canvas.height,ground.width,ground.height,gameZoomScale\(canvas.width,gameZoomIndex\)\)/);
+ assert.match(client,/const zoom=gameZoomScale\(canvas.width,gameZoomIndex\),point=mapView==="follow".*?adventureCombatCameraAnchor/);assert.match(client,/gameFollowCamera\(point,canvas.width,canvas.height,ground.width,ground.height,zoom\)/);
  assert.match(client,/key==="z"\).*?cycleGameZoom/);
 });
 

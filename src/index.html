@@ -321,6 +321,9 @@ body.game-shell #gamePlayerHUD:not([hidden]){position:absolute;left:12px;top:52p
 body.game-shell #gameQuestHUD{top:125px}
 body.game-shell #gameCombatHUD:not([hidden]){top:125px;max-height:calc(100% - 190px);overflow:auto}
 body.game-shell #gameCombatControls:not([hidden]){position:absolute;right:12px;bottom:12px;z-index:11;display:grid!important;grid-template-columns:1fr 1fr;gap:5px;width:min(240px,44%);background:#203233e8;padding:6px;border:1px solid #a6bb88;border-radius:10px;box-shadow:0 3px 10px #11292188}
+body.game-shell #gameCombatControls.free-swing-only:not([hidden]){width:auto;grid-template-columns:1fr;padding:4px;background:#203233d9}
+#gameCombatControls.free-swing-only #combatPrimary{min-width:90px;padding:6px 10px}
+#gameCombatControls button[hidden]{display:none!important}
 #gameCombatControls button{min-height:42px;font-weight:750;white-space:normal;border-radius:8px;padding:5px;background:#735741;border:1px solid #d9bd89;color:#fff0bf;font-size:12px}
 #gameCombatControls button.secondary,#gameCombatControls button.combat-guard{background:#305d59;border-color:#a0c7b8;color:#d9f2d4}
 #gameCombatControls button[aria-disabled="true"]{opacity:.55;cursor:default}

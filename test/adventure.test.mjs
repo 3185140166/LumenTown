@@ -106,14 +106,14 @@ test("Lv.2 charged slash consumes three actual normal-hit focus points, applies 
 
 test("battle shortcuts preserve native focused controls, default-prevented events and actual canvas keys",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a))),seen=[];
- const map={closest:()=>null},button={closest:()=>({tagName:"BUTTON"})},c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{},adventureView:()=>({}),adventureSelected:"moss1",adventureTargetModel:()=>({id:"moss1",eligible:true,powerEligible:true,guardEligible:true}),worldEpoch:1,worldMode:"public",document:{activeElement:map},runAdventureAction:(ctx,op,id)=>seen.push([op,id]),closeAdventurePanel:()=>seen.push(["close"])});
+ const map={closest:()=>null},button={closest:()=>({tagName:"BUTTON"})},c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{},adventureView:()=>({}),adventureSelected:"moss1",adventureTargetModel:()=>({id:"moss1",eligible:true,powerEligible:true,guardEligible:true}),worldEpoch:1,worldMode:"public",document:{activeElement:map},runAdventureAction:(ctx,op,id)=>seen.push([op,id]),adventureFreeAttack:repeat=>seen.push(["free",!!repeat]),closeAdventurePanel:()=>seen.push(["close"])});
  vm.runInContext(piece("function adventureNativeFocus(","function captureAdventureEffect("),c);
  const key=(k,target=map,opt={})=>{let prevented=0;const event={target,defaultPrevented:false,repeat:false,preventDefault(){prevented++},...opt};return {handled:c.handleAdventureKey(k,event),prevented}};
  for(const k of [" ","q","g"]){c.document.activeElement=button;assert.deepEqual(key(k,button),{handled:false,prevented:0});assert.deepEqual(key(k,map),{handled:false,prevented:0})}
  c.document.activeElement=map;assert.deepEqual(key(" ",button),{handled:false,prevented:0});
  assert.deepEqual(key(" ",map,{defaultPrevented:true}),{handled:false,prevented:0});assert.equal(seen.length,0);
- assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen,[["strike","moss1"],["powerStrike","moss1"],["guardStrike","moss1"]]);
- assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.equal(seen.length,3);
+ assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen,[["free",false],["powerStrike","moss1"],["guardStrike","moss1"]]);
+ assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["free",true]);assert.equal(seen.length,4);
  c.adventurePanelOpen=true;c.document.activeElement=button;assert.deepEqual(key("escape",button),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["close"]);
 });
 
@@ -638,13 +638,13 @@ test("new expedition map dispatch validates exact current stage and only routes 
 });
 
 test("tracked story after a victory prioritizes the next legal quest step over unrelated idle combat",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),start=source.indexOf(" const target=visible?adventureTargetModel("),end=source.indexOf("\n hud.hidden=!m;",start);assert.ok(start>=0&&end>start);
- const c=vm.createContext({visible:true,W:{},v:{engaged:[]},adventureSelected:null,trackedQuest:"adventure",adventureTargetModel:()=>c.candidate,candidate:{id:"crab2"},currentQuestGuide:()=>c.guide,guide:{target:{kind:"adventureTrainer",id:"xi"}}});
+ const source=readFileSync("src/adventure-client.js","utf8"),start=source.indexOf(" const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?"),end=source.indexOf("\n hud.hidden=!m;",start);assert.ok(start>=0&&end>start);
+ const c=vm.createContext({visible:true,W:{},v:{engaged:[]},adventureSelected:null,trackedQuest:"adventure",adventureTargetModel:()=>c.candidate,adventureFreeTarget:()=>c.ready||null,adventureSwingFacing:()=>"east",candidate:{id:"crab2"},currentQuestGuide:()=>c.guide,guide:{target:{kind:"adventureTrainer",id:"xi"}}});
  const plan=new vm.Script("(()=>{"+source.slice(start,end)+";return m})()");
  assert.equal(plan.runInContext(c),null);c.guide.target={kind:"adventureWorkshop",id:"workshop"};assert.equal(plan.runInContext(c),null);
  c.guide.target={kind:"adventureMonster",id:"guardian"};assert.equal(plan.runInContext(c),null);c.candidate={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
  c.candidate={id:"crab2"};c.adventureSelected="crab2";assert.equal(plan.runInContext(c).id,"crab2");c.adventureSelected=null;c.v.engaged=["crab2"];assert.equal(plan.runInContext(c).id,"crab2");
- c.v.engaged=[];c.trackedQuest="journey";assert.equal(plan.runInContext(c).id,"crab2");
+ c.v.engaged=[];c.trackedQuest="journey";assert.equal(plan.runInContext(c).id,"crab2");c.ready={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
 });
 
 test("main story distinguishes acquiring missing gear at the shop from equipping owned gear anywhere",()=>{
@@ -879,11 +879,11 @@ test("target cycling uses real reachable level-eligible targets, prioritizes the
 
 test("JKL control dispatch preserves legacy and native form behavior, T cycles and U remains outside battle handler",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),map={closest:()=>null},native={closest:()=>({tagName:"BUTTON"})},calls=[];
- const c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{player:{}},adventureZoneAt:()=>({id:"grove"}),adventureView:()=>({}),adventureLockCandidates:()=>[{m:{id:"moss1"}}],adventureStridePending:()=>false,adventureSelected:null,document:{activeElement:map},canvas:map,cycleAdventureTarget:()=>calls.push("cycle"),adventureKeyboardAction:op=>calls.push(op)});
+ const c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{player:{}},adventureZoneAt:()=>({id:"grove"}),adventureView:()=>({}),adventureLockCandidates:()=>[{m:{id:"moss1"}}],adventureStridePending:()=>false,adventureSelected:null,document:{activeElement:map},canvas:map,cycleAdventureTarget:()=>calls.push("cycle"),adventureKeyboardAction:op=>calls.push(op),adventureFreeAttack:repeat=>calls.push(repeat?"free-repeat":"free")});
  vm.runInContext(source.slice(source.indexOf("function adventureNativeFocus("),source.indexOf("// Visual feedback",source.indexOf("function adventureNativeFocus("))),c);
  const key=(k,target=map,opt={})=>{let stopped=0;const e={target,defaultPrevented:false,repeat:false,shiftKey:false,preventDefault(){stopped++},...opt};return [c.handleAdventureKey(k,e),stopped]};
- for(const k of ["j","k","l","t","tab"])assert.deepEqual(key(k),[true,1]);assert.deepEqual(calls,["strike","powerStrike","guardStrike","cycle","cycle"]);
- assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.length,5);
+ for(const k of ["j","k","l","t","tab"])assert.deepEqual(key(k),[true,1]);assert.deepEqual(calls,["free","powerStrike","guardStrike","cycle","cycle"]);
+ assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.at(-1),"free-repeat");assert.deepEqual(key(" "),[true,1]);assert.equal(calls.at(-1),"free");c.adventureZoneAt=()=>null;c.$=()=>({hidden:true});assert.deepEqual(key("j"),[true,1]);assert.equal(calls.at(-1),"free");
  c.document.activeElement=native;const form={closest:sel=>sel.includes("#gameCombat")?null:{tagName:"BUTTON"}};assert.deepEqual(key("j",form),[false,0]);assert.deepEqual(key("tab",form),[false,0]);
 });
 
@@ -954,4 +954,55 @@ test("same-cell monster and traveler render separate selectable anchors while au
  assert.equal(ctx.adventureMonsterAt(center.x-14,center.y),null);
  ctx.W={player:{x:12,y:10}};assert.equal(ctx.adventureContactPlayerOffset(),0);assert.equal(ctx.adventureContactMonsterOffset("guardian"),0);
  assert.deepEqual({w,m,other,positions},snapshot);
+});
+
+test("free attacks are visible independent of an enemy, local cooldown and chain never award or send empty swings",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],feedback=[],player={x:12,y:10},w={player};
+ const c=vm.createContext({W:w,worldEpoch:1,worldMode:"private",adventureSelected:null,adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"west"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[],zone:null,cooldown:0},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>feedback.push(x),updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ assert.equal(await c.adventureFreeAttack(),true);assert.equal(c.adventureFreeSwing.facing,"west");assert.equal(c.adventureFreeSwing.target,null);assert.equal(c.adventureFreeSwing.chain,1);assert.deepEqual(calls,[]);
+ assert.equal(c.adventureSwingFrame(c.adventureFreeSwing,w,1210,1,"private").progress,.5);
+ assert.equal(c.adventureSwingFrame(c.adventureFreeSwing,w,1420,1,"private"),null);
+ c.now=1300;assert.equal(await c.adventureFreeAttack(true),false);
+ c.now=1550;assert.equal(await c.adventureFreeAttack(true),true);assert.equal(c.adventureFreeSwing.chain,2);
+ c.now=2100;assert.equal(await c.adventureFreeAttack(true),true);assert.equal(c.adventureFreeSwing.chain,3);
+ c.now=4000;assert.equal(await c.adventureFreeAttack(),true);assert.equal(c.adventureFreeSwing.chain,1);
+ assert.deepEqual(w,{player:{x:12,y:10}});assert.deepEqual(calls,[]);
+ assert.equal(c.adventureSwingFrame(c.adventureFreeSwing,w,4100,2,"private"),null);
+});
+
+test("unlocked attacks select only real eligible adjacent monsters, honor facing and do not lock or silently switch",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],messages=[],w={player:{x:54,y:26}},east={id:"east",zone:"grove",x:55,y:26,near:true,alive:true,available:true,eligible:true},west={id:"west",zone:"grove",x:53,y:26,near:true,alive:true,available:true,eligible:true};
+ const far={...east,id:"far",x:57,near:false,eligible:false},wrong={...east,id:"wrong",zone:"reef"},dead={...east,id:"dead",alive:false};
+ const c=vm.createContext({W:w,worldEpoch:1,worldMode:"public",adventureSelected:null,adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"west"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[east,west,far,wrong,dead],zone:{id:"grove"},cooldown:0,wildThreat:{id:"east"}},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>messages.push(x),updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ assert.equal(c.adventureFreeTarget(w,c.v,null,"west").id,"west");assert.equal(c.adventureFreeTarget(w,c.v,"east","west").id,"east");
+ assert.equal(await c.adventureFreeAttack(),true);assert.deepEqual(calls,[["strike","west"]]);assert.equal(c.adventureSelected,null);assert.equal(c.adventureFreeSwing.facing,"west");
+ c.now=1600;c.adventureSelected="far";assert.equal(await c.adventureFreeAttack(),true);assert.equal(c.adventureFreeSwing.target,null);assert.match(messages.at(-1),/相邻格/);assert.equal(c.adventureSelected,"far");assert.equal(calls.length,1);
+ c.now=2200;c.adventureSelected="dead";assert.equal(await c.adventureFreeAttack(),true);assert.equal(calls.length,1);assert.equal(c.adventureSelected,"dead");
+ c.now=2800;c.adventureSelected=null;c.v.zone=null;assert.equal(await c.adventureFreeAttack(),true);assert.equal(calls.length,1); // safe tile even with adjacent monster
+ c.now=3400;c.v.zone={id:"grove"};c.heldKeys.set("d",[1,0]);c.keyPosition={x:55,y:26};c.keyboardSending=true;
+ assert.equal(await c.adventureFreeAttack(),true);assert.equal(c.adventureStrideAttack.op,"freeStrike");assert.equal(c.adventureStrideAttack.id,null);assert.equal(await c.adventureFreeAttack(),false);assert.equal(calls.length,1);
+ c.keyPosition=null;c.keyboardSending=false;w.player.x=55;west.near=false;east.near=true;
+ await c.finishAdventureStride();assert.deepEqual(calls.at(-1),["strike","east"]);assert.equal(c.adventureFreeSwing.x,55);assert.equal(c.adventureSelected,null);assert.equal(c.heldKeys.size,1);
+ c.now=4000;c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await c.adventureFreeAttack(),true);assert.equal(c.adventureQueuedStrike.op,"freeStrike");assert.equal(calls.length,2);
+});
+
+test("touch attack hold starts once, repeats while pressed, and cancels on release, hidden controls or world switch",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),events={},calls=[],b={addEventListener:(type,fn)=>events[type]=fn,setPointerCapture:id=>calls.push("capture:"+id)},c=vm.createContext({adventureHeldAttack:null,worldEpoch:1,worldMode:"private",document:{hidden:false},$:()=>({hidden:c.hidden}),hidden:false,adventureFreeAttack:repeat=>calls.push(repeat?"repeat":"attack"),adventureContextCurrent:x=>x.epoch===c.worldEpoch&&x.mode===c.worldMode});
+ vm.runInContext(source.slice(source.indexOf("function wireAdventureAttackButton("),source.indexOf("function wireAdventure(){")),c);
+ c.wireAdventureAttackButton(b);const event={button:0,pointerId:10,preventDefault(){}};
+ events.pointerdown(event);events.pointerdown(event);c.adventureHeldAttackTick();assert.deepEqual(calls,["capture:10","attack","repeat"]);
+ events.pointerup(event);c.adventureHeldAttackTick();assert.equal(calls.length,3);
+ events.pointerdown(event);c.hidden=true;c.adventureHeldAttackTick();assert.equal(c.adventureHeldAttack,null);assert.equal(calls.at(-1),"attack");
+ c.hidden=false;events.pointerdown(event);c.worldEpoch=2;c.adventureHeldAttackTick();assert.equal(c.adventureHeldAttack,null);assert.equal(calls.at(-1),"attack");
+ events.pointerdown(event);events.pointercancel(event);c.adventureHeldAttackTick();assert.equal(c.adventureHeldAttack,null);
+});
+
+test("mobile combat camera smoothly nudges the hero clear of the HUD without altering world coordinates",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventureCombatCameraBias("),source.indexOf("function adventureCombatCameraAnchor(")),c);
+ let offset=0;for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,true);assert.ok(next>=offset&&next<=24);offset=next}
+ assert.equal(offset,24);for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,false);assert.ok(next<=offset&&next>=0);offset=next}
+ assert.equal(offset,0);assert.equal(c.adventureCombatCameraBias(0,1363,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true),24);
 });
