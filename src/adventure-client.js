@@ -19,6 +19,9 @@ function adventureClockEstimate(sample,world,now,epoch,mode){
 }
 function captureAdventureClock(j){adventureWarningClock=adventureClockSample(j,performance.now(),worldEpoch,worldMode)}
 function adventureWarningNow(){return adventureClockEstimate(adventureWarningClock,W,performance.now(),worldEpoch,worldMode)}
+// Keep client eligibility and pulse scheduling on the same recent server
+// clock as the warning. No timestamp is ever sent as an attack authority.
+function adventureControlNow(){return adventureWarningNow()??Date.now()}
 function adventureContextCurrent(c){return !!c&&c.epoch===worldEpoch&&c.mode===worldMode}
 function adventureUILocked({allowPulse=false,allowStride=false}={}){
  const moving=playerTraveling()||heldKeys.size>0||!!keyPosition,stride=allowStride&&(heldKeys.size>0||!!keyPosition||!!adventureStrideAttack);
@@ -45,7 +48,7 @@ function adventureCycleChoice(w,v,selectedId){
 }
 function cycleAdventureTarget(){
  if(adventureUILocked({allowPulse:true,allowStride:true})||adventurePanelOpen||adventureStrideAttack)return false;
- const v=adventureView(W),m=adventureCycleChoice(W,v,adventureSelected);
+ const v=adventureView(W,adventureControlNow()),m=adventureCycleChoice(W,v,adventureSelected);
  if(!m)return false;adventureSelected=m.id;canvas.focus({preventScroll:true});updateAdventureHUD();return true;
 }
 // Explicit continuation after a defeated or returning mob. Select only
@@ -58,7 +61,7 @@ function adventureNextTarget(w,v,from){
 }
 async function runAdventureNext(c,fromId,targetId){
  if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen||$("gameCombatHUD").hidden)return false;
- const v=adventureView(W),from=adventureTargetModel(W,v,adventureSelected),next=adventureNextTarget(W,v,from);
+ const v=adventureView(W,adventureControlNow()),from=adventureTargetModel(W,v,adventureSelected),next=adventureNextTarget(W,v,from);
  if(from?.id!==fromId||!next||next.id!==targetId)return false;
  // The existing travel path performs the latest authoritative move. It
  // never strikes or consumes a combat resource; arrival is a separate choice.
@@ -137,7 +140,7 @@ function adventureMarketRows(w,rows){
  return rows[0]?.entry?.startsWith("sell:")?[rows[0],row,...rows.slice(1)]:[row,...rows];
 }
 function openAdventurePanel({workshop=false,market=false}={}){
- if(!W||workshop&&market||workshop&&!adventureView(W).nearWorkshop||market&&!adventureView(W).nearMarket||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
+ if(!W||workshop&&market||workshop&&!adventureView(W,adventureControlNow()).nearWorkshop||market&&!adventureView(W,adventureControlNow()).nearMarket||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
  closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();
  if(mapView!=="follow")setView("follow");
  adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market};updateAdventureHUD();$("adventureClose").focus({preventScroll:true});return true;
@@ -148,7 +151,7 @@ function focusAdventureMonster(id){
 }
 async function runAdventureAction(c,op,id){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- const v=adventureView(W);
+ const v=adventureView(W,adventureControlNow());
  if((c.workshop||c.market)&&(!adventurePanelOpen||adventurePanelContext!==c||c.workshop&&!v.nearWorkshop||c.market&&!v.nearMarket))return false;
  if(op==="sellLoot"&&(!c.market||!v.sellChoices.some(g=>g.id===id&&g.canSell)))return false;
  if(["strike","powerStrike","guardStrike"].includes(op)&&!v.monsters.some(m=>m.id===id&&(op==="powerStrike"?m.powerEligible:op==="guardStrike"?m.guardEligible:m.eligible)))return false;
@@ -193,7 +196,7 @@ async function runAdventureMealSource(c,key){
 }
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- const v=adventureView(W),monsters=v.monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="market"?MAP_CONFIG.places.market:key==="plaza"?MAP_CONFIG.places.plaza:null;
+ const v=adventureView(W,adventureControlNow()),monsters=v.monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="market"?MAP_CONFIG.places.market:key==="plaza"?MAP_CONFIG.places.plaza:null;
  if(key==="trainer"){
   const n=W.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc),path=n&&mapLegalRadiusRoute(W.player,n,3);
   if(!path)return false;
@@ -354,7 +357,7 @@ function adventureCraftSourceHTML(w,v,g,locked){
 }
 async function runAdventureCraftSource(c,gearId,lootId,targetId){
  if(!adventureContextCurrent(c)||adventureUILocked()||!adventurePanelOpen||adventurePanelContext!==c||c.market)return false;
- const v=adventureView(W);if(c.workshop&&!v.nearWorkshop)return false;
+ const v=adventureView(W,adventureControlNow());if(c.workshop&&!v.nearWorkshop)return false;
  const source=adventureCraftSource(W,v,gearId,lootId);
  if(source?.status!=="ready"||source.id!==targetId)return false;
  return adventureTravel(c,source.id);
@@ -399,7 +402,7 @@ function adventurePlayerHUD(v){
 }
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
- const shell=gameShellActive(),v=W?adventureView(W):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null);
+ const shell=gameShellActive(),v=W?adventureView(W,adventureControlNow()):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null);
  if(!shell||!v){header.hidden=true;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active");return}
  header.hidden=false;const certified=v.expeditionView?.complete===3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
@@ -537,7 +540,7 @@ function adventureCanBufferDodge(v){
 }
 async function adventureRequestDodge(override=null){
  if(!W)return false;
- const v=adventureView(W),direction=override||(heldKeys.size?adventureSwingFacing():v.wildThreat?"away":adventureSwingFacing());
+ const v=adventureView(W,adventureControlNow()),direction=override||(heldKeys.size?adventureSwingFacing():v.wildThreat?"away":adventureSwingFacing());
  if(adventureCanBufferDodge(v)){
   if(adventureQuickDodge)return false;
   adventureQuickDodge={epoch:worldEpoch,mode:worldMode,keyboardInput:true,direction,expires:performance.now()+500};
@@ -578,7 +581,7 @@ function adventureInputFeedback(v,op,id){
 }
 async function executeAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen)return false;
- const v=adventureView(W);
+ const v=adventureView(W,adventureControlNow());
  if(op==="freeStrike")return executeAdventureFreeStrike(c,v,id);
  if(op==="dodge")return executeAdventureDodge(c,v,id);
  if(!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
@@ -588,7 +591,7 @@ async function executeAdventureInput(c,op,id){
 }
 async function requestAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked({allowPulse:true,allowStride:true}))return false;
- const v=adventureView(W),attack=["strike","powerStrike","guardStrike","freeStrike","dodge","potion"].includes(op);
+ const v=adventureView(W,adventureControlNow()),attack=["strike","powerStrike","guardStrike","freeStrike","dodge","potion"].includes(op);
  if(op==="potion"&&!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="dodge"&&(!v.zone||v.dodgeCooldown>0))return false;
  if(op==="freeStrike"&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())))return false;
@@ -616,15 +619,15 @@ async function finishAdventureStride(){
  finally{adventureStrideCommit=false;if(typeof keyboardTick==="function"&&heldKeys.size)keyboardTick()}
 }
 async function adventureKeyboardAction(op){
- const c={epoch:worldEpoch,mode:worldMode},v=adventureView(W),m=adventureKeyboardTarget(W,v,adventureSelected,op);
+ const c={epoch:worldEpoch,mode:worldMode},v=adventureView(W,adventureControlNow()),m=adventureKeyboardTarget(W,v,adventureSelected,op);
  if(!m){show("附近没有可攻击目标，进入野区后按 T 锁定。");return false}
  if(op==="strike"&&m.available&&!m.near&&!heldKeys.size&&!keyPosition){adventureSelected=m.id;adventureInputFeedback(v,op,m.id);updateAdventureHUD();return false}
  return requestAdventureInput(c,op,m.id);
 }
 async function maybeAdventurePulse(){
  if(adventurePulseInFlight||adventurePanelOpen||adventureStridePending()||adventureUILocked())return false;
- const v=adventureView(W);if(!v?.zone||!v.wildThreat&&!adventureThreatCandidate(W,v))return false;
- const current=Date.now();if(v.wildThreat&&current>=v.wildThreat.lastAt&&current<v.wildThreat.nextAt)return false;
+ const current=adventureControlNow(),v=adventureView(W,current);if(!v?.zone||!v.wildThreat&&!adventureThreatCandidate(W,v))return false;
+ if(v.wildThreat&&current>=v.wildThreat.lastAt&&current<v.wildThreat.nextAt)return false;
  const c={epoch:worldEpoch,mode:worldMode};adventurePulseInFlight=true;
  try{return await act("adventure",{operation:"pulse"})}
  finally{
@@ -677,7 +680,7 @@ function adventureKeyboardAttackTick(){
  // displaced by a repeated sword input.
  if(adventureStridePending()||adventureQueuedStrike||adventurePending||adventureUILocked({allowPulse:true,allowStride:true}))return;
  if(adventureSwingCooldown(adventureFreeSwing,input,now))return;
- const v=adventureView(W);if(v.cooldown>0)return;
+ const v=adventureView(W,adventureControlNow());if(v.cooldown>0)return;
  const explicit=!!adventureKeyboardTap;adventureKeyboardTap=null;
  const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,keyboardHold:!explicit,repeat:!explicit,facing:explicit?input.facing:adventureSwingFacing()};
  requestAdventureInput(c,"freeStrike",explicit?input.lock:adventureSelected||null);
@@ -715,7 +718,7 @@ function handleAdventureKey(key,e){
  if(e.defaultPrevented||!gameShellActive())return false;
  if((key==="escape"||key==="f"&&(adventurePanelContext?.workshop||adventurePanelContext?.market))&&adventurePanelOpen){e.preventDefault();if(key!=="f"||!e.repeat)closeAdventurePanel({focus:true});return true}
  if((key==="t"||key==="tab"&&!e.shiftKey&&document.activeElement===canvas)&&!adventurePanelOpen&&!gameDrawer&&!adventureNativeFocus(e)){
-  if(!W||adventureUILocked({allowPulse:true,allowStride:true})||adventureStridePending()||!adventureLockCandidates(W,adventureView(W)).length)return false;
+  if(!W||adventureUILocked({allowPulse:true,allowStride:true})||adventureStridePending()||!adventureLockCandidates(W,adventureView(W,adventureControlNow())).length)return false;
   e.preventDefault();if(!e.repeat)cycleAdventureTarget();return true;
  }
  if(key==="p"&&!adventurePanelOpen&&!gameDrawer&&W&&(!adventureNativeFocus(e)||e.target?.closest?.("#gameCombatControls,#gameCombatHUD"))&&!adventureUILocked({allowPulse:true,allowStride:true})){
@@ -734,7 +737,7 @@ function handleAdventureKey(key,e){
  if(key===" ")return adventureKeyAttackDown(key,e);
  if((key==="q"||key==="g")&&!adventurePanelOpen&&!gameDrawer&&!$("gameCombatHUD").hidden){
   if(adventureNativeFocus(e))return false;
-  e.preventDefault();if(!e.repeat&&!adventureUILocked()){const m=adventureTargetModel(W,adventureView(W),adventureSelected);if(m&&(key==="q"?m.powerEligible:key==="g"?m.guardEligible:m.eligible))runAdventureAction({epoch:worldEpoch,mode:worldMode},key==="q"?"powerStrike":key==="g"?"guardStrike":"strike",m.id)}return true;
+  e.preventDefault();if(!e.repeat&&!adventureUILocked()){const m=adventureTargetModel(W,adventureView(W,adventureControlNow()),adventureSelected);if(m&&(key==="q"?m.powerEligible:key==="g"?m.guardEligible:m.eligible))runAdventureAction({epoch:worldEpoch,mode:worldMode},key==="q"?"powerStrike":key==="g"?"guardStrike":"strike",m.id)}return true;
  }
  return false;
 }
@@ -963,7 +966,7 @@ function adventureContactPlayerOffset(){return adventureContactFrame?.world===W?
 function adventureContactMonsterOffset(id){return adventureContactFrame?.world===W&&adventureContactFrame.monsterId===id?adventureContactFrame.monster:0}
 function adventureMonsterAt(px,py){
  if(!W||!gameShellActive()||mapView==="resident")return null;
- const monsters=(adventureMapView||adventureView(W))?.monsters||[];
+ const monsters=(adventureMapView||adventureView(W,adventureControlNow()))?.monsters||[];
  return monsters.map(m=>{const pos=adventureRenderPosition(m,performance.now()),dx=px-pos.x-adventureContactMonsterOffset(m.id),dy=py-pos.y;return {m,dx,dy}}).filter(({dx,dy})=>Math.abs(dx)<=16&&Math.abs(dy)<=16).sort((a,b)=>a.dx*a.dx+a.dy*a.dy-b.dx*b.dx-b.dy*b.dy)[0]?.m||null;
 }
 // A confirmed hit can visually turn the avatar, without changing saved
@@ -1098,7 +1101,7 @@ function drawAdventurePlayerImpact(g,x,y,size,now){
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
  if(adventureMapWorld!==W){
-  const previous=adventureMapView,next=adventureView(W);
+  const previous=adventureMapView,next=adventureView(W,adventureControlNow());
   for(const m of next.monsters){
    const old=previous?.monsters.find(p=>p.id===m.id),route=adventureMoveReceipt?.world===W?adventureVisualRoute(old,m,adventureMoveReceipt.routes?.[m.id]):null;
    if(route)adventureMotion.set(m.id,{points:route,start:now});
