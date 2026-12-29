@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -1437,4 +1437,50 @@ test("physical press and mobile pointer release then re-press restore free comba
  c.adventureSelected=dead.id;c.adventureHeldAttack={epoch:1,mode:"private",pointerId:1};c.now=2200;c.adventureHeldAttackTick();assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,1);
  handlers.pointerup({pointerId:1});assert.equal(c.adventureHeldAttack,null);c.now=2800;handlers.pointerdown({button:0,pointerId:2,preventDefault(){}});assert.equal(c.adventureSelected,null);assert.deepEqual(calls,[["strike",live.id],["strike",live.id]]);
  handlers.pointerup({pointerId:2});c.now=3400;c.adventureHeldAttackTick();assert.equal(calls.length,2);
+});
+
+test("daily resident patrol requires training and fresh real victories, survives midnight, and awards once per completion day",()=>{
+ let w=initialWorld(),now=100000;const q=()=>adventureView(w,now).dailyPatrolView,n=()=>w.npcs.find(x=>x.id==="shi"),near=()=>movePlayer(w,n()),act=(operation,patrol="grove-watch")=>adventureAction(w,{operation,patrol},now);
+ assert.equal(q(),null);near();assert.throws(()=>act("acceptDailyPatrol"),/今日巡护/);
+ adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);near();adventureAction(w,{operation:"claimTraining"},now);assert.equal(q().status,"available");
+ assert.equal(q().progress,0);assert.equal(q().id,"grove-watch");const before=structuredClone(w);assert.throws(()=>act("acceptDailyPatrol","reef-watch"),/今日巡护/);assert.deepEqual(w,before);
+ now=defeat(w,"moss2",now);assert.equal(q().progress,0);assert.throws(()=>act("acceptDailyPatrol"),/今日巡护/);near();act("acceptDailyPatrol");assert.equal(q().status,"accepted");assert.throws(()=>act("claimDailyPatrol"),/实际完成/);assert.equal(q().progress,0);
+ now=defeat(w,"moss3",now);assert.equal(q().progress,1);assert.equal(q().status,"accepted");
+ const proof=structuredClone(adventureState(w).dailyPatrol);w.minute+=1440;w=JSON.parse(JSON.stringify(w));assert.equal(q().id,"grove-watch");assert.deepEqual(adventureState(w).dailyPatrol,proof);assert.equal(q().progress,1);
+ now=defeat(w,"moss1",now);assert.equal(q().progress,2);assert.equal(q().status,"ready");assert.throws(()=>act("claimDailyPatrol"),/今日巡护/);near();const money=w.player.coins,relation=n().relationships.player,story=adventureExpeditionView(w).complete;
+ act("claimDailyPatrol");assert.equal(w.player.coins,money+6);assert.equal(n().relationships.player,relation+2);assert.equal(q().status,"complete");assert.equal(adventureExpeditionView(w).complete,story);const completed=structuredClone(w);assert.throws(()=>act("claimDailyPatrol"),/每天至多/);assert.throws(()=>act("acceptDailyPatrol"),/今日巡护已接取/);assert.deepEqual(w,completed);
+ w.minute+=1440;assert.equal(q().status,"available");assert.equal(q().progress,0);near();act("acceptDailyPatrol");assert.equal(q().progress,0);
+ const foreign=structuredClone(w);foreign.player.publicId="foreign";foreign.seq=1000000010;assert.equal(adventureView(foreign).dailyPatrolView,null);
+});
+
+test("public daily patrol rewards use only own victories and one concurrent claim, private worlds stay independent",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const action=(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ try{
+  let a=(await call("daily-a")).j,b=(await call("daily-b")).j;
+  const apply=async(type,data)=>{const r=await action("daily-a",a,type,data);assert.equal(r.status,200,r.j.error);a=r.j;return a},adv=async(operation,data={})=>apply("adventure",{operation,...data});
+  const go=async target=>apply("move",{x:target.x,y:target.y}),goNPC=()=>go(a.world.npcs.find(n=>n.id==="shi"));
+  const win=async id=>{await go(find(a.world,id,now));for(let i=0;i<12;i++){now+=600;await adv("strike",{target:id});if(a.adventureEffect?.victory)return}throw Error("fixture did not win")};
+  await goNPC();await adv("acceptTraining");await win("moss1");await goNPC();await adv("claimTraining");assert.equal(adventureView(a.world).dailyPatrolView.status,"available");
+  await adv("acceptDailyPatrol",{patrol:"grove-watch"});await win("moss2");assert.equal(adventureView(a.world).dailyPatrolView.progress,1);b=(await call("daily-b")).j;assert.equal(adventureView(b.world).dailyPatrolView,null);
+  await win("moss3");await goNPC();const coins=a.world.player.coins;
+  const claims=await Promise.all([action("daily-a",a,"adventure",{operation:"claimDailyPatrol",patrol:"grove-watch"}),action("daily-a",a,"adventure",{operation:"claimDailyPatrol",patrol:"grove-watch"})]);assert.deepEqual(claims.map(r=>r.status).sort(),[200,409]);a=claims.find(r=>r.status===200).j;
+  assert.equal(a.world.player.coins,coins+6);assert.equal(adventureView(a.world).dailyPatrolView.status,"complete");
+  for(const other of [(await call("daily-b")).j,(await call("daily-a","private")).j]){assert.equal(adventureView(other.world).dailyPatrolView,null);assert.equal(other.world.npcs.find(n=>n.id==="shi").relationships.player,0);assert.ok(!other.world.events.some(e=>e.eventType==="adventureDailyPatrolCompleted"))}
+ }finally{Date.now=origNow}
+});
+
+test("daily patrol guide follows real nearby interaction and living monsters, quick card cannot send a stale request",async()=>{
+ const w=initialWorld(),npc=()=>w.npcs.find(n=>n.id==="shi"),g=()=>adventureDailyPatrolGuide(w);let now=100000;
+ assert.equal(g(),null);movePlayer(w,npc());adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);movePlayer(w,npc());adventureAction(w,{operation:"claimTraining"},now);
+ assert.equal(g().target.id,"shi");assert.equal(g().target.radius,3);assert.ok(adventureNear(w.player,g().target,3));
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],s={npc:"shi",pending:false},status={},c=vm.createContext({W:w,ADVENTURE_DAILY_PATROLS,ADVENTURE_ZONES,adventureDailyPatrolView,esc:String,trackedQuest:"off",quickSession:s,quickSessionCurrent:x=>x===s,nearbyLocked:()=>false,$:id=>id==="quickDialog"?{open:true}:status,nearbyResidentView:w=>w.npcs.filter(n=>adventureNear(w.player,n,3)),renderQuickResident(){},act:async(t,data)=>{calls.push({t,data});adventureAction(w,data,now);return true}});
+ vm.runInContext(source.slice(source.indexOf("function adventureDailyPatrolDetail("),source.indexOf("// Read-only comparisons",source.indexOf("function adventureDailyPatrolDetail("))),c);
+ assert.match(c.quickAdventureDailyPatrolMarkup(w,"shi",true),/接取巡护/);assert.equal(c.quickAdventureDailyPatrolMarkup(w,"qing",true),"");assert.match(c.adventureDailyPatrolPanelHTML(adventureDailyPatrolView(w),false),/地图追踪每日巡护/);
+ assert.equal(await c.runQuickAdventureDailyPatrol(s,"acceptDailyPatrol","highland-watch-daily"),false);assert.equal(calls.length,0);
+ assert.equal(await c.runQuickAdventureDailyPatrol(s,"acceptDailyPatrol","grove-watch"),true);assert.equal(calls.length,1);assert.match(c.quickAdventureDailyPatrolMarkup(w,"shi",true),/0\/2/);assert.equal(s.pending,false);
+ const tracks=[];Object.assign(c,{adventureSelected:"moss1",trackQuest:id=>tracks.push(id),closeQuickResident:()=>tracks.push("close")});assert.match(c.quickAdventureDailyPatrolMarkup(w,"shi",true),/地图追踪每日巡护/);assert.equal(c.runQuickDailyPatrolTrack(s,"reef-watch"),false);assert.deepEqual(tracks,[]);assert.equal(c.runQuickDailyPatrolTrack(s,"grove-watch"),true);assert.deepEqual(tracks,["close","dailyPatrol"]);assert.equal(c.adventureSelected,null);
+ assert.equal(g().target.kind,"adventureMonster");assert.notEqual(g().target.id,"moss1");assert.ok(mapLegalRadiusRoute(w.player,g().target,1));
+ now=defeat(w,g().target.id,now);assert.equal(g().progress,1);assert.ok(g().target.kind==="adventureMonster");now=defeat(w,g().target.id,now);assert.equal(g().status,"ready");assert.equal(g().target.id,"shi");assert.equal(await c.runQuickAdventureDailyPatrol(s,"claimDailyPatrol","grove-watch"),false);movePlayer(w,npc());assert.match(c.quickAdventureDailyPatrolMarkup(w,"shi",true),/交付巡护证明/);assert.equal(await c.runQuickAdventureDailyPatrol(s,"claimDailyPatrol","grove-watch"),true);assert.equal(calls.length,2);assert.equal(g().target,null);assert.equal(g().status,"complete");assert.match(g().wait.label,/完成/);
 });

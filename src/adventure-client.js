@@ -311,6 +311,46 @@ async function runQuickAdventureExpedition(s,op,id){
   return ok;
  }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
 }
+function adventureDailyPatrolDetail(q){
+ if(q.status==="available")return "前往"+q.npcName+"接取，实际击败"+q.count+"只"+q.monsterName+"；再回来交付。";
+ if(q.status==="accepted")return ADVENTURE_ZONES[q.zone].name+" · "+q.monsterName+" "+q.progress+"/"+q.count+"，跨日保留当次进度。";
+ if(q.status==="ready")return "已击败 "+q.progress+"/"+q.count+"，返回"+q.npcName+"交付巡护证明。";
+ return "今日奖励已领取，明日可再接取。";
+}
+function adventureDailyPatrolPanelHTML(q,locked){
+ if(!q)return "";
+ return '<section class="adventure-section" aria-label="每日巡护"><h3>⚔ 每日巡护 · '+esc(q.title)+'</h3><small>'+esc(adventureDailyPatrolDetail(q))+'</small><small>额外奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'好感 +'+q.relation+'</small>'+(q.status!=="complete"?'<button type="button" data-action-daily-patrol-track aria-pressed="'+(trackedQuest==="dailyPatrol")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="dailyPatrol"?"停止追踪每日巡护":"地图追踪每日巡护")+'</button>':'')+'</section>';
+}
+function quickAdventureDailyPatrolMarkup(w,id,can){
+ if(!ADVENTURE_DAILY_PATROLS.some(q=>q.npc===id))return "";
+ const q=adventureDailyPatrolView(w);if(!q||q.npc!==id)return "";
+ const op=q.status==="available"?"acceptDailyPatrol":q.status==="ready"?"claimDailyPatrol":null;
+ return '<section class="quick-context-card" aria-label="每日巡护"><b>⚔ 每日巡护 · '+esc(q.title)+'</b><p>'+esc(adventureDailyPatrolDetail(q))+'</p>'+(op?'<button type="button" class="primary" data-quick-daily-patrol="'+op+'" data-patrol-id="'+q.id+'" '+(!can||!(op==="acceptDailyPatrol"?q.canAccept:q.canClaim)?"disabled":"")+'>'+(op==="acceptDailyPatrol"?"接取巡护":"交付巡护证明 · +"+q.reward+" 星币")+'</button>':'')+(["accepted","ready"].includes(q.status)?'<button type="button" data-quick-patrol-track="'+q.id+'" '+(!can?"disabled":"")+'>地图追踪每日巡护</button>':'')+'</section>';
+}
+async function runQuickAdventureDailyPatrol(s,op,id){
+ if(!quickSessionCurrent(s)||quickSession!==s||s.pending||nearbyLocked()||!$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
+ const q=adventureDailyPatrolView(W);
+ if(!q||q.id!==id||q.npc!==s.npc||(op==="acceptDailyPatrol"?!q.canAccept:op==="claimDailyPatrol"?!q.canClaim:true))return false;
+ s.pending=true;renderQuickResident();
+ try{
+  const ok=await act("adventure",{operation:op,patrol:id});
+  if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="acceptDailyPatrol"?q.title+"已接取，可地图追踪。":q.title+"已完成，奖励到账。"):"巡护状态已变化，请重新查看。";
+  return ok;
+ }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
+}
+function runQuickDailyPatrolTrack(s,id){
+ if(!quickSessionCurrent(s)||quickSession!==s||s.pending||nearbyLocked()||!$("quickDialog").open)return false;
+ const q=adventureDailyPatrolView(W);if(!q||q.id!==id||q.npc!==s.npc||!q.near||!["accepted","ready"].includes(q.status))return false;
+ closeQuickResident();adventureSelected=null;trackQuest("dailyPatrol");return true;
+}
+let dailyPatrolCueWorld=null,dailyPatrolCueView=null;
+function adventureDailyPatrolCue(w,id){
+ if(!ADVENTURE_DAILY_PATROLS.some(q=>q.npc===id))return null;
+ if(w!==dailyPatrolCueWorld){dailyPatrolCueWorld=w;dailyPatrolCueView=adventureDailyPatrolView(w)}
+ const q=dailyPatrolCueView;if(q?.npc!==id||!q.position||!mapPassable(q.position.x,q.position.y))return null;
+ if(q.status==="available")return {status:q.status,mark:"! 日巡",detail:"可接取每日巡护",near:q.canAccept};
+ if(q.status==="ready")return {status:q.status,mark:"✓ 日巡",detail:"可交付每日巡护",near:q.canClaim};return null;
+}
 // Read-only comparisons use the authoritative equipped stats. These summaries
 // describe an explicit hypothetical change; buying does not equip anything.
 function adventureGearComparison(v,g){
@@ -387,7 +427,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -420,6 +460,7 @@ function updateAdventureHUD(){
    body.querySelectorAll("[data-adventure-travel]").forEach(b=>b.onclick=()=>adventureTravel(context,b.dataset.adventureTravel));
    body.querySelectorAll("[data-adventure-source]").forEach(b=>b.onclick=()=>runAdventureCraftSource(context,b.dataset.adventureSource,b.dataset.adventureLoot,b.dataset.adventureTarget));
    const track=body.querySelector("[data-adventure-track]");if(track)track.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="adventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"adventure":"off");updateAdventureHUD()};
+   const patrolTrack=body.querySelector("[data-action-daily-patrol-track]");if(patrolTrack)patrolTrack.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="dailyPatrol";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"dailyPatrol":"off");updateAdventureHUD()};
    if(priorOp||priorTravel||priorSource){const next=[...body.querySelectorAll("button")].find(b=>!b.disabled&&(priorOp?b.dataset.adventureOp===priorOp&&b.dataset.adventureItem===priorItem:priorSource?b.dataset.adventureSource===priorSource&&b.dataset.adventureLoot===priorLoot:b.dataset.adventureTravel===priorTravel));if(next)next.focus({preventScroll:true})}
   }
  }else{panel.hidden=true;header.setAttribute("aria-expanded","false");document.body.classList.remove("game-adventure-open")}
