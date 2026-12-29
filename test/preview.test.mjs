@@ -25,7 +25,7 @@ test('clean keyless preview listens on loopback, serves actual game, and isolate
  const fetchFor=(path,uid='preview-test-a',body)=>fetch(origin+path,{headers:{'x-lumen-preview-user':uid,...(body?{'content-type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});
  const html=await fetchFor('/');assert.equal(html.status,200);assert.match(await html.text(),/星灯小镇/);
  const health=await(await fetchFor('/api/health')).json();assert.equal(health.online,true);assert.equal(health.database,true);
- let a=await(await fetchFor('/api/state')).json();assert.equal(a.model.configured,false);assert.equal(a.world.player.coins,30);
+ let a=await(await fetchFor('/api/state')).json();assert.equal(a.model.configured,false);assert.equal(a.world.player.coins,30);assert.ok(Number.isSafeInteger(a.serverNow)&&Math.abs(a.serverNow-Date.now())<10000);
  const result=await fetchFor('/api/action','preview-test-a',{type:'move',x:12,y:10,revision:a.revision});assert.equal(result.status,200);
  a=await result.json();assert.deepEqual([a.world.player.x,a.world.player.y],[12,10]);
  const b=await(await fetchFor('/api/state','preview-test-b')).json();assert.deepEqual([b.world.player.x,b.world.player.y],[12,12]);

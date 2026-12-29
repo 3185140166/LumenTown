@@ -1202,3 +1202,25 @@ test("all four actual wild threat windups draw distinct bounded postures and cou
   assert.ok(adventureView(w,t.nextAt).hp<hp);
  }
 });
+
+
+test("enemy warning clock is anchored to the exact response and monotonic elapsed time, not device wall clock",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,Date:{now:()=>101150}});
+ vm.runInContext(source.slice(source.indexOf("function adventureClockSample("),source.indexOf("function captureAdventureClock(")),c);
+ vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
+ const w=initialWorld();w.player.adventure={xp:24};go(w,"bat1");adventureAction(w,{operation:"pulse"},100000);
+ const v=adventureView(w,100000),m=v.monsters.find(a=>a.id==="bat1"),t=v.wildThreat;
+ const sample=c.adventureClockSample({world:w,serverNow:100150},200,4,"private");
+ const now=c.adventureClockEstimate(sample,w,250,4,"private");assert.equal(now,100200);
+ assert.equal(c.adventureWarningPose(t,m,now).label,"0.7秒");
+ c.Date.now=()=>99150;assert.equal(c.adventureWarningPose(t,m,c.adventureClockEstimate(sample,w,250,4,"private")).label,"0.7秒");
+ assert.equal(c.adventureClockEstimate(sample,w,250,5,"private"),null);
+ assert.equal(c.adventureClockEstimate(sample,w,250,4,"public"),null);
+ assert.equal(c.adventureClockEstimate(sample,structuredClone(w),250,4,"private"),null);
+ assert.equal(c.adventureClockEstimate(sample,w,199,4,"private"),null);
+ assert.equal(c.adventureClockEstimate(sample,w,30201,4,"private"),null);
+ for(const bad of [undefined,null,-1,NaN,Infinity,"100150"])assert.equal(c.adventureClockSample({world:w,serverNow:bad},200,4,"private"),null);
+ const staticWarning=c.adventureWarningPose(t,m,null);assert.equal(staticWarning.label,"同步中");assert.equal(staticWarning.remaining,null);assert.equal(staticWarning.waiting,false);
+ assert.equal(c.adventureWarningPose(t,m,c.adventureClockEstimate(sample,w,950,4,"private")).label,"待结算");
+ assert.equal(adventureView(w,101000).hp,v.hp);
+});

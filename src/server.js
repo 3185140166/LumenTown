@@ -1,6 +1,6 @@
 const DAILY_CAP=24;
 const headers={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"};
-function json(obj,status=200){return new Response(JSON.stringify(obj),{status,headers})}
+function json(obj,status=200){return new Response(JSON.stringify(obj?.world&&Number.isSafeInteger(obj.revision)?{...obj,serverNow:Date.now()}:obj),{status,headers})}
 function day(){return new Date().toISOString().slice(0,10)}
 function configured(env){return !!(env.LLM_API_KEY&&env.LLM_ENDPOINT&&env.LLM_MODEL)}
 // Sites dispatch supplies the stable site-scoped account ID. Never trust user ID in the body,

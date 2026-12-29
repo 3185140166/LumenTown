@@ -7,6 +7,18 @@ let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0,adven
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
+let adventureWarningClock=null;
+// Estimate display time from the server sample when this exact world arrived.
+// Never use a potentially skewed local wall clock for an enemy telegraph.
+function adventureClockSample(j,receivedAt,epoch,mode){
+ return j?.world&&Number.isSafeInteger(j.serverNow)&&j.serverNow>=0&&Number.isFinite(receivedAt)&&receivedAt>=0?{world:j.world,serverNow:j.serverNow,receivedAt,epoch,mode}:null;
+}
+function adventureClockEstimate(sample,world,now,epoch,mode){
+ if(!sample||sample.world!==world||sample.epoch!==epoch||sample.mode!==mode||!Number.isFinite(now)||now<sample.receivedAt||now-sample.receivedAt>30000)return null;
+ return sample.serverNow+now-sample.receivedAt;
+}
+function captureAdventureClock(j){adventureWarningClock=adventureClockSample(j,performance.now(),worldEpoch,worldMode)}
+function adventureWarningNow(){return adventureClockEstimate(adventureWarningClock,W,performance.now(),worldEpoch,worldMode)}
 function adventureContextCurrent(c){return !!c&&c.epoch===worldEpoch&&c.mode===worldMode}
 function adventureUILocked({allowPulse=false,allowStride=false}={}){
  const moving=playerTraveling()||heldKeys.size>0||!!keyPosition,stride=allowStride&&(heldKeys.size>0||!!keyPosition||!!adventureStrideAttack);
@@ -102,7 +114,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();cancelAdventureKeyboard();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;adventurePotionEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();cancelAdventureKeyboard();adventureWarningClock=null;adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;adventurePotionEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}const controls=$("gameCombatControls");if(controls){controls.hidden=true;controls.replaceChildren()}if($("gamePlayerHUD"))$("gamePlayerHUD").hidden=true;
  document.body.classList.remove("game-combat-active","game-dodge-active");clearAdventureMapLabels();
@@ -443,7 +455,7 @@ function updateAdventureHUD(){
   threat.renderedText=threatText;threat.textContent=threatText;
   if(t?.phase==="windup"&&threatText){const timer=document.createElement("b");timer.className="combat-threat-timer";timer.setAttribute("aria-hidden","true");threat.append(timer)}
  }
- const timer=threat.querySelector(".combat-threat-timer"),warning=t&&enemy?adventureWarningPose(t,enemy,Date.now()):null;
+ const timer=threat.querySelector(".combat-threat-timer"),warning=t&&enemy?adventureWarningPose(t,enemy,adventureWarningNow()):null;
  if(timer){const text=warning?warning.label:"同步中";if(timer.textContent!==text)timer.textContent=text}
  threat.dataset.danger=String(t?.phase==="windup");
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 反击 "+m.retaliation:"攻击冷却中";
@@ -889,9 +901,11 @@ function adventureTerrainRects(x,y,season,road=false){
 // Only the latest authoritative threat phase can animate a windup. At the
 // deadline we wait for the actual pulse instead of predicting a hit.
 function adventureWarningPose(threat,m,now,reduced=false){
- if(!m?.alive||!Object.hasOwn(ADVENTURE_RHYTHMS,m.kind)||!threat||threat.id!==m.id||threat.phase!=="windup"||m.behavior==="returning"||!Number.isSafeInteger(threat.lastAt)||!Number.isSafeInteger(threat.nextAt)||!Number.isFinite(now)||threat.nextAt<=threat.lastAt||threat.nextAt-threat.lastAt>ADVENTURE_PULSE_GAP_MS||now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
- const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
+ if(!m?.alive||!Object.hasOwn(ADVENTURE_RHYTHMS,m.kind)||!threat||threat.id!==m.id||threat.phase!=="windup"||m.behavior==="returning"||!Number.isSafeInteger(threat.lastAt)||!Number.isSafeInteger(threat.nextAt)||threat.nextAt<=threat.lastAt||threat.nextAt-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
  const pose={slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能"}[m.kind];
+ if(!Number.isFinite(now))return {id:m.id,kind:m.kind,pose,progress:1,amount:1,remaining:null,waiting:false,label:"同步中"};
+ if(now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
+ const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
  return {id:m.id,kind:m.kind,pose,progress,amount,remaining,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
 }
 function drawAdventureWarningClock(g,x,y,warning){
@@ -1108,7 +1122,7 @@ function drawAdventureMap(now){
  }
  for(const m of v.monsters){
   const pos=positions[m.id],x=pos.x+adventureContactMonsterOffset(m.id),y=pos.y;
-  if(m.alive){const warning=adventureWarningPose(v.wildThreat,m,Date.now(),reducedMotion.matches);drawAdventureMonster(ctx,m,x,y,now,warning);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(warning){
+  if(m.alive){const warning=adventureWarningPose(v.wildThreat,m,adventureWarningNow(),reducedMotion.matches);drawAdventureMonster(ctx,m,x,y,now,warning);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(warning){
    ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=warning.progress;
    // Highlight only actual adjacent passable cells inside the enemy zone.
    ctx.fillStyle="rgba(251,104,89,.23)";for(const [dx,dy] of [[0,0],...ADVENTURE_NEIGHBORS]){const cell={x:m.x+dx,y:m.y+dy};if(adventureInside(z,cell)&&mapPassable(cell.x,cell.y))ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}

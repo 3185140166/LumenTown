@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.2.4 预警时间基准**：参考 [Godot 单调计时](https://docs.godotengine.org/en/4.4/classes/class_time.html) 与 [MDN 高精度计时](https://developer.mozilla.org/en-US/docs/Web/API/Performance_API/High_precision_timing)，独立于设备系统时钟，用当前实际权威状态响应的服务器时刻与浏览器单调时间差估算预警。跨档、失效、旧响应无样本不伪造倒计时；网络延迟仍可能影响显示，实际结算由服务器控制。
+
 **v2.2.3 手机镜头安全区**：参考 [Godot Camera2D 的限位、偏移、平滑](https://docs.godotengine.org/en/4.5/classes/class_camera2d.html) 与 [GDQuest 2D 相机设计](https://github.com/gdquest-demos/godot-platformer-2d/blob/master/GAME_CONCEPT.org)。实际发现潮晶荒滩南缘英雄/守卫被触控按键遮住；在手机跟随进入下方危险遮挡区域时最小限度放宽相机侧的底边，额外深色区域不可交互，不修改真实地图或坐标，返回平滑。
 
 **v2.2.2 蓄力预警**：参考 [CodingQuests enemy AI](https://github.com/CodingQuests/godot-enemy-ai) 的状态机 telegraph 与 [FLARE 动画帧计时](https://github.com/flareteam/flare-engine/wiki/Animation-Definitions)，给四种既有真实预警状态绘制独立原创蓄力姿态和地图/现有预警栏服务器时间倒计时（兼顾手机地图边缘）；到达截止时等待权威结算，不模拟命中或更改时序。
