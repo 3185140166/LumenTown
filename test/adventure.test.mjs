@@ -567,7 +567,7 @@ test("three-act expedition uses actual prior certification, level, equipment, vi
  assert.equal(current().status,"available");assert.equal(guide().target.id,"qing");move("qing");act("acceptExpedition","dusk-patrol");
  const accept=current().record;assert.equal(accept.acceptedLevel,2);assert.equal(accept.acceptedGear,"ironSword");assert.equal(n("qing").memory.find(m=>m.eventId===accept.acceptedEventId).type,"adventureExpedition");
  assert.throws(()=>act("claimExpedition","dusk-patrol"),/实际击败/);assert.equal(guide().target.kind,"adventureMonster");
- adventureAction(w,{operation:"equip",item:"woodSword"},now);assert.equal(guide().target.kind,"adventureWorkshop");now=defeat(w,"bat1",now);assert.equal(current().status,"accepted");assert.equal(current().record.defeatEventId,undefined);
+ adventureAction(w,{operation:"equip",item:"woodSword"},now);assert.equal(guide().target.kind,"adventureEquip");assert.equal(guide().target.id,"ironSword");now=defeat(w,"bat1",now);assert.equal(current().status,"accepted");assert.equal(current().record.defeatEventId,undefined);
  adventureAction(w,{operation:"equip",item:"ironSword"},now);now=defeat(w,"bat2",now);assert.equal(current().status,"ready");assert.equal(current().record.defeatGear,"ironSword");assert.equal(guide().target.id,"qing");
  assert.throws(()=>act("claimExpedition","dusk-patrol"),/当前巡护委托/);move("qing");const before=w.player.coins;act("claimExpedition","dusk-patrol");assert.equal(w.player.coins,before+16);assert.equal(story().complete,2);assert.equal(n("qing").relationships.player,5);
  const first=story().rows[0].record;assert.deepEqual(ruleReply(w,n("qing"),"还记得暮影林地巡护吗").evidenceIds,[first.completionEventId]);assert.deepEqual(adventureExpeditionReply(w,n("bai"),"暮影巡护").evidenceIds,[]);
@@ -645,4 +645,23 @@ test("tracked story after a victory prioritizes the next legal quest step over u
  c.guide.target={kind:"adventureMonster",id:"guardian"};assert.equal(plan.runInContext(c),null);c.candidate={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
  c.candidate={id:"crab2"};c.adventureSelected="crab2";assert.equal(plan.runInContext(c).id,"crab2");c.adventureSelected=null;c.v.engaged=["crab2"];assert.equal(plan.runInContext(c).id,"crab2");
  c.v.engaged=[];c.trackedQuest="journey";assert.equal(plan.runInContext(c).id,"crab2");
+});
+
+test("main story distinguishes acquiring missing gear at the shop from equipping owned gear anywhere",()=>{
+ const w=initialWorld(),n=id=>w.npcs.find(n=>n.id===id),guide=()=>adventureJourneyGuide(w);let now=100000;
+ movePlayer(w,n("shi"));adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);movePlayer(w,n("shi"));adventureAction(w,{operation:"claimTraining"},now);now=defeat(w,"moss2",now);
+ assert.equal(guide().target.kind,"adventureWorkshop");
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"buy",item:"ironSword"},now);movePlayer(w,{x:53,y:26});
+ const before=structuredClone(w),t=guide().target;assert.equal(t.kind,"adventureEquip");assert.equal(t.id,"ironSword");assert.equal(t.expedition,"dusk-patrol");assert.equal(t.radius,0);assert.deepEqual(mapLegalRadiusRoute(w.player,t,t.radius),[]);assert.deepEqual(w,before);
+ adventureAction(w,{operation:"equip",item:t.id},now);assert.deepEqual([w.player.x,w.player.y,w.player.coins],[before.player.x,before.player.y,before.player.coins]);assert.equal(guide().target.id,"qing");
+ movePlayer(w,n("qing"));adventureAction(w,{operation:"acceptExpedition",expedition:"dusk-patrol"},now);adventureAction(w,{operation:"equip",item:"woodSword"},now);movePlayer(w,{x:53,y:26});
+ assert.equal(guide().target.kind,"adventureEquip");adventureAction(w,{operation:"equip",item:guide().target.id},now);assert.equal(guide().target.kind,"adventureMonster");
+});
+
+test("local expedition equipment action rejects stale stage, wrong item, already changed target and locks",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],ctx=vm.createContext({W:{},adventureContextCurrent:c=>c?.epoch===1,adventureUILocked:()=>ctx.locked,locked:false,adventureJourneyGuide:()=>ctx.guide,guide:{target:{kind:"adventureEquip",expedition:"dusk-patrol",id:"ironSword"}},runAdventureAction:async(c,op,id)=>{calls.push([op,id]);return true}});
+ vm.runInContext(source.slice(source.indexOf("async function runAdventureExpeditionEquip("),source.indexOf("async function adventureTravel(")),ctx);
+ assert.equal(await ctx.runAdventureExpeditionEquip({epoch:0},"dusk-patrol","ironSword"),false);assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"reef-patrol","ironSword"),false);assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","forestBlade"),false);
+ ctx.locked=true;assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","ironSword"),false);ctx.locked=false;
+ assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","ironSword"),true);assert.deepEqual(calls,[["equip","ironSword"]]);ctx.guide={target:{kind:"adventureTrainer",id:"qing"}};assert.equal(await ctx.runAdventureExpeditionEquip({epoch:1},"dusk-patrol","ironSword"),false);assert.equal(calls.length,1);
 });

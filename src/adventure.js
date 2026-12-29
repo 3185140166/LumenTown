@@ -217,6 +217,10 @@ function adventureJourneyGuide(w){
   return m?targetMonster(m,"提升至 Lv."+q.level+"（当前 Lv."+v.level+"）","已到相邻格 · 主动挑战以积累经验"):{...common,wait:{label:"等待可挑战野怪",detail:"当前没有可达且等级符合的活怪，稍候重生。"}};
  }
  if((q.status==="prepare"||q.status==="accepted")&&!q.equipped){
+  // Existing owned equipment may be swapped anywhere. Only acquiring a
+  // missing item needs the workshop; choosing a guide does not equip it.
+  const gear=v.gearChoices.filter(g=>g.canEquip&&q.gear.includes(g.id)).sort((a,b)=>b.attack+b.defense-a.attack-a.defense||a.id.localeCompare(b.id))[0];
+  if(gear)return {...common,target:{kind:"adventureEquip",id:gear.id,expedition:q.id,x:w.player.x,y:w.player.y,name:gear.name,label:"就地装备"+gear.name,detail:"已经拥有 · 明确装备即可，不需要走路或花星币",radius:0,legal:true}};
   const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"装备"+q.gearLabel,detail:"在齿轮工坊购买或打造，并明确装备",radius:3,legal:true}};
  }
  if(q.status==="accepted"){

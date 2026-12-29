@@ -108,6 +108,12 @@ async function runAdventureAction(c,op,id){
  try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot"].includes(op)?{item:id}:{})})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
+async function runAdventureExpeditionEquip(c,expedition,item){
+ if(!adventureContextCurrent(c)||adventureUILocked())return false;
+ const t=adventureJourneyGuide(W)?.target;
+ if(t?.kind!=="adventureEquip"||t.expedition!==expedition||t.id!==item)return false;
+ return runAdventureAction(c,"equip",item);
+}
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
  const v=adventureView(W),monsters=v.monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="market"?MAP_CONFIG.places.market:key==="plaza"?MAP_CONFIG.places.plaza:null;
@@ -118,9 +124,12 @@ async function adventureTravel(c,key){
   if(!path.length)return openQuickResident(n.id);
   const {x,y}=path.at(-1);return act("move",{x,y});
  }
+ if(key?.startsWith("expeditionEquip:")){
+  const [,expedition,item]=key.split(":");return runAdventureExpeditionEquip(c,expedition,item);
+ }
  if(key?.startsWith("expedition:")){
   const q=v.expeditionView.current,g=adventureJourneyGuide(W),t=g?.target;
-  if(!q||key!=="expedition:"+q.id||!t)return false;
+  if(!q||key!=="expedition:"+q.id||!t||t.kind==="adventureEquip")return false;
   const path=mapLegalRadiusRoute(W.player,t,t.radius||3);if(path===null)return false;
   adventureSelected=t.kind==="adventureMonster"?t.id:null;closeAdventurePanel();
   if(!path.length){if(t.kind==="adventureTrainer")return openQuickResident(t.id);if(t.kind==="adventureWorkshop")return openAdventurePanel({workshop:true});updateAdventureHUD();return true}
@@ -165,9 +174,9 @@ function adventureTrainingPanelHTML(v,locked,story){
  if(!v)return "";
  if(v.status==="complete"&&story?.trained){
   const q=story.current,guide=q?adventureJourneyGuide(W):null,t=guide?.target;
-  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
+  const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureEquip"?"就地装备"+t.name:t?.kind==="adventureMonster"?guide.status==="prepare"?"前往练级":"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
   const progress='<div class="adventure-chapters" aria-label="三幕冒险认证">① 初次训练 ✓ · '+(story.complete>=2?"② 暮影巡护 ✓":"② 暮影巡护")+' · '+(story.complete===3?"③ 潮晶守护 ✓":"③ 潮晶守护")+'</div>';
-  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small><small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="expedition:'+q.id+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
+  return '<section class="adventure-section" aria-label="三幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/3 · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small><small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">三幕冒险均已认证，星灯巡护者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
  }
  const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
  return '<section class="adventure-section" aria-label="冒险训练任务"><h3>⚔ 冒险主线 0/3</h3><div class="adventure-chapters">① 初次训练 · ② 暮影巡护 🔒 · ③ 潮晶守护 🔒</div><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
