@@ -443,10 +443,11 @@ function updateAdventureHUD(){
  const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=e=>{if(b.getAttribute("aria-disabled")!=="true")action(e)}};
  const primary=$("combatPrimary"),queuedAttack=adventureKeyboardTap||adventureStrideAttack?.op==="freeStrike"||adventureQueuedStrike?.op==="freeStrike";
  primary.dataset.input=queuedAttack?"queued":adventureKeyboardHeld.size||adventureHeldAttack?"held":"idle";
- primary.title="J / Space：按住连续挥剑 · 松开停止；实际相邻才命中";
+ const defeatedLock=adventureConfirmedDefeatedLock(v,adventureSelected,adventureEffect);
+ primary.title=defeatedLock?"已击败：松开后重新按 J / Space 恢复自由挥剑；实际相邻才命中":"J / Space：按住连续挥剑 · 松开停止；实际相邻才命中";
  const attackMeter=adventureRecoveryMeter(Math.max(v.cooldown,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),ADVENTURE_ATTACK_MS);
  updateAdventureRecoveryMeter(primary,attackMeter);
- buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!!attackMeter,e=>{if(e.detail===0)adventureFreeAttack(false)});
+ buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!!attackMeter,e=>{if(e.detail===0)adventureFreeAttack(false)});
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
  const dodgeCanBuffer=adventureCanBufferDodge(v);
  const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
@@ -526,6 +527,14 @@ function adventureFreeTarget(w,v,lock,facing){
  const face=m=>{const dx=m.x-w.player.x,dy=m.y-w.player.y;return dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east"};
  return candidates.sort((a,b)=>Number(face(b)===facing)-Number(face(a)===facing)||Number(b.id===v.wildThreat?.id)-Number(a.id===v.wildThreat?.id)||adventureDistance(a,w.player)-adventureDistance(b,w.player)||a.id.localeCompare(b.id))[0]||null;
 }
+// The victory receipt is local to this world, never inferred from a dead
+// sprite or another traveler's activity. Keep the result/Next target visible
+// until a fresh attack is deliberately requested; holding J does not retarget.
+function adventureConfirmedDefeatedLock(v,lock,receipt){
+ if(!lock||receipt?.target!==lock||receipt.victory!==true||!adventureContextCurrent(receipt))return false;
+ const m=v?.monsters?.find(m=>m.id===lock);
+ return !!m&&m.alive===false&&m.zone===v.zone?.id;
+}
 function adventureSwingFacing(){
  const vector=Array.from(heldKeys.values()).at(-1);
  return vector?vector[0]>0?"east":vector[0]<0?"west":vector[1]>0?"south":"north":renderPos.player?.pose?.facing||"south";
@@ -557,7 +566,16 @@ function updateAdventureRecoveryMeter(button,meter){
  button.dataset.recovery="true";button.style.setProperty("--recovery-progress",meter.progress+"%");
 }
 async function executeAdventureFreeStrike(c,v,lock){
+ // A target selected while a pulse or movement request was in flight
+ // invalidates the old buffered attack rather than hitting the old lock.
+ if(lock!==(adventureSelected||null))return false;
  const now=performance.now();if(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,now))return false;
+ const receipt=typeof adventureEffect!=="undefined"?adventureEffect:null;
+ // A fresh tap after our own confirmed victory is free combat again, but
+ // no delayed/held input may silently redirect a still-explicit lock.
+ if(c.repeat!==true&&lock&&lock===adventureSelected&&adventureConfirmedDefeatedLock(v,lock,receipt)){
+  adventureSelected=null;lock=null;show("已击败 · 恢复自由挥剑");
+ }
  const facing=c.facing||adventureSwingFacing(),m=adventureFreeTarget(W,v,lock,facing),dx=m?m.x-W.player.x:0,dy=m?m.y-W.player.y:0;
  const aim=m?(dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east"):facing;
  const previous=adventureFreeSwing,chain=adventureContextCurrent(previous)&&now-previous.start<=1250?(previous.chain%3)+1:1;

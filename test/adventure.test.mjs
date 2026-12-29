@@ -1399,3 +1399,42 @@ test("highland boss changes rhythm only on next genuine phase after half HP, pre
  // Early phase record cannot be forged by modifier fields for another species.
  const old=initialWorld();go(old,"moss1");adventureAction(old,{operation:"pulse"},100000);old.player.adventure.wildThreat.fury=true;assert.equal(adventureState(old).wildThreat,undefined);
 });
+
+test("a deliberately fresh free attack releases only a confirmed locally defeated lock, never an existing hold",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],messages=[],w={player:{x:54,y:26}},dead={id:"moss1",zone:"grove",x:53,y:26,near:true,alive:false,available:false},live={id:"moss2",zone:"grove",x:55,y:26,near:true,alive:true,available:true,eligible:true};
+ const c=vm.createContext({W:w,worldEpoch:1,worldMode:"public",adventureSelected:dead.id,adventureEffect:{target:dead.id,victory:true,epoch:1,mode:"public"},adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventurePending:null,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"east"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureControlNow:()=>100000,adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[dead,live],zone:{id:"grove"},cooldown:0},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},show:x=>messages.push(x),updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ assert.equal(await c.adventureFreeAttack(true),true);assert.equal(c.adventureSelected,dead.id);assert.deepEqual(calls,[]);
+ c.now=1600;assert.equal(await c.adventureFreeAttack(false),true);assert.equal(c.adventureSelected,null);assert.deepEqual(calls,[["strike",live.id]]);assert.match(messages.at(-1),/恢复自由挥剑/);
+ for(const effect of [null,{target:dead.id,victory:false,epoch:1,mode:"public"},{target:dead.id,victory:true,epoch:2,mode:"public"},{target:dead.id,victory:true,epoch:1,mode:"private"},{target:live.id,victory:true,epoch:1,mode:"public"}]){c.adventureEffect=effect;c.adventureSelected=dead.id;c.now+=600;assert.equal(await c.adventureFreeAttack(false),true);assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,1)}
+ c.adventureEffect={target:dead.id,victory:true,epoch:1,mode:"public"};c.now+=600;c.v.zone=null;assert.equal(await c.adventureFreeAttack(false),true);assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,1);
+ c.v.zone={id:"grove"};c.adventureSelected=live.id;c.now+=600;assert.equal(await c.adventureFreeAttack(false),true);assert.equal(c.adventureSelected,live.id);assert.deepEqual(calls.at(-1),["strike",live.id]);
+ // A fresh attack with no adjacent next enemy releases the spent lock, but
+ // is only a local swing (no network, travel, XP, or damage).
+ c.adventureSelected=dead.id;live.near=false;c.now+=600;assert.equal(await c.adventureFreeAttack(false),true);assert.equal(c.adventureSelected,null);assert.equal(calls.length,2);
+ // A delayed fresh tap must not change a new lock selected during a pulse.
+ live.near=true;c.adventureSelected=dead.id;c.now+=600;c.adventurePulseInFlight=true;
+ assert.equal(await c.adventureFreeAttack(false),true);const delayed=c.adventureQueuedStrike;
+ c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.adventureSelected=live.id;
+ assert.equal(await c.executeAdventureInput(delayed,delayed.op,delayed.id),false);
+ assert.equal(c.adventureSelected,live.id);assert.equal(calls.length,2);
+ // If the old target is still selected, a synchronized fresh request can
+ // resolve against updated adjacency, never against the predicted movement.
+ c.adventureSelected=dead.id;c.now+=600;c.heldKeys.set("d",[1,0]);c.keyPosition={x:55,y:26};c.keyboardSending=true;
+ assert.equal(await c.adventureFreeAttack(false),true);assert.equal(c.adventureStrideAttack.id,dead.id);
+ c.keyPosition=null;c.keyboardSending=false;live.near=false;await c.finishAdventureStride();assert.equal(c.adventureSelected,null);assert.equal(calls.length,2);
+});
+
+test("physical press and mobile pointer release then re-press restore free combat after the actual victory receipt",async()=>{
+ const {c,event}=combatPhysicalHarness(),source=readFileSync("src/adventure-client.js","utf8"),calls=[];
+ const dead={id:"moss1",zone:"grove",x:53,y:26,near:true,alive:false,available:false},live={id:"moss2",zone:"grove",x:55,y:26,near:true,alive:true,available:true,eligible:true};
+ Object.assign(c,{W:{player:{x:54,y:26}},adventureSelected:dead.id,adventureEffect:{target:dead.id,victory:true,epoch:1,mode:"private"},adventureView:()=>c.v,v:{monsters:[dead,live],zone:{id:"grove"},cooldown:0},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),adventurePanelOpen:false,adventurePulseInFlight:false,adventureStrideCommit:false,keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"east"}}},ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,adventureHeldAttack:null,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},show(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ // The gesture that killed the locked target must not attack another one on repeat.
+ c.adventureKeyboardHeld.set("j",{epoch:1,mode:"private",keyboardInput:true,key:"j",lock:dead.id,facing:"east",expires:950});c.adventureKeyboardAttackTick();assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,0);
+ c.adventureKeyboardRelease(event("j"));c.now=1600;c.handleAdventureKey("j",event("j"));assert.equal(c.adventureSelected,null);assert.deepEqual(calls,[["strike",live.id]]);c.adventureKeyboardRelease(event("j"));
+ const handlers={},button={addEventListener:(k,fn)=>handlers[k]=fn,setPointerCapture(){}};vm.runInContext(source.slice(source.indexOf("function wireAdventureAttackButton("),source.indexOf("function wireAdventure(){")),c);c.wireAdventureAttackButton(button);
+ c.adventureSelected=dead.id;c.adventureHeldAttack={epoch:1,mode:"private",pointerId:1};c.now=2200;c.adventureHeldAttackTick();assert.equal(c.adventureSelected,dead.id);assert.equal(calls.length,1);
+ handlers.pointerup({pointerId:1});assert.equal(c.adventureHeldAttack,null);c.now=2800;handlers.pointerdown({button:0,pointerId:2,preventDefault(){}});assert.equal(c.adventureSelected,null);assert.deepEqual(calls,[["strike",live.id],["strike",live.id]]);
+ handlers.pointerup({pointerId:2});c.now=3400;c.adventureHeldAttackTick();assert.equal(calls.length,2);
+});
