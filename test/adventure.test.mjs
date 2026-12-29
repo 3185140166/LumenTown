@@ -936,3 +936,22 @@ test("legacy active threat timing survives a save migration; future warning uses
  loaded.player.adventure.wildThreat.nextAt=Number.MAX_SAFE_INTEGER;
  assert.equal(adventureView(loaded,101100).wildThreat,undefined);
 });
+
+test("same-cell monster and traveler render separate selectable anchors while authoritative positions stay intact",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),w={player:{x:65,y:38}},m={id:"guardian",alive:true,x:65,y:38},other={id:"crab",alive:true,x:66,y:38},center={x:65*32+16,y:38*32+16},positions={guardian:center,crab:{x:center.x+32,y:center.y}},snapshot=structuredClone({w,m,other,positions});
+ const ctx=vm.createContext({W:w,adventureContactFrame:null,gameShellActive:()=>true,mapView:"follow",adventureMapView:{monsters:[m,other]},adventureRenderPosition:q=>positions[q.id],performance:{now:()=>1000}});
+ vm.runInContext(source.slice(source.indexOf("function adventureContactLayout("),source.indexOf("// A confirmed hit")),ctx);
+ const calc=(p=w.player,v=center,monsters=[m,other],pos=positions,follow=true)=>JSON.parse(JSON.stringify(ctx.adventureContactLayout(p,v,monsters,pos,follow)));
+ const separated=calc();assert.deepEqual(separated,{player:-14,monsterId:"guardian",monster:14});
+ assert.equal(calc(w.player,{x:center.x-6,y:center.y}).player,-7);
+ assert.equal(calc(w.player,{x:center.x-12,y:center.y}).player,0);
+ assert.equal(calc(w.player,center,[{...m,alive:false}]).player,0);
+ assert.equal(calc(w.player,center,[other]).player,0);
+ assert.equal(calc(w.player,center,[m],positions,false).player,0);
+ ctx.adventureContactFrame={world:w,...separated};
+ assert.equal(ctx.adventureMonsterAt(center.x+14,center.y).id,"guardian");
+ assert.equal(ctx.adventureMonsterAt(center.x+32,center.y).id,"crab");
+ assert.equal(ctx.adventureMonsterAt(center.x-14,center.y),null);
+ ctx.W={player:{x:12,y:10}};assert.equal(ctx.adventureContactPlayerOffset(),0);assert.equal(ctx.adventureContactMonsterOffset("guardian"),0);
+ assert.deepEqual({w,m,other,positions},snapshot);
+});

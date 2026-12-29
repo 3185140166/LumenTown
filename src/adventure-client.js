@@ -1,7 +1,7 @@
 // Adventure controls are an optional layer on the existing world canvas.
 let adventurePanelOpen=false,adventureSelected=null,adventureRenderedTarget=null,adventurePending=null,adventureEffect=null,adventureMealEffect=null,adventureHostileEffect=null,adventurePanelContext=null,adventurePulseInFlight=false,adventureQueuedStrike=null,adventureStrideAttack=null,adventureStrideCommit=false;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
-let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null;
+let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
 function adventureContextCurrent(c){return !!c&&c.epoch===worldEpoch&&c.mode===worldMode}
 function adventureUILocked({allowPulse=false,allowStride=false}={}){
@@ -98,7 +98,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}const controls=$("gameCombatControls");if(controls){controls.hidden=true;controls.replaceChildren()}if($("gamePlayerHUD"))$("gamePlayerHUD").hidden=true;
  document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
@@ -695,16 +695,33 @@ function drawAdventureMonster(g,m,x,y,now){
  else if(m.behavior==="returning"){rect(g,-4,-29,8,3,"#a3dbac");rect(g,-4,-26,3,5,"#a3dbac");rect(g,2,-26,4,1,"#a3dbac")}
  rect(g,-11,-20,22,4,"#263b38");rect(g,-10,-19,Math.max(1,Math.round(20*m.currentHP/m.hp)),2,"#e5ae63");g.restore();
 }
+// Same-cell contact is legal in legacy saves. Separate the two sprite
+// anchors within that cell, without moving either authoritative position.
+// Fade in as their rendered feet reach the shared cell; overview stays exact.
+function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
+ const none={player:0,monsterId:null,monster:0};
+ if(!follow||!player||!visual)return none;
+ const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y);
+ if(!m)return none;
+ const pos=positions[m.id],cx=(player.x+.5)*tile,cy=(player.y+.5)*tile;
+ if(!pos)return none;
+ const distance=Math.max(Math.abs(visual.x-cx),Math.abs(visual.y-cy),Math.abs(pos.x-cx),Math.abs(pos.y-cy));
+ const spread=Math.round(14*Math.max(0,1-distance/12));
+ return spread?{player:-spread,monsterId:m.id,monster:spread}:none;
+}
+function adventureContactPlayerOffset(){return adventureContactFrame?.world===W?adventureContactFrame.player:0}
+function adventureContactMonsterOffset(id){return adventureContactFrame?.world===W&&adventureContactFrame.monsterId===id?adventureContactFrame.monster:0}
 function adventureMonsterAt(px,py){
  if(!W||!gameShellActive()||mapView==="resident")return null;
- return (adventureMapView||adventureView(W))?.monsters.find(m=>{const pos=adventureRenderPosition(m,performance.now());return Math.abs(px-pos.x)<=16&&Math.abs(py-pos.y)<=16})||null;
+ const monsters=(adventureMapView||adventureView(W))?.monsters||[];
+ return monsters.map(m=>{const pos=adventureRenderPosition(m,performance.now()),dx=px-pos.x-adventureContactMonsterOffset(m.id),dy=py-pos.y;return {m,dx,dy}}).filter(({dx,dy})=>Math.abs(dx)<=16&&Math.abs(dy)<=16).sort((a,b)=>a.dx*a.dx+a.dy*a.dy-b.dx*b.dx-b.dy*b.dy)[0]?.m||null;
 }
 // A confirmed hit can visually turn the avatar, without changing saved
 // coordinates or walking orientation. Stale, moved or relocated hits do not.
 function adventureStrikePose(p,pose,hit,now,current){
  if(!current||!p||!pose||pose.seated||pose.moving||!hit||hit.defeat||hit.damage<=0||!Number.isFinite(hit.start)||now<hit.start||now-hit.start>=220||p.x!==hit.fromX||p.y!==hit.fromY||!Number.isInteger(hit.x)||!Number.isInteger(hit.y))return pose;
  const dx=hit.x-p.x,dy=hit.y-p.y;if(Math.abs(dx)+Math.abs(dy)>1)return pose;
- const facing=dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":pose.facing||"south";
+ const facing=dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east";
  return {...pose,facing,attack:true,attackProgress:(now-hit.start)/220};
 }
 function currentAdventureStrikePose(w,pose,now){
@@ -762,7 +779,7 @@ function adventureVisualRoute(old,m,route){
  return prior.x===m.x&&prior.y===m.y?[old,...route].map(p=>({x:p.x*T+16,y:p.y*T+16})):null;
 }
 function drawAdventureMap(now){
- if(!W||!gameShellActive()||mapView==="resident"){clearAdventureMapLabels();return}
+ if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
  if(adventureMapWorld!==W){
   const previous=adventureMapView,next=adventureView(W);
   for(const m of next.monsters){
@@ -775,6 +792,9 @@ function drawAdventureMap(now){
   adventureMapWorld=W;adventureMapView=next;adventureMoveReceipt=null;
  }
  const v=adventureMapView;if(!v)return;
+ const positions=Object.fromEntries(v.monsters.map(m=>[m.id,adventureRenderPosition(m,now)]));
+ const player=keyPosition||W.player,pVisual=renderPos.player||{x:player.x*T+16,y:player.y*T+16};
+ adventureContactFrame={world:W,...adventureContactLayout(player,pVisual,v.monsters,positions,mapView==="follow",T)};
  for(const z of Object.values(ADVENTURE_ZONES)){
   const x=z.minX*T,y=z.minY*T,ww=(z.maxX-z.minX+1)*T,hh=(z.maxY-z.minY+1)*T;
   ctx.save();ctx.globalAlpha=.07;ctx.fillStyle=z.color;ctx.fillRect(x+3,y+3,ww-6,hh-6);ctx.globalAlpha=.6;ctx.strokeStyle=z.color;ctx.lineWidth=2;ctx.setLineDash([7,9]);ctx.strokeRect(x+3,y+3,ww-6,hh-6);ctx.restore();
@@ -784,7 +804,7 @@ function drawAdventureMap(now){
   adventureMapPosition(el,x+ww/2,y+7,12);
  }
  for(const m of v.monsters){
-  const {x,y}=adventureRenderPosition(m,now);
+  const pos=positions[m.id],x=pos.x+adventureContactMonsterOffset(m.id),y=pos.y;
   if(m.alive){drawAdventureMonster(ctx,m,x,y,now);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(v.wildThreat?.id===m.id&&v.wildThreat.phase==="windup"){
    ctx.save();const z=ADVENTURE_ZONES[m.zone],progress=adventureThreatProgress(v.wildThreat,Date.now());
    // Highlight only actual adjacent passable cells inside the enemy zone.
@@ -799,15 +819,15 @@ function drawAdventureMap(now){
  }
  const hit=adventureHostileEffect;
  if(hit&&adventureContextCurrent(hit)&&now-hit.start<900&&now>=hit.start){
-  const progress=(now-hit.start)/900,x=hit.x*T+16,y=hit.y*T+16,p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16},lift=reducedMotion.matches?0:Math.round(progress*12);
-  ctx.save();ctx.globalAlpha=1-progress*.65;ctx.strokeStyle="#ff9e8f";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,19+progress*5,-1.7,1.7);ctx.stroke();ctx.font="bold 14px sans-serif";ctx.textAlign="center";ctx.fillStyle="#ffad9a";ctx.strokeStyle="#3e2725";const lx=adventureMealLabelX(p.x,canvas.width,camera,!$("gameCombatHUD").hidden);ctx.strokeText("−"+hit.damage+" HP",lx,p.y-53-lift);ctx.fillText("−"+hit.damage+" HP",lx,p.y-53-lift);ctx.restore();
+  const progress=(now-hit.start)/900,x=hit.x*T+16+adventureContactMonsterOffset(hit.target),y=hit.y*T+16,p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16},lift=reducedMotion.matches?0:Math.round(progress*12);
+  ctx.save();ctx.globalAlpha=1-progress*.65;ctx.strokeStyle="#ff9e8f";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,19+progress*5,-1.7,1.7);ctx.stroke();ctx.font="bold 14px sans-serif";ctx.textAlign="center";ctx.fillStyle="#ffad9a";ctx.strokeStyle="#3e2725";const lx=adventureMealLabelX(p.x+adventureContactPlayerOffset(),canvas.width,camera,!$("gameCombatHUD").hidden);ctx.strokeText("−"+hit.damage+" HP",lx,p.y-53-lift);ctx.fillText("−"+hit.damage+" HP",lx,p.y-53-lift);ctx.restore();
  }
  const a=adventureEffect;if(!a||!adventureContextCurrent(a)||now-a.start>800)return;
- const m=ADVENTURE_MONSTERS[a.target],progress=Math.min(1,(now-a.start)/800),x=(Number.isInteger(a.x)?a.x:m.x)*T+16,y=(Number.isInteger(a.y)?a.y:m.y)*T+16,dy=reducedMotion.matches?0:Math.round(progress*14);
+ const m=ADVENTURE_MONSTERS[a.target],progress=Math.min(1,(now-a.start)/800),x=(Number.isInteger(a.x)?a.x:m.x)*T+16+adventureContactMonsterOffset(a.target),y=(Number.isInteger(a.y)?a.y:m.y)*T+16,dy=reducedMotion.matches?0:Math.round(progress*14);
  if(a.defeat)return;
  ctx.save();ctx.globalAlpha=1-progress*.8;ctx.strokeStyle=a.power?"#ffe18b":a.guard?"#9cece1":"#fff0bd";ctx.lineWidth=a.power?5:3;ctx.beginPath();ctx.arc(x,y,(a.power?22:15)+progress*6,-1.8,1);ctx.stroke();ctx.fillStyle="#ffde9c";ctx.strokeStyle="#352f2a";ctx.lineWidth=3;ctx.font="bold 13px sans-serif";ctx.textAlign="center";const damage="-"+a.damage;ctx.strokeText(damage,x,y-23-dy);ctx.fillText(damage,x,y-23-dy);
- if(a.guard&&a.blocked>0){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.strokeStyle="#9cece1";ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(p.x,p.y,19+progress*3,22+progress*3,0,0,Math.PI*2);ctx.stroke()}
- if(a.counter){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.fillStyle="#ffb1a3";ctx.strokeText("-"+a.counter,p.x,p.y-23-dy);ctx.fillText("-"+a.counter,p.x,p.y-23-dy)}ctx.restore();
+ if(a.guard&&a.blocked>0){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.strokeStyle="#9cece1";ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(p.x+adventureContactPlayerOffset(),p.y,19+progress*3,22+progress*3,0,0,Math.PI*2);ctx.stroke()}
+ if(a.counter){const p=renderPos.player||{x:W.player.x*T+16,y:W.player.y*T+16};ctx.fillStyle="#ffb1a3";ctx.strokeText("-"+a.counter,p.x+adventureContactPlayerOffset(),p.y-23-dy);ctx.fillText("-"+a.counter,p.x+adventureContactPlayerOffset(),p.y-23-dy)}ctx.restore();
 }
 function wireAdventure(){
  $("adventureOpen").onclick=()=>adventurePanelOpen?closeAdventurePanel({focus:true}):openAdventurePanel();
