@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.8 技能命中视觉反馈**：参考 [GDQuest 真实命中事件](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox) 与 [Veloren 按命中结果呈现战斗反馈](https://veloren.net/blog/devblog-114/)，用原权威实际技能回执绘制差异化剑弧；不复制素材、不影响战斗判定。
+
 **v2.5.7 生命与危险可见性**：参考 [W3C 使用色彩与文字并行表达](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)，在已有常驻生命栏中呈现真实低血量及条件致命风险，计算遵循现有权威敌攻、冷却和守势，不更改游戏规则或地图空间。
 
 **v2.5.6 自由技能与显式锁定分离**：参考 [Godot-Action-Combat 自由瞄准的近战](https://github.com/Ceisriel/Godot-Action-Combat)、[GDQuest 真实可选目标与可取消动作队列](https://github.com/gdquest-demos/godot-open-rpg/blob/main/CHANGELOG.md)，使用现有实际相邻选敌、预警和服务端校验独立实现两种技能；不自动建立或切换手动锁定。

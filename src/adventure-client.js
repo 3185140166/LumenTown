@@ -1133,10 +1133,11 @@ function adventureMonsterAt(px,py){
 // A confirmed hit can visually turn the avatar, without changing saved
 // coordinates or walking orientation. Stale, moved or relocated hits do not.
 function adventureStrikePose(p,pose,hit,now,current){
- if(!current||!p||!pose||pose.seated||pose.moving||!hit||hit.defeat||hit.damage<=0||!Number.isFinite(hit.start)||now<hit.start||now-hit.start>=220||p.x!==hit.fromX||p.y!==hit.fromY||!Number.isInteger(hit.x)||!Number.isInteger(hit.y))return pose;
+ const skill=hit?.power===true&&hit?.guard!==true?"power":hit?.guard===true&&hit?.power!==true?"guard":null,duration=skill==="power"?340:skill==="guard"?280:220;
+ if(!current||!p||!pose||pose.seated||pose.moving||!hit||hit.defeat||hit.damage<=0||!Number.isFinite(hit.start)||now<hit.start||now-hit.start>=duration||p.x!==hit.fromX||p.y!==hit.fromY||!Number.isInteger(hit.x)||!Number.isInteger(hit.y))return pose;
  const dx=hit.x-p.x,dy=hit.y-p.y;if(Math.abs(dx)+Math.abs(dy)>1)return pose;
  const facing=dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east";
- return {...pose,facing,attack:true,attackProgress:(now-hit.start)/220};
+ return {...pose,facing,attack:true,attackProgress:(now-hit.start)/duration,...(skill?{skill}:{})};
 }
 function currentAdventureStrikePose(w,pose,now){
  const swing=adventureSwingFrame(adventureFreeSwing,w,now,worldEpoch,worldMode);
@@ -1181,8 +1182,30 @@ function drawAdventureEquipped(g,x,y,size,pose,now){
  g.rotate(attack?direction+(reducedMotion.matches?0:((pose.attackProgress||0)-.5)*.68*(pose.chain===2?-1:1)):idle);
  drawAdventureWeaponPixels(g,v.gear.weapon);g.restore();
 }
+// K and L are drawn only from an actual accepted hit receipt. The trail
+// stays at its original authoritative tile as walking resumes; it cannot
+// generate damage, grant guarding, modify the lock or change input cooldowns.
+function adventureSkillTrailFrame(hit,w,now,epoch,mode,tile=32){
+ if(!hit||!w?.player||hit.epoch!==epoch||hit.mode!==mode||hit.defeat||!(hit.power===true&&hit.guard!==true||hit.guard===true&&hit.power!==true)||!Number.isSafeInteger(hit.damage)||hit.damage<=0||!Object.hasOwn(ADVENTURE_MONSTERS,hit.target)||![hit.fromX,hit.fromY,hit.x,hit.y].every(Number.isInteger)||!mapPassable(hit.fromX,hit.fromY)||!mapPassable(hit.x,hit.y)||!Number.isFinite(hit.start)||!Number.isFinite(now)||now<hit.start)return null;
+ const dx=hit.x-hit.fromX,dy=hit.y-hit.fromY;if(Math.abs(dx)+Math.abs(dy)>1)return null;
+ const skill=hit.power===true?"power":"guard",duration=skill==="power"?340:280;if(now-hit.start>=duration)return null;
+ return {skill,facing:dx>0?"east":dx<0?"west":dy>0?"south":dy<0?"north":"east",drawX:(hit.fromX+.5)*tile,drawY:(hit.fromY+.5)*tile-3,progress:(now-hit.start)/duration};
+}
+function drawAdventureSkillTrail(g,frame,reduced=false){
+ if(!frame)return;
+ const bearing={east:0,south:Math.PI/2,west:Math.PI,north:-Math.PI/2}[frame.facing],p=reduced?.5:frame.progress,power=frame.skill==="power";
+ if(!Number.isFinite(bearing)||!Number.isFinite(p)||p<0||p>1)return;
+ const radius=power?33:27,from=bearing+(power?-1.25:-.9)+p*.65,to=bearing+(power?.25:.45)+p*.65;
+ g.save();g.translate(frame.drawX+Math.cos(bearing)*4,frame.drawY+Math.sin(bearing)*4);g.globalAlpha=1-p*.45;g.lineCap="round";
+ g.strokeStyle=power?"#71533e":"#335b57";g.lineWidth=power?9:6;g.beginPath();g.arc(0,0,radius,from,to);g.stroke();
+ g.strokeStyle=power?"#ffd47e":"#a2ebcd";g.lineWidth=power?5:3;g.stroke();g.strokeStyle=power?"#fff2be":"#e0fff1";g.lineWidth=2;g.beginPath();g.arc(0,0,radius-5,from,to);g.stroke();
+ // Fixed-angle pixel sparks visually distinguish the two skills from J.
+ for(const angle of [from,(from+to)/2,to]){const d=radius+5;rect(g,Math.round(Math.cos(angle)*d),Math.round(Math.sin(angle)*d),power?3:2,power?3:2,power?"#ffdf9c":"#b9f1d8")}
+ g.restore();
+}
 function drawAdventureFreeSwing(g,x,y,pose,now){
  if(pose?.seated||mapView!=="follow"||adventurePanelOpen||gameDrawer||document.hidden||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext)return;
+ const skill=adventureSkillTrailFrame(adventureEffect,W,now,worldEpoch,worldMode,T);if(skill){drawAdventureSkillTrail(g,skill,reducedMotion.matches);return}
  const swing=adventureSwingTrailFrame(adventureFreeSwing,W,now,worldEpoch,worldMode,T);if(!swing)return;
  const direction={east:0,south:Math.PI/2,west:Math.PI,north:-Math.PI/2}[swing.facing]??0,p=reducedMotion.matches?.5:swing.progress,reverse=swing.chain===2?-1:1;
  g.save();g.translate(swing.drawX+Math.cos(direction)*5,swing.drawY+Math.sin(direction)*5);g.globalAlpha=1-p*.41;g.lineCap="round";
