@@ -478,9 +478,9 @@ function updateAdventureHUD(){
  const approach=$("combatApproach");approach.hidden=!m.available||m.near;
  buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
  buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+m.powerDamage,actionLocked||!(stride?m.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:m.powerEligible),()=>requestAdventureInput(c,"powerStrike",m.id));
- const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m;guardButton.hidden=false;guardButton.dataset.guard=guardTarget.guardArmed?"armed":guardTarget.guardEligible?"ready":"idle";
- guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际击中你的那次攻击减半，成功后显示真实格挡值";
- buttonState("combatGuard",v.level<2?"🔒 守势 L · Lv.2":guardTarget.guardArmed?"🛡 守势已架起":v.focus<1?"🛡 守势 L · 缺战意":guardTarget.guardEligible?"🛡 守势 L · 时机！":"🛡 守势 L · 等预警",actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
+ const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;
+ guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际来击减半。"+guardCue.reason;
+ buttonState("combatGuard",guardCue.label,actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
  const retreat=$("combatRetreat"),retreatLength=v.retreatPath?.length||0;retreat.hidden=!retreatLength;buttonState("combatRetreat","撤出野区 · "+retreatLength+"格",actionLocked||stride||!retreatLength,()=>requestAdventureInput(c,"retreat"));
  const next=adventureNextTarget(W,v,m),nextButton=$("combatNext");nextButton.hidden=!next;
  buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
@@ -490,6 +490,26 @@ function updateAdventureHUD(){
  buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP":"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
 
 
+}
+// Describe actual guard eligibility on the existing control. A countdown is
+// only shown for the selected foe and a current server time sample.
+function adventureGuardCue(v,m,now){
+ const cue=(label,reason,state="idle")=>({label:"🛡 守势 L · "+label,reason,state});
+ if(v.level<2)return cue("Lv.2","达到 Lv.2 后解锁");
+ if(m.guardArmed)return {label:"🛡 守势已架起",reason:"等待该敌人的实际来击",state:"armed"};
+ if(v.focus<1)return cue("缺战意","需要至少1点战意");
+ if(!m.available||!m.alive)return cue("换目标","当前目标不可攻击，按 T 切换");
+ if(!m.near)return cue("先靠近","必须实际位于目标相邻格");
+ const t=v.wildThreat;
+ if(t&&t.id!==m.id)return cue("切换 T","当前来袭者不是锁定的目标，按 T 切换");
+ if(!t||t.phase!=="windup")return cue("等预警","等待该敌人真实蓄力");
+ if(m.guardEligible)return cue("时机！","现在可架起守势","ready");
+ if(!Number.isFinite(now)||now<t.lastAt)return cue("同步中","等待服务器时钟同步");
+ if(now>=t.nextAt)return cue("待结算","本次预警已截止");
+ if(m.guardWindow&&v.cooldown>0)return cue("冷却 "+(Math.ceil(v.cooldown/100)/10).toFixed(1)+"s","普攻与守势共享攻击冷却");
+ const wait=t.nextAt-now-ADVENTURE_GUARD_WINDOW_MS;
+ if(wait>0)return cue((Math.ceil(wait/100)/10).toFixed(1)+"s后","等到预警的最后0.9秒再按 L");
+ return cue("等预警","等待有效守势时机");
 }
 function adventureKeyboardTarget(w,v,selected,op){
  let m=adventureTargetModel(w,v,selected);

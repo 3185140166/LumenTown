@@ -1290,3 +1290,21 @@ test("armed guard and active telegraph cannot leak across actual retreat, stale/
  const stale=fixture(),hp=adventureView(stale,101500).hp,res=adventureAction(stale,{operation:"pulse"},200000);assert.equal(res.adventureThreatEffect,undefined);assert.equal(adventureView(stale,200000).hp,hp);assert.equal(adventureState(stale).wildThreat.guardAt,undefined);
  const retreat=fixture();movePlayer(retreat,{x:12,y:10});assert.equal(adventureState(retreat).wildThreat,undefined);assert.equal(adventureView(retreat).hp,54);assert.equal(adventureAction(retreat,{operation:"pulse"},102050).adventureThreatEffect,undefined);
 });
+
+test("guard control distinguishes real readiness from wrong lock, distance, countdown, cooldown, stale clock, and armed state",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_GUARD_WINDOW_MS:900});
+ vm.runInContext(source.slice(source.indexOf("function adventureGuardCue("),source.indexOf("function adventureKeyboardTarget(")),c);
+ const base={level:2,focus:2,cooldown:0,wildThreat:{id:"guardian",phase:"windup",lastAt:1000,nextAt:3050}},m={id:"guardian",alive:true,available:true,near:true,guardEligible:false,guardWindow:false},cue=(v=base,target=m,now=1700)=>c.adventureGuardCue(v,target,now);
+ assert.match(cue().label,/0.5s后/);
+ assert.equal(cue(base,{...m,guardEligible:true,guardWindow:true},2200).state,"ready");
+ assert.match(cue({...base,cooldown:120},{...m,guardWindow:true},2300).label,/冷却 0.2s/);
+ assert.match(cue(base,m,3050).label,/待结算/);
+ assert.match(cue(base,m,null).label,/同步中/);
+ assert.match(cue(base,{...m,id:"other"}).label,/切换 T/);
+ assert.match(cue(base,{...m,near:false}).label,/先靠近/);
+ assert.match(cue(base,{...m,alive:false}).label,/换目标/);
+ assert.match(cue({...base,focus:0}).label,/缺战意/);
+ assert.match(cue({...base,level:1}).label,/Lv.2/);
+ assert.equal(cue(base,{...m,guardArmed:true},2500).state,"armed");
+ assert.match(cue({...base,wildThreat:null}).label,/等预警/);
+});
