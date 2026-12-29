@@ -1,7 +1,7 @@
 // Adventure controls are an optional layer on the existing world canvas.
 let adventurePanelOpen=false,adventureSelected=null,adventureRenderedTarget=null,adventurePending=null,adventureEffect=null,adventureMealEffect=null,adventureHostileEffect=null,adventurePanelContext=null,adventurePulseInFlight=false,adventureQueuedStrike=null,adventureStrideAttack=null,adventureStrideCommit=false;
 const ADVENTURE_SWING_MS=420;
-let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0;
+let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0,adventureDodgeEffect=null;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
@@ -100,10 +100,10 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}const controls=$("gameCombatControls");if(controls){controls.hidden=true;controls.replaceChildren()}if($("gamePlayerHUD"))$("gamePlayerHUD").hidden=true;
- document.body.classList.remove("game-combat-active");clearAdventureMapLabels();
+ document.body.classList.remove("game-combat-active","game-dodge-active");clearAdventureMapLabels();
 }
 // Only expose a local equipment service after actual legal arrival.
 function adventureWorkshopRows(w,rows){
@@ -386,7 +386,7 @@ function adventurePlayerHUD(v){
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const shell=gameShellActive(),v=W?adventureView(W):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null);
- if(!shell||!v){header.hidden=true;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active");return}
+ if(!shell||!v){header.hidden=true;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active");return}
  header.hidden=false;const certified=v.expeditionView?.complete===3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
@@ -415,12 +415,14 @@ function updateAdventureHUD(){
  const stride=heldKeys.size>0||!!keyPosition,body=$("combatBody");
  if(!$("combatPrimary")){
   body.innerHTML='<div id="combatStats"></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
-  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button>';wireAdventureAttackButton($("combatPrimary"));
+  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));
  }
  controls.hidden=!visible;if(!visible)adventureHeldAttack=null;controls.classList.toggle("free-swing-only",!m);
  for(const id of ["combatPotion","combatPower","combatGuard"])$(id).hidden=!m;
+ const dodge=$("combatDodge");dodge.hidden=!visible||!v.zone;dodge.title="方向+Shift 沿合法方向闪避；无方向时优先远离主动怪物，不提供无敌";document.body.classList.toggle("game-dodge-active",!dodge.hidden&&!!m);
  const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=e=>{if(b.getAttribute("aria-disabled")!=="true")action(e)}};
  buttonState("combatPrimary",ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||!stride&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())),e=>{if(e.detail===0)adventureFreeAttack(false)});
+ buttonState("combatDodge",v.dodgeCooldown>0?"闪避 · "+(v.dodgeCooldown/1000).toFixed(1)+"s":"闪避 · Shift",actionLocked||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
  if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
@@ -501,10 +503,22 @@ async function adventureFreeAttack(repeat=false){
  const c={epoch:worldEpoch,mode:worldMode,facing:adventureSwingFacing(),repeat};
  return requestAdventureInput(c,"freeStrike",adventureSelected||null);
 }
+async function adventureRequestDodge(){
+ if(!W)return false;
+ const v=adventureView(W),direction=heldKeys.size?adventureSwingFacing():v.wildThreat?"away":adventureSwingFacing();
+ return requestAdventureInput({epoch:worldEpoch,mode:worldMode},"dodge",direction);
+}
+async function executeAdventureDodge(c,v,direction){
+ if(!v.zone||v.dodgeCooldown>0||!adventureDodgePlan(W,v,direction)){if(v.zone&&!v.dodgeCooldown)show("这个方向没有可闪避的合法格。");return false}
+ const pending={...c};adventurePending=pending;updateAdventureHUD();
+ try{return await act("adventure",{operation:"dodge",direction})}
+ finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
+}
 function adventureKeyEligible(m,op){
  return !!m&&(op==="powerStrike"?m.powerEligible:op==="guardStrike"?m.guardEligible:m.eligible);
 }
 function adventureInputAllowed(v,op,id){
+ if(op==="dodge")return !!v.zone&&v.dodgeCooldown===0;
  if(op==="freeStrike")return v.cooldown===0;
  if(op==="potion")return v.hp<v.maxHP&&v.potions>0;
  if(op==="retreat")return !!v.retreatPath?.length;
@@ -523,6 +537,7 @@ async function executeAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen)return false;
  const v=adventureView(W);
  if(op==="freeStrike")return executeAdventureFreeStrike(c,v,id);
+ if(op==="dodge")return executeAdventureDodge(c,v,id);
  if(!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="retreat"||op==="approach")return adventureTravel(c,op==="retreat"?"retreat":id);
  if(op!=="potion")adventureSelected=id;
@@ -530,18 +545,19 @@ async function executeAdventureInput(c,op,id){
 }
 async function requestAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked({allowPulse:true,allowStride:true}))return false;
- const v=adventureView(W),attack=["strike","powerStrike","guardStrike","freeStrike"].includes(op);
+ const v=adventureView(W),attack=["strike","powerStrike","guardStrike","freeStrike","dodge"].includes(op);
+ if(op==="dodge"&&(!v.zone||v.dodgeCooldown>0))return false;
  if(op==="freeStrike"&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())))return false;
  // A directional hold is briefly paused to settle its actual server path.
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
-  if(!adventureStrideAttack&&(op==="freeStrike"||v.monsters.some(m=>m.id===id&&m.available))){
-   if(op!=="freeStrike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};return true;
+  if((!adventureStrideAttack||op==="dodge"&&adventureStrideAttack.op!=="dodge")&&(op==="freeStrike"||op==="dodge"||v.monsters.some(m=>m.id===id&&m.available))){
+   if(op!=="freeStrike"&&op!=="dodge")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};return true;
   }
   return false;
  }
  if(adventurePulseInFlight){
-  if(adventureInputAllowed(v,op,id)&&(!adventureQueuedStrike||op==="retreat")){adventureQueuedStrike={...c,op,id};return true}
+  if(adventureInputAllowed(v,op,id)&&(!adventureQueuedStrike||op==="retreat"||op==="dodge"&&adventureQueuedStrike.op!=="retreat")){adventureQueuedStrike={...c,op,id};return true}
   return false;
  }
  return executeAdventureInput(c,op,id);
@@ -583,6 +599,9 @@ function handleAdventureKey(key,e){
  if((key==="t"||key==="tab"&&!e.shiftKey&&document.activeElement===canvas)&&!adventurePanelOpen&&!gameDrawer&&!adventureNativeFocus(e)){
   if(!W||adventureUILocked({allowPulse:true,allowStride:true})||adventureStridePending()||!adventureLockCandidates(W,adventureView(W)).length)return false;
   e.preventDefault();if(!e.repeat)cycleAdventureTarget();return true;
+ }
+ if(key==="shift"&&!adventurePanelOpen&&!gameDrawer&&W&&adventureZoneAt(W.player)&&(!adventureNativeFocus(e)||e.target?.closest?.("#gameCombatControls,#gameCombatHUD"))&&!adventureUILocked({allowPulse:true,allowStride:true})){
+  e.preventDefault();if(!e.repeat)adventureRequestDodge();return true;
  }
  if(["j","k","l"].includes(key)&&!adventurePanelOpen&&!gameDrawer&&W&&(key==="j"||adventureZoneAt(W.player)||!$("gameCombatHUD").hidden)){
   const ownControl=e.target?.closest?.("#gameCombatControls,#gameCombatHUD");
@@ -644,7 +663,9 @@ function captureAdventureEffect(j){
    show("安全脱战 · "+escaped.map(id=>ADVENTURE_MONSTERS[id].name).join("、")+" 正在归位，未获得战斗奖励。");
   }
  }
- if(j.relocated){adventureHeldAttack=null;adventureFreeSwing=null;adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
+ if(j.relocated){adventureDodgeEffect=null;adventureHeldAttack=null;adventureFreeSwing=null;adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
+ const dodge=j.dodge;
+ if(dodge&&dodge.from&&dodge.to&&[dodge.from.x,dodge.from.y,dodge.to.x,dodge.to.y].every(Number.isInteger)&&adventureDistance(dodge.from,dodge.to)>=1&&adventureDistance(dodge.from,dodge.to)<=2&&j.world?.player?.x===dodge.to.x&&j.world?.player?.y===dodge.to.y)adventureDodgeEffect={...dodge,start:performance.now(),epoch:worldEpoch,mode:worldMode};
  const hostile=j.adventureThreatEffect;if(hostile&&!hostile.defeat&&Object.hasOwn(ADVENTURE_MONSTERS,hostile.target)&&Number.isSafeInteger(hostile.damage)&&hostile.damage>0&&Number.isInteger(hostile.x)&&Number.isInteger(hostile.y))adventureHostileEffect={...hostile,epoch:worldEpoch,mode:worldMode,start:performance.now()};
  const meal=adventureMealEffectReceipt(j,worldEpoch,worldMode,performance.now());if(meal)adventureMealEffect=meal;
  const a=j.adventureEffect; // An explicit lock remains explicit after a kill.
@@ -853,6 +874,16 @@ function adventureVisualRoute(old,m,route){
  let prior=old;for(const q of route){if(!q||!Number.isInteger(q.x)||!Number.isInteger(q.y)||!adventureTerritory(ADVENTURE_MONSTERS[m.id],q)||adventureDistance(prior,q)!==1)return null;prior=q}
  return prior.x===m.x&&prior.y===m.y?[old,...route].map(p=>({x:p.x*T+16,y:p.y*T+16})):null;
 }
+function adventureDodgeFrame(effect,w,now,epoch,mode){
+ if(!effect||!w?.player||effect.epoch!==epoch||effect.mode!==mode||now<effect.start||now-effect.start>=320)return null;
+ return {...effect,progress:(now-effect.start)/320};
+}
+function adventureDodgeSpeed(now){const f=adventureDodgeFrame(adventureDodgeEffect,W,now,worldEpoch,worldMode);return f&&W.player.x===f.to.x&&W.player.y===f.to.y?11:5.5}
+function drawAdventureDodgeTrail(g,now){
+ const f=adventureDodgeFrame(adventureDodgeEffect,W,now,worldEpoch,worldMode);if(!f||mapView!=="follow")return;
+ const a={x:f.from.x*T+16,y:f.from.y*T+16},b={x:f.to.x*T+16,y:f.to.y*T+16};
+ g.save();g.globalAlpha=.62*(1-f.progress);g.strokeStyle="#b4f0df";g.lineWidth=3;g.setLineDash([8,5]);g.beginPath();g.moveTo(a.x,a.y+9);g.lineTo(b.x,b.y+9);g.stroke();g.restore();
+}
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
  if(adventureMapWorld!==W){
@@ -866,7 +897,7 @@ function drawAdventureMap(now){
   }
   adventureMapWorld=W;adventureMapView=next;adventureMoveReceipt=null;
  }
- const v=adventureMapView;if(!v)return;
+ const v=adventureMapView;if(!v)return;drawAdventureDodgeTrail(ctx,now);
  const positions=Object.fromEntries(v.monsters.map(m=>[m.id,adventureRenderPosition(m,now)]));
  const player=keyPosition||W.player,pVisual=renderPos.player||{x:player.x*T+16,y:player.y*T+16};
  adventureContactFrame={world:W,...adventureContactLayout(player,pVisual,v.monsters,positions,mapView==="follow",T)};

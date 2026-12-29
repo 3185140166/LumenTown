@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -1016,4 +1016,71 @@ test("moving after a real free swing preserves its fixed visual trail for the wh
  assert.ok(c.adventureSwingTrailFrame(swing,moving,1419,1,"public"));assert.equal(c.adventureSwingTrailFrame(swing,moving,1420,1,"public"),null);
  assert.equal(c.adventureSwingTrailFrame(swing,moving,1100,2,"public"),null);assert.equal(c.adventureSwingTrailFrame(swing,moving,1100,1,"private"),null);
  assert.deepEqual(swing,before);assert.deepEqual(moving,{player:{x:55,y:26}});
+});
+
+test("short dodge is legal, bounded, retains progress, and cancels a genuine windup only when the traveler leaves its reach",()=>{
+ const w=initialWorld(),v=now=>adventureView(w,now),pulse=now=>adventureAction(w,{operation:"pulse"},now);
+ assert.throws(()=>adventureAction(w,{operation:"dodge",direction:"east"},100000),/野区/);
+ movePlayer(w,{x:53,y:26});pulse(100000);const before=v(100000),target=before.monsters.find(m=>m.id===before.wildThreat.id),coins=w.player.coins;
+ assert.equal(before.wildThreat.phase,"windup");const plan=adventureDodgePlan(w,before,"away");assert.ok(plan?.path.length>=1&&plan.path.length<=2);
+ const start={x:w.player.x,y:w.player.y},r=adventureAction(w,{operation:"dodge",direction:"away",steps:[{x:1,y:1}],invulnerable:true,duration:999999},100500);
+ assert.deepEqual(r.path,plan.path);assert.deepEqual(r.dodge.from,start);assert.deepEqual(r.dodge.to,plan.path.at(-1));assert.deepEqual({x:w.player.x,y:w.player.y},r.dodge.to);
+ let prior=start;for(const q of r.path){assert.equal(adventureDistance(prior,q),1);assert.ok(adventureTerritoryOwner(target.zone,q)||!adventureView(w).zone||pathTo(prior,q)?.length===1);prior=q}
+ assert.equal(v(100500).hp,before.hp);assert.equal(v(100500).xp,before.xp);assert.equal(v(100500).focus,before.focus);assert.equal(w.player.coins,coins);
+ assert.equal(v(100500).dodgeCooldown,1800);assert.equal(v(101100).dodgeCooldown,1200);
+ assert.equal(pulse(101100).adventureThreatEffect,undefined);
+ const saved=JSON.parse(JSON.stringify(w));assert.equal(adventureView(saved,101100).dodgeCooldown,1200);
+ assert.equal(adventureView(saved,102300).dodgeCooldown,0);
+ if(v(101100).zone)assert.throws(()=>adventureAction(w,{operation:"dodge",direction:"east"},101100),/冷却/);
+});
+
+test("dodge route never crosses a blocked tile or live monster; invalid direction and cooldown mutate nothing",()=>{
+ const w=initialWorld();movePlayer(w,{x:53,y:26});let v=adventureView(w,100000);
+ for(const dir of ["north","east","south","west"]){
+  const plan=adventureDodgePlan(w,v,dir);if(!plan)continue;
+  let p=w.player;for(const q of plan.path){assert.equal(adventureDistance(p,q),1);assert.ok(pathTo(p,q)?.length===1);assert.ok(!v.monsters.some(m=>m.alive&&m.x===q.x&&m.y===q.y));p=q}assert.ok(plan.path.length<=2);
+ }
+ const before=structuredClone(w);assert.throws(()=>adventureAction(w,{operation:"dodge",direction:"teleport"},100000),/合法|通行/);assert.deepEqual(w,before);
+ assert.throws(()=>adventureAction(w,{operation:"dodge",direction:"away"},100000),/通行/);assert.deepEqual(w,before);
+ const legal=adventureDodgePlan(w,v,"east")||adventureDodgePlan(w,v,"south")||adventureDodgePlan(w,v,"north");
+ assert.ok(legal);adventureAction(w,{operation:"dodge",direction:legal.face},100000);const pos=structuredClone(w);
+ assert.throws(()=>adventureAction(w,{operation:"dodge",direction:legal.face},100001),/冷却|野区/);assert.deepEqual(w,pos);
+ const old=initialWorld();assert.equal(adventureView(old,100000).dodgeCooldown,0);assert.equal(adventureState(old).lastDodgeAt,undefined);
+});
+
+test("public dodge is personal, actual and CAS-authoritative; stale or forged requests cannot double move",async()=>{
+ const env={DB:mkDB()},origin="https://example.test",call=async(uid,body)=>{const r=await route(new Request(origin+(body?"/api/action":"/api/state?world=public"),{headers:{"oai-authenticated-user-id":uid,...(body?{origin,"content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:"public"})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,s,type,data)=>call(uid,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ let a=(await call("dodge-player")).j,b=(await call("dodge-peer")).j;
+ a=(await act("dodge-player",a,"move",{x:53,y:26})).j;
+ const v=adventureView(a.world),plan=["east","north","south","west"].map(d=>adventureDodgePlan(a.world,v,d)).find(Boolean);assert.ok(plan);
+ const rs=await Promise.all([act("dodge-player",a,"adventure",{operation:"dodge",direction:plan.face,now:1}),act("dodge-player",a,"adventure",{operation:"dodge",direction:plan.face,steps:[{x:12,y:10}]})]);
+ assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);a=rs.find(r=>r.status===200).j;
+ assert.deepEqual([a.world.player.x,a.world.player.y],[plan.path.at(-1).x,plan.path.at(-1).y]);assert.equal(adventureView(a.world).hp,36);assert.equal(a.model.used,0);assert.equal(a.world.player.coins,30);
+ const peerBefore=[b.world.player.x,b.world.player.y];b=(await call("dodge-peer")).j;assert.deepEqual([b.world.player.x,b.world.player.y],peerBefore);assert.equal(adventureView(b.world).dodgeCooldown,0);assert.equal(b.dodge,undefined);
+});
+
+test("a dodge within the same wild zone can escape the timed warning without an immediate creature step or fake invulnerability",()=>{
+ let found=null;
+ for(let x=52;x<=58&&!found;x++)for(let y=24;y<=28&&!found;y++){
+  const w=initialWorld();try{movePlayer(w,{x,y})}catch{continue}
+  let v=adventureView(w,100000),m=adventureThreatCandidate(w,v);if(!m?.near)continue;
+  adventureAction(w,{operation:"pulse"},100000);v=adventureView(w,100000);
+  for(const face of ["north","east","south","west"]){const plan=adventureDodgePlan(w,v,face),end=plan?.path.at(-1);if(end&&end.x>=52&&end.x<=58&&end.y>=24&&end.y<=28&&adventureDistance(end,m)>1&&adventureDistance(end,ADVENTURE_MONSTERS[m.id])<=4){found={w,m,face};break}}
+ }
+ assert.ok(found);const {w,m,face}=found,old=adventureView(w,100000);
+ const result=adventureAction(w,{operation:"dodge",direction:face},100400),v=adventureView(w,100400),enemy=v.monsters.find(a=>a.id===m.id);
+ assert.equal(v.zone.id,"grove");assert.equal(result.dodge.escaped,true);assert.equal(v.wildThreat.phase,"approach");assert.deepEqual([enemy.x,enemy.y],[m.x,m.y]);assert.equal(v.hp,old.hp);assert.equal(enemy.near,false);
+ assert.equal(adventureAction(w,{operation:"pulse"},100600).adventureThreatEffect,undefined);
+ // Ordinary movement has no privilege to request quick pursuit suppression from the payload.
+ assert.equal(v.xp,0);
+});
+
+test("dodge input uses actual direction with buffered keyboard movement and gives an explicit retreat priority",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],c=vm.createContext({W:{player:{x:53,y:26}},worldEpoch:1,worldMode:"public",adventureSelected:"moss1",adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventurePending:null,heldKeys:new Map([["d",[1,0]]]),keyPosition:{x:54,y:26},keyboardSending:true,renderPos:{player:{pose:{facing:"south"}}},performance:{now:()=>1000},document:{hidden:false},adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>c.v,v:{zone:{id:"grove"},dodgeCooldown:0,cooldown:0,monsters:[],wildThreat:{id:"moss1"},retreatPath:[{x:51,y:26}]},ADVENTURE_ATTACK_MS:550,adventureDodgePlan:(w,v,d)=>({face:d,path:[{x:55,y:26}]}),act:async(type,data)=>{calls.push([type,data]);return true},show(){},updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ assert.equal(await c.adventureRequestDodge(),true);assert.equal(c.adventureStrideAttack.op,"dodge");assert.equal(c.adventureStrideAttack.id,"east");assert.equal(calls.length,0);assert.equal(c.adventureSelected,"moss1");
+ c.keyPosition=null;c.keyboardSending=false;await c.finishAdventureStride();assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["adventure",{operation:"dodge",direction:"east"}]]);assert.equal(c.heldKeys.size,1);
+ c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await c.adventureRequestDodge(),true);assert.equal(c.adventureQueuedStrike.id,"away");assert.equal(await c.requestAdventureInput({epoch:1,mode:"public"},"retreat"),true);assert.equal(c.adventureQueuedStrike.op,"retreat");
+ c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.v.dodgeCooldown=1000;assert.equal(await c.adventureRequestDodge(),false);assert.equal(calls.length,1);
 });

@@ -4649,7 +4649,7 @@ const groups=new Map();for(const n of all){const k=n.x+","+n.y;groups.set(k,[...
 // Update all visual feet first; depth ordering is based on this frame's actual pixels.
 for(const n of all){
  const dst={x:n.x*T+16,y:n.y*T+16},p=renderPos[n.id]||(renderPos[n.id]={...dst}),route=walkRoutes[n.id]||[],traveler=n.id==="player"||n.id.startsWith("remote-");
- advanceActorVisual(p,route,dst,(traveler?5.5:0.85)*frame,traveler?64:32,reducedMotion.matches);
+ advanceActorVisual(p,route,dst,(traveler?(n.id==="player"&&typeof adventureDodgeSpeed==="function"?adventureDodgeSpeed(now):5.5):0.85)*frame,traveler?64:32,reducedMotion.matches);
 }
 const focusPair=mapView==="resident"&&observedConversation?conversationObservation(W,renderPos,observedConversation,T):null;all.sort((a,b)=>renderPos[a.id].y-renderPos[b.id].y);for(const n of all){const p=renderPos[n.id],contact=n.id==="player"&&typeof adventureContactPlayerOffset==="function"?adventureContactPlayerOffset():0;const route=walkRoutes[n.id]||[],observed=mapView==="resident"&&(n.id===observedNPC||focusPair?.ids.includes(n.id));if(n.id===selected||n.id==="player"||n.id===selectedVisitor||observed){ctx.strokeStyle=observed?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x+contact,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
 const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=contact||(route.length||p.pose.moving?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale));

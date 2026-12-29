@@ -1,7 +1,8 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
-const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000;
+const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000,ADVENTURE_DODGE_MS=1800;
+const ADVENTURE_DODGE_DIRECTIONS=Object.freeze({north:[0,-1],west:[-1,0],east:[1,0],south:[0,1]});
 // Enemy-specific rhythms; only the next real action time is persisted.
 // Slime retains the introductory timing. Heavy creatures are slower but
 // already hit harder, and every creature retains a readable warning.
@@ -117,7 +118,7 @@ function adventureThreatRecord(r){
 // Process each actual step, not just a distant clicked destination. Walking
 // never awards loot/XP or takes player HP. Crossing the leash resets the
 // monster and begins a safe return; future ticks use the shared game clock.
-function adventureAdvanceMovement(w,path){
+function adventureAdvanceMovement(w,path,{quick=false}={}){
  if(!w.player?.adventure||!path.length)return null;
  const s=adventureState(w),active=Object.values(ADVENTURE_MONSTERS).filter(m=>s.enemies[m.id]?.hp>0&&(s.enemies[m.id].hp<m.hp||s.enemies[m.id].alert));
  if(!active.length)return null;
@@ -128,6 +129,9 @@ function adventureAdvanceMovement(w,path){
    const pos=adventureSavedPosition(m,r);
    if(!adventureLeash(m,player,pos)){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
    if(adventureNear(pos,player)){r={...r,chasing:false};continue}
+   // A real short dodge settles the player steps before the creature's next
+   // timed chase. It still checks the leash on every actual tile.
+   if(quick){r={...r,chasing:true};continue}
    const distance=mapRoute(pos,player)?.length??Infinity,q=adventureChaseStep(m,pos,player);
    if(q){r={...r,...q,chasing:true};points.push(q)}
    else if(distance>3){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
@@ -334,7 +338,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER)};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
@@ -360,7 +364,7 @@ function adventureMealView(w,v){
 function adventureView(w,now=Date.now()){
  const s=adventureState(w);if(!s)return null;
  const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearMarket=adventureNear(w.player,MAP_CONFIG.places.market,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
- const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now));
+ const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now)),dodgeCooldown=s.lastDodgeAt===undefined?0:Math.max(0,Math.min(ADVENTURE_DODGE_MS,s.lastDodgeAt+ADVENTURE_DODGE_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
   return {...m,...position,behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1,guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
@@ -373,7 +377,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -436,11 +440,45 @@ function adventureVictoryReward(v,m,coins){
  const xp=Math.min(m.xp,adventureXPFor(ADVENTURE_LEVEL_MAX)-v.xp),quantity=Math.min(m.quantity,999-v.loot[m.loot]),level=adventureLevel(v.xp+xp);
  return {xp,coins:m.coins,loot:m.loot,quantity,level,levelUp:level>v.level,canSettle:Number.isSafeInteger(coins)&&coins>=0&&coins<=Number.MAX_SAFE_INTEGER-m.coins};
 }
+// The server chooses a short straight legal route from the actual player.
+// The optional away action chooses among these four paths against the
+// current threat, never teleports or moves through a creature or obstacle.
+function adventureDodgePlan(w,v,direction){
+ if(!w?.player||!v?.zone||typeof direction!=="string"||direction!=="away"&&!Object.hasOwn(ADVENTURE_DODGE_DIRECTIONS,direction))return null;
+ const p=w.player,occupied=v.monsters.filter(m=>m.alive),threat=v.wildThreat&&occupied.find(m=>m.id===v.wildThreat.id);
+ const route=face=>{
+  const [dx,dy]=ADVENTURE_DODGE_DIRECTIONS[face],path=[];
+  for(let n=1;n<=2;n++){const q={x:p.x+dx*n,y:p.y+dy*n};if(!mapPassable(q.x,q.y)||occupied.some(m=>m.x===q.x&&m.y===q.y))break;path.push(q)}
+  return path.length?{face,path}:null;
+ };
+ if(direction!=="away")return route(direction);
+ if(!threat)return null;
+ return Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).map(c=>({...c,distance:adventureDistance(c.path.at(-1),threat)}))
+  .filter(c=>c.distance>adventureDistance(p,threat)).sort((a,b)=>b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face))[0]||null;
+}
+function adventureDodge(w,s,v,data,now){
+ if(!Number.isSafeInteger(now)||now<0)throw Error("闪避时刻无效。");
+ if(!v.zone)throw Error("请在野区使用闪避。");
+ if(v.dodgeCooldown>0)throw Error("闪避冷却中，请稍候。");
+ const plan=adventureDodgePlan(w,v,data.direction);if(!plan)throw Error("这个方向没有可闪避的通行格。");
+ const from={x:w.player.x,y:w.player.y},oldThreat=s.wildThreat?.id;
+ w.player.adventure={...s,lastDodgeAt:now};
+ const path=movePlayerPath(w,{steps:plan.path},{quick:true}),after=adventureState(w);
+ let escaped=!!oldThreat&&!after.wildThreat;
+ if(oldThreat&&after.wildThreat?.id===oldThreat&&after.wildThreat.phase==="windup"){
+  const m=adventureView(w,now).monsters.find(a=>a.id===oldThreat);
+  if(m&&!m.near){after.wildThreat={id:m.id,phase:"approach",lastAt:now,nextAt:now+ADVENTURE_RHYTHMS[m.kind].approach};after.enemies[m.id].chasing=true;escaped=true}
+ }
+ w.player.adventure=after;
+ const greeting=travelerArrivalGreeting(w,from,path);
+ return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围"),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
+}
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),v=adventureView(w,now),op=data.operation;
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
  if(op==="pulse")return adventurePulse(w,s,v,now);
+ if(op==="dodge")return adventureDodge(w,s,v,data,now);
  if(op==="acceptTraining"||op==="claimTraining"){
   const t=v.trainingView,n=w.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc);
   if(!n||!t.near)throw Error("请实际沿合法路线到砾石身边3格内。");

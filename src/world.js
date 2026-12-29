@@ -143,14 +143,14 @@ function recordEastRun(w,path){
 }
 function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const from={x:w.player.x,y:w.player.y},path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length){delete w.player.restBench;delete w.player.harborWitnessPending;}w.player.x=x;w.player.y=y;recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path);if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path}
 // A short keyboard batch is atomic: every cell must be legal and adjacent.
-function movePlayerPath(w,data){
+function movePlayerPath(w,data,{quick=false}={}){
  if(!Array.isArray(data.steps)||data.steps.length<1||data.steps.length>8)throw Error("移动批次无效");
  const from={x:w.player.x,y:w.player.y};let pos=from;const path=[];
  for(const step of data.steps){
   if(!step||!Number.isInteger(step.x)||!Number.isInteger(step.y)||!passable(step.x,step.y)||distance(pos,step)!==1)throw Error("移动经过了不可通行格");
   pos={x:step.x,y:step.y};path.push(pos);
  }
- delete w.player.restBench;delete w.player.harborWitnessPending;Object.assign(w.player,pos);recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path);if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path;
+ delete w.player.restBench;delete w.player.harborWitnessPending;Object.assign(w.player,pos);recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path,{quick});if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path;
 }
 // Only an accepted movement ending near a free resident can trigger this.
 // Strictly personal, with no need/affinity reward or simulation changes.
