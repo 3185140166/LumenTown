@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.6 自由技能与显式锁定分离**：参考 [Godot-Action-Combat 自由瞄准的近战](https://github.com/Ceisriel/Godot-Action-Combat)、[GDQuest 真实可选目标与可取消动作队列](https://github.com/gdquest-demos/godot-open-rpg/blob/main/CHANGELOG.md)，使用现有实际相邻选敌、预警和服务端校验独立实现两种技能；不自动建立或切换手动锁定。
+
 **v2.5.5 普攻缓冲跨输入设备**：参考 [Godot Input Buffer](https://github.com/drkitt/godot-input-buffer) 的短时单次输入和 [locomotion-godot 攻击接受与实际执行分离](https://github.com/Johnz86/locomotion-godot/blob/main/docs/educational_guide.md)，独立实现触屏/鼠标/键盘共用单次缓冲，取消或更高优先级时清理，不改变服务器冷却或命中判定。
 
 **v2.5.4 安全材料余量**：参考 [Veloren 道具和材料交易](https://veloren.net/blog/devblog-114/) 的独立资源流转设计，原创基于所有未拥有装备材料需求的保留量；集市显式批量售出当前余量，权威存档校验精确份数，个人交易保持隔离。

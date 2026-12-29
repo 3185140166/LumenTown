@@ -521,7 +521,9 @@ function updateAdventureHUD(){
  // synchronously before the authoritative action.
  const approach=$("combatApproach");approach.hidden=!m.available||m.near;
  buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
- buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+m.powerDamage,actionLocked||!(stride?m.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:m.powerEligible),()=>requestAdventureInput(c,"powerStrike",m.id));
+ const powerTarget=adventureKeyboardTarget(W,v,adventureSelected,"powerStrike")||m;
+ $("combatPower").title="蓄力斩对 "+powerTarget.name+"：消耗3战意，保持当前锁定模式。";
+ buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+powerTarget.powerDamage,actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
  const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;
  guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际来击减半。"+guardCue.reason;
  buttonState("combatGuard",guardCue.label,actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
@@ -556,6 +558,11 @@ function adventureGuardCue(v,m,now){
  return cue("等预警","等待有效守势时机");
 }
 function adventureKeyboardTarget(w,v,selected,op){
+ // A skill may target a real foe without creating a manual lock. K shares
+ // the normal directional hit assist; L prioritizes the actual telegraph.
+ if(!selected&&op==="powerStrike"){
+  const ready=adventureFreeTarget(w,v,null,adventureSwingFacing());if(ready)return ready;
+ }
  let m=adventureTargetModel(w,v,selected);
  if(op==="strike"&&!selected&&(!m?.available||!m.alive))m=adventureLockCandidates(w,v)[0]?.m||null;
  return m;
@@ -689,17 +696,26 @@ function adventureInputFeedback(v,op,id){
 }
 async function executeAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen)return false;
+ const skill=op==="powerStrike"||op==="guardStrike";
+ if(skill&&Object.hasOwn(c,"skillLock")&&(c.skillLock!==(adventureSelected||null)||c.skillLock&&c.skillLock!==id))return false;
  const v=adventureView(W,adventureControlNow());
  if(op==="freeStrike")return executeAdventureFreeStrike(c,v,id);
  if(op==="dodge")return executeAdventureDodge(c,v,id);
  if(!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="retreat"||op==="approach")return adventureTravel(c,op==="retreat"?"retreat":id);
- if(op!=="potion")adventureSelected=id;
+ if(op==="strike")adventureSelected=id;
  return runAdventureAction(c,op,id);
 }
 async function requestAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked({allowPulse:true,allowStride:true}))return false;
  const v=adventureView(W,adventureControlNow()),attack=["strike","powerStrike","guardStrike","freeStrike","dodge","potion"].includes(op);
+ if(op==="powerStrike"||op==="guardStrike"){
+  const lock=adventureSelected||null;
+  // Preserve the exact lock (including deliberately unlocked mode) across
+  // movement flush and enemy pulse. Never retarget an already queued skill.
+  if(Object.hasOwn(c,"skillLock")&&c.skillLock!==lock||lock&&lock!==id)return false;
+  if(!Object.hasOwn(c,"skillLock"))c={...c,skillLock:lock};
+ }
  if(op==="potion"&&!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="dodge"&&(!v.zone||v.dodgeCooldown>0))return false;
  if(op==="freeStrike"&&(v.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())))return false;
@@ -709,7 +725,7 @@ async function requestAdventureInput(c,op,id){
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
   if(adventureMayReplaceIntent(v,adventureStrideAttack,op,id)&&(op==="freeStrike"||op==="dodge"||op==="potion"||v.monsters.some(m=>m.id===id&&m.available))){
-   if(op!=="freeStrike"&&op!=="dodge"&&op!=="potion")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};if(typeof keyboardTick==="function")keyboardTick();return true;
+   if(op==="strike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};if(typeof keyboardTick==="function")keyboardTick();return true;
   }
   return false;
  }
@@ -855,7 +871,7 @@ function handleAdventureKey(key,e){
  if(key===" ")return adventureKeyAttackDown(key,e);
  if((key==="q"||key==="g")&&!adventurePanelOpen&&!gameDrawer&&!$("gameCombatHUD").hidden){
   if(adventureNativeFocus(e))return false;
-  e.preventDefault();if(!e.repeat&&!adventureUILocked()){const m=adventureTargetModel(W,adventureView(W,adventureControlNow()),adventureSelected);if(m&&(key==="q"?m.powerEligible:key==="g"?m.guardEligible:m.eligible))runAdventureAction({epoch:worldEpoch,mode:worldMode},key==="q"?"powerStrike":key==="g"?"guardStrike":"strike",m.id)}return true;
+  e.preventDefault();if(!e.repeat&&!adventureUILocked()){const op=key==="q"?"powerStrike":"guardStrike",m=adventureKeyboardTarget(W,adventureView(W,adventureControlNow()),adventureSelected,op);if(m&&(key==="q"?m.powerEligible:m.guardEligible))requestAdventureInput({epoch:worldEpoch,mode:worldMode},op,m.id)}return true;
  }
  return false;
 }
