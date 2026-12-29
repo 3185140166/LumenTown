@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.2.0 战斗响应重构（玩家14:57反馈）**：参考 [Godot Input](https://docs.godotengine.org/en/4.5/classes/class_input.html) 的按下边沿与持键状态分离、[GoInputBuffer](https://github.com/wokidoo/GoInputBuffer) 的有限寿命输入，以及 [FLARE Power Definitions](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 的动作冷却和目标校验。实际在隔离浏览器复现1.8秒持J仅1次、Shift+Tab误闪避和移动结算等待。原创实现物理按键状态、300ms单次攻击缓冲、500ms优先闪避缓冲、野区短路径同步、首个到达帧分发、X解除锁定与自动活怪优先。真实位置与550ms攻击/1800ms闪避冷却仍由服务端控制；空挥无请求、无凭据、无经验或资源增益。按键与触控统一用真实玩法验收，不复制参考项目代码或素材。
+
 **v2.1.3**：参考 [FLARE 物品加入快捷栏并由实际库存验证](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [原生药水快捷栏自动加入](https://github.com/flareteam/flare-game/blob/master/mods/fantasycore/items/types.txt)。原创 P 键和地图恢复药动作、真实数量及生命增益显示、明确一次消耗及短暂药瓶/恢复数字，不改变其他玩法或伤害结算。
 
 **v2.1.2**：参考 [FLARE 定向冲刺与技能冷却](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 与 [Godot Action RPG 移动/闪避独立输入](https://github.com/rhian-cs/godot-action-rpg-tutorial)，原创 1–2 个合法格的主动闪避，采用真实权威移动路径、阻挡/怪物占格、个人时间冷却和敌人真实邻接判定，不提供无敌或生成攻击证据。

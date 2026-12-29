@@ -107,13 +107,14 @@ test("Lv.2 charged slash consumes three actual normal-hit focus points, applies 
 test("battle shortcuts preserve native focused controls, default-prevented events and actual canvas keys",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a))),seen=[];
  const map={closest:()=>null},button={closest:()=>({tagName:"BUTTON"})},c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{},adventureView:()=>({}),adventureSelected:"moss1",adventureTargetModel:()=>({id:"moss1",eligible:true,powerEligible:true,guardEligible:true}),worldEpoch:1,worldMode:"public",document:{activeElement:map},runAdventureAction:(ctx,op,id)=>seen.push([op,id]),adventureFreeAttack:repeat=>seen.push(["free",!!repeat]),closeAdventurePanel:()=>seen.push(["close"])});
+ Object.assign(c,{worldEpoch:1,worldMode:"public",adventureQuickDodge:null,mapView:"follow",gameFarmContext:null,gameFishContext:null,gameCookContext:null,adventureKeyboardHeld:new Map(),adventureKeyboardTap:null,adventureShiftIntent:null,adventureQueuedStrike:null,adventureStrideAttack:null,adventurePending:null,adventureStridePending:()=>false,adventureFreeSwing:null,ADVENTURE_TAP_BUFFER_MS:300,performance:{now:()=>1000},adventureSwingFacing:()=>"south",adventureContextCurrent:()=>true,adventureSwingCooldown:()=>false,adventureView:()=>({cooldown:0}),requestAdventureInput:(context,op)=>seen.push(["free",context.repeat])});
  vm.runInContext(piece("function adventureNativeFocus(","function captureAdventureEffect("),c);
  const key=(k,target=map,opt={})=>{let prevented=0;const event={target,defaultPrevented:false,repeat:false,preventDefault(){prevented++},...opt};return {handled:c.handleAdventureKey(k,event),prevented}};
  for(const k of [" ","q","g"]){c.document.activeElement=button;assert.deepEqual(key(k,button),{handled:false,prevented:0});assert.deepEqual(key(k,map),{handled:false,prevented:0})}
  c.document.activeElement=map;assert.deepEqual(key(" ",button),{handled:false,prevented:0});
  assert.deepEqual(key(" ",map,{defaultPrevented:true}),{handled:false,prevented:0});assert.equal(seen.length,0);
  assert.deepEqual(key(" "),{handled:true,prevented:1});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen,[["free",false],["powerStrike","moss1"],["guardStrike","moss1"]]);
- assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["free",true]);assert.equal(seen.length,4);
+ assert.deepEqual(key(" ",map,{repeat:true}),{handled:true,prevented:1});c.adventureTargetModel=()=>({id:"moss1",eligible:false,powerEligible:false});assert.deepEqual(key("q"),{handled:true,prevented:1});assert.deepEqual(key("g"),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["guardStrike","moss1"]);assert.equal(seen.length,3);
  c.adventurePanelOpen=true;c.document.activeElement=button;assert.deepEqual(key("escape",button),{handled:true,prevented:1});assert.deepEqual(seen.at(-1),["close"]);
 });
 
@@ -880,10 +881,11 @@ test("target cycling uses real reachable level-eligible targets, prioritizes the
 test("JKL control dispatch preserves legacy and native form behavior, T cycles and U remains outside battle handler",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),map={closest:()=>null},native={closest:()=>({tagName:"BUTTON"})},calls=[];
  const c=vm.createContext({gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,$:()=>({hidden:false}),adventureUILocked:()=>false,W:{player:{}},adventureZoneAt:()=>({id:"grove"}),adventureView:()=>({}),adventureLockCandidates:()=>[{m:{id:"moss1"}}],adventureStridePending:()=>false,adventureSelected:null,document:{activeElement:map},canvas:map,cycleAdventureTarget:()=>calls.push("cycle"),adventureKeyboardAction:op=>calls.push(op),adventureFreeAttack:repeat=>calls.push(repeat?"free-repeat":"free"),adventureRequestPotion:()=>calls.push("potion")});
+ Object.assign(c,{worldEpoch:1,worldMode:"public",adventureQuickDodge:null,mapView:"follow",gameFarmContext:null,gameFishContext:null,gameCookContext:null,adventureKeyboardHeld:new Map(),adventureKeyboardTap:null,adventureShiftIntent:null,adventureQuickDodge:null,adventureQueuedStrike:null,adventureStrideAttack:null,adventurePending:null,adventureFreeSwing:null,ADVENTURE_TAP_BUFFER_MS:300,performance:{now:()=>1000},adventureSwingFacing:()=>"south",adventureContextCurrent:()=>true,adventureSwingCooldown:()=>false,adventureView:()=>({cooldown:0}),requestAdventureInput:(context,op)=>calls.push(context.repeat?"free-repeat":"free")});
  vm.runInContext(source.slice(source.indexOf("function adventureNativeFocus("),source.indexOf("// Visual feedback",source.indexOf("function adventureNativeFocus("))),c);
  const key=(k,target=map,opt={})=>{let stopped=0;const e={target,defaultPrevented:false,repeat:false,shiftKey:false,preventDefault(){stopped++},...opt};return [c.handleAdventureKey(k,e),stopped]};
  for(const k of ["j","k","l","t","tab"])assert.deepEqual(key(k),[true,1]);assert.deepEqual(calls,["free","powerStrike","guardStrike","cycle","cycle"]);
- assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.at(-1),"free-repeat");assert.deepEqual(key(" "),[true,1]);assert.equal(calls.at(-1),"free");c.adventureZoneAt=()=>null;c.$=()=>({hidden:true});assert.deepEqual(key("j"),[true,1]);assert.equal(calls.at(-1),"free");assert.deepEqual(key("p"),[true,1]);assert.equal(calls.at(-1),"potion");const count=calls.length;assert.deepEqual(key("p",map,{repeat:true}),[true,1]);assert.equal(calls.length,count);
+ assert.deepEqual(key("u"),[false,0]);assert.deepEqual(key("tab",map,{shiftKey:true}),[false,0]);assert.deepEqual(key("j",map,{repeat:true}),[true,1]);assert.equal(calls.at(-1),"cycle");c.adventureKeyboardRelease({key:"j"});assert.deepEqual(key(" "),[true,1]);assert.equal(calls.at(-1),"free");c.adventureKeyboardRelease({key:" "});c.adventureZoneAt=()=>null;c.$=()=>({hidden:true});assert.deepEqual(key("j"),[true,1]);assert.equal(calls.at(-1),"free");assert.deepEqual(key("p"),[true,1]);assert.equal(calls.at(-1),"potion");const count=calls.length;assert.deepEqual(key("p",map,{repeat:true}),[true,1]);assert.equal(calls.length,count);
  c.document.activeElement=native;const form={closest:sel=>sel.includes("#gameCombat")?null:{tagName:"BUTTON"}};assert.deepEqual(key("j",form),[false,0]);assert.deepEqual(key("tab",form),[false,0]);
 });
 
@@ -958,7 +960,7 @@ test("same-cell monster and traveler render separate selectable anchors while au
 
 test("free attacks are visible independent of an enemy, local cooldown and chain never award or send empty swings",async()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),calls=[],feedback=[],player={x:12,y:10},w={player};
- const c=vm.createContext({W:w,worldEpoch:1,worldMode:"private",adventureSelected:null,adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"west"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[],zone:null,cooldown:0},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>feedback.push(x),updateAdventureHUD(){}});
+ const c=vm.createContext({W:w,worldEpoch:1,worldMode:"private",adventureSelected:null,adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventurePending:null,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"west"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[],zone:null,cooldown:0},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>feedback.push(x),updateAdventureHUD(){}});
  vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
  assert.equal(await c.adventureFreeAttack(),true);assert.equal(c.adventureFreeSwing.facing,"west");assert.equal(c.adventureFreeSwing.target,null);assert.equal(c.adventureFreeSwing.chain,1);assert.deepEqual(calls,[]);
  assert.equal(c.adventureSwingFrame(c.adventureFreeSwing,w,1210,1,"private").progress,.5);
@@ -974,7 +976,7 @@ test("free attacks are visible independent of an enemy, local cooldown and chain
 test("unlocked attacks select only real eligible adjacent monsters, honor facing and do not lock or silently switch",async()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),calls=[],messages=[],w={player:{x:54,y:26}},east={id:"east",zone:"grove",x:55,y:26,near:true,alive:true,available:true,eligible:true},west={id:"west",zone:"grove",x:53,y:26,near:true,alive:true,available:true,eligible:true};
  const far={...east,id:"far",x:57,near:false,eligible:false},wrong={...east,id:"wrong",zone:"reef"},dead={...east,id:"dead",alive:false};
- const c=vm.createContext({W:w,worldEpoch:1,worldMode:"public",adventureSelected:null,adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"west"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[east,west,far,wrong,dead],zone:{id:"grove"},cooldown:0,wildThreat:{id:"east"}},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>messages.push(x),updateAdventureHUD(){}});
+ const c=vm.createContext({W:w,worldEpoch:1,worldMode:"public",adventureSelected:null,adventureFreeSwing:null,adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventurePending:null,heldKeys:new Map(),keyPosition:null,keyboardSending:false,renderPos:{player:{pose:{facing:"west"}}},performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureUILocked:()=>false,adventureView:()=>c.v,v:{monsters:[east,west,far,wrong,dead],zone:{id:"grove"},cooldown:0,wildThreat:{id:"east"}},adventureDistance:(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y),ADVENTURE_ATTACK_MS:550,ADVENTURE_SWING_MS:420,runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},adventureTravel:async(ctx,id)=>{calls.push(["move",id]);return true},show:x=>messages.push(x),updateAdventureHUD(){}});
  vm.runInContext(source.slice(source.indexOf("function adventureFreeTarget("),source.indexOf("function adventureNativeFocus(")),c);
  assert.equal(c.adventureFreeTarget(w,c.v,null,"west").id,"west");assert.equal(c.adventureFreeTarget(w,c.v,"east","west").id,"east");
  assert.equal(await c.adventureFreeAttack(),true);assert.deepEqual(calls,[["strike","west"]]);assert.equal(c.adventureSelected,null);assert.equal(c.adventureFreeSwing.facing,"west");
@@ -1106,4 +1108,64 @@ test("potion quick action is single explicit input, queues after real movement, 
  c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await c.adventureRequestPotion(),true);assert.equal(c.adventureQueuedStrike.op,"potion");assert.equal(await c.adventureRequestDodge(),true);assert.equal(c.adventureQueuedStrike.op,"dodge");assert.equal(await c.adventureRequestPotion(),false);assert.equal(await c.requestAdventureInput({epoch:1,mode:"public"},"retreat"),true);assert.equal(c.adventureQueuedStrike.op,"retreat");
  c.adventurePulseInFlight=false;c.adventureQueuedStrike=null;c.v.hp=36;assert.equal(await c.adventureRequestPotion(),false);assert.match(messages.at(-1),/已满/);
  c.v.hp=14;c.v.potions=0;assert.equal(await c.adventureRequestPotion(),false);assert.match(messages.at(-1),/没有恢复药/);assert.equal(calls.length,1);
+});
+
+
+function combatPhysicalHarness(){
+ const source=readFileSync("src/adventure-client.js","utf8"),map={closest:()=>null},button={closest:sel=>sel.includes("#gameCombat")?null:{tagName:"BUTTON"}},calls=[];
+ const c=vm.createContext({W:{player:{x:53,y:26}},worldEpoch:1,worldMode:"private",mapView:"follow",gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,gameFarmContext:null,gameFishContext:null,gameCookContext:null,document:{activeElement:map,hidden:false},$:()=>({open:false}),adventureKeyboardHeld:new Map(),adventureKeyboardTap:null,adventureShiftIntent:null,adventureQuickDodge:null,adventureQueuedStrike:null,adventureStrideAttack:null,adventurePending:null,adventureFreeSwing:null,ADVENTURE_TAP_BUFFER_MS:300,performance:{now:()=>c.now},now:1000,adventureSwingFacing:()=>"east",adventureContextCurrent:x=>x?.epoch===c.worldEpoch&&x?.mode===c.worldMode,adventureSwingCooldown:()=>c.now<c.cooldownUntil,adventureView:()=>({cooldown:0}),adventureStridePending:()=>!!c.adventureStrideAttack,adventureUILocked:()=>c.locked,adventureSelected:null,locked:false,cooldownUntil:0,heldKeys:new Map(),DIRECTIONS:{w:[0,-1],d:[1,0]},adventureZoneAt:()=>({id:"grove"}),adventureRequestDodge:d=>calls.push({op:"dodge",direction:d}),requestAdventureInput:(ctx,op,id)=>{calls.push({op,id,repeat:ctx.repeat,at:c.now});c.cooldownUntil=c.now+550},canvas:{focus(){}},updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureNativeFocus("),source.indexOf("// Visual feedback",source.indexOf("function adventureNativeFocus("))),c);
+ const event=(key,options={})=>({key,target:map,defaultPrevented:false,repeat:false,preventDefault(){this.prevented=true},...options});
+ return {c,calls,map,button,event};
+}
+test("physical J hold works without OS repeats, honors original 550ms cooldown, and stops promptly on release",()=>{
+ const {c,calls,event}=combatPhysicalHarness();
+ assert.equal(c.handleAdventureKey("j",event("j")),true);assert.equal(calls.length,1);
+ c.now=1200;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.now=1550;c.adventureKeyboardAttackTick();assert.equal(calls.length,2);assert.equal(calls[1].repeat,true);
+ c.now=2100;c.handleAdventureKey("j",event("j",{repeat:true}));assert.equal(calls.length,2);c.adventureKeyboardAttackTick();assert.equal(calls.length,3);
+ c.adventureKeyboardRelease(event("j"));c.now=2800;c.adventureKeyboardAttackTick();assert.equal(calls.length,3);
+ // A held-repeat intent that has not reached the server is cancelled at keyup.
+ c.handleAdventureKey("j",event("j"));c.adventureStrideAttack={keyboardInput:true,keyboardHold:true,op:"freeStrike"};c.adventureKeyboardRelease(event("j"));assert.equal(c.adventureStrideAttack,null);
+});
+test("one short attack tap buffers through recovery; expiry, focus, world and menu cancel it without extra damage",()=>{
+ const {c,calls,event,button,map}=combatPhysicalHarness();
+ c.cooldownUntil=1200;c.handleAdventureKey("j",event("j"));c.adventureKeyboardRelease(event("j"));assert.ok(c.adventureKeyboardTap);assert.equal(calls.length,0);
+ c.now=1200;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(calls[0].repeat,false);c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ c.now=1250;c.handleAdventureKey("j",event("j"));c.adventureKeyboardRelease(event("j"));c.now=1800;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(c.adventureKeyboardTap,null);
+ c.locked=true;c.handleAdventureKey("j",event("j"));c.document.activeElement=button;c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);assert.equal(c.adventureKeyboardTap,null);
+ c.document.activeElement=map;c.handleAdventureKey("j",event("j"));c.gameDrawer="menu";c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);
+ c.gameDrawer=null;c.handleAdventureKey("j",event("j"));c.worldEpoch=2;c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);assert.equal(calls.length,1);
+});
+test("Shift+Tab and other modifier chords never spend dodge; release alone preserves direction and X clears only the actual lock",()=>{
+ const {c,calls,event}=combatPhysicalHarness();
+ const down=event("Shift");assert.equal(c.handleAdventureKey("shift",down),true);assert.equal(down.prevented,undefined);assert.equal(calls.length,0);
+ const tab=event("Tab",{shiftKey:true});c.adventureCancelShiftChord(tab);assert.equal(c.handleAdventureKey("tab",tab),false);c.adventureKeyboardRelease(event("Shift"));assert.equal(calls.length,0);
+ c.handleAdventureKey("shift",event("Shift"));c.adventureCancelShiftChord(event("w",{shiftKey:true}));c.adventureKeyboardRelease(event("w"));c.adventureKeyboardRelease(event("Shift"));assert.deepEqual(calls,[{op:"dodge",direction:"north"}]);
+ c.handleAdventureKey("shift",event("Shift"));c.cancelAdventureKeyboard();c.adventureKeyboardRelease(event("Shift"));assert.equal(calls.length,1);
+ c.handleAdventureKey("shift",event("Shift"));c.adventureCancelShiftChord(event("P",{shiftKey:true}));c.adventureKeyboardRelease(event("Shift"));assert.equal(calls.length,1);
+ c.handleAdventureKey("shift",event("Shift"));c.adventureKeyboardRelease(event("Shift"));assert.equal(calls.length,2);assert.equal(calls[1].direction,null);
+ c.adventureSelected="moss1";assert.equal(c.handleAdventureKey("x",event("x")),true);assert.equal(c.adventureSelected,null);assert.equal(calls.length,2);
+});
+
+
+test("a dodge pressed during an actual strike request is buffered once and has priority over held J",async()=>{
+ const {c,calls,event}=combatPhysicalHarness(),source=readFileSync("src/adventure-client.js","utf8");
+ vm.runInContext(source.slice(source.indexOf("function adventureCanBufferDodge("),source.indexOf("async function executeAdventureDodge(")),c);
+ c.adventureView=()=>({zone:{id:"grove"},dodgeCooldown:0,cooldown:0,wildThreat:{id:"moss1"}});
+ c.adventurePending={epoch:1,mode:"private",op:"strike"};c.locked=true;
+ assert.equal(await c.adventureRequestDodge("east"),true);assert.equal(await c.adventureRequestDodge("east"),false);assert.ok(c.adventureQuickDodge);assert.equal(calls.length,0);
+ c.handleAdventureKey("j",event("j"));c.now=1200;c.adventureKeyboardAttackTick();assert.equal(calls.length,0);
+ c.adventurePending=null;c.locked=false;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(calls[0].op,"dodge");assert.equal(calls[0].id,"east");assert.equal(c.adventureQuickDodge,null);
+ c.cancelAdventureKeyboard();c.adventurePending={epoch:1,mode:"private",op:"strike"};c.locked=true;c.now=2000;assert.equal(await c.adventureRequestDodge("north"),true);
+ c.now=2600;c.adventurePending=null;c.locked=false;c.adventureQuickDodgeTick();assert.equal(calls.length,1);assert.equal(c.adventureQuickDodge,null);
+});
+
+
+test("an automatic target never lingers on a defeated or returning monster; an explicit lock is preserved",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureLockCandidates:()=>[{m:livingFar}]});
+ vm.runInContext(source.slice(source.indexOf("function adventureTargetModel("),source.indexOf("function adventureLockCandidates(")),c);
+ const w={player:{x:53,y:26}},dead={id:"moss1",alive:false,available:false,x:53,y:26,near:true,behavior:"respawning"},returning={id:"moss2",alive:true,available:false,x:54,y:26,near:true,behavior:"returning"},livingFar={id:"moss3",alive:true,available:true,x:57,y:26,near:false,behavior:"patrolling"},v={monsters:[dead,returning,livingFar],zone:{id:"grove"}};
+ assert.equal(c.adventureTargetModel(w,v,null).id,"moss3");assert.equal(c.adventureTargetModel(w,v,"moss1").id,"moss1");
+ assert.equal(c.adventureTargetModel(w,{...v,zone:null},null),null);
 });

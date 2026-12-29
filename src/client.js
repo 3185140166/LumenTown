@@ -3826,6 +3826,7 @@ function setMiniVisible(show){
 function cameraCenter(){return {x:camera.x+(canvas.width/2-camera.ox)/camera.scale,y:camera.y+(canvas.height/2-camera.oy)/camera.scale}}
 function setView(view,focus=null,sessionId=null){
  if(!VIEW_BUTTONS[view])return;
+ if(view!=="follow"&&typeof cancelAdventureKeyboard==="function")cancelAdventureKeyboard();
  if(view!=="survey"&&sameRouteChoice){clearSameRoute();if(W&&footfallMode)updateSameRouteLegend();}
  if(view==="survey"){if(focus)surveyCenter=focus;else if(mapView!=="survey")surveyCenter=cameraCenter();setMiniVisible(true)}
 
@@ -4664,7 +4665,10 @@ if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 ctx.restore();
 drawMiniMap(now);updateNavigation();updateEventMarker();layoutMapLabels(now);
-const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W){updateStarterHUD();updateNearbyHUD();updateEventLocationHUD();updateFishingHUD();updateFarmHUD()}if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","aquarium","house","coop","explore","witness","nature","fair","mail","place","needs","market"].includes(tab))renderPanel()}
+// Dispatch the queued action on the first rendered frame after the actual
+ // accepted path settles, instead of waiting another 105ms keyboard tick.
+ if(typeof adventureStridePending==="function"&&adventureStridePending()&&!busy&&!keyboardSending&&!keyQueue.length&&!playerTraveling())finishAdventureStride();
+ const walking=playerTraveling();if(walking!==wasWalking){wasWalking=walking;if(W){updateStarterHUD();updateNearbyHUD();updateEventLocationHUD();updateFishingHUD();updateFarmHUD()}if(W&&!busy&&!editing()&&["people","quests","bag","farm","fish","aquarium","house","coop","explore","witness","nature","fair","mail","place","needs","market"].includes(tab))renderPanel()}
 }
 canvas.addEventListener("click",e=>{if(!W||busy||keyPosition)return;const box=canvas.getBoundingClientRect(),px=((e.clientX-box.left)*canvas.width/box.width-camera.ox)/camera.scale+camera.x,py=((e.clientY-box.top)*canvas.height/box.height-camera.oy)/camera.scale+camera.y;if(px<0||py<0||px>=ground.width||py>=ground.height)return;if(mapView==="resident"){const target=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(target)observeResident(target.id);else show("观察模式下不会移动旅行者；切换跟随或按方向键继续移动。");return}const wild=typeof adventureMonsterAt==="function"?adventureMonsterAt(px,py):null;if(wild&&focusAdventureMonster(wild.id))return;if(worldMode==="public"&&[TRAVELER_BASKET,COMMUNITY_GARDEN].some(p=>Math.floor(px/T)===p.x&&Math.floor(py/T)===p.y)){setTab("coop");return}const farmHit=Object.entries(FARM_PLOTS).find(([id,p])=>farmPlotUnlocked(W,id)&&Math.floor(px/T)===p.x&&Math.floor(py/T)===p.y);if(farmHit){if(gameShellActive()&&openGameFarm(farmHit[0]))return;farmPlot=farmHit[0];setTab("farm");return}if(Object.values(FISHING).some(s=>Math.floor(px/T)===s.x&&Math.floor(py/T)===s.y)){setTab("fish");return}const v=(W.visitors||[]).find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(v){selectVisitorMeetup(v.id);setTab("players");return}const n=W.npcs.find(a=>{const p=hitPos[a.id]||renderPos[a.id];return p&&Math.abs(px-p.x)<24&&Math.abs(py-p.y)<38});if(n){selected=n.id;draft="";setTab("people");act("move",{x:n.x,y:n.y})}else{const x=Math.floor(px/T),y=Math.floor(py/T),place=placeBuildingAt(x,y);if(place){openPlaceGuide(place);return}act("move",{x,y})}});
 // Held input predicts legal tiles immediately and sends a short, validated batch
@@ -4677,7 +4681,8 @@ async function flushKeyboard(){
  if(keyboardSending||busy||!keyQueue.length||!W)return;
  keyboardSending=true;lastFlush=performance.now();const steps=keyQueue.splice(0,8);
  const ok=await act("movePath",{steps});keyboardSending=false;
- if(!ok){rollbackKeyboard();return}
+ if(!ok){rollbackKeyboard();if(typeof cancelAdventureKeyboard==="function")cancelAdventureKeyboard();return}
+ if(typeof adventureStridePending==="function"&&adventureStridePending()){keyboardTick();return}
  if(keyQueue.length&&(!heldKeys.size||keyQueue.length>=2))flushKeyboard();
  else if(!heldKeys.size&&!keyQueue.length)keyPosition=null;
 }
@@ -4692,13 +4697,17 @@ function keyboardTick(){
  }
  if(!heldKeys.size){if(keyQueue.length)flushKeyboard();else if(!keyboardSending)keyPosition=null;return}
  if(busy&&!keyboardSending)return;
- if(!keyPosition&&playerTraveling()||(walkRoutes.player||[]).length>=3||keyQueue.length>=6)return;
+ // In close combat, cap unsynchronized prediction so an attack/dodge
+ // cannot inherit a long walk backlog. Outside wild zones, normal walking
+ // keeps its existing batching and responsiveness.
+ const combatStride=typeof adventureZoneAt==="function"&&!!adventureZoneAt(keyPosition||W.player);
+ if(!keyPosition&&playerTraveling()||(walkRoutes.player||[]).length>=(combatStride?2:3)||keyQueue.length>=(combatStride?2:6))return;
  const d=Array.from(heldKeys.values()).at(-1),pos=keyPosition||{x:W.player.x,y:W.player.y},next={x:pos.x+d[0],y:pos.y+d[1]};
  if(mapPassable(next.x,next.y)){
   if(!keyPosition){keyPosition=pos;renderPos.player||={x:pos.x*T+16,y:pos.y*T+16};walkRoutes.player=[]}
   keyPosition=next;keyQueue.push(next);(walkRoutes.player||=[]).push({x:next.x*T+16,y:next.y*T+16});
  }
- if(keyQueue.length>=2||performance.now()-lastFlush>=220)flushKeyboard();
+ if(keyQueue.length>=2||performance.now()-lastFlush>=(combatStride?150:220))flushKeyboard();
 }
 function releaseKeys(){heldKeys.clear();updateTouchPressed();flushKeyboard();if(!keyQueue.length&&!keyboardSending)keyPosition=null;if(W)updateNearbyHUD()}
 // Pointer controls share keyboard prediction, collision checks and authoritative movePath.
@@ -4731,6 +4740,7 @@ for(const b of touchButtons){
 $("touchToggle").onclick=()=>{showTouchControls($("touchControls").hidden);if(!$("touchControls").hidden)revealMapForMove()};
 showTouchControls(window.matchMedia("(pointer: coarse)").matches||window.matchMedia("(max-width: 600px)").matches);
 document.addEventListener("keydown",e=>{
+ if(typeof adventureCancelShiftChord==="function")adventureCancelShiftChord(e);
  if(W&&gameShellActive()&&gameDrawer&&!$("newDialog").open&&!$("quickDialog").open){if(e.key==="Escape"){e.preventDefault();closeGameDrawer({focus:true});}return;}
  if(!W||$("newDialog").open||$("quickDialog").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||e.ctrlKey||e.metaKey||e.altKey)return;
  const key=e.key.toLowerCase();
@@ -4750,8 +4760,9 @@ document.addEventListener("keydown",e=>{
  const d=DIRECTIONS[key];if(!d)return;
  e.preventDefault();if(e.repeat)return;startDirection(key,d);
 });
-document.addEventListener("keyup",e=>stopDirection(e.key.toLowerCase()));
-window.addEventListener("blur",releaseKeys);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseKeys()});
+document.addEventListener("keyup",e=>{if(typeof adventureKeyboardRelease==="function")adventureKeyboardRelease(e);stopDirection(e.key.toLowerCase())});
+function cancelPhysicalInput(){if(typeof cancelAdventureKeyboard==="function")cancelAdventureKeyboard();if(typeof adventureHeldAttack!=="undefined")adventureHeldAttack=null;releaseKeys()}
+window.addEventListener("blur",cancelPhysicalInput);document.addEventListener("visibilitychange",()=>{if(document.hidden)cancelPhysicalInput()});
 setInterval(keyboardTick,105);
 
 // The same real game controls are moved, not duplicated. Comment anchors
@@ -4811,7 +4822,7 @@ function updateGameDrawer(){
 function openGameDrawer(kind,name=null){
  if(!gameShellActive())return false;
  if(typeof closeAdventurePanel==="function")closeAdventurePanel();
- if(typeof closeGameFarm==="function")closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();releaseKeys();gameDrawer=kind;const group=[...document.querySelectorAll("[data-tab]")].find(b=>b.dataset.tab===name)?.dataset.group;gameDrawerTab=kind==="menu"?({residents:"people",journey:"quests",living:"bag",discover:"explore",multiplayer:"players"}[group]||name):null;updateGameDrawer();return true;
+ if(typeof closeGameFarm==="function")closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();cancelPhysicalInput();gameDrawer=kind;const group=[...document.querySelectorAll("[data-tab]")].find(b=>b.dataset.tab===name)?.dataset.group;gameDrawerTab=kind==="menu"?({residents:"people",journey:"quests",living:"bag",discover:"explore",multiplayer:"players"}[group]||name):null;updateGameDrawer();return true;
 }
 function closeGameDrawer({focus=false}={}){
  if(!gameMounted)return;
