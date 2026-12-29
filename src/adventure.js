@@ -359,6 +359,17 @@ function adventureJourneyGuide(w){
  const n=q.trainer;
  return n&&mapPassable(n.x,n.y)?{...common,target:{kind:"adventureTrainer",id:q.npc,x:n.x,y:n.y,name:n.name,label:q.status==="ready"?"返回"+q.npcName+"提交证明（1/1）":"找"+q.npcName+"接取"+q.title,detail:"已到合法交谈范围 · 与"+q.npcName+"交谈",radius:3,legal:true}}:{...common,wait:{label:"等待"+q.npcName,detail:"居民当前位置暂时无法抵达。"}};
 }
+// Explicit recurring patrol language must not be conflated with one-time expeditions.
+function adventureDailyPatrolIntent(q){return /每日巡护|每天巡护|日常巡护|今日巡护|今天(?:的)?巡护|日巡(?:委托|任务|进度|奖励|完成)|^日巡[？?！!。\s]*$|林缘安全巡护|暮影采集护路|潮滩步道巡护|星象观测护路/.test(String(q??""))}
+function adventureDailyPatrolReply(w,n){
+ const q=adventureDailyPatrolView(w);
+ if(!q)return {reply:"每日巡护需要先完成砾石的初次冒险训练认证。完成后可接取真实的每日委托。",evidenceIds:[]};
+ if(n.id!==q.npc)return {reply:"你当前的每日巡护由"+q.npcName+"负责，请向本人询问或交付。我没有参与核验。",evidenceIds:[]};
+ if(q.status==="complete")return {reply:"我已核验你亲自交付的"+q.title+"战斗证明，发放了"+q.reward+"星币。今天的巡护奖励已经领取，明日可再接取。",evidenceIds:[q.record.completionEventId]};
+ if(q.status==="ready")return {reply:"你的当次巡护记录已达到 "+q.progress+"/"+q.count+"。请亲自回来提交，我核验后才会发放"+q.reward+"星币。",evidenceIds:[q.record.acceptedEventId]};
+ if(q.status==="accepted")return {reply:"我已经委托你进行"+q.title+"，当次巡护记录为 "+q.progress+"/"+q.count+"。目标是"+ADVENTURE_ZONES[q.zone].name+"的"+q.monsterName+"；全部完成后回来交付。",evidenceIds:[q.record.acceptedEventId]};
+ return {reply:"今天可以向我接取"+q.title+"：到"+ADVENTURE_ZONES[q.zone].name+"实际击败"+q.count+"只"+q.monsterName+"，再回来交付，奖励"+q.reward+"星币。请用接取按钮确认。",evidenceIds:[]};
+}
 function adventureExpeditionIntent(q){return /暮影(?:林地)?巡护|潮晶(?:荒滩)?守护|星灯巡护者|林地巡护员|岚石(?:高地)?守望|岚石守望者|巡护委托/.test(String(q??""))}
 function adventureExpeditionReply(w,n,question){
  const v=adventureExpeditionView(w),query=String(question??""),q=/岚石/.test(query)?v?.rows[2]:/暮影|林地巡护员/.test(query)?v?.rows[0]:/潮晶|星灯巡护者/.test(query)?v?.rows[1]:v?.rows.find(r=>r.npc===n.id)||v?.current;
@@ -609,7 +620,7 @@ function adventureAction(w,data,now=Date.now()){
   if(op==="acceptDailyPatrol"){
    if(!q.canAccept)throw Error("今日巡护已接取或领过奖励。");
    const e=event(w,"adventure",n.name+"请旅行者进行"+q.title+"，实际击败"+q.count+"只"+q.monsterName+"后再回访。");
-   Object.assign(e,{eventType:"adventureDailyPatrolAccepted",patrolId:q.id,npcId:n.id});s.dailyPatrol={id:q.id,acceptedAt:e.at,acceptedEventId:e.id,acceptedLevel:v.level,defeats:[]};
+   Object.assign(e,{eventType:"adventureDailyPatrolAccepted",patrolId:q.id,npcId:n.id});s.dailyPatrol={id:q.id,acceptedAt:e.at,acceptedEventId:e.id,acceptedLevel:v.level,defeats:[]};remember(n,e,"我请旅行者进行"+q.title+"，等待当次实际战斗证明及回访。");
    return commit("已接取"+q.title+" · 0/"+q.count+"，完成后回访"+n.name+"。");
   }
   if(!q.canClaim)throw Error("请实际完成当次巡护；每天至多领取一次奖励。");

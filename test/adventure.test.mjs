@@ -1508,3 +1508,34 @@ test("patrol minimap outline is added only to qualifying marker, retaining the n
  const calls=[],g={save(){},restore(){},fillRect(){},strokeRect(...a){calls.push(["box",this.strokeStyle,...a])},beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){calls.push(["fill",this.fillStyle])},stroke(){calls.push(["stroke",this.strokeStyle])}};
  c.drawAdventureMiniMap(g,{zones:[],markers:[{x:53,y:25,state:"active",patrol:true},{x:54,y:26,state:"returning"},{x:58,y:24,state:"idle"}]},272,168,68*32,42*32,32);const boxes=calls.filter(x=>x[0]==="box");assert.equal(boxes.length,1);assert.equal(boxes[0][1],"#8eefd4");assert.ok(Math.abs(boxes[0][2]-209.3)<1e-5);assert.ok(calls.some(x=>x[0]==="fill"&&x[1]==="#ff765e"));assert.ok(calls.some(x=>x[0]==="stroke"&&x[1]==="#b8ebba"));assert.ok(calls.some(x=>x[0]==="fill"&&x[1]==="#f5b658"));
 });
+
+test("explicit recurring patrol questions distinguish story certification and report only the player's actual current status",()=>{
+ const w=initialWorld(),shi=()=>w.npcs.find(n=>n.id==="shi"),qing=()=>w.npcs.find(n=>n.id==="qing"),ask=(n=shi(),q="每日巡护委托")=>ruleReply(w,n,q);let now=100000;
+ assert.match(ask().reply,/先完成砾石/);assert.deepEqual(ask().evidenceIds,[]);
+ movePlayer(w,shi());adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);movePlayer(w,shi());adventureAction(w,{operation:"claimTraining"},now);
+ const before=structuredClone(w);assert.match(ask().reply,/林缘安全巡护.*2只星苔史莱姆.*6星币/);assert.deepEqual(w,before);assert.match(ask(qing()).reply,/砾石负责/);assert.deepEqual(ask(qing()).evidenceIds,[]);
+ assert.match(ask(qing(),"暮影林地巡护").reply,/暮影林地|练习铁剑|Lv\.2|等级/);assert.doesNotMatch(ask(shi(),"每日巡逻路线").reply,/每日巡护需要|今天可以向我接取/);
+ adventureAction(w,{operation:"acceptDailyPatrol",patrol:"grove-watch"},now);let q=adventureDailyPatrolView(w);assert.match(ask().reply,/0\/2/);assert.deepEqual(ask().evidenceIds,[q.record.acceptedEventId]);assert.ok(shi().memory.some(m=>m.eventId===q.record.acceptedEventId));
+ now=defeat(w,"moss2",now);assert.match(ask(shi(),"今日巡护进度").reply,/1\/2/);assert.deepEqual(ask().evidenceIds,[q.record.acceptedEventId]);
+ now=defeat(w,"moss3",now);assert.match(ask().reply,/2\/2.*核验后才会发放/);assert.doesNotMatch(ask().reply,/已核验/);const coins=w.player.coins;movePlayer(w,shi());adventureAction(w,{operation:"claimDailyPatrol",patrol:"grove-watch"},now);q=adventureDailyPatrolView(w);assert.match(ask().reply,/发放了6星币.*已经领取/);assert.deepEqual(ask().evidenceIds,[q.record.completionEventId]);assert.equal(w.player.coins,coins+6);assert.deepEqual(ask(qing()).evidenceIds,[]);
+ w.minute+=1440;assert.match(ask().reply,/今天可以向我接取/);assert.deepEqual(ask().evidenceIds,[]);
+});
+
+test("both public and private explicit patrol chat uses real rule facts even in requested AI mode, without provider calls or cross-player progress",async()=>{
+ const env={DB:mkDB(),LLM_OWNER_UID:"dialog-a",LLM_PUBLIC_AI:"true",LLM_PER_USER_CAP:"50",LLM_GLOBAL_CAP:"500",LLM_API_KEY:"test-only",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_MODEL:"test-model"},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const action=(uid,w,s,type,data)=>call(uid,w,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ const walkNPC=(uid,w,s)=>{const n=s.world.npcs.find(n=>n.id==="shi");return action(uid,w,s,"move",{x:n.x,y:n.y})};
+ const chat=(uid,w,s)=>action(uid,w,s,"chat",{npc:"shi",message:"每日巡护委托进度",mode:"ai"});
+ const oldFetch=globalThis.fetch;let providerCalls=0;globalThis.fetch=async()=>{providerCalls++;throw Error("explicit status must not call provider")};
+ try{
+  let a=(await call("dialog-a")).j,b=(await call("dialog-b")).j;
+  const apply=async(type,data)=>{const r=await action("dialog-a","public",a,type,data);assert.equal(r.status,200,r.j.error);a=r.j;return a};const adv=(operation,data={})=>apply("adventure",{operation,...data});
+  const goNPC=async()=>{const n=a.world.npcs.find(n=>n.id==="shi");await apply("move",{x:n.x,y:n.y})};
+  const win=async id=>{const m=find(a.world,id,now);await apply("move",{x:m.x,y:m.y});for(let i=0;i<12;i++){now+=600;await adv("strike",{target:id});if(a.adventureEffect?.victory)return}throw Error("fixture did not win")};
+  await goNPC();await adv("acceptTraining");await win("moss1");await goNPC();await adv("claimTraining");await adv("acceptDailyPatrol",{patrol:"grove-watch"});await win("moss2");await goNPC();
+  const before=structuredClone(adventureView(a.world).dailyPatrolView.record),reply=await chat("dialog-a","public",a);assert.equal(reply.status,200,reply.j.error);a=reply.j;assert.match(a.reply,/1\/2/);assert.deepEqual(adventureView(a.world).dailyPatrolView.record,before);const message=a.world.npcs.find(n=>n.id==="shi").chat.at(-1);assert.equal(message.source,"rule");assert.deepEqual(message.evidenceIds,[before.acceptedEventId]);assert.equal(a.usage,undefined);
+  b=(await call("dialog-b")).j;b=(await walkNPC("dialog-b","public",b)).j;const other=await chat("dialog-b","public",b);assert.equal(other.status,200,other.j.error);assert.match(other.j.reply,/先完成砾石/);assert.equal(adventureView(other.j.world).dailyPatrolView,null);assert.ok(!other.j.world.npcs.find(n=>n.id==="shi").chat.at(-1).evidenceIds);
+  let privateState=(await call("dialog-a","private")).j;privateState=(await walkNPC("dialog-a","private",privateState)).j;const personal=await chat("dialog-a","private",privateState);assert.equal(personal.status,200,personal.j.error);assert.match(personal.j.reply,/先完成砾石/);assert.equal(adventureView(personal.j.world).dailyPatrolView,null);assert.equal(providerCalls,0);
+ }finally{Date.now=origNow;globalThis.fetch=oldFetch}
+});
