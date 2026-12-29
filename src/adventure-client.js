@@ -932,17 +932,19 @@ function clearAdventureMapLabels(){
 }
 // The optional minimap uses the same current personal adventure snapshot
 // as combat, not decorative spawn points or other travelers' encounters.
-let adventureMiniWorld=null,adventureMiniData=null;
-function adventureMiniMapModel(w){
+let adventureMiniWorld=null,adventureMiniData=null,adventureMiniTracking=false;
+function adventureMiniMapModel(w,patrolTracking=false){
  if(!w?.player)return null;
  const v=adventureView(w);
- const markers=v.monsters.filter(m=>m.alive).map(m=>({id:m.id,zone:m.zone,x:m.x,y:m.y,state:m.behavior==="returning"?"returning":m.behavior==="engaged"||m.behavior==="pursuing"?"active":"idle"}));
+ const markers=v.monsters.filter(m=>m.alive).map(m=>({id:m.id,zone:m.zone,x:m.x,y:m.y,state:m.behavior==="returning"?"returning":m.behavior==="engaged"||m.behavior==="pursuing"?"active":"idle",...(patrolTracking&&adventureDailyPatrolTarget(v.dailyPatrolView,m)?{patrol:true}:{})}));
  const zones=Object.values(ADVENTURE_ZONES).map(z=>({...z,count:markers.filter(m=>m.zone===z.id).length}));
  const active=markers.filter(m=>m.state==="active").length,returning=markers.filter(m=>m.state==="returning").length;
- return {markers,zones,active,returning,summary:"野怪 "+markers.length+" · 交战 "+active+" · 归位 "+returning,description:zones.map(z=>z.name+" Lv."+z.level+" "+z.count+"只").join("；")+"；交战 "+active+"只，归位 "+returning+"只"};
+ const patrol=markers.filter(m=>m.patrol).length;
+ return {markers,zones,active,returning,summary:"野怪 "+markers.length+" · 交战 "+active+" · 归位 "+returning+(patrol?" · 巡护 "+patrol:""),description:zones.map(z=>z.name+" Lv."+z.level+" "+z.count+"只").join("；")+"；交战 "+active+"只，归位 "+returning+"只"+(patrol?"；青色外框为巡护目标 "+patrol+"只":"")};
 }
 function currentAdventureMiniMap(w){
- if(adventureMiniWorld!==w){adventureMiniWorld=w;adventureMiniData=adventureMiniMapModel(w)}
+ const tracking=trackedQuest==="dailyPatrol";
+ if(adventureMiniWorld!==w||adventureMiniTracking!==tracking){adventureMiniWorld=w;adventureMiniTracking=tracking;adventureMiniData=adventureMiniMapModel(w,tracking)}
  return adventureMiniData;
 }
 function drawAdventureMiniMap(g,data,mw,mh,worldWidth,worldHeight,tile=32){
@@ -959,6 +961,7 @@ function drawAdventureMiniMap(g,data,mw,mh,worldWidth,worldHeight,tile=32){
   g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath();
   g.fillStyle=m.state==="active"?"#ff765e":"#f5b658";g.strokeStyle=m.state==="returning"?"#b8ebba":"#382b2b";
   if(m.state!=="returning")g.fill();g.stroke();
+  if(m.patrol){g.strokeStyle="#8eefd4";g.strokeRect(x-r-1.6,y-r-1.6,2*r+3.2,2*r+3.2)}
  }
  g.restore();
 }
@@ -1249,9 +1252,10 @@ function drawAdventureMap(now){
   }}else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
-  const name=m.alive?m.name+" · Lv."+m.level+(m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
+  const patrolTarget=trackedQuest==="dailyPatrol"&&adventureDailyPatrolTarget(v.dailyPatrolView,m);
+  const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
   if(el.textContent!==name)el.textContent=name;if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);
-  el.classList.toggle("selected",adventureRenderedTarget===m.id);el.classList.toggle("resting",!m.alive||m.behavior==="returning");el.classList.toggle("pursuing",m.behavior==="pursuing");adventureMapPosition(el,x,y-20,12);
+  el.classList.toggle("selected",adventureRenderedTarget===m.id);el.classList.toggle("patrol-target",patrolTarget);el.classList.toggle("resting",!m.alive||m.behavior==="returning");el.classList.toggle("pursuing",m.behavior==="pursuing");adventureMapPosition(el,x,y-20,12);
  }
  if(mapView!=="follow"||adventurePanelOpen||gameDrawer||document.hidden)return;
  const hostile=adventureImpactFrame(adventureHostileEffect,W,now,worldEpoch,worldMode,reducedMotion.matches,true);

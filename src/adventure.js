@@ -251,12 +251,16 @@ function adventureDailyPatrolView(w,s=adventureState(w)){
  const npc=w.npcs?.find(n=>n.id===q.npc),near=adventureNear(w.player,npc,3);
  return {...q,status,progress,day,near,record:active?record:null,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-q.reward,position:npc?{x:npc.x,y:npc.y}:null};
 }
+// A visual cue uses the same actionable species, zone and living state as the patrol guide.
+function adventureDailyPatrolTarget(q,m){
+ return !!(q?.status==="accepted"&&q.progress<q.count&&m?.alive&&m.available&&m.zone===q.zone&&m.kind===q.kind&&m.behavior!=="returning");
+}
 function adventureDailyPatrolGuide(w){
  const v=adventureView(w),q=v?.dailyPatrolView;if(!q)return null;
  const common={status:q.status,progress:q.progress,total:q.count,target:null};
  if(q.status==="complete")return {...common,wait:{label:"今日巡护已完成",detail:"已领取奖励，明天可再接取。"}};
  if(q.status==="accepted"){
-  const choices=v.monsters.filter(m=>m.zone===q.zone&&m.kind===q.kind&&m.available&&m.alive&&m.behavior!=="returning").map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(c=>c.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id));
+  const choices=v.monsters.filter(m=>adventureDailyPatrolTarget(q,m)).map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(c=>c.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id));
   const chosen=choices[0]?.m;
   return chosen?{...common,target:{kind:"adventureMonster",id:chosen.id,x:chosen.x,y:chosen.y,name:chosen.name,label:"巡护 "+chosen.name+"（"+q.progress+"/"+q.count+"）",detail:"已到相邻格 · 自己决定是否战斗",radius:1,legal:true}}:{...common,wait:{label:"等待可挑战野怪",detail:"当前目标正在归位、复生或无法抵达。"}};
  }

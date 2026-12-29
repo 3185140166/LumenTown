@@ -1484,3 +1484,27 @@ test("daily patrol guide follows real nearby interaction and living monsters, qu
  assert.equal(g().target.kind,"adventureMonster");assert.notEqual(g().target.id,"moss1");assert.ok(mapLegalRadiusRoute(w.player,g().target,1));
  now=defeat(w,g().target.id,now);assert.equal(g().progress,1);assert.ok(g().target.kind==="adventureMonster");now=defeat(w,g().target.id,now);assert.equal(g().status,"ready");assert.equal(g().target.id,"shi");assert.equal(await c.runQuickAdventureDailyPatrol(s,"claimDailyPatrol","grove-watch"),false);movePlayer(w,npc());assert.match(c.quickAdventureDailyPatrolMarkup(w,"shi",true),/交付巡护证明/);assert.equal(await c.runQuickAdventureDailyPatrol(s,"claimDailyPatrol","grove-watch"),true);assert.equal(calls.length,2);assert.equal(g().target,null);assert.equal(g().status,"complete");assert.match(g().wait.label,/完成/);
 });
+
+test("tracked daily patrol map cues match only actual available living species, turn off without state changes, and stay personal",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),rules=readFileSync("src/adventure.js","utf8"),c=vm.createContext({ADVENTURE_ZONES,adventureView,trackedQuest:"off"});
+ vm.runInContext(rules.slice(rules.indexOf("function adventureDailyPatrolTarget("),rules.indexOf("function adventureDailyPatrolGuide(")),c);
+ vm.runInContext(source.slice(source.indexOf("let adventureMiniWorld="),source.indexOf("function drawAdventureMiniMap(")),c);
+ const w=initialWorld(),npc=()=>w.npcs.find(n=>n.id==="shi");let now=100000;const marked=m=>m.markers.filter(m=>m.patrol).map(m=>m.id).sort();
+ assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(w))),[]);
+ movePlayer(w,npc());adventureAction(w,{operation:"acceptTraining"},now);now=defeat(w,"moss1",now);movePlayer(w,npc());adventureAction(w,{operation:"claimTraining"},now);
+ c.trackedQuest="dailyPatrol";assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(structuredClone(w)))),[]);
+ adventureAction(w,{operation:"acceptDailyPatrol",patrol:"grove-watch"},now);const accepted=structuredClone(w),before=structuredClone(accepted),q=adventureDailyPatrolView(accepted);
+ const m=find(accepted,"moss2");assert.ok(c.adventureDailyPatrolTarget(q,m));for(const override of [{alive:false},{available:false},{kind:"fake"},{zone:"fake"},{behavior:"returning"}])assert.equal(c.adventureDailyPatrolTarget(q,{...m,...override}),false);
+ assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(accepted))),["moss2","moss3"]);assert.match(c.currentAdventureMiniMap(accepted).description,/青色外框为巡护目标 2只/);assert.deepEqual(accepted,before);
+ c.trackedQuest="off";assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(accepted))),[]);c.trackedQuest="dailyPatrol";assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(accepted))),["moss2","moss3"]);
+ assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(initialWorld()))),[]);
+ now=defeat(w,"moss2",now);assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(structuredClone(w)))),["moss3"]);
+ now=defeat(w,"moss3",now);assert.equal(adventureDailyPatrolView(w).status,"ready");assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(structuredClone(w)))),[]);
+ movePlayer(w,npc());adventureAction(w,{operation:"claimDailyPatrol",patrol:"grove-watch"},now);assert.deepEqual(Array.from(marked(c.currentAdventureMiniMap(structuredClone(w)))),[]);
+});
+
+test("patrol minimap outline is added only to qualifying marker, retaining the normal attack/return state colors",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});vm.runInContext(source.slice(source.indexOf("function drawAdventureMiniMap("),source.indexOf("function updateAdventureMiniMap(")),c);
+ const calls=[],g={save(){},restore(){},fillRect(){},strokeRect(...a){calls.push(["box",this.strokeStyle,...a])},beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){calls.push(["fill",this.fillStyle])},stroke(){calls.push(["stroke",this.strokeStyle])}};
+ c.drawAdventureMiniMap(g,{zones:[],markers:[{x:53,y:25,state:"active",patrol:true},{x:54,y:26,state:"returning"},{x:58,y:24,state:"idle"}]},272,168,68*32,42*32,32);const boxes=calls.filter(x=>x[0]==="box");assert.equal(boxes.length,1);assert.equal(boxes[0][1],"#8eefd4");assert.ok(Math.abs(boxes[0][2]-209.3)<1e-5);assert.ok(calls.some(x=>x[0]==="fill"&&x[1]==="#ff765e"));assert.ok(calls.some(x=>x[0]==="stroke"&&x[1]==="#b8ebba"));assert.ok(calls.some(x=>x[0]==="fill"&&x[1]==="#f5b658"));
+});

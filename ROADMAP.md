@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.1 巡护目标可视化**：参考 [FLARE 任务日志与地图事件提示](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)；复用实际每日巡护条件，主地图名字与小地图提示同步，不改变战斗目标、行走或奖励规则。
+
 **v2.5.0 居民每日巡护**：参考 [rAthena 每日委托等级门槛与回访](https://github.com/rathena/rathena/blob/master/npc/re/quests/quests_dicastes.txt)、[目标种类与计数](https://github.com/rathena/rathena/blob/master/db/pre-re/quest_db.yml) 与 [Veloren 居民委托](https://github.com/veloren/veloren/blob/master/CHANGELOG.md)，独立实现四个与真实主线认证衔接的每日野外巡护、合法地图路线、个人击败凭证及原居民回访。保留跨日任务，每完成日一次奖励，未复制项目代码或素材。
 
 **v2.4.0 岚石高地进阶冒险**：参考 [FLARE 区域与难度递进](https://github.com/flareteam/flare-game/wiki/Codename-Empyrean-design-guide)、[区域连接设计](https://github.com/flareteam/flare-game/wiki/World-Layout) 与 [Solarus 独立场景挑战](https://github.com/solarus-games/zelda-roth-se)。原创第四个野区、两类敌人、两件进阶装备与夜铃第四幕认证，真实击败、材料锻造、装备和返访组成新成长闭环；阶段二只从下一次状态切换启用，不缩短已显示预警。保留普通小镇地形与23个地点的合法路线、前三幕凭证及个人存档隔离，未复制素材或新增模型调用。
