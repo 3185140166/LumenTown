@@ -595,7 +595,16 @@ async function adventureRequestPotion(){
  if(!W)return false;
  return requestAdventureInput({epoch:worldEpoch,mode:worldMode},"potion");
 }
-function adventureIntentPriority(op){return op==="retreat"?3:op==="dodge"?2:op==="potion"?1:0}
+// During a movement flush or server pulse, an explicit skill should not
+// disappear behind an earlier normal swing. Safety actions remain highest.
+function adventureIntentPriority(op){return op==="retreat"?5:op==="dodge"?4:op==="potion"?3:op==="guardStrike"?2:op==="powerStrike"?1:0}
+function adventureMayReplaceIntent(v,queued,op,id){
+ if(!queued)return true;
+ if(adventureIntentPriority(op)<=adventureIntentPriority(queued.op))return false;
+ // Do not discard a valid queued action for an ineligible skill (e.g. L
+ // before its actual timing window, K with insufficient battle focus).
+ return !["powerStrike","guardStrike"].includes(op)||adventureInputAllowed(v,op,id);
+}
 function adventureKeyEligible(m,op){
  return !!m&&(op==="powerStrike"?m.powerEligible:op==="guardStrike"?m.guardEligible:m.eligible);
 }
@@ -636,13 +645,13 @@ async function requestAdventureInput(c,op,id){
  // A directional hold is briefly paused to settle its actual server path.
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
-  if((!adventureStrideAttack||adventureIntentPriority(op)>adventureIntentPriority(adventureStrideAttack.op))&&(op==="freeStrike"||op==="dodge"||op==="potion"||v.monsters.some(m=>m.id===id&&m.available))){
+  if(adventureMayReplaceIntent(v,adventureStrideAttack,op,id)&&(op==="freeStrike"||op==="dodge"||op==="potion"||v.monsters.some(m=>m.id===id&&m.available))){
    if(op!=="freeStrike"&&op!=="dodge"&&op!=="potion")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};if(typeof keyboardTick==="function")keyboardTick();return true;
   }
   return false;
  }
  if(adventurePulseInFlight){
-  if(adventureInputAllowed(v,op,id)&&(!adventureQueuedStrike||adventureIntentPriority(op)>adventureIntentPriority(adventureQueuedStrike.op))){adventureQueuedStrike={...c,op,id};return true}
+  if(adventureInputAllowed(v,op,id)&&adventureMayReplaceIntent(v,adventureQueuedStrike,op,id)){adventureQueuedStrike={...c,op,id};return true}
   return false;
  }
  return executeAdventureInput(c,op,id);

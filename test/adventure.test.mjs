@@ -1308,3 +1308,16 @@ test("guard control distinguishes real readiness from wrong lock, distance, coun
  assert.equal(cue(base,{...m,guardArmed:true},2500).state,"armed");
  assert.match(cue({...base,wildThreat:null}).label,/等预警/);
 });
+
+test("explicit valid K and timed L replace queued normal swing, but not an escape or invalid/duplicate skill",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],c=vm.createContext({adventureControlNow:()=>Date.now(),W:{player:{}},worldEpoch:1,worldMode:"public",adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventureFreeSwing:null,adventureSelected:"guardian",heldKeys:new Set(["d"]),keyPosition:{x:65,y:38},keyboardSending:true,performance:{now:()=>c.now},now:1000,document:{hidden:false},adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>c.v,v:{zone:{id:"coast"},dodgeCooldown:0,cooldown:0,monsters:[{id:"guardian",available:true,alive:true,near:true,eligible:true,powerEligible:true,guardEligible:false}],hp:12,maxHP:54,potions:1,retreatPath:[{x:65,y:37}]},adventureTargetModel:(w,v,id)=>v.monsters.find(m=>m.id===id),runAdventureAction:async(ctx,op,id)=>{calls.push([op,id]);return true},show(){},updateAdventureHUD(){}});
+ vm.runInContext(source.slice(source.indexOf("function adventureKeyboardTarget("),source.indexOf("function adventureNativeFocus(")),c);
+ const ctx={epoch:1,mode:"public"},request=(op)=>c.requestAdventureInput(ctx,op,op==="dodge"?"away":"guardian");
+ assert.equal(await request("freeStrike"),true);assert.equal(await request("guardStrike"),false);assert.equal(c.adventureStrideAttack.op,"freeStrike");
+ assert.equal(await request("powerStrike"),true);assert.equal(c.adventureStrideAttack.op,"powerStrike");
+ c.v.monsters[0].guardEligible=true;assert.equal(await request("guardStrike"),true);assert.equal(c.adventureStrideAttack.op,"guardStrike");
+ assert.equal(await request("freeStrike"),false);assert.equal(await request("guardStrike"),false);assert.equal(calls.length,0);
+ c.keyPosition=null;c.keyboardSending=false;await c.finishAdventureStride();assert.deepEqual(calls,[["guardStrike","guardian"]]);
+ c.heldKeys.clear();c.adventurePulseInFlight=true;assert.equal(await request("freeStrike"),true);assert.equal(await request("powerStrike"),true);assert.equal(await request("guardStrike"),true);
+ assert.equal(await request("dodge"),true);assert.equal(await request("guardStrike"),false);assert.equal(c.adventureQueuedStrike.op,"dodge");
+});
