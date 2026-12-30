@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,workshopMaterialView} from '../worker/index.js';
+import {adventureView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -13,8 +13,8 @@ let browser;
 try{
  const origin=await new Promise((resolve,reject)=>{let out='';const timer=setTimeout(()=>reject(Error('preview startup timeout')),10000);child.once('error',reject);child.once('exit',code=>reject(Error('preview exit '+code)));child.stdout.on('data',b=>{out+=String(b);const m=out.match(/http:\/\/127\.0\.0\.1:(\d+)\//);if(m){clearTimeout(timer);resolve('http://127.0.0.1:'+m[1])}})});
  browser=await chromium.launch({headless:true});console.log('Chromium:',browser.version());
- const ctxFor=async(id,mobile=false)=>{
-  const context=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-'+id},viewport:mobile?{width:390,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
+ const ctxFor=async(id,mobile=false,width=390)=>{
+  const context=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-'+id},viewport:mobile?{width,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
   await context.addInitScript(()=>{sessionStorage.setItem('lumen-free-paused','1');sessionStorage.setItem('lumen-track-private','off');sessionStorage.setItem('lumen-track-public','off')});
   await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   return context;
@@ -37,7 +37,7 @@ try{
   const j=await requestFromInput(p,'strike',()=>p.keyboard.press('j'));assert.ok(j.adventureEffect?.damage>0);assert.equal(j.adventureEffect.power,false);await hud(p,j);
   await expect(p.locator('#combatLockText')).toContainText('无需锁定');
   const meter=p.locator('.adventure-map-label[data-monster-health="wounded"],.adventure-map-label[data-monster-health="critical"]');await expect(meter.first()).toBeAttached();
-  await p.screenshot({path:"browser-shots/desktop-combat.png"});await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.keyboard.down('h'));await p.keyboard.up('h');assert.ok(d.dodge&&d.path.length>=1&&d.path.length<=2);assert.notDeepEqual(d.dodge.from,d.dodge.to);await hud(p,d);
+  await p.screenshot({path:'browser-shots/desktop-combat.png'});await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.keyboard.down('h'));await p.keyboard.up('h');assert.ok(d.dodge&&d.path.length>=1&&d.path.length<=2);assert.notDeepEqual(d.dodge.from,d.dodge.to);await hud(p,d);
   assert.deepEqual(errors,[]);console.log('PASS desktop J unlocked actual hit:',j.adventureEffect.damage,'H dodge:',d.path.length,'HUD',view(d).hp);await c.close();
  }
  // Actual level unlock and K from a separately trained private synthetic save.
@@ -51,30 +51,16 @@ try{
   const j=await requestFromInput(p,'guardStrike',()=>p.keyboard.press('l'));assert.equal(j.adventureEffect?.guard,true);assert.ok(j.adventureEffect.damage>0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop L actual guard strike:',j.adventureEffect.damage);await c.close();
  }
  // Mobile Chromium emulation: real pointer/touch input, not JS click or direct API.
- {
-  const c=await ctxFor('mobile',true);await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+ for(const width of [320,390]){
+  const c=await ctxFor('mobile-'+width,true,width);await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
   const j=await requestFromInput(p,'strike',()=>p.locator('#combatPrimary').tap());assert.ok(j.adventureEffect?.damage>0);await hud(p,j);
-  await p.screenshot({path:'browser-shots/mobile-combat.png'});await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.locator('#combatDodge').tap());assert.ok(d.dodge&&d.path.length>=1);await hud(p,d);assert.deepEqual(errors,[]);console.log('PASS 390x844 touch J and dodge:',j.adventureEffect.damage,d.path.length);await c.close();
- }
- // v2.6: real earned loot, existing map chips, explicit donation, and
- // subsequent actual NPC occupation completion. Run separately on desktop/mobile.
- async function kill(c,id){await position(c,id);for(let n=0;n<5;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)return j;}throw Error('expected actual victory '+id)}
- for(const mobile of [false,true]){
-  const size=mobile?'mobile':'desktop',c=await ctxFor('workshop-'+size,mobile);await train(c);await kill(c,'moss3');await action(c,'move',{x:36,y:8});
-  const reserved=await state(c);assert.equal(workshopMaterialView(reserved.world).entries.find(e=>e.item==='mossGel').surplus,0);
-  let {page:p,errors}=await openPrivate(c);
-  const sample=()=>p.locator('[data-nearby-landmark="workshop-samples"]');
-  await expect(sample()).toBeVisible();await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 0\/4/})).toBeVisible();
-  await expect(p.locator('[data-workshop-material="mossGel"]')).toBeDisabled();await expect(p.getByText(/取得安全余量还需 1 份/).first()).toBeVisible();
-  assert.deepEqual(errors,[]);await p.close();
-  await action(c,'ruleStep',{});await action(c,'ruleStep',{});await kill(c,'moss1');await action(c,'move',{x:36,y:8});
-  let before=await state(c);const row=workshopMaterialView(before.world).entries.find(e=>e.item==='mossGel');assert.equal(row.held,4);assert.equal(row.surplus,1);assert.equal(row.canDeposit,true);
-  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await sample().click();const deposit=p.locator('[data-workshop-material="mossGel"]');await expect(deposit).toBeEnabled();
-  const j=await requestFromInput(p,'deposit',()=>mobile?deposit.tap():deposit.click());const pending=workshopMaterialView(j.world);assert.equal(pending.pending,'mossGel');assert.equal(pending.complete,0);assert.equal(j.world.player.coins,before.world.player.coins+4);assert.equal(pending.entries.find(e=>e.item==='mossGel').held,3);
-  await expect(p.getByText(/已交付，等待砾石完成下一次完整1小时实际工作/)).toBeVisible();assert.equal(await deposit.count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-waiting.png'});assert.deepEqual(errors,[]);await p.close();
-  let after=j;for(let i=0;i<7*48&&workshopMaterialView(after.world).pending;i++)after=await action(c,'ruleStep',{});
-  const done=workshopMaterialView(after.world),result=done.entries.find(e=>e.item==='mossGel');assert.equal(done.complete,1);assert.equal(result.contributed,true);assert.ok(result.record.completedAt-60>=result.record.at);assert.ok(after.world.events.some(e=>e.id===result.record.completedId&&e.eventType==='workshopMaterialSampled'));assert.equal(after.world.player.coins,before.world.player.coins+4);assert.equal(after.model.configured,false);
-  ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await c.close();
+  await expect(p.locator('#combatQuestSummary')).toBeHidden();
+  // Measure actual DOM rectangles after the camera's normal easing. No
+  // movement/state injection: the player label must clear the real HUD.
+  const clearance=await p.waitForFunction(()=>{const l=[...document.querySelectorAll('#mapLabels .actor-name')].find(e=>e.textContent.startsWith('你 ·'));const h=document.querySelector('#gameCombatHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&a.left>=b.right+2&&a.right<=innerWidth?{left:a.left,hudRight:b.right,gap:a.left-b.right,right:a.right}:null},null,{timeout:5000});
+  const gap=await clearance.jsonValue();assert.ok(gap.gap>=2);console.log('PASS '+width+'px clear player label',JSON.stringify(gap));
+  await p.screenshot({path:'browser-shots/mobile-'+width+'-combat.png'});
+  await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.locator('#combatDodge').tap());assert.ok(d.dodge&&d.path.length>=1);await hud(p,d);assert.deepEqual(errors,[]);console.log('PASS '+width+'x844 touch J and dodge:',j.adventureEffect.damage,d.path.length);await c.close();
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}

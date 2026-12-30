@@ -1987,27 +1987,6 @@ function repairExchangeLines(w,npcId,weather){
  const n=w.npcs.find(n=>n.id===npcId),spec=WORKSHOP_REPAIRS[npcId];if(!n||!spec)return [];
  return [{id:"shi",text:socialLine((weather==="rain"?"雨天慢些走！":weather==="snow"?"雪天小心！":"")+n.name+"，我在工坊完成了修理工作。这件修好的"+spec.tool+"还给你！")},{id:npcId,text:socialLine("谢谢砾石！我收下"+spec.tool+"，下次实际工作就用它。")}];
 }
-function workshopMaterialShareCandidate(w,session,a,b){
- const artisan=a?.id==="shi"?a:b?.id==="shi"?b:null,listener=artisan===a?b:a;
- if(!artisan||!listener||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
- const noted=workshopMaterialShares(w),records=workshopMaterialRecords(w);if(records.invalid)return null;
- for(const r of records.rows.filter(r=>r.completedId&&r.completedAt<=session.openedAt&&!noted.some(x=>x.item===r.item)).sort((a,b)=>a.completedId-b.completedId)){
-  const m=artisan.memory.find(m=>m.type==="workshopMaterial"&&m.itemId===r.item&&m.eventId===r.completedId&&m.at===r.completedAt&&m.sourceSnapshot?.eventId===r.completedId&&m.evidenceIds?.join("|")===[r.depositId,r.workId].join("|"));
-  if(!m)continue;
-  const title=WORKSHOP_MATERIAL_SAMPLES[r.item].name;
-  return {item:r.item,sampleId:r.completedId,listenerId:listener.id,snapshot:m.sourceSnapshot,lines:[{id:"shi",text:socialLine("我用旅人送来的真实材料制作了《"+title+"》，已经放进工坊展示架。")},{id:listener.id,text:socialLine("谢谢砾石！这是你实际制作的，我是听你分享的，下次想去看看。")}]};
- }
- return null;
-}
-function recordWorkshopMaterialShare(w,session,e){
- const r=session.workshopMaterialShare;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
- const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id)),actual=workshopMaterialShareCandidate(w,session,a,b);
- if(!actual||actual.item!==r.item||actual.sampleId!==r.sampleId||actual.listenerId!==r.listenerId||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt))return;
- const history=workshopMaterialShares(w);
- e.workshopMaterialShare={item:r.item,sampleId:r.sampleId,listenerId:r.listenerId};
- e.evidenceSnapshots=[actual.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.sampleId)].slice(0,3);
- w.workshopMaterialShares=[...history,{...e.workshopMaterialShare,eventId:e.id,at:e.at}];
-}
 function workshopRepairCandidate(w,session,a,b){
  if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||!["workshop","market","bakery"].includes(session.location))return null;
  const n=a.id==="shi"?b:b.id==="shi"?a:null;if(!n||!Object.hasOwn(WORKSHOP_REPAIRS,n.id))return null;
@@ -2218,7 +2197,6 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
- if(session.workshopMaterialShare)return [{id:"shi",text:"下一次实际开工时，我还会研究材料架上的新素材。"},{id:session.workshopMaterialShare.listenerId,text:"好，等你真正做好后再告诉我。"}];
  if(session.starShare)return [{id:"ye",text:"这些星谱是我自己实地研读留下的笔记。"}, {id:session.starShare.listenerId,text:"我会记得这次分享，但不会把它当成自己的观测。"}];
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
  if(session.aquariumExchange)return [{id:session.aquariumExchange.npcId,text:"小镇的展柜又有新故事了。希望大家也能去看看。"},{id:session.aquariumExchange.otherId,text:"好呀。我们下次见面再聊。"}];
@@ -2328,7 +2306,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopMaterialShare(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2408,9 +2386,6 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
   const share=starShareCandidate(w,session,a,b);
   if(share){const {lines:spoken,...facts}=share;session.starShare=facts;session.topic={...session.topic,label:session.topic.label+" · 星谱分享",evidenceIds:[...new Set([facts.noteId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
- }
- if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare&&!session.cafeFeedback&&!session.libraryBookDiscussion&&!session.hobbyShare&&!session.parkSeasonShare&&!session.starShare){
-  const r=workshopMaterialShareCandidate(w,session,a,b);if(r){const {lines:spoken,...facts}=r;session.workshopMaterialShare=facts;session.topic={...session.topic,label:"聊聊工坊试片",evidenceIds:[...new Set([r.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3455,7 +3430,7 @@ function professionTick(w,n,wasAt,previousMinute,wasPostalPlace=null,protectedWo
  if(minutes===PROFESSION_MINUTES){
   const e=event(w,"profession",n.name+" 在"+PLACES[spec.place].name+"完成了连续 1 小时的"+spec.label+"。");
   Object.assign(e,{eventType:"professionComplete",npcId:n.id,placeId:spec.place,professionDay:v.day,minutes,...(protectedWork?{completionOrigin:"modelWorkContinuity"}:{})});
-  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);recordRepairedToolUse(w,n,e);remember(n,e);artistPaint(w,n,e);workshopMaterialTick(w,n,e);
+  Object.assign(n.professionDay,{eventId:e.id,completedAt:w.minute});professionIncome(w,n,e);recordRepairedToolUse(w,n,e);remember(n,e);artistPaint(w,n,e);
  }
 }
 // Seal one day only at the actual midnight boundary. The selected facts are
@@ -4059,7 +4034,6 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
- if(workshopMaterialIntent(q))return workshopMaterialReply(w,n);
  if(adventureDailyPatrolIntent(q))return adventureDailyPatrolReply(w,n);
  if(adventureExpeditionIntent(q))return adventureExpeditionReply(w,n,q);
  if(adventureTrainingIntent(q))return adventureTrainingReply(w,n);

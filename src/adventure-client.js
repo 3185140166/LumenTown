@@ -127,9 +127,8 @@ function adventureWorkshopRows(w,rows){
  const place=MAP_CONFIG.places.workshop;
  if(!w?.player||!adventureNear(w.player,place,3))return rows;
  const v=adventureView(w),ready=v.gearChoices.filter(g=>g.canAcquire),forge=ready.filter(g=>g.materials.length).length;
- const sample=workshopMaterialView(w,v),distance=mapRoute(w.player,place).length;
  const status=forge?"可打造 "+forge+" 件":ready.length?"可购买 "+ready.length+" 件":"查看装备与恢复药";
- return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance,status,entry:"adventure:workshop"},{kind:"service",id:"workshop-samples",name:"工坊试片",icon:"🔧",distance,status:sample.complete+"/4"+(sample.pending?" · 待制作":sample.entries.some(e=>e.canDeposit)?" · 可交付":""),entry:"adventure:samples"},...rows];
+ return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance:mapRoute(w.player,place).length,status,entry:"adventure:workshop"},...rows];
 }
 function adventureMarketRows(w,rows){
  const place=MAP_CONFIG.places.market;
@@ -140,12 +139,11 @@ function adventureMarketRows(w,rows){
  // Keep a real existing crop/fish sale as the first F action if available.
  return rows[0]?.entry?.startsWith("sell:")?[rows[0],row,...rows.slice(1)]:[row,...rows];
 }
-function openAdventurePanel({workshop=false,market=false,sample=false}={}){
- if(sample&&!workshop)return false;
+function openAdventurePanel({workshop=false,market=false}={}){
  if(!W||workshop&&market||workshop&&!adventureView(W,adventureControlNow()).nearWorkshop||market&&!adventureView(W,adventureControlNow()).nearMarket||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
  closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();
  if(mapView!=="follow")setView("follow");
- adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market,sample};updateAdventureHUD();$("adventureClose").focus({preventScroll:true});return true;
+ adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market};updateAdventureHUD();$("adventureClose").focus({preventScroll:true});return true;
 }
 function focusAdventureMonster(id){
  if(!W||!Object.hasOwn(ADVENTURE_MONSTERS,id)||busy||heldKeys.size||keyPosition||playerTraveling()||!gameShellActive()||$("quickDialog").open||$("newDialog").open)return false;
@@ -199,7 +197,6 @@ async function runAdventureMealSource(c,key){
 }
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- if(key==="workshop-samples"||key==="workshop-gear"){if(!c.workshop||!adventurePanelOpen||adventurePanelContext!==c)return false;return openAdventurePanel({workshop:true,sample:key==="workshop-samples"})}
  const v=adventureView(W,adventureControlNow()),monsters=v.monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="market"?MAP_CONFIG.places.market:key==="plaza"?MAP_CONFIG.places.plaza:null;
  if(key==="trainer"){
   const n=W.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc),path=n&&mapLegalRadiusRoute(W.player,n,3);
@@ -414,66 +411,7 @@ function adventureFieldMealHTML(v,locked){
  const plan=sources.map(r=>'<div class="adventure-row"><div><b>'+esc(ITEMS[r.id].name)+'</b><small>'+esc(r.source?.status||"暂无直接来源")+'</small></div>'+(r.path!==null?'<button type="button" data-adventure-travel="'+esc(r.key)+'" '+(locked?"disabled":"")+'>'+esc((r.path.length?"前往":"打开")+r.source.label+(r.path.length?" · "+r.path.length+"格":""))+'</button>':"")+'</div>').join("");
  return '<section class="adventure-section" aria-label="野外旅行餐"><h3>🍲 野外旅行餐 · '+m.held+'份</h3><p class="adventure-help">种植、钓鱼与料理提供实际背包补给。在野区脱战后明确食用1份，或保留给居民；交战时仍使用恢复药，回镇仍可免费休整。</p>'+ (rows||'<p class="adventure-help">尚未携带旅行餐</p>')+quickBread+'<p class="adventure-help"><b>暖湾鱼汤 · 16 HP</b><br>'+esc(requirements)+'</p>'+plan+'<button type="button" data-adventure-travel="meal-cafe" '+(locked?"disabled":"")+'>前往咖啡馆准备旅行餐</button></section>';
 }
-// The shelf occupies only the existing blocked workshop façade. A stocked
-// slot is visibly different from a genuinely completed specimen.
-function workshopMaterialShelfModel(w){
- const r=workshopMaterialRecords(w),slots=Object.keys(WORKSHOP_MATERIAL_SAMPLES).map(item=>{const x=r.rows.find(q=>q.item===item);return {item,phase:x?.completedId?"complete":x?"waiting":"empty"}});
- return {slots,complete:slots.filter(s=>s.phase==="complete").length,pending:slots.some(s=>s.phase==="waiting"),invalid:r.invalid};
-}
-function workshopMaterialShelfRects(model){
- const out=[],add=(x,y,w,h,color,kind="shelf")=>out.push({x,y,w,h,color,kind});
- if(!model||!Array.isArray(model.slots))return out;
- add(0,0,54,26,"#33454b");add(2,2,50,22,"#9b805b");add(3,3,48,20,"#414d4b");add(3,22,48,2,"#e0ba83");
- const colors={mossGel:"#80d4a6",wing:"#d7b8ec",shard:"#8ce1e7",windCore:"#e9ce7a"};
- for(let i=0;i<4;i++){
-  const q=model.slots[i],x=5+i*11;add(x,5,10,15,"#25383b","slot");
-  if(q?.phase==="complete"&&Object.hasOwn(colors,q.item)){add(x+2,8,6,8,colors[q.item],"sample");add(x+3,9,2,3,"#f8f0c5","sample");add(x+1,17,8,1,"#bad0b4","sample")}
-  else if(q?.phase==="waiting"){add(x+1,12,8,7,"#b98f58","pending");add(x+2,12,6,2,"#f5d597","pending")}
- }
- return out;
-}
-let workshopSampleWorld=null,workshopSampleArt=[],workshopSampleModel=null;
-function currentWorkshopSampleModel(w){
- if(workshopSampleWorld!==w||!workshopSampleModel){workshopSampleWorld=w;workshopSampleModel=workshopMaterialShelfModel(w);workshopSampleArt=workshopMaterialShelfRects(workshopSampleModel)}return workshopSampleModel;
-}
-function drawWorkshopMaterialShelf(){
- if(!W)return;currentWorkshopSampleModel(W);const b=MAP_CONFIG.buildings.find(b=>b[7]==="workshop");if(!b)return;
- const x=(b[0]+b[2]-2)*T+3,y=(b[1]+b[3]-1)*T+2;for(const r of workshopSampleArt)rect(ctx,x+r.x,y+r.y,r.w,r.h,r.color);
-}
-function workshopMaterialSource(w,v,item){
- const state=workshopMaterialView(w,v),e=state.entries.find(q=>q.item===item);
- if(!w?.player||!e||e.status!=="available"||state.pending||state.invalid||e.surplus>0)return null;
- const all=v.monsters.filter(m=>m.loot===item),eligible=all.filter(m=>m.level<=v.level),missing=e.reserve+1-e.held;
- if(!all.length||missing<=0)return null;
- if(!eligible.length)return {item,missing,status:"locked",detail:all[0].name+" · 需 Lv."+Math.min(...all.map(m=>m.level))};
- const live=eligible.filter(m=>m.alive&&m.available&&m.behavior!=="returning").map(m=>({m,path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.path!==null).sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id));
- if(!live.length)return {item,missing,status:"waiting",detail:eligible[0].name+" · 等待可挑战目标"};
- const {m,path}=live[0];return {item,missing,id:m.id,status:"ready",detail:ADVENTURE_ZONES[m.zone].name+" · "+m.name+(path.length?" · "+path.length+"格":" · 相邻")};
-}
-function workshopMaterialSourceHTML(w,v,item,locked){
- const source=workshopMaterialSource(w,v,item);return !source?"":'<small>'+esc("取得安全余量还需 "+source.missing+" 份 · "+source.detail)+'</small>'+(source.status==="ready"?'<button type="button" data-workshop-source="'+esc(item)+'" data-workshop-target="'+esc(source.id)+'" '+(locked?"disabled":"")+'>前往材料来源</button>':'');
-}
-async function runWorkshopMaterialSource(c,item,target){
- if(!adventureContextCurrent(c)||!c.workshop||!c.sample||!adventurePanelOpen||adventurePanelContext!==c||adventureUILocked())return false;
- const v=adventureView(W,adventureControlNow()),source=v.nearWorkshop&&workshopMaterialSource(W,v,item);
- if(source?.status!=="ready"||source.id!==target)return false;
- return adventureTravel(c,target);
-}
-function workshopMaterialHTML(w,v,locked){
- const m=workshopMaterialView(w,v),entries=m.entries.map(e=>{
-  const message=e.status==="complete"?"✓ 已完成真实试片":e.status==="waiting"?"已交付，等待砾石完成下一次完整1小时实际工作":e.status==="blocked"?"记录异常，暂停交付":m.pending?"等待材料架空出后可交付":e.surplus<1?"需要实际多余材料（打造预留 "+e.reserve+" 份）":"可交付1份 · +"+e.reward+"星币";
-  return '<div class="adventure-row"><div><b>'+esc(e.name)+'</b><small>'+esc(e.material+" ×1 · 持有 "+e.held+" · 安全余量 "+e.surplus)+'</small><small>'+esc(message+(e.contributed?" · 你的贡献":""))+'</small>'+workshopMaterialSourceHTML(w,v,e.item,locked)+'</div>'+(e.status==="available"&&!m.pending?'<button type="button" data-workshop-material="'+esc(e.item)+'" '+(locked||!e.canDeposit?"disabled":"")+' aria-label="'+esc("交付 "+e.material+" 一份，获得 "+e.reward+" 星币")+'">交付1份 · +'+e.reward+'币</button>':'')+'</div>';
- }).join("");
- return '<section class="adventure-section" aria-label="工坊材料试片"><h3>🔧 工坊试片 · '+m.complete+'/'+m.total+'</h3><p class="adventure-help">以野外掉落支持砾石研究。每种只收购一次，材料架同时只容纳一份；实际制作后才陈列试片。收购只使用超出全部未打造装备需求的余量。</p>'+entries+'</section>';
-}
-async function runWorkshopMaterial(c,item){
- if(!adventureContextCurrent(c)||!c.workshop||!c.sample||!adventurePanelOpen||adventurePanelContext!==c||adventureUILocked())return false;
- const e=workshopMaterialView(W).entries.find(e=>e.item===item);if(!e?.canDeposit)return false;
- const pending={...c,op:"workshopMaterial"};adventurePending=pending;updateAdventureHUD();
- try{return await act("workshopMaterial",{operation:"deposit",item,quantity:1})}finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
-}
-function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
- if(sample)return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div>'+workshopMaterialHTML(W,v,locked)+'<button type="button" data-adventure-travel="workshop-gear" '+(locked?"disabled":"")+'>返回装备工坊</button>';
+function adventurePanelHTML(v,locked,workshop=false,market=false){
  if(market){
   const rows=v.sellChoices.map(g=>'<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+' ×'+g.held+'</b><small>每份 '+g.salePrice+' 星币'+(g.craftNeed?' · 未打造装备共需 '+g.craftNeed+' 份':' · 无剩余打造需求')+'</small><small>安全余量 '+g.surplus+' 份</small>'+(g.held>0&&g.held<=g.craftNeed?'<small class="adventure-sale-warning">出售将减少打造所需材料</small>':'')+'</div><div class="adventure-sale-actions">'+(g.surplus>=2?'<button type="button" data-adventure-op="sellSurplus" data-adventure-item="'+g.id+'" data-adventure-quantity="'+g.surplus+'" aria-label="'+esc("出售余量 "+g.name+" "+g.surplus+"份，获得"+g.salePrice*g.surplus+"星币")+'" '+(locked||!g.canSellSurplus?"disabled":"")+'>出售余量 ×'+g.surplus+' · +'+g.salePrice*g.surplus+'币</button>':'')+'<button type="button" data-adventure-op="sellLoot" data-adventure-item="'+g.id+'" aria-label="'+esc("出售1份 "+g.name+" "+g.salePrice+"星币")+'" '+(locked||!g.canSell?"disabled":"")+'>出售1份 · +'+g.salePrice+'币</button></div></div>').join("");
   return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div><p class="adventure-help">“出售余量”一次出售超过所有未打造装备需求的材料；单份出售仍由你决定。数量变化后需重新确认。F 或 Esc 返回游戏。</p><section class="adventure-section" aria-label="战利品收购"><h3>集市收购价</h3>'+rows+'</section>';
@@ -490,7 +428,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -544,13 +482,11 @@ function updateAdventureHUD(){
  const locked=adventureUILocked(),actionLocked=adventureUILocked({allowPulse:true,allowStride:true})||!!adventureStrideAttack||adventureStrideCommit,c={epoch:worldEpoch,mode:worldMode};
  if(adventurePanelOpen){
   panel.hidden=false;header.setAttribute("aria-expanded","true");document.body.classList.add("game-adventure-open");
-  const workshop=!!adventurePanelContext.workshop,market=!!adventurePanelContext.market,sample=!!adventurePanelContext.sample;panel.setAttribute("aria-label",sample?"齿轮工坊材料试片":market?"晨曦集市战利品收购":workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=market?"💎 晨曦集市":workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=sample?"材料研究 · 试片展示":market?"战利品收购":workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
-  const body=$("adventurePanelBody"),markup=adventurePanelHTML(v,locked,workshop,market,sample);
+  const workshop=!!adventurePanelContext.workshop,market=!!adventurePanelContext.market;panel.setAttribute("aria-label",market?"晨曦集市战利品收购":workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=market?"💎 晨曦集市":workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=market?"战利品收购":workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
+  const body=$("adventurePanelBody"),markup=adventurePanelHTML(v,locked,workshop,market);
   if(body.renderedHTML!==markup){const prior=document.activeElement?.dataset,priorOp=prior?.adventureOp,priorItem=prior?.adventureItem,priorTravel=prior?.adventureTravel,priorSource=prior?.adventureSource,priorLoot=prior?.adventureLoot;const context=adventurePanelContext;body.renderedHTML=markup;body.innerHTML=markup;
    body.querySelectorAll("[data-adventure-op]").forEach(b=>b.onclick=()=>runAdventureAction(context,b.dataset.adventureOp,b.dataset.adventureItem,b.dataset.adventureQuantity===undefined?undefined:Number(b.dataset.adventureQuantity)));
    body.querySelectorAll("[data-adventure-travel]").forEach(b=>b.onclick=()=>adventureTravel(context,b.dataset.adventureTravel));
-   body.querySelectorAll("[data-workshop-material]").forEach(b=>b.onclick=()=>runWorkshopMaterial(context,b.dataset.workshopMaterial));
-   body.querySelectorAll("[data-workshop-source]").forEach(b=>b.onclick=()=>runWorkshopMaterialSource(context,b.dataset.workshopSource,b.dataset.workshopTarget));
    body.querySelectorAll("[data-adventure-source]").forEach(b=>b.onclick=()=>runAdventureCraftSource(context,b.dataset.adventureSource,b.dataset.adventureLoot,b.dataset.adventureTarget));
    const track=body.querySelector("[data-adventure-track]");if(track)track.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="adventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"adventure":"off");updateAdventureHUD()};
    const patrolTrack=body.querySelector("[data-action-daily-patrol-track]");if(patrolTrack)patrolTrack.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="dailyPatrol";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"dailyPatrol":"off");updateAdventureHUD()};
@@ -589,6 +525,7 @@ function updateAdventureHUD(){
  buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":"闪避 · H",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
  if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
+ $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off");
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
  const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":ADVENTURE_RHYTHMS[enemy.kind].attack)+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
@@ -1186,7 +1123,8 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
 // anchors within that cell, without moving either authoritative position.
 // Fade in as their rendered feet reach the shared cell; overview stays exact.
 function adventureCombatCameraBias(previous,width,active,reduced=false){
- const target=active&&width<=680?24:0,delta=target-previous;
+ // Narrow touch screens need extra clearance for same-tile contact spread.
+ const target=active&&width<=680?(width<=480?52:24):0,delta=target-previous;
  return reduced||Math.abs(delta)<.5?target:previous+delta*.2;
 }
 function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){
