@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE} from '../worker/index.js';
+import {adventureView,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -152,5 +152,34 @@ try{
   const other=await ctxFor('ruins-peer');assert.equal((await survey(other)).status,'locked');await other.close();
   console.log('PASS actual mobile tablet tap, desktop F, legal guide only, single console reward and persistent private proof');
  }
+ // v2.9: a fresh traveler unlocks the origin by normal movement and the
+ // destination through the real in-game walk button, then explicit transit.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile':'desktop',c=await ctxFor('stations-'+name,mobile);
+  await action(c,'move',{x:12,y:10});let initial=await state(c);
+  assert.equal(lanternStationView(initial.world).unlocked,1);
+  const {page:p,errors}=await openPrivate(c);
+  const station=p.locator('[data-nearby-landmark="lantern-station"]');
+  await expect(station).toBeVisible();await expect(station).toBeEnabled();await (mobile?station.tap():station.click());
+  const card=p.locator('#lanternStations');
+  await expect(card).toBeVisible();await expect(card.locator('[data-station-transit]')).toHaveCount(0);
+  const walk=card.locator('[data-station-walk="spring"]');
+  const moved=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:15000});
+  await (mobile?walk.tap():walk.click());
+  const walkR=await moved;assert.equal(walkR.status(),200);const before=await walkR.json();
+  assert.equal(lanternStationView(before.world).stations.find(x=>x.id==='spring').unlocked,true);
+  assert.ok(before.path.length>30);
+  await expect(station).toBeVisible({timeout:25000});await expect(station).toBeEnabled({timeout:25000});await (mobile?station.tap():station.click());
+  await expect(card).toBeVisible();
+  const transit=card.locator('[data-station-transit="plaza"]');await expect(transit).toBeEnabled();
+  await p.screenshot({path:'browser-shots/'+name+'-station-menu.png'});
+  const after=await requestFromInput(p,'stationTransit',()=>mobile?transit.tap():transit.click());
+  assert.equal(after.relocated,true);assert.equal(after.path,undefined);assert.deepEqual([after.world.player.x,after.world.player.y],[12,10]);
+  assert.deepEqual(after.world.player.walkAtlas,before.world.player.walkAtlas);assert.equal(after.world.player.coins,before.world.player.coins);
+  assert.equal(after.world.events.at(-1).eventType,'lanternStationTransit');
+  await expect(card).toBeHidden();await expect(station).toBeVisible();await p.screenshot({path:'browser-shots/'+name+'-station-arrival.png'});
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' real station walk '+before.path.length+' cells and explicit transit, no false walking progress');await c.close();
+ }
+ const stationPeer=await ctxFor('station-peer');assert.equal(lanternStationView((await state(stationPeer)).world).unlocked,0);await stationPeer.close();
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
