@@ -466,6 +466,51 @@ function adventureJourneyGuide(w){
  const n=q.trainer;
  return n&&mapPassable(n.x,n.y)?{...common,target:{kind:"adventureTrainer",id:q.npc,x:n.x,y:n.y,name:n.name,label:q.status==="ready"?"返回"+q.npcName+"提交证明（1/1）":"找"+q.npcName+"接取"+q.title,detail:"已到合法交谈范围 · 与"+q.npcName+"交谈",radius:3,legal:true}}:{...common,wait:{label:"等待"+q.npcName,detail:"居民当前位置暂时无法抵达。"}};
 }
+// Optional post-certificate navigation, not a fifth certification. The
+// player chooses it locally and every target follows actual readiness.
+function adventureRuinsGuide(w){
+ const v=adventureView(w),common={status:"active",target:null};
+ const wait=(label,detail,status="waiting")=>({...common,status,wait:{label,detail}});
+ if(!v?.expeditionView||v.expeditionView.complete!==v.expeditionView.total)return wait("先完成四幕冒险","自由探索仍可进行；可选遗迹导航在四幕认证后开放。","locked");
+ if(v.bestiaryView.rows.find(r=>r.kind==="ruinSentinel")?.unlocked)return wait("云廊遗迹挑战已探索","回响守卫的真实图鉴已有记录。原称号保持，可自由生活或继续探索。","complete");
+ const options=v.monsters.filter(m=>m.available&&m.behavior!=="returning").map(m=>({m,risk:adventureNormalRisk(v,m),path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.risk&&a.path!==null);
+ const safe=options.filter(a=>!a.risk.unsafe);
+ const nearest=items=>items.slice().sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
+ const training=()=>safe.filter(a=>a.m.kind!=="ruinSentinel").sort((a,b)=>b.m.level-a.m.level||a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
+ const wisp=()=>nearest(safe.filter(a=>a.m.kind==="wisp"&&a.m.zone==="ruins"));
+ const monster=(a,label,detail)=>({...common,target:{kind:"adventureMonster",id:a.m.id,x:a.m.x,y:a.m.y,name:a.m.name,label,detail:detail+" · 单次实际预警命中 "+a.risk.loss+" HP",radius:1,legal:true}});
+ const recover=()=>{
+  if(v.engaged.length)return wait("先撤出野区","当前生命不足以承受推荐敌攻，请明确撤退或使用药水。");
+  const meal=v.meals.preferred;
+  if(meal)return {...common,target:{kind:"adventureMeal",id:meal.id,expedition:"ruinsBonus",x:w.player.x,y:w.player.y,name:meal.name,label:"先补给："+meal.name,detail:"明确食用一份恢复 "+meal.gain+" HP，或回镇免费休整。",radius:0,legal:true}};
+  const rest=adventureSafeRestTarget(w,v);
+  if(rest){const p=MAP_CONFIG.places[rest.id];return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"点击免费休整后再探索遗迹。",radius:3,legal:true}}}
+  return wait("暂时没有安全目标","等待真实复生与归位，或自行准备装备、药水。");
+ };
+ // If an actual enemy is already warning of lethal damage, never redirect
+ // the traveler into another fight just because a distant foe is safe.
+ const threat=options.find(a=>a.m.id===v.wildThreat?.id);
+ if(threat?.risk.unsafe)return recover();
+ if(v.level<7){const a=training();return a?monster(a,"提升至 Lv.7（当前 Lv."+v.level+"）","先练级；云廊遗迹内的野怪仍有等级限制，不自动攻击"):recover()}
+ const blade=v.gearChoices.find(g=>g.id==="echoBlade");
+ if(v.gear.weapon!=="echoBlade"){
+  if(blade?.canEquip)return {...common,target:{kind:"adventureEquip",id:blade.id,expedition:"ruinsBonus",x:w.player.x,y:w.player.y,name:blade.name,label:"就地装备"+blade.name,detail:"已经拥有 · 明确装备，无需重复打造或花钱",radius:0,legal:true}};
+  if(!blade?.owned){
+   const missing=blade?.materials.find(m=>m.held<m.count);
+   if(missing){const a=wisp();if(a)return monster(a,"收集"+missing.name+" "+missing.held+"/"+missing.count,"真实击败遗迹雾灵取得材料 · 不自动攻击");
+    if(options.some(a=>a.m.kind==="wisp"&&a.risk.unsafe))return recover();
+    return wait("等待遗迹雾灵","当前没有可达的活雾灵，请稍候复生或归位。")}
+   if(w.player.coins<blade.price){const a=wisp()||training();return a?monster(a,"准备打造所需星币 "+w.player.coins+"/"+blade.price,"主动挑战或自行通过小镇生活赚取星币"):recover()}
+   if(v.engaged.length)return wait("先撤出野区","材料已齐，请安全返回齿轮工坊再明确打造。");
+   const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"打造"+blade.name,detail:"材料和星币已齐 · 在工坊明确打造并装备，不会自动消耗",radius:3,legal:true}};
+  }
+ }
+ if(v.level<8){const a=wisp()||training();return a?monster(a,"提升至 Lv.8（当前 Lv."+v.level+"）","回响守卫仍有等级限制 · 主动挑战安全目标"):recover()}
+ const boss=nearest(safe.filter(a=>a.m.id==="ruinSentinel"));
+ if(boss)return monster(boss,"挑战回响守卫","实际相邻格主动攻击；紫色2格震荡需真实走出标记");
+ if(options.some(a=>a.m.id==="ruinSentinel"&&a.risk.unsafe))return recover();
+ return wait("等待回响守卫","当前守卫尚未复生、正在归位或无法抵达。");
+}
 // Explicit recurring patrol language must not be conflated with one-time expeditions.
 function adventureDailyPatrolIntent(q){return /每日巡护|每天巡护|日常巡护|今日巡护|今天(?:的)?巡护|日巡(?:委托|任务|进度|奖励|完成)|^日巡[？?！!。\s]*$|林缘安全巡护|暮影采集护路|潮滩步道巡护|星象观测护路/.test(String(q??""))}
 function adventureDailyPatrolReply(w,n){
@@ -596,6 +641,23 @@ function adventureXPFor(level){return 12*(level-1)*level}
 function adventureLevel(xp){
  let level=1;while(level<ADVENTURE_LEVEL_MAX&&xp>=adventureXPFor(level+1))level++;return level;
 }
+// Three mutually exclusive preparations. Same total attack+defense budget.
+const ADVENTURE_STANCES=Object.freeze({
+ balance:Object.freeze({id:"balance",name:"均衡",icon:"◇",attack:0,defense:0,detail:"保持原装备属性，稳定面对各种敌人。"}),
+ assault:Object.freeze({id:"assault",name:"破阵",icon:"⚔",attack:1,defense:-1,detail:"换取更高伤害，承受更多敌方伤害。"}),
+ ward:Object.freeze({id:"ward",name:"坚守",icon:"🛡",attack:-1,defense:1,detail:"降低输出，换取更安全的承伤。"})
+});
+function adventureStanceDelta(level){return level<3?0:Math.min(5,2+Math.floor((level-3)/4))}
+function adventureStanceUnlocked(s){return adventureLevel(s.xp)>=3&&!!s.training?.completionEventId}
+function adventureStanceKey(s){return adventureStanceUnlocked(s)&&Object.hasOwn(ADVENTURE_STANCES,s.stance)?s.stance:"balance"}
+function adventureStanceView(w,s,v){
+ const current=adventureStanceKey(s),unlocked=adventureStanceUnlocked(s),canChange=unlocked&&v.nearWorkshop&&!v.zone&&!v.engaged.length&&!s.wildThreat;
+ const choices=Object.values(ADVENTURE_STANCES).map(t=>{
+  const stats=adventureStats({...s,stance:t.id});
+  return {...t,attack:stats.attack,defense:stats.defense,attackDelta:stats.attack-v.attack,defenseDelta:stats.defense-v.defense,active:t.id===current,canSelect:canChange&&t.id!==current};
+ });
+ return {current,name:ADVENTURE_STANCES[current].name,unlocked,canChange,detail:!unlocked?"完成砾石初次训练并达到 Lv.3 解锁。":!v.nearWorkshop?"回到齿轮工坊附近切换。":!canChange?"请先安全脱离战斗。":"切换免费，生命、装备、经验与战意保持不变。",choices};
+}
 function adventureMaxHP(level){return 36+6*(level-1)}
 function adventureState(w){
  const p=w?.player;if(!p)return null;
@@ -604,17 +666,18 @@ function adventureState(w){
  const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
  // Missing old-save data starts at level one, with the initial potion.
  const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
+ const training=adventureTrainingRecord(w,r.training),stance=adventureStanceKey({xp,training,stance:r.stance});
  const enemies={},threat=adventureThreatRecord(r.wildThreat);for(const m of Object.values(ADVENTURE_MONSTERS)){
   const a=r.enemies?.[m.id];if(!a)continue;
   if(a.hp===0&&Number.isSafeInteger(a.respawnAt)&&a.respawnAt>w.minute&&a.respawnAt<=w.minute+ADVENTURE_RESPAWN_MIN)enemies[m.id]={hp:0,respawnAt:a.respawnAt,...adventureSavedPosition(m,a)};
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
- const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
- return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack,defense:1+Math.floor((level-1)/2)+armor.defense,
+ const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
+ return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack+stance.attack*delta,defense:1+Math.floor((level-1)/2)+armor.defense+stance.defense*delta,
   floorXP:adventureXPFor(level),nextXP:level<ADVENTURE_LEVEL_MAX?adventureXPFor(level+1):null};
 }
 function adventureNear(p,target,radius=1){
@@ -662,7 +725,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -796,6 +859,14 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="setStance"){
+  const vStance=v.stanceView,choice=vStance.choices.find(t=>t.id===data.stance);
+  if(!choice?.canSelect)throw Error(vStance.unlocked?vStance.canChange?"请选择其他战斗流派。":"请在安全状态下实际回到齿轮工坊3格内。":"完成初次训练并达到 Lv.3 后解锁。");
+  const old=vStance.current;if(choice.id==="balance")delete s.stance;else s.stance=choice.id;
+  const stats=adventureStats(s),e=event(w,"adventure","旅人在齿轮工坊将战斗准备切换为"+choice.name+"。");
+  Object.assign(e,{eventType:"adventureStanceChanged",from:old,stance:choice.id,attack:stats.attack,defense:stats.defense});
+  return commit("已切换"+choice.name+" · 攻击 "+stats.attack+" · 防御 "+stats.defense+"，生命和战意不变。");
+ }
  if(op==="stationTransit")return lanternStationAction(w,data,now);
  if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
