@@ -531,6 +531,11 @@ function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
  return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(wide?"2格标记范围。":"相邻范围。")};
 }
+// Only a known authoritative marked attack can be shown as currently
+// escaped. The mark stays live until its actual server resolution.
+function adventureMarkEscaped(v,t,enemy){
+ return !!(t?.phase==="windup"&&enemy?.id===t.id&&enemy.alive&&enemy.available&&enemy.behavior!=="returning"&&enemy.zone===v?.zone?.id&&enemy.dangerNear===false);
+}
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const now=adventureControlNow(),shell=gameShellActive(),v=W?adventureView(W,now):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null,now);
@@ -592,7 +597,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off");
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -600,7 +605,7 @@ function updateAdventureHUD(){
  }
  const timer=threat.querySelector(".combat-threat-timer"),warning=t&&enemy?adventureWarningPose(t,enemy,adventureWarningNow()):null;
  if(timer){const text=warning?warning.label+(t?.guardAt!==undefined?" · 守势":""):"同步中";if(timer.textContent!==text)timer.textContent=text}
- threat.dataset.danger=String(t?.phase==="windup");threat.dataset.guarded=String(t?.phase==="windup"&&Number.isSafeInteger(t?.guardAt));
+ threat.dataset.danger=String(t?.phase==="windup"&&!safeMark);threat.dataset.safeMark=String(safeMark);threat.dataset.guarded=String(t?.phase==="windup"&&!safeMark&&Number.isSafeInteger(t?.guardAt));
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
