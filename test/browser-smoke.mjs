@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,adventureRuinsGuide,adventureExpeditionView,adventureNear,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
+import {adventureView,adventureRuinsGuide,adventureExpeditionView,adventureNear,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -139,7 +139,41 @@ try{
   }
   await actualRuinsGuide(c,false,'desktop');
   const guideTouch=await ctxFor(id,true,390);await actualRuinsGuide(guideTouch,true,'mobile');await guideTouch.close();
-await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forge');assert.equal(view(j).level,8);assert.equal(view(j).gear.weapon,'echoBlade');
+
+  // Real ranged monster from an earned Lv.7 save: approach a valid firing
+  // tile, read its windup, and dodge the exact marked cells with H/touch.
+  async function runePosition(context){
+   let a=await recover(context),v=view(a),m=v.monsters.find(m=>m.id==='wisp2');
+   for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){a=await action(context,'ruleStep',{});v=view(a);m=v.monsters.find(m=>m.id==='wisp2')}
+   assert.equal(m.available,true);
+   const choices=[];
+   for(let y=4;y<=6;y++)for(let x=71;x<=74;x++){
+    const point={x,y},w={...a.world,player:{...a.world.player,...point}},vv=adventureView(w,Date.now()),enemy=vv.monsters.find(m=>m.id==='wisp2');
+    if(enemy.dangerNear&&!enemy.near&&adventureThreatCandidate(w,vv)?.id==='wisp2'){
+     const tt={id:'wisp2',phase:'windup',lastAt:Date.now(),nextAt:Date.now()+2200,aimX:x,aimY:y};
+     const plan=adventureDodgePlan(w,{...vv,wildThreat:tt},'away'),dest=plan?.path.at(-1);
+     if(dest&&dest.x>=68&&dest.x<=74&&dest.y>=2&&dest.y<=8&&Math.abs(dest.x-x)+Math.abs(dest.y-y)>1)choices.push(point);
+    }
+   }
+   assert.ok(choices.length,'legal ranged firing position with in-zone escape');
+   const moved=await action(context,'move',choices[0]),after=view(moved);assert.equal(adventureThreatCandidate(moved.world,after)?.id,'wisp2');assert.equal(after.monsters.find(m=>m.id==='wisp2').near,false);return moved;
+  }
+  async function actualRuneDodge(context,mobile,label){
+   await runePosition(context);const {page:p,errors}=await openPrivate(context);
+   const status=p.locator('#combatThreatStatus');await expect(status).toContainText('固定落印',{timeout:15000});
+   const warning=await p.waitForFunction(()=>{const e=document.querySelector('#combatThreatStatus b');const n=parseFloat(e?.textContent||'');return n>=1.5?n:null},null,{timeout:15000});assert.ok(await warning.jsonValue()>=1.5);
+   const before=await state(context),v=view(before),t=v.wildThreat,m=v.monsters.find(m=>m.id==='wisp2');assert.equal(t.id,'wisp2');assert.equal(t.phase,'windup');assert.equal(t.nextAt-t.lastAt,2200);
+   assert.deepEqual([t.aimX,t.aimY],[before.world.player.x,before.world.player.y]);assert.ok(adventureThreatTiles(m,t).some(q=>q.x===t.aimX&&q.y===t.aimY));
+   await p.screenshot({path:'browser-shots/'+label+'-rune-warning.png'});
+   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));assert.equal(d.dodge.escaped,true);assert.equal(d.path.length,2);
+   const after=view(d);assert.equal(after.monsters.find(m=>m.id==='wisp2').dangerNear,false);
+   assert.equal(after.wildThreat?.aimX,t.aimX);assert.equal(after.wildThreat?.aimY,t.aimY);await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true',{timeout:1200});await expect(p.locator('#combatThreatStatus')).toContainText('已离开标记，勿返回');
+   await p.screenshot({path:'browser-shots/'+label+'-rune-escaped.png'});
+   assert.deepEqual(errors,[]);console.log('PASS '+label+' fixed rune cast stays '+t.aimX+','+t.aimY+' after actual two-cell escape; HP '+v.hp+'→'+after.hp);await p.close();
+  }
+  await actualRuneDodge(c,false,'desktop');
+  const runeTouch=await ctxFor(id,true,390);await actualRuneDodge(runeTouch,true,'mobile');await runeTouch.close();
+  await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forge');assert.equal(view(j).level,8);assert.equal(view(j).gear.weapon,'echoBlade');
   await actualRuinsGuide(c,false,'desktop-equipped',true);
   console.log('PASS genuine level 1–8 setup, first echo gear, XP',view(j).xp);
   async function widePosition(c){await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id==='ruinSentinel');for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id==='ruinSentinel')}assert.equal(m.available,true,'sentinel has actually returned');if(view(j).dodgeCooldown>0)await sleep(view(j).dodgeCooldown+100);const point=adventureThreatTiles(m).find(p=>p.x===m.x&&p.y===m.y+2);assert.ok(point);const moved=await action(c,'move',point),v=view(moved),e=v.monsters.find(m=>m.id==='ruinSentinel');assert.equal(e.near,false);assert.equal(e.dangerNear,true);assert.equal(adventureThreatCandidate(moved.world,v).id,'ruinSentinel');return moved}
