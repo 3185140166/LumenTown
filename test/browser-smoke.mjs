@@ -1,10 +1,9 @@
-// Isolated real Chromium performance and input smoke, no production saves.
+// Actual Chromium only against the local in-memory fixture, never production.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {performance} from 'node:perf_hooks';
 import {chromium,expect} from '@playwright/test';
-import {adventureView} from '../worker/index.js';
+import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -12,40 +11,441 @@ for(const k of Object.keys(env))if(k.startsWith('LLM_'))delete env[k];
 const child=spawn(process.execPath,['scripts/dev.mjs','--port','0'],{env,stdio:['ignore','pipe','inherit']});
 let browser;
 try{
- const origin=await new Promise((resolve,reject)=>{let out='';const timer=setTimeout(()=>reject(Error('preview startup timeout')),10000);child.once('error',reject);child.once('exit',code=>reject(Error('preview exit '+code)));child.stdout.on('data',b=>{out+=String(b);const m=out.match(/http:\/\/127\.0\.0\.1:\d+/);if(m){clearTimeout(timer);resolve(m[0])}})});
+ const origin=await new Promise((resolve,reject)=>{let out='';const timer=setTimeout(()=>reject(Error('preview startup timeout')),10000);child.once('error',reject);child.once('exit',code=>reject(Error('preview exit '+code)));child.stdout.on('data',b=>{out+=String(b);const m=out.match(/http:\/\/127\.0\.0\.1:(\d+)\//);if(m){clearTimeout(timer);resolve('http://127.0.0.1:'+m[1])}})});
  browser=await chromium.launch({headless:true});console.log('Chromium:',browser.version());
+ const ctxFor=async(id,mobile=false,width=390)=>{
+  const context=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-'+id},viewport:mobile?{width,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
+  await context.addInitScript(()=>{sessionStorage.setItem('lumen-free-paused','1');sessionStorage.setItem('lumen-track-private','off');sessionStorage.setItem('lumen-track-public','off')});
+  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  return context;
+ };
  const state=async c=>{const r=await c.request.get(origin+'/api/state?world=private');assert.equal(r.status(),200);const j=await r.json();assert.equal(j.model.configured,false);return j};
  const action=async(c,type,data)=>{const a=await state(c),r=await c.request.post(origin+'/api/action',{data:{world:'private',revision:a.revision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
- const frameStats=async(page,duration=1800)=>page.evaluate(duration=>new Promise(resolve=>{
-  const frames=[],long=[];let prior=performance.now(),start=prior,observer;
-  try{observer=new PerformanceObserver(list=>{for(const e of list.getEntries())long.push(e.duration)});observer.observe({entryTypes:['longtask']})}catch{}
-  function frame(now){frames.push(now-prior);prior=now;if(now-start<duration){requestAnimationFrame(frame);return}
-   observer?.disconnect();const ordered=[...frames].sort((a,b)=>a-b),sum=frames.reduce((a,b)=>a+b,0),p=q=>Math.round(ordered[Math.min(ordered.length-1,Math.floor(ordered.length*q))]*10)/10;
-   resolve({frames:frames.length,meanFPS:Math.round(frames.length*1000/sum*10)/10,p50ms:p(.5),p95ms:p(.95),maxms:p(1),longTasks:long.length,longestTaskMs:Math.round(Math.max(0,...long)*10)/10})}
-  requestAnimationFrame(frame);
- }),duration);
- for(const width of [0,390,320]){
-  const mobile=width>0,name=mobile?'mobile-'+width:'desktop',c=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-perf-'+name},viewport:mobile?{width,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
-  await c.addInitScript(()=>{sessionStorage.setItem('lumen-free-paused','1');sessionStorage.setItem('lumen-track-private','off');sessionStorage.setItem('lumen-track-public','off')});
-  await c.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
-  await action(c,'move',{x:8,y:19});const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');await expect(p.locator('#gamePlayerHUD')).toBeVisible({timeout:15000});
-  await p.locator('#gameSettingsOpen').click();await p.locator('#worldPrivate').click();await expect(p.locator('#gameWorldLabel')).toHaveText('个人',{timeout:15000});
-  // Existing switch may be in drawer: close the settings drawer explicitly.
-  await p.locator('#gameFollow').click();await expect(p.locator('#gameCombatControls')).toBeVisible();await sleep(400);
-  const idle=await frameStats(p),before=await state(c);assert.equal(before.world.player.x,8);
-  const movement=frameStats(p,2000);await sleep(100);
-  let cdp;
-  if(mobile){cdp=await c.newCDPSession(p);const b=p.locator('[data-direction="arrowright"]');await expect(b).toBeEnabled();const r=await b.boundingBox();const touch={x:r.x+r.width/2,y:r.y+r.height/2};await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});await sleep(850);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
-  else{await p.keyboard.down('d');await sleep(850);await p.keyboard.up('d')}
-  const moving=await movement;let after=await state(c);for(let i=0;i<10&&after.world.player.x===8;i++){await sleep(100);after=await state(c)}
-  const tiles=after.world.player.x-before.world.player.x;assert.ok(tiles>=2&&after.world.player.y===19,'held input moved actual legal tiles: '+JSON.stringify({before:before.world.player,after:after.world.player}));await p.screenshot({path:'browser-shots/'+name+'-held-move.png'});
-  const m=adventureView(after.world,Date.now()).monsters.find(m=>m.id==='moss1');await p.close();await action(c,'move',{x:m.x,y:m.y});
-  const fight=await c.newPage();fight.on('pageerror',e=>errors.push(e.message));await fight.goto(origin+'/');await expect(fight.locator('#gamePlayerHUD')).toBeVisible();await fight.locator('#gameSettingsOpen').click();await fight.locator('#worldPrivate').click();await expect(fight.locator('#gameWorldLabel')).toHaveText('个人');await fight.locator('#gameFollow').click();await expect(fight.locator('#gameCombatControls')).toBeVisible();
-  const attack=fight.locator('#combatPrimary');await expect(attack).toHaveAttribute('aria-disabled','false',{timeout:10000});const combatFrames=frameStats(fight,2000);await sleep(100);
-  const result=fight.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.operation==='strike',{timeout:10000});const started=performance.now();if(mobile)await attack.tap();else await fight.keyboard.press('j');
-  const response=await result;const inputMs=Math.round((performance.now()-started)*10)/10;const j=await response.json();assert.equal(response.status(),200,j.error);assert.ok(j.adventureEffect?.damage>0);
-  const combat=await combatFrames;await fight.screenshot({path:'browser-shots/'+name+'-attack.png'});assert.deepEqual(errors,[]);
-  console.log('BENCHMARK '+JSON.stringify({name,idle,moving,combat,heldMs:850,actualTiles:tiles,inputToServerResponseMs:inputMs,damage:j.adventureEffect.damage}));await c.close();
+ const view=j=>adventureView(j.world,Date.now());
+ async function position(c,id){const a=await state(c),m=view(a).monsters.find(m=>m.id===id);assert.ok(m.alive);const p=await action(c,'move',{x:m.x,y:m.y});assert.ok(view(p).monsters.find(m=>m.id===id).near,'real setup within range');return p}
+ async function train(c){for(const id of ['moss1','moss2']){await position(c,id);for(let n=0;n<3;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)break;if(n===2)throw Error('setup did not defeat '+id)}}const s=await state(c);assert.equal(view(s).level,2);assert.equal(view(s).focus,3)}
+ async function openPrivate(c){const page=await c.newPage(),errors=[];page.on('pageerror',err=>errors.push(err.message));await page.goto(origin+'/');await expect(page.locator('#gamePlayerHUD')).toBeVisible({timeout:20000});await page.locator('#gameSettingsOpen').click();await page.locator('#worldPrivate').click();await expect(page.locator('#gameWorldLabel')).toHaveText('个人',{timeout:15000});await expect(page.locator('#gamePlayerHUD')).toBeVisible();await page.locator('#gameFollow').click();await expect(page.locator('#gameCombatControls')).toBeVisible();return {page,errors}}
+ async function requestFromInput(page,operation,trigger){
+  const result=page.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.operation===operation}catch{return false}},{timeout:8000});
+  await trigger();const r=await result;const j=await r.json();assert.equal(r.status(),200,JSON.stringify(j.error||j.receipt));return j;
  }
- console.log('Isolated preview timing; actual production network latency not measured.');
+ const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
+ const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Desktop: actual unselected J hit, visible target HP meter, H keydown dodge.
+ {
+  const c=await ctxFor('desktop');await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+  const j=await requestFromInput(p,'strike',()=>p.keyboard.press('j'));assert.ok(j.adventureEffect?.damage>0);assert.equal(j.adventureEffect.power,false);await hud(p,j);
+  await expect(p.locator('#combatLockText')).toContainText('无需锁定');
+  await expect(p.locator('#combatIntelToggle')).toBeHidden();await expect(p.locator('#combatIntel')).toBeVisible();await expect(p.locator('#combatIntel .adventure-reward')).toBeVisible();
+
+  const meter=p.locator('.adventure-map-label[data-monster-health="wounded"],.adventure-map-label[data-monster-health="critical"]');await expect(meter.first()).toBeAttached();
+  await p.screenshot({path:'browser-shots/desktop-combat.png'});await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.keyboard.down('h'));await p.keyboard.up('h');assert.ok(d.dodge&&d.path.length>=1&&d.path.length<=2);assert.notDeepEqual(d.dodge.from,d.dodge.to);await hud(p,d);
+  assert.deepEqual(errors,[]);console.log('PASS desktop J unlocked actual hit:',j.adventureEffect.damage,'H dodge:',d.path.length,'HUD',view(d).hp);await c.close();
+ }
+ // Actual level unlock and K from a separately trained private synthetic save.
+ {
+  const c=await ctxFor('power');await train(c);await position(c,'bat1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPower');
+  const j=await requestFromInput(p,'powerStrike',()=>p.keyboard.press('k'));assert.equal(j.adventureEffect?.power,true);assert.ok(j.adventureEffect.damage>0);assert.equal(view(j).focus,0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop K actual charge:',j.adventureEffect.damage);await c.close();
+ }
+ // Guard timing: real level 2 + naturally scheduled enemy windup. No injected state.
+ {
+  const c=await ctxFor('guard');await train(c);await position(c,'bat1');const {page:p,errors}=await openPrivate(c);await expect(p.locator('#combatGuard')).toHaveAttribute('data-guard','ready',{timeout:10000});
+  const j=await requestFromInput(p,'guardStrike',()=>p.keyboard.press('l'));assert.equal(j.adventureEffect?.guard,true);assert.ok(j.adventureEffect.damage>0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop L actual guard strike:',j.adventureEffect.damage);await c.close();
+ }
+ // Mobile Chromium emulation: real pointer/touch input, not JS click or direct API.
+ for(const width of [320,390]){
+  const c=await ctxFor('mobile-'+width,true,width);await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+  const j=await requestFromInput(p,'strike',()=>p.locator('#combatPrimary').tap());assert.ok(j.adventureEffect?.damage>0);await hud(p,j);
+  await expect(p.locator('#combatQuestSummary')).toBeHidden();
+  const toggle=p.locator('#combatIntelToggle'),intel=p.locator('#combatIntel'),stats=p.locator('#combatStats');
+  await expect(toggle).toBeVisible();await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(intel).toBeHidden();
+  await expect(p.locator('#combatLockText')).toBeVisible();await expect(p.locator('#gamePlayerHUD')).toBeVisible();await expect(p.locator('#combatRetreat')).toBeVisible();
+  const compact=await stats.boundingBox();await p.screenshot({path:'browser-shots/mobile-'+width+'-intel-compact.png'});
+  await toggle.tap();await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(intel).toBeVisible();await expect(intel.locator('.adventure-reward')).toBeVisible();
+  const expanded=await stats.boundingBox();assert.ok(expanded.height>compact.height+10,JSON.stringify({compact,expanded}));
+  await p.screenshot({path:'browser-shots/mobile-'+width+'-intel-expanded.png'});
+  await toggle.tap();await expect(intel).toBeHidden();await expect(toggle).toHaveAttribute('aria-expanded','false');
+  console.log('PASS '+width+'px real compact combat disclosure: '+compact.height+'→'+expanded.height+'px, visible HP/lock/retreat');
+
+  // Measure actual DOM rectangles after the camera's normal easing. No
+  // movement/state injection: the player label must clear the real HUD.
+  const clearance=await p.waitForFunction(()=>{const l=[...document.querySelectorAll('#mapLabels .actor-name')].find(e=>e.textContent.startsWith('你 ·'));const h=document.querySelector('#gameCombatHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&a.left>=b.right+2&&a.right<=innerWidth?{left:a.left,hudRight:b.right,gap:a.left-b.right,right:a.right}:null},null,{timeout:5000});
+  const gap=await clearance.jsonValue();assert.ok(gap.gap>=2);console.log('PASS '+width+'px clear player label',JSON.stringify(gap));
+  await p.screenshot({path:'browser-shots/mobile-'+width+'-combat.png'});
+  await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.locator('#combatDodge').tap());assert.ok(d.dodge&&d.path.length>=1);await hud(p,d);assert.deepEqual(errors,[]);console.log('PASS '+width+'x844 touch J and dodge:',j.adventureEffect.damage,d.path.length);await c.close();
+ }
+ // v2.6: real earned loot, existing map chips, explicit donation, and
+ // subsequent actual NPC occupation completion. Run separately on desktop/mobile.
+ async function kill(c,id){await position(c,id);for(let n=0;n<5;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)return j;}throw Error('expected actual victory '+id)}
+ for(const mobile of [false,true]){
+  const size=mobile?'mobile':'desktop',c=await ctxFor('workshop-'+size,mobile);await train(c);await kill(c,'moss3');await action(c,'move',{x:36,y:8});
+  const reserved=await state(c);assert.equal(workshopMaterialView(reserved.world).entries.find(e=>e.item==='mossGel').surplus,0);
+  let {page:p,errors}=await openPrivate(c);
+  const sample=()=>p.locator('[data-nearby-landmark="workshop-samples"]');
+  await expect(sample()).toBeVisible();await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 0\/4/})).toBeVisible();
+  await expect(p.locator('[data-workshop-material="mossGel"]')).toBeDisabled();await expect(p.getByText(/取得安全余量还需 1 份/).first()).toBeVisible();
+  assert.deepEqual(errors,[]);await p.close();
+  await action(c,'ruleStep',{});await action(c,'ruleStep',{});await kill(c,'moss1');await action(c,'move',{x:36,y:8});
+  let before=await state(c);const row=workshopMaterialView(before.world).entries.find(e=>e.item==='mossGel');assert.equal(row.held,4);assert.equal(row.surplus,1);assert.equal(row.canDeposit,true);
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await sample().click();const deposit=p.locator('[data-workshop-material="mossGel"]');await expect(deposit).toBeEnabled();
+  const j=await requestFromInput(p,'deposit',()=>mobile?deposit.tap():deposit.click());const pending=workshopMaterialView(j.world);assert.equal(pending.pending,'mossGel');assert.equal(pending.complete,0);assert.equal(j.world.player.coins,before.world.player.coins+4);assert.equal(pending.entries.find(e=>e.item==='mossGel').held,3);
+  await expect(p.getByText(/已交付，等待砾石完成下一次完整1小时实际工作/)).toBeVisible();assert.equal(await deposit.count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-waiting.png'});assert.deepEqual(errors,[]);await p.close();
+  assert.equal(pending.nextWorkDay,false);
+  let after=await action(c,'ruleStep',{});const late=workshopMaterialView(after.world);assert.equal(late.pending,'mossGel');assert.equal(late.complete,0);assert.equal(late.nextWorkDay,true);
+  assert.ok(after.world.events.some(e=>e.eventType==='professionComplete'&&e.npcId==='shi'&&e.placeId==='workshop'&&e.minutes===60&&Math.floor(e.at/1440)===Math.floor(after.world.minute/1440)));
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await (mobile?sample().tap():sample().click());await expect(p.getByText(/今日完整工坊工作已完成；需等待下个游戏日的完整工作/)).toBeVisible();await p.screenshot({path:'browser-shots/'+size+'-workshop-next-day.png'});assert.deepEqual(errors,[]);await p.close();
+  const day=Math.floor(after.world.minute/1440);while(Math.floor(after.world.minute/1440)===day)after=await action(c,'ruleStep',{});
+  assert.equal(workshopMaterialView(after.world).nextWorkDay,false);assert.equal(workshopMaterialView(after.world).pending,'mossGel');
+  for(let i=0;i<7*48&&workshopMaterialView(after.world).pending;i++)after=await action(c,'ruleStep',{});
+  console.log('PASS '+size+' actual missed full workshop shift, day boundary cue cleared, no fabricated completion');
+  const done=workshopMaterialView(after.world),result=done.entries.find(e=>e.item==='mossGel');assert.equal(done.complete,1);assert.equal(result.contributed,true);assert.ok(result.record.completedAt-60>=result.record.at);assert.ok(after.world.events.some(e=>e.id===result.record.completedId&&e.eventType==='workshopMaterialSampled'));assert.equal(after.world.player.coins,before.world.player.coins+4);assert.equal(after.model.configured,false);
+  ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await p.close();
+  // Natural rule ticks, no injected memory or relationships. Only genuine
+  // simulated conversations can produce the second resident's knowledge.
+  let relay,news=after;
+  for(let i=0;i<21*48&&!relay;i++){news=await action(c,'ruleStep',{});relay=workshopMaterialRelays(news.world).find(r=>r.item==='mossGel')}
+  assert.ok(relay,'genuine second natural workshop conversation');
+  const direct=workshopMaterialShares(news.world).find(r=>r.item==='mossGel'),names=workshopMaterialView(news.world).entries.find(e=>e.item==='mossGel').wordOfMouth;
+  assert.equal(relay.shareId,direct.eventId);assert.equal(relay.senderId,direct.listenerId);assert.equal(new Set(['shi',relay.senderId,relay.receiverId]).size,3);assert.equal(names.length,3);assert.equal(news.world.player.coins,before.world.player.coins+4);
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await (mobile?sample().tap():sample().click());
+  await expect(p.locator('[data-workshop-news="mossGel"]')).toContainText(names.join(' → '));await p.screenshot({path:'browser-shots/'+size+'-workshop-news.png'});assert.deepEqual(errors,[]);await p.close();
+  const actual=await state(c),n=actual.world.npcs.find(n=>n.id===relay.receiverId);assert.ok(n);await action(c,'move',{x:n.x,y:n.y});
+  ({page:p,errors}=await openPrivate(c));const quick=p.locator('[data-quick-npc="'+relay.receiverId+'"]').first();await expect(quick).toBeVisible({timeout:15000});await (mobile?quick.tap():quick.click());await expect(p.locator('#quickDialog')).toBeVisible();await p.locator('#quickInput').fill('工坊试片进度？');
+  const reply=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='chat'&&req.postDataJSON()?.npc===relay.receiverId}catch{return false}},{timeout:10000});
+  await (mobile?p.locator('#quickSend').tap():p.locator('#quickSend').click());const res=await reply;assert.equal(res.status(),200);const q=await res.json();assert.equal(q.model.configured,false);await expect(p.locator('#quickLog')).toContainText(names[1]+'向我转述');await expect(p.locator('#quickLog')).toContainText('没有参与制作或亲眼看见');
+  await p.screenshot({path:'browser-shots/'+size+'-rumor-chat.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' genuine three-resident workshop news '+names.join(' → ')+' and truthful second-hand chat '+relay.eventId);await c.close();
+ }
+ // v2.7: genuine progression through the public gameplay API, then real
+ // desktop/mobile wide-telegraph input. The late-game save is synthetic
+ // but exclusively earned through legal actions, never injected.
+ {
+  const id='ruins-progression',c=await ctxFor(id);
+  const recover=async(c)=>{let j=await action(c,'move',{x:12,y:10});if(view(j).hp<view(j).maxHP)j=await action(c,'adventure',{operation:'rest'});return j};
+  const gear=async(c,id,operation)=>{await action(c,'move',{x:36,y:8});await action(c,'adventure',{operation,item:id});return action(c,'adventure',{operation:'equip',item:id})};
+  const defeat=async(c,id)=>{await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id===id);
+   for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id===id)}
+   assert.ok(m.alive&&m.behavior!=='returning',id+' ready');await position(c,id);
+   for(let n=0;n<20;n++){await sleep(620);j=await action(c,'adventure',{operation:'strike',target:id});assert.notEqual(j.relocated,true);if(j.adventureEffect?.victory)return j}
+   throw Error('real progression did not defeat '+id);
+  };
+  await gear(c,'ironSword','buy');await gear(c,'leather','buy');
+  for(const id of ['moss1','moss2','moss3','bat1','bat2'])await defeat(c,id);
+  await gear(c,'forestBlade','forge');await defeat(c,'crab1');await defeat(c,'crab2');await gear(c,'crystalArmor','forge');
+  for(const id of ['crab1','guardian','crab2','bat1','fox1','fox2'])await defeat(c,id);
+  await gear(c,'stormBlade','forge');await defeat(c,'skyWarden');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
+  let j=await state(c);assert.equal(view(j).level,7);
+  // Real ranged monster from an earned Lv.7 save: approach a valid firing
+  // tile, read its windup, and dodge the exact marked cells with H/touch.
+  async function runePosition(context){
+   let a=await recover(context),v=view(a),m=v.monsters.find(m=>m.id==='wisp2');
+   for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){a=await action(context,'ruleStep',{});v=view(a);m=v.monsters.find(m=>m.id==='wisp2')}
+   assert.equal(m.available,true);
+   const choices=[];
+   for(let y=4;y<=6;y++)for(let x=71;x<=74;x++){
+    const point={x,y},w={...a.world,player:{...a.world.player,...point}},vv=adventureView(w,Date.now()),enemy=vv.monsters.find(m=>m.id==='wisp2');
+    if(enemy.dangerNear&&!enemy.near&&adventureThreatCandidate(w,vv)?.id==='wisp2'){
+     const tt={id:'wisp2',phase:'windup',lastAt:Date.now(),nextAt:Date.now()+2200,aimX:x,aimY:y};
+     const plan=adventureDodgePlan(w,{...vv,wildThreat:tt},'away'),dest=plan?.path.at(-1);
+     if(dest&&dest.x>=68&&dest.x<=74&&dest.y>=2&&dest.y<=8&&Math.abs(dest.x-x)+Math.abs(dest.y-y)>1)choices.push(point);
+    }
+   }
+   assert.ok(choices.length,'legal ranged firing position with in-zone escape');
+   const moved=await action(context,'move',choices[0]),after=view(moved);assert.equal(adventureThreatCandidate(moved.world,after)?.id,'wisp2');assert.equal(after.monsters.find(m=>m.id==='wisp2').near,false);return moved;
+  }
+  async function actualRuneDodge(context,mobile,label){
+   await runePosition(context);const {page:p,errors}=await openPrivate(context);
+   const status=p.locator('#combatThreatStatus');await expect(status).toContainText('固定落印',{timeout:15000});
+   const warning=await p.waitForFunction(()=>{const e=document.querySelector('#combatThreatStatus b');const n=parseFloat(e?.textContent||'');return n>=1.5?n:null},null,{timeout:15000});assert.ok(await warning.jsonValue()>=1.5);
+   const before=await state(context),v=view(before),t=v.wildThreat,m=v.monsters.find(m=>m.id==='wisp2');assert.equal(t.id,'wisp2');assert.equal(t.phase,'windup');assert.equal(t.nextAt-t.lastAt,2200);
+   assert.deepEqual([t.aimX,t.aimY],[before.world.player.x,before.world.player.y]);assert.ok(adventureThreatTiles(m,t).some(q=>q.x===t.aimX&&q.y===t.aimY));
+   await p.screenshot({path:'browser-shots/'+label+'-rune-warning.png'});
+   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));assert.equal(d.dodge.escaped,true);assert.equal(d.path.length,2);
+   const after=view(d);assert.equal(after.monsters.find(m=>m.id==='wisp2').dangerNear,false);
+   assert.equal(after.wildThreat?.aimX,t.aimX);assert.equal(after.wildThreat?.aimY,t.aimY);await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true',{timeout:1200});await expect(p.locator('#combatThreatStatus')).toContainText('已离开标记，勿返回');
+   await p.screenshot({path:'browser-shots/'+label+'-rune-escaped.png'});
+   assert.deepEqual(errors,[]);console.log('PASS '+label+' fixed rune cast stays '+t.aimX+','+t.aimY+' after actual two-cell escape; HP '+v.hp+'→'+after.hp);await p.close();
+  }
+  await actualRuneDodge(c,false,'desktop');
+  const runeTouch=await ctxFor(id,true,390);await actualRuneDodge(runeTouch,true,'mobile');await runeTouch.close();
+  await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forge');assert.equal(view(j).level,8);assert.equal(view(j).gear.weapon,'echoBlade');
+  console.log('PASS genuine level 1–8 setup, first echo gear, XP',view(j).xp);
+  async function widePosition(c){await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id==='ruinSentinel');for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id==='ruinSentinel')}assert.equal(m.available,true,'sentinel has actually returned');if(view(j).dodgeCooldown>0)await sleep(view(j).dodgeCooldown+100);const point=adventureThreatTiles(m).find(p=>p.x===m.x&&p.y===m.y+2);assert.ok(point);const moved=await action(c,'move',point),v=view(moved),e=v.monsters.find(m=>m.id==='ruinSentinel');assert.equal(e.near,false);assert.equal(e.dangerNear,true);assert.equal(adventureThreatCandidate(moved.world,v).id,'ruinSentinel');return moved}
+  async function actualWideDodge(context,mobile,label){
+   const before=await widePosition(context),hp=view(before).hp;const {page:p,errors}=await openPrivate(context);
+   await expect(p.locator('#combatThreatStatus')).toContainText('2格范围',{timeout:15000});
+   await expect(p.locator('#combatThreatStatus .combat-threat-timer')).toBeVisible();if(mobile){await expect(p.locator('#combatIntelToggle')).toHaveAttribute('aria-expanded','false');await expect(p.locator('#combatIntel')).toBeHidden();await expect(p.locator('#combatThreatStatus')).toBeVisible();}
+
+   await expect(p.locator('#combatLockText')).toContainText('靠近后攻击');
+   // The live warning's DOM is synchronized to a real pulse; this may be a
+   // subsequent warning after opening settings, so record current HP from UI.
+   const warning=await p.waitForFunction(()=>{const e=document.querySelector('#combatThreatStatus b');if(!e)return null;const n=parseFloat(e.textContent);return n>=1.5?n:null},null,{timeout:15000});
+   assert.ok(await warning.jsonValue()>=1.5);
+   if(mobile){const gap=await p.waitForFunction(()=>{const l=document.querySelector('#mapLabels .adventure-map-label[aria-label*="ruinSentinel"]'),h=document.querySelector('#gamePlayerHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&(a.left>=b.right+2||a.top>=b.bottom+2)&&a.right<=innerWidth?{left:a.left,hudRight:b.right,top:a.top,hudBottom:b.bottom}:null},null,{timeout:2500});console.log('PASS mobile sentinel nameplate clear of HP HUD',JSON.stringify(await gap.jsonValue()))}
+   await p.screenshot({path:'browser-shots/'+label+'-ruins-warning.png'});
+   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));
+   assert.equal(d.dodge.escaped,true);assert.ok(d.path.length>=1&&d.path.length<=2);const after=view(d),m=after.monsters.find(m=>m.id==='ruinSentinel');assert.equal(m.dangerNear,false);assert.ok(after.hp<=hp);await hud(p,d);
+   assert.equal(after.wildThreat?.phase,'windup');await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true',{timeout:1200});await expect(p.locator('#combatThreatStatus')).toContainText('已离开标记，勿返回');await expect(p.locator('#combatThreatStatus .combat-threat-timer')).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-safe-mark.png'});console.log('PASS '+label+' live escaped mark stays visible without red danger');
+   const extraDelay=mobile?350:180;await p.route(origin+'/api/action',async route=>{await sleep(extraDelay);return route.continue()});
+   await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-counter-open','true',{timeout:3500});await expect(p.locator('#combatThreatStatus')).toContainText('反击机会');
+   const opportunity=await p.evaluate(()=>{const v=adventureView(W,adventureControlNow());return {bonus:v.monsters.find(m=>m.id==='ruinSentinel').counterBonus,base:v.monsters.find(m=>m.id==='ruinSentinel').damage,deadline:v.wildThreat.nextAt,coins:W.player.coins,xp:v.xp}});assert.ok(opportunity.bonus>=2&&opportunity.bonus<=6);
+   await p.screenshot({path:'browser-shots/'+label+'-counter-open.png'});const start=Date.now();
+   await ready(p,'combatApproach');await (mobile?p.locator('#combatApproach').tap():p.locator('#combatApproach').click());await ready(p,'combatPrimary');
+   const counter=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(counter.adventureEffect.target,'ruinSentinel');assert.equal(counter.adventureEffect.recoveryBonus,opportunity.bonus);assert.equal(counter.adventureEffect.damage,opportunity.base+opportunity.bonus);assert.equal(counter.world.player.coins,opportunity.coins);assert.equal(view(counter).xp,opportunity.xp);await expect(p.locator('#combatThreatStatus')).not.toHaveAttribute('data-counter-open','true');await p.screenshot({path:'browser-shots/'+label+'-counter-hit.png'});
+   assert.deepEqual(errors,[]);console.log('COUNTER LATENCY '+JSON.stringify({label,artificialPostDelayMs:extraDelay,uiToHitMs:Date.now()-start,remainingAtCueMs:opportunity.deadline-start,actualDamage:counter.adventureEffect.damage,bonus:counter.adventureEffect.recoveryBonus,actualHP:view(counter).hp}));await p.unroute(origin+'/api/action');await p.close();
+  }
+  await actualWideDodge(c,false,'desktop');await c.close();
+  const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');
+  const win=await defeat(touch,'ruinSentinel');assert.ok(win.adventureEffect.victory);assert.equal(view(win).loot.echoShard,3);
+  const done=await gear(touch,'echoArmor','forge');assert.equal(view(done).gear.armor,'echoArmor');assert.equal(view(done).loot.echoShard,0);assert.equal(done.model.configured,false);console.log('PASS genuine sentinel victory and echo armor, zero model');
+  // v2.8: the same real synthetic traveler now has a genuine boss proof.
+  // Start at the on-map stone console, use the real nearby route button,
+  // then actual touchscreen or keyboard interaction; no injected receipts.
+  const survey=async c=>ruinsSurveyView((await state(c)).world);
+  await action(touch,'move',{x:RUINS_SURVEY_CONSOLE.x,y:RUINS_SURVEY_CONSOLE.y});
+  const beforeSurvey=await state(touch);assert.equal(ruinsSurveyView(beforeSurvey.world).count,0);
+  let {page:p,errors}=await openPrivate(touch);
+  async function movedFromUI(p,trigger){const wait=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:10000});await trigger();const r=await wait;assert.equal(r.status(),200);return r.json()}
+  const localNext=p.locator('[data-nearby-landmark="ruins-next"]');await expect(localNext).toBeVisible();const route=await movedFromUI(p,()=>localNext.tap());assert.equal(ruinsSurveyView(route.world).count,0);
+  const first=ruinsSurveyView(route.world).sites.find(s=>s.canRead);assert.ok(first);
+  const readFirst=p.locator('[data-nearby-landmark="ruins-'+first.id+'"]');await expect(readFirst).toBeVisible({timeout:15000});await expect(readFirst).toBeEnabled({timeout:15000});
+  const one=await requestFromInput(p,'readRuinsTablet',()=>readFirst.tap());assert.equal(ruinsSurveyView(one.world).count,1);assert.equal(ruinsSurveyView(one.world).sites.find(s=>s.id===first.id).read,true);
+  await p.screenshot({path:'browser-shots/mobile-ruins-tablet.png'});
+  async function nextGuide(p,c,expectedCount,mobile){
+   await expect(p.locator('#adventureOpen')).toBeEnabled({timeout:15000});await p.locator('#adventureOpen').click();
+   const guide=p.getByRole('region',{name:'云廊遗迹勘测'});await expect(guide).toBeVisible();const button=guide.locator('button[data-adventure-travel^="ruins-guide:"]');await expect(button).toBeVisible();await expect(button).toBeEnabled();
+   const moved=await movedFromUI(p,()=>mobile?button.tap():button.click());assert.equal(ruinsSurveyView(moved.world).count,expectedCount);return moved;
+  }
+  const routeTwo=await nextGuide(p,touch,1,true),second=ruinsSurveyView(routeTwo.world).sites.find(s=>s.canRead);assert.ok(second);
+  const readSecond=p.locator('[data-nearby-landmark="ruins-'+second.id+'"]');await expect(readSecond).toBeVisible({timeout:15000});await expect(readSecond).toBeEnabled({timeout:15000});
+  const two=await requestFromInput(p,'readRuinsTablet',()=>readSecond.tap());assert.equal(ruinsSurveyView(two.world).count,2);assert.deepEqual(errors,[]);await touch.close();
+  const desk=await ctxFor(id);assert.equal((await survey(desk)).count,2);({page:p,errors}=await openPrivate(desk));
+  const routeThree=await nextGuide(p,desk,2,false),third=ruinsSurveyView(routeThree.world).sites.find(s=>s.canRead);assert.ok(third);
+  const readThird=p.locator('[data-nearby-landmark="ruins-'+third.id+'"]');await expect(readThird).toBeVisible({timeout:15000});await expect(readThird).toBeEnabled({timeout:15000});
+  const three=await requestFromInput(p,'readRuinsTablet',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(three.world).count,3);assert.equal(ruinsSurveyView(three.world).status,'ready');
+  await nextGuide(p,desk,3,false);const finish=p.locator('[data-nearby-landmark="ruins-console"]');await expect(finish).toBeVisible({timeout:15000});await expect(finish).toBeEnabled({timeout:15000});
+  const completed=await requestFromInput(p,'completeRuinsSurvey',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(completed.world).status,'complete');assert.equal(completed.world.player.coins,beforeSurvey.world.player.coins+18);await expect(finish).toHaveCount(0);await p.screenshot({path:'browser-shots/desktop-ruins-console.png'});assert.deepEqual(errors,[]);assert.equal(completed.model.configured,false);
+  await p.close();({page:p,errors}=await openPrivate(desk));assert.equal((await survey(desk)).status,'complete');await expect(p.locator('#mapLabels .ruins-survey-label[aria-label*="回响石台"]')).toContainText('✓');assert.deepEqual(errors,[]);await desk.close();
+  const other=await ctxFor('ruins-peer');assert.equal((await survey(other)).status,'locked');await other.close();
+  console.log('PASS actual mobile tablet tap, desktop F, legal guide only, single console reward and persistent private proof');
+ }
+ // v2.9: a fresh traveler unlocks the origin by normal movement and the
+ // destination through the real in-game walk button, then explicit transit.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile':'desktop',c=await ctxFor('stations-'+name,mobile);
+  await action(c,'move',{x:12,y:10});let initial=await state(c);
+  assert.equal(lanternStationView(initial.world).unlocked,1);
+  const {page:p,errors}=await openPrivate(c);
+  const station=p.locator('[data-nearby-landmark="lantern-station"]');
+  await expect(station).toBeVisible();await expect(station).toBeEnabled();await (mobile?station.tap():station.click());
+  const card=p.locator('#lanternStations');
+  await expect(card).toBeVisible();await expect(card.locator('[data-station-transit]')).toHaveCount(0);
+  const walk=card.locator('[data-station-walk="spring"]');
+  const moved=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:15000});
+  await (mobile?walk.tap():walk.click());
+  const walkR=await moved;assert.equal(walkR.status(),200);const before=await walkR.json();
+  assert.equal(lanternStationView(before.world).stations.find(x=>x.id==='spring').unlocked,true);
+  assert.ok(before.path.length>30);
+  await expect(station).toBeVisible({timeout:25000});await expect(station).toBeEnabled({timeout:25000});await (mobile?station.tap():station.click());
+  await expect(card).toBeVisible();
+  const transit=card.locator('[data-station-transit="plaza"]');await expect(transit).toBeEnabled();
+  await p.screenshot({path:'browser-shots/'+name+'-station-menu.png'});
+  const after=await requestFromInput(p,'stationTransit',()=>mobile?transit.tap():transit.click());
+  assert.equal(after.relocated,true);assert.equal(after.path,undefined);assert.deepEqual([after.world.player.x,after.world.player.y],[12,10]);
+  assert.deepEqual(after.world.player.walkAtlas,before.world.player.walkAtlas);assert.equal(after.world.player.coins,before.world.player.coins);
+  assert.equal(after.world.events.at(-1).eventType,'lanternStationTransit');
+  await expect(card).toBeHidden();await expect(station).toBeVisible();await p.screenshot({path:'browser-shots/'+name+'-station-arrival.png'});
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' real station walk '+before.path.length+' cells and explicit transit, no false walking progress');await c.close();
+ }
+ const stationPeer=await ctxFor('station-peer');assert.equal(lanternStationView((await state(stationPeer)).world).unlocked,0);await stationPeer.close();
+ // Real public peers: observer sees the same authoritative relocation at
+ // the plaza without a fabricated 42-cell walk or another player's proofs.
+ {
+  const traveler=await ctxFor('public-station-a'),observer=await ctxFor('public-station-b',true,390);
+  const statePublic=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
+  const actPublic=async(c,type,data)=>{const q=await statePublic(c),r=await c.request.post(origin+'/api/action',{data:{world:'public',revision:q.revision,playerRevision:q.playerRevision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
+  await actPublic(traveler,'move',{x:12,y:10});const spring=await actPublic(traveler,'move',{x:54,y:10});
+  const id='remote-'+spring.world.player.publicId,peerBefore=await statePublic(observer);
+  const p=await observer.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+  await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});
+  await p.waitForFunction(id=>W?.visitors?.some(v=>v.id===id&&v.x===54&&v.y===10),id,{timeout:15000});
+  const j=await actPublic(traveler,'adventure',{operation:'stationTransit',origin:'spring',destination:'plaza'});
+  assert.equal(j.relocated,true);assert.deepEqual(j.world.player.walkAtlas,spring.world.player.walkAtlas);
+  const peer=await p.waitForFunction(id=>{const v=W?.visitors?.find(v=>v.id===id),r=renderPos[id];return v?.relocated&&v.x===12&&v.y===10&&r?.x===12*T+16&&r?.y===10*T+16&&(walkRoutes[id]||[]).length===0?v:null},id,{timeout:15000});
+  const observed=await peer.jsonValue();assert.deepEqual(Object.keys(observed).sort(),['id','name','relocated','role','style','x','y']);
+  const peerAfter=await statePublic(observer);assert.equal(peerAfter.world.player.walkAtlas,peerBefore.world.player.walkAtlas);assert.equal(peerAfter.world.events.some(e=>e.eventType==='lanternStationTransit'),false);
+  await p.screenshot({path:'browser-shots/mobile-public-station-arrival.png'});
+  assert.deepEqual(errors,[]);console.log('PASS public peer actual station arrival snaps immediately, no fake walking animation or leaked receipt');
+  await traveler.close();await observer.close();
+ }
+ // Real crowded shared world, mobile disclosure, public wave, and desktop.
+ for(const mobile of [true,false]){
+  const name=mobile?'mobile':'desktop',peers=[],statePublic=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
+  for(let i=0;i<4;i++){const c=await ctxFor('crowd-'+name+'-'+i);const j=await statePublic(c);peers.push({c,id:'remote-'+j.world.player.publicId})}
+  const observer=await ctxFor('crowd-observer-'+name,mobile,390),p=await observer.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+  await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});
+  const bar=p.locator('#nearbyTravelerBar'),toggle=p.locator('#nearbyTravelerToggle'),list=p.locator('#nearbyTravelerChips');
+  await expect(bar).toBeVisible({timeout:15000});await expect(toggle).toBeVisible();await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(list).toBeHidden();
+  const count=await p.locator('#nearbyTravelerCount').innerText();assert.ok(parseInt(count)>=4);
+  const compact=await bar.boundingBox();assert.ok(compact.height<=52,JSON.stringify(compact));
+  // Actual canvas actors remain bounded around the same authoritative tile.
+  const formation=await p.waitForFunction(()=>{const own=renderPos.player,hit=hitPos.player;if(!W||!own||!hit||hit.x!==own.x||hit.y!==own.y)return null;const rem=(W.visitors||[]).filter(v=>v.x===W.player.x&&v.y===W.player.y);if(rem.length<4||rem.some(v=>!hitPos[v.id]))return null;const pts=rem.map(v=>hitPos[v.id]);const xs=pts.map(q=>(q.x-own.x)*camera.scale),ys=pts.map(q=>(q.y-own.y)*camera.scale);const spreadX=Math.max(...xs)-Math.min(...xs),spreadY=Math.max(...ys)-Math.min(...ys);return spreadX<=162&&spreadY<=118&&new Set(ys.map(y=>Math.round(y))).size>=3?{count:rem.length,spreadX,spreadY,own:[hit.x,hit.y],logical:[W.player.x,W.player.y]}:null},null,{timeout:15000});
+  console.log('PASS '+name+' bounded same-tile actors and centered local traveler '+JSON.stringify(await formation.jsonValue()));
+
+  await p.screenshot({path:'browser-shots/'+name+'-crowd-compact.png'});
+  await (mobile?toggle.tap():toggle.click());await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(list).toBeVisible();
+  const expanded=await bar.boundingBox();assert.ok(expanded.height>compact.height+20,JSON.stringify(expanded));
+  for(const q of peers)await expect(list.locator('[data-nearby-wave="'+q.id+'"]')).toBeAttached();
+  await p.screenshot({path:'browser-shots/'+name+'-crowd-expanded.png'});
+  const target=list.locator('[data-nearby-wave="'+peers[0].id+'"]');await expect(target).toBeEnabled();
+  const sent=p.waitForResponse(r=>r.url().endsWith('/api/public-chat')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='wave',{timeout:10000});
+  await (mobile?target.tap():target.click());assert.equal((await sent).status(),200);
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  await (mobile?toggle.tap():toggle.click());await expect(list).toBeHidden();await expect(toggle).toHaveAttribute('aria-expanded','false');
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' crowded map '+count+' collapsed '+compact.height+'px / expanded '+expanded.height+'px, actual public wave');
+  await observer.close();for(const q of peers)await q.c.close();
+ }
+ // v3.0 actual initial training, legal leveling and an explicit workshop
+ // choice on both input devices. No state injection.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile':'desktop',c=await ctxFor('stances-'+name,mobile);
+  const goNPC=async()=>{const q=await state(c),n=q.world.npcs.find(n=>n.id==='shi');return action(c,'move',{x:n.x,y:n.y})};
+  const adv=(operation,data={})=>action(c,'adventure',{operation,...data});
+  await goNPC();await adv('acceptTraining');
+  await action(c,'move',{x:36,y:8});
+  for(const item of ['ironSword','leather']){await adv('buy',{item});await adv('equip',{item})}
+  await kill(c,'moss1');await goNPC();await adv('claimTraining');
+  for(const id of ['moss2','moss3','bat1','bat2']){
+   await action(c,'move',{x:12,y:10});const r=await state(c);if(view(r).hp<view(r).maxHP)await adv('rest');await kill(c,id);
+  }
+  await action(c,'move',{x:36,y:8});const before=await state(c),base=view(before);
+  assert.ok(base.level>=3);assert.equal(base.stanceView.current,'balance');assert.equal(base.stanceView.canChange,true);
+  let {page:p,errors}=await openPrivate(c);await p.locator('#adventureOpen').click();
+  const card=p.getByRole('region',{name:'战斗流派'});await expect(card).toBeVisible();
+  const alt=id=>card.locator('[data-adventure-op="setStance"][data-adventure-item="'+id+'"]');
+  await expect(alt('assault')).toBeEnabled();
+  await p.screenshot({path:'browser-shots/'+name+'-stance-preview.png'});
+  const fire=await requestFromInput(p,'setStance',()=>mobile?alt('assault').tap():alt('assault').click()),a=view(fire);
+  assert.equal(a.stanceView.current,'assault');assert.ok(a.attack>base.attack&&a.defense<base.defense);assert.equal(a.hp,base.hp);assert.equal(a.xp,base.xp);assert.equal(a.focus,base.focus);assert.equal(fire.world.player.coins,before.world.player.coins);
+  await expect(p.locator('#hudPlayerLevel')).toContainText('破阵');
+  await expect(alt('ward')).toBeEnabled();const ward=await requestFromInput(p,'setStance',()=>mobile?alt('ward').tap():alt('ward').click()),d=view(ward);
+  assert.equal(d.stanceView.current,'ward');assert.ok(d.attack<base.attack&&d.defense>base.defense);assert.equal(d.attack+d.defense,base.attack+base.defense);
+  await expect(p.locator('#hudPlayerLevel')).toContainText('坚守');await p.screenshot({path:'browser-shots/'+name+'-stance-ward.png'});
+  assert.deepEqual(errors,[]);await p.close();({page:p,errors}=await openPrivate(c));await expect(p.locator('#hudPlayerLevel')).toContainText('坚守');assert.equal(view(await state(c)).stanceView.current,'ward');
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' earned Lv.'+base.level+' stance, attack/defense '+base.attack+'/'+base.defense+' > '+a.attack+'/'+a.defense+' > '+d.attack+'/'+d.defense+', no resource cost, saved HUD');await c.close();
+ }
+ const stancePeer=await ctxFor('stance-peer');assert.equal(view(await state(stancePeer)).stanceView.current,'balance');await stancePeer.close();
+ // Real food bought, real enemy damage, real victories, then no
+ // available target. Verify both shortcut and touch consume exactly one.
+ for(const width of [0,320,390]){
+  const mobile=width>0,name=mobile?'mobile-'+width:'desktop',c=await ctxFor('quick-meal-'+name,mobile,width||1363);
+  let j=await state(c),shop=breadShopView(j.world,true);assert.ok(shop.path?.length);
+  await action(c,'move',shop.path.at(-1));j=await action(c,'economy',{operation:'buy',item:'honeyBread',quantity:1});assert.equal(j.world.player.inventory.honeyBread,1);
+  await position(c,'moss1');j=await action(c,'adventure',{operation:'strike',target:'moss1'});assert.ok(j.adventureEffect?.damage>0&&!j.adventureEffect.victory);
+  let e=view(j).wildThreat;assert.equal(e.phase,'windup');
+  await sleep(Math.max(0,e.nextAt-Date.now())+80);j=await action(c,'adventure',{operation:'pulse'});assert.ok(j.adventureThreatEffect?.damage>0);assert.ok(view(j).hp<view(j).maxHP);
+  await sleep(600);j=await action(c,'adventure',{operation:'strike',target:'moss1'});assert.equal(j.adventureEffect.victory,true);
+  await kill(c,'moss2');await kill(c,'moss3');
+  const before=await action(c,'move',{x:52,y:24}),v=view(before);assert.equal(v.zone.id,'grove');assert.ok(v.hp<v.maxHP);assert.equal(v.meals.preferred.id,'honeyBread');assert.equal(v.engaged.length,0);assert.ok(!v.wildThreat);
+  const {page:p,errors}=await openPrivate(c);await expect(p.locator('#gameCombatHUD')).toBeHidden();const meal=p.locator('#combatFieldMeal');await expect(meal).toBeVisible();await expect(meal).toHaveAttribute('aria-disabled','false');await expect(meal).toContainText('+'+v.meals.preferred.gain);
+  if(mobile){
+   const bar=p.locator('#nearbyLandmarkBar'),pad=p.locator('#gameCombatControls');await expect(bar).toBeVisible();
+   const b=await bar.boundingBox(),a=await pad.boundingBox();assert.ok(b.y+b.height<=a.y-2,JSON.stringify({nearby:b,pad:a}));console.log('PASS '+width+'px field meal nearby/pad clearance '+(a.y-b.y-b.height)+'px');
+  }
+  await p.screenshot({path:'browser-shots/'+name+'-quick-meal-ready.png'});
+  const sent=await requestFromInput(p,'eatMeal',()=>mobile?meal.tap():p.keyboard.down('r'));if(!mobile){await p.keyboard.down('r');await p.keyboard.up('r')}
+  const after=view(sent);assert.equal(sent.adventureMealEffect.itemId,'honeyBread');assert.equal(after.hp,v.hp+v.meals.preferred.gain);assert.equal(sent.world.player.inventory.honeyBread??0,0);assert.equal(after.potions,v.potions);assert.equal(after.xp,v.xp);assert.equal(sent.world.player.coins,before.world.player.coins);
+  await expect(meal).toBeHidden();await hud(p,sent);await p.screenshot({path:'browser-shots/'+name+'-quick-meal-healed.png'});assert.deepEqual(errors,[]);console.log('PASS '+name+' real safe quick meal '+v.hp+'→'+after.hp+' HP via '+(mobile?'touch':'R')+', one serving, no potion spent');await c.close();
+ }
+ // v3.3: two independent public travelers truly finish their own patrols,
+ // then submit from the map through actual click/tap; observers see only count.
+ {
+  const pubState=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
+  const pubAct=async(c,type,data)=>{const a=await pubState(c),r=await c.request.post(origin+'/api/action',{data:{world:'public',revision:a.revision,playerRevision:a.playerRevision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
+  async function preparePatrol(c){
+   const go=p=>pubAct(c,'move',{x:p.x,y:p.y}),adv=(operation,data={})=>pubAct(c,'adventure',{operation,...data});
+   const npc=async()=>go((await pubState(c)).world.npcs.find(n=>n.id==='shi'));
+   const win=async id=>{const a=await pubState(c),m=view(a).monsters.find(m=>m.id===id);await go(m);for(let i=0;i<12;i++){await sleep(600);const j=await adv('strike',{target:id});if(j.adventureEffect?.victory)return}throw Error('actual public patrol victory missing: '+id)};
+   await npc();await adv('acceptTraining');await win('moss1');await npc();await adv('claimTraining');
+   await adv('acceptDailyPatrol',{patrol:'grove-watch'});await win('moss2');await win('moss3');await npc();await adv('claimDailyPatrol',{patrol:'grove-watch'});
+   const j=await go({x:12,y:10});assert.equal(j.world.patrolReport.qualified,true);assert.equal(j.world.patrolReport.near,true);return j;
+  }
+  const observers=await ctxFor('patrol-report-observer');const peers=[await ctxFor('patrol-report-desktop'),await ctxFor('patrol-report-mobile',true,390)];
+  for(let i=0;i<peers.length;i++){
+   const c=peers[i],mobile=i===1,name=mobile?'mobile':'desktop',before=await preparePatrol(c),p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+   await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});const chip=p.locator('[data-nearby-landmark="patrol-report"]');await expect(chip).toBeVisible();await expect(chip).toContainText(i+'/2');
+   await p.screenshot({path:'browser-shots/'+name+'-patrol-report.png'});
+   const sent=await requestFromInput(p,'report',()=>mobile?chip.tap():chip.click());
+   assert.equal(sent.world.patrolReport.count,i+1);assert.equal(sent.world.patrolReport.joined,true);assert.equal(sent.world.player.coins,before.world.player.coins);assert.equal(sent.world.patrolReport.complete,i===1);
+   await expect(chip).toBeHidden();await expect(p.locator('#notice')).toBeVisible();await expect(p.locator('#notice')).toContainText(i===0?'巡护已匿名登记':'共同目标已集齐');const observation=await pubState(observers);assert.equal(observation.world.patrolReport.count,i+1);assert.equal(observation.world.patrolReport.joined,false);assert.equal(observation.world.patrolReport.qualified,false);assert.ok(!('patrolReportRecord' in observation.world));assert.ok(!observation.world.events.some(e=>e.eventType==='patrolReportReceipt'));assert.deepEqual(errors,[]);
+   await p.screenshot({path:'browser-shots/'+name+'-patrol-reported.png'});const dock=p.locator('[data-game-tab="players"]');await (mobile?dock.tap():dock.click());const coop=p.locator('[data-tab="coop"]');await expect(coop).toBeVisible();await (mobile?coop.tap():coop.click());const card=p.getByRole('region',{name:'共同巡护公告'});await expect(card).toBeVisible();await expect(card).toContainText((i+1)+'/2');await expect(card).toContainText('我的巡护已登记');await expect(card.locator('#patrolReportSubmit')).toBeDisabled();await p.screenshot({path:'browser-shots/'+name+'-patrol-report-card.png'});console.log('PASS '+name+' actual public daily patrol finished and anonymously submitted from map, count '+(i+1)+'/2, no resource cost');await c.close();
+  }
+  let final=await pubState(observers);assert.equal(final.world.events.filter(e=>e.eventType==='publicPatrolReportCompleted').length,1);assert.deepEqual(final.world.patrolReport.readers,[]);
+  // No injected positions or memory: actual shared world ticks produce the
+  // notice encounter only after the real public report by both travelers.
+  for(let i=0;i<10&&!final.world.patrolReport.readers.length;i++){if(i)await sleep(7100);final=await pubAct(observers,'ruleStep',{})}
+  assert.ok(final.world.patrolReport.readers.length,'actual resident must encounter announcement');const reader=final.world.patrolReport.readers[0],npc=final.world.npcs.find(n=>n.id===reader.id),memory=npc.memory.find(m=>m.type==='patrolNotice');assert.ok(memory?.evidenceIds?.length===1);
+  const completion=final.world.events.find(e=>e.eventType==='publicPatrolReportCompleted');assert.deepEqual(memory.evidenceIds,[completion.id]);
+  for(const mobile of [false,true]){
+   const c=mobile?await ctxFor('patrol-news-mobile',true,390):observers,name=mobile?'mobile':'desktop',p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+   await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});const before=await pubState(c),pin=p.locator('#patrolReportMapPin');await expect(pin).toBeVisible();await expect(pin).toContainText('2/2');await p.screenshot({path:'browser-shots/'+name+'-patrol-map-pin.png'});await(mobile?pin.tap():pin.click());await expect(p.locator('[data-patrol-readers]')).toContainText(reader.name);const after=await pubState(c);assert.deepEqual([after.world.player.x,after.world.player.y],[before.world.player.x,before.world.player.y]);assert.equal(after.world.patrolReport.joined,before.world.patrolReport.joined);assert.equal(after.world.patrolReport.count,before.world.patrolReport.count);await p.screenshot({path:'browser-shots/'+name+'-patrol-readers.png'});
+   await p.close();const current=await pubState(c),n=current.world.npcs.find(n=>n.id===reader.id);await pubAct(c,'move',{x:n.x,y:n.y});const q=await c.newPage();q.on('pageerror',e=>errors.push(e.message));await q.goto(origin+'/');await expect(q.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});
+   const quick=q.locator('[data-quick-npc="'+reader.id+'"]').first();await expect(quick).toBeVisible({timeout:15000});await(mobile?quick.tap():quick.click());await expect(q.locator('#quickDialog')).toBeVisible();await q.locator('#quickInput').fill('共同巡护公告');
+   const reply=q.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='chat'&&req.postDataJSON()?.npc===reader.id}catch{return false}},{timeout:10000});
+   await(mobile?q.locator('#quickSend').tap():q.locator('#quickSend').click());const res=await reply;assert.equal(res.status(),200);const j=await res.json();assert.deepEqual(j.world.npcs.find(n=>n.id===reader.id).chat.at(-1).evidenceIds,[memory.eventId]);assert.equal(j.usage,undefined);await expect(q.locator('#quickLog')).toContainText('没有亲眼见到战斗');await expect(q.locator('#quickLog')).toContainText('不知道旅人身份');await q.screenshot({path:'browser-shots/'+name+'-patrol-news-chat.png'});assert.deepEqual(errors,[]);console.log('PASS '+name+' actual public notice reader '+reader.name+' truthful memory #'+memory.eventId+' from completion #'+completion.id);await c.close();
+  }
+ }
+ {
+ const delay=350;
+ for(const width of [0,390]){
+  const mobile=width>0,name=mobile?"mobile-390":"desktop",c=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-stride-'+name},viewport:mobile?{width,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
+  await c.addInitScript(()=>{sessionStorage.setItem('lumen-free-paused','1');sessionStorage.setItem('lumen-track-private','off');sessionStorage.setItem('lumen-track-public','off')});
+  await c.route('**/*',async route=>{const req=route.request();if(!req.url().startsWith(origin+'/'))return route.abort();if(req.url().endsWith('/api/action')&&req.method()==='POST')await sleep(delay);return route.continue()});
+  await action(c,'move',{x:52,y:26});const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');await expect(p.locator('#gamePlayerHUD')).toBeVisible({timeout:15000});await p.locator('#gameSettingsOpen').click();await p.locator('#worldPrivate').click();await expect(p.locator('#gameWorldLabel')).toHaveText('个人');await p.locator('#gameFollow').click();await expect(p.locator('#gameCombatControls')).toBeVisible();
+  const attack=p.locator('#combatPrimary');await expect(attack).toHaveAttribute('aria-disabled','false',{timeout:15000});
+  await p.evaluate(()=>{window.__benchmarkInputAt=null;window.__queuedAt=null;addEventListener('keydown',e=>{if(e.key.toLowerCase()==='j'&&window.__benchmarkInputAt===null)window.__benchmarkInputAt=performance.now()},{capture:true});addEventListener('pointerdown',e=>{if(e.target.closest('#combatPrimary')&&window.__benchmarkInputAt===null)window.__benchmarkInputAt=performance.now()},{capture:true});function watch(){if(window.__queuedAt===null&&document.querySelector('#combatPrimary')?.dataset.input==='queued')window.__queuedAt=performance.now();if(!adventureFreeSwing)requestAnimationFrame(watch)}requestAnimationFrame(watch)});
+  let cdp;
+  if(mobile){cdp=await c.newCDPSession(p);const b=p.locator('[data-direction="arrowright"]');await expect(b).toBeEnabled();const r=await b.boundingBox();await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]})}else await p.keyboard.down('d');
+  await p.waitForFunction(()=>keyboardSending&&keyPosition&&keyPosition.x>=53);
+  const prediction=await p.evaluate(()=>({x:W.player.x,predictedX:keyPosition.x,sending:keyboardSending,queuedSteps:keyQueue.length}));
+  const result=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.operation==='strike',{timeout:10000});
+  if(mobile){await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await attack.tap()}else{await p.keyboard.up('d');await p.keyboard.press('j')}
+  await expect(p.locator('#combatPrimary')).toContainText('已缓冲',{timeout:1500});await p.screenshot({path:'browser-shots/'+name+'-stride-buffered.png'});
+  const response=await result,j=await response.json();assert.equal(response.status(),200,j.error);assert.ok(j.adventureEffect?.damage>0);await p.screenshot({path:'browser-shots/'+name+'-stride-hit.png'});
+  const metrics=await p.evaluate(()=>({bufferFeedbackMs:window.__queuedAt-window.__benchmarkInputAt,swingAfterInputMs:adventureFreeSwing?.start-window.__benchmarkInputAt,x:W.player.x}));
+  assert.ok(Number.isFinite(metrics.bufferFeedbackMs)&&Number.isFinite(metrics.swingAfterInputMs));assert.ok(metrics.bufferFeedbackMs>=0&&metrics.bufferFeedbackMs<60&&metrics.swingAfterInputMs>=0,JSON.stringify(metrics));assert.deepEqual(errors,[]);
+  console.log('STRIDE '+JSON.stringify({name,artificialRequestDelayMs:delay,prediction,...metrics,damage:j.adventureEffect.damage,target:j.adventureEffect.target}));await c.close();
+ }
+ }
+ // Natural world need and personal harvested crop, then actual F/touch map entry and explicit transaction.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile-390':'desktop',c=await ctxFor('bakery-need-'+name,mobile,390);
+  await action(c,'move',{x:36,y:18});await action(c,'farm',{operation:'plant',item:'starberry'});
+  for(let n=0;n<3;n++)await action(c,'ruleStep',{});
+  await action(c,'farm',{operation:'harvest'});await action(c,'move',{x:28,y:15});let before=await state(c);
+  for(let n=0;n<65&&bakeryDonationView(before.world).purchaseReason;n++)before=await action(c,'ruleStep',{});
+  const v=bakeryDonationView(before.world),mi0=residentMarketView(before.world.npcs.find(n=>n.id==='mi'));assert.ok(v.purchaseEligible,JSON.stringify(v));assert.equal(v.held,2);assert.ok(mi0.coins>=8);
+  const {page:p,errors}=await openPrivate(c),chip=p.locator('[data-nearby-landmark="bakery-procurement"]');await expect(chip).toBeVisible({timeout:15000});await expect(chip).toContainText('+8币');if(mobile)assert.equal(await p.locator('#nearbyLandmarkChips button').count(),2);await p.screenshot({path:'browser-shots/'+name+'-bakery-need.png'});
+  if(mobile)await chip.tap();else await p.keyboard.press('f');const card=p.locator('#bakeryDonation');await expect(card).toBeVisible();await expect(card).toContainText('正在收购');const btn=card.locator('[data-bakery-purchase]');await expect(btn).toBeEnabled();await p.screenshot({path:'browser-shots/'+name+'-bakery-commission.png'});
+  const current=await state(c);assert.equal(current.world.player.coins,before.world.player.coins);assert.equal(current.world.player.inventory.starberry,2);assert.equal(current.world.player.x,before.world.player.x);assert.equal(current.world.player.y,before.world.player.y);
+  const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='bakeryDonate'&&r.request().postDataJSON()?.mode==='purchase',{timeout:15000});await(mobile?btn.tap():btn.click());const res=await done,j=await res.json();assert.equal(res.status(),200,j.error);assert.equal(j.world.player.coins,before.world.player.coins+8);assert.equal(j.world.player.inventory.starberry||0,0);assert.equal(residentMarketView(j.world.npcs.find(n=>n.id==='mi')).coins,mi0.coins-8);assert.equal(bakeryDonationView(j.world).record.mode,'purchase');assert.ok(npcLedgerView(j.world).days[0].balanced);
+  await expect(card).toContainText('已入库');await expect(card).toContainText('你的收购凭证 · +8 星币');await expect(card.locator('[data-bakery-purchase]')).toBeHidden();await p.screenshot({path:'browser-shots/'+name+'-bakery-purchased.png'});assert.deepEqual(errors,[]);await p.close();let after=j;for(let n=0;n<8&&!bakeryDonationView(after.world).record?.batchEventId;n++)after=await action(c,'ruleStep',{});assert.ok(bakeryDonationView(after.world).record.batchEventId);assert.ok(npcLedgerView(after.world).days[0].balanced);console.log('PASS natural shortfall and '+name+' map procurement, genuine wallet transfer and actual bake',before.world.minute,j.world.player.coins-before.world.player.coins);await c.close();
+ }
+ // Real same-tile bakery visit: resident's profession silhouette is not hidden behind the traveler.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile-390':'desktop',c=await ctxFor('resident-spacing-'+name,mobile,390);await action(c,'ruleStep',{});await action(c,'move',{x:28,y:15});const before=await state(c),mi=before.world.npcs.find(n=>n.id==='mi');assert.equal(mi.x,before.world.player.x);assert.equal(mi.y,before.world.player.y);
+  const {page:p,errors}=await openPrivate(c);await p.waitForFunction(()=>hitPos.mi&&hitPos.player&&Math.abs(hitPos.mi.x-hitPos.player.x)>10);
+  const metrics=await p.evaluate(()=>({player:{...W.player},mi:W.npcs.find(n=>n.id==='mi'),logicalDX:Math.abs(hitPos.mi.x-hitPos.player.x),screenDX:Math.abs(hitPos.mi.x-hitPos.player.x)*camera.scale,screenScale:camera.scale,playerOffset:Math.abs(hitPos.player.x-renderPos.player.x)}));
+  assert.equal(metrics.playerOffset,0);assert.equal(metrics.player.x,metrics.mi.x);assert.equal(metrics.player.y,metrics.mi.y);assert.ok(metrics.screenDX>=30&&metrics.screenDX<=59,JSON.stringify(metrics));
+  await p.screenshot({path:'browser-shots/'+name+'-resident-spacing.png'});const label=p.getByRole('button',{name:/查看居民 蜜芽 的地图档案/});await expect(label).toBeVisible();await expect(label).not.toHaveClass(/collision-hidden/);await p.screenshot({path:'browser-shots/'+name+'-resident-spacing.png'});await(mobile?label.tap():label.click());const after=await state(c);assert.equal(after.world.player.x,before.world.player.x);assert.equal(after.world.player.y,before.world.player.y);assert.deepEqual(errors,[]);console.log('PASS same tile resident spacing '+JSON.stringify({name,logicalDX:metrics.logicalDX,screenDX:metrics.screenDX,scale:metrics.screenScale,playerOffset:metrics.playerOffset}));await c.close();
+ }
+ // Actual cooking-to-resident purchase at an organically hungry resident, both devices.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('resident-soup-sale-'+label,mobile,390);
+  await action(c,'move',{x:34,y:18});await action(c,'farm',{operation:'plant',item:'sunroot'});await action(c,'farm',{operation:'water',item:'sunroot'});await action(c,'move',{x:12,y:17});await action(c,'fish',{operation:'cast',spot:'pond',item:'silverfish'});
+  for(let i=0;i<2;i++)await action(c,'ruleStep',{});await action(c,'fish',{operation:'reel',spot:'pond'});await action(c,'move',{x:34,y:18});await action(c,'farm',{operation:'harvest'});await action(c,'move',{x:19,y:7});let before=await action(c,'economy',{operation:'craft',recipe:'riverSoup'});assert.equal(before.world.player.inventory.riverSoup,1);
+  let buyer;for(let i=0;i<96&&!buyer;i++){buyer=before.world.npcs.find(n=>mealPurchaseView({...before.world,player:{...before.world.player,x:n.x,y:n.y}},n).saleEligible);if(!buyer)before=await action(c,'ruleStep',{})}assert.ok(buyer,'must find actual natural buyer');before=await action(c,'move',{x:buyer.x,y:buyer.y});const netBefore=residentMarketView(before.world.npcs.find(n=>n.id===buyer.id)).coins;assert.ok(mealPurchaseView(before.world,buyer).saleEligible);
+  const {page:p,errors}=await openPrivate(c),quick=p.locator('[data-quick-npc="'+buyer.id+'"]').first();await expect(quick).toBeVisible();await(mobile?quick.tap():quick.click());const button=p.locator('#quickSoupSell');await expect(button).toBeVisible();await expect(button).toBeEnabled();await expect(button).toContainText('+8');await expect(p.locator('#quickSoup')).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-soup-sale-available.png'});
+  const response=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='shareMeal'&&r.request().postDataJSON()?.mode==='purchase',{timeout:10000});await(mobile?button.tap():button.click());const result=await response,j=await result.json();assert.equal(result.status(),200,j.error);assert.equal(j.world.player.coins,before.world.player.coins+8);assert.equal(j.world.player.inventory.riverSoup||0,0);assert.equal(residentMarketView(j.world.npcs.find(n=>n.id===buyer.id)).coins,netBefore-8);assert.ok(npcLedgerView(j.world).days[0].balanced);assert.equal(j.world.npcs.find(n=>n.id===buyer.id).lastMeal.paid,true);await expect(p.locator('#quickStatus')).toContainText('实付8星币');await expect(button).toBeHidden();await p.screenshot({path:'browser-shots/'+label+'-soup-sale-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+label+' actual fish/crop/cook soup → natural hungry resident payment +8 wallet and consumption; no extra model',buyer.id,before.world.minute);await c.close();
+ }
+ console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}

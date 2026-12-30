@@ -14,7 +14,7 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesProcured","bakeryProcurementPaid","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
+const NPC_LEDGER_FIELDS=["wages","travelerMealPurchases","travelerMealPaid","berriesHarvested","berriesDonated","berriesProcured","bakeryProcurementPaid","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
 function npcMarketTotals(w){
  const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
 }
@@ -23,7 +23,7 @@ function npcLedgerView(w){
  const days=ledger.filter(d=>d&&Number.isSafeInteger(d.day)&&d.day>=0&&d.day<=currentDay&&Number.isSafeInteger(d.from)&&d.from>=d.day*1440&&d.from<(d.day+1)*1440&&d.start&&d.end&&d.stats&&Array.isArray(d.records)).sort((a,b)=>b.day-a.day).slice(0,NPC_LEDGER_LIMIT).map(d=>{
   const stats=Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,Number.isSafeInteger(d.stats[k])&&d.stats[k]>=0?d.stats[k]:0])),end=d.day===currentDay?now:d.end;
   const cookedStart=d.cookedStart??0,cookedEnd=d.day===currentDay?cafePantryCookedStock(w):d.cookedEnd??0;
-  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue+stats.bakeryRetailRevenue-stats.bakeryProcurementPaid&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated+stats.berriesProcured-stats.berriesUsed-stats.berriesRetailSold-stats.berriesEaten&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten-stats.breadRetailSold&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
+  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue+stats.bakeryRetailRevenue-stats.bakeryProcurementPaid-stats.travelerMealPaid&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated+stats.berriesProcured-stats.berriesUsed-stats.berriesRetailSold-stats.berriesEaten&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten-stats.breadRetailSold&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
  });
  return {now,days,currentDay};
 }
@@ -236,6 +236,15 @@ function shareMealView(w,n,id="honeyBread"){
  const nearby=!!(w?.player&&n&&Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y)<=3);
  const stationary=!!n&&!n.destination&&n.action!=="walk";
  return {item:id,satiety,held,served,nearby,stationary,gain:valid?Math.min(100-satiety,TRAVELER_MEALS[id]):0,eligible:valid&&!!n&&satiety<=SATIETY_HUNGRY&&!served&&nearby&&stationary&&held>0};
+}
+
+// Optional livelihood: one cooked meal transaction per world day, paid
+// from the actual hungry resident wallet. A pending story soup is protected.
+const NPC_TRAVELER_SOUP_PRICE=8;
+function mealPurchaseView(w,n){
+ const meal=shareMealView(w,n,"riverSoup"),day=Math.floor((w?.minute||0)/1440),price=NPC_TRAVELER_SOUP_PRICE,p=w?.player,stock=residentMarketView(n),reserve=meal.held>0&&soupStoryView(w)?.status==="cooked"?1:0,legal=!!(meal.nearby&&p&&n&&postcardNear(w,n));
+ const reason=w?.lastTravelerMealPurchaseDay===day?"今日小镇已完成一笔暖汤收购":!n?"居民暂不可用":stock.coins<price?"居民钱包不足8星币":meal.held<=reserve?reserve?"保留一份暖汤故事所需餐食":"背包没有暖湾鱼汤":!legal?"请沿通行路线走到居民3格内":!meal.stationary?"等居民停下":meal.served?"该居民今日已收到旅人餐食":meal.satiety>SATIETY_HUNGRY?"居民目前不饿":!Number.isSafeInteger(p?.coins)||p.coins<0||!Number.isSafeInteger(p.coins+price)?"钱包无效":"";
+ return {...meal,price,reserve,legal,reason,saleEligible:!reason&&meal.eligible&&meal.held<=ITEMS.riverSoup.max};
 }
 
 // A read-only list of actual hungry residents in the selected world's snapshot.

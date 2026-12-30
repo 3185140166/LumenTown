@@ -875,7 +875,7 @@ test("food cue uses real inventory, hunger, rest, daily limit and legal interact
  const c=vm.createContext({TRAVELER_MEALS:{honeyBread:40,riverSoup:65}});
  const market=readFileSync("src/npc-market.js","utf8"),base=market.slice(market.indexOf("const SATIETY_INITIAL="),market.indexOf("// The remote residents"));
  const share=market.slice(market.indexOf("function shareMealView("),market.indexOf("// A read-only list"));
- vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+base+"\n"+share+"\n"+piece("function gameMealCue(","function updateNearbyHUD("),c);
+ vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+market.slice(0,market.indexOf("// The ledger is tracked prospectively"))+"\n"+base+"\n"+share+"\n"+piece("function gameMealCue(","function updateNearbyHUD("),c);
  const n={id:"bai",x:19,y:7,satiety:25,action:"rest"},w={minute:480,player:{x:19,y:7,inventory:{riverSoup:1,honeyBread:1}},npcs:[n]};
  let v=c.gameMealCue(w,n);assert.equal(v.meal,"riverSoup");assert.equal(v.ready,true);assert.equal(v.gain,65);assert.match(v.detail,/可分享暖湾鱼汤/);
  w.player.inventory.riverSoup=0;assert.equal(c.gameMealCue(w,n).meal,"honeyBread");w.player.inventory.honeyBread=0;assert.equal(c.gameMealCue(w,n),null);
