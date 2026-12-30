@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
+import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -409,6 +409,20 @@ try{
   assert.ok(Number.isFinite(metrics.bufferFeedbackMs)&&Number.isFinite(metrics.swingAfterInputMs));assert.ok(metrics.bufferFeedbackMs>=0&&metrics.bufferFeedbackMs<60&&metrics.swingAfterInputMs>=0,JSON.stringify(metrics));assert.deepEqual(errors,[]);
   console.log('STRIDE '+JSON.stringify({name,artificialRequestDelayMs:delay,prediction,...metrics,damage:j.adventureEffect.damage,target:j.adventureEffect.target}));await c.close();
  }
+ }
+ // Natural world need and personal harvested crop, then actual F/touch map entry and explicit transaction.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile-390':'desktop',c=await ctxFor('bakery-need-'+name,mobile,390);
+  await action(c,'move',{x:36,y:18});await action(c,'farm',{operation:'plant',item:'starberry'});
+  for(let n=0;n<3;n++)await action(c,'ruleStep',{});
+  await action(c,'farm',{operation:'harvest'});await action(c,'move',{x:28,y:15});let before=await state(c);
+  for(let n=0;n<65&&bakeryDonationView(before.world).purchaseReason;n++)before=await action(c,'ruleStep',{});
+  const v=bakeryDonationView(before.world),mi0=residentMarketView(before.world.npcs.find(n=>n.id==='mi'));assert.ok(v.purchaseEligible,JSON.stringify(v));assert.equal(v.held,2);assert.ok(mi0.coins>=8);
+  const {page:p,errors}=await openPrivate(c),chip=p.locator('[data-nearby-landmark="bakery-procurement"]');await expect(chip).toBeVisible({timeout:15000});await expect(chip).toContainText('+8币');if(mobile)assert.equal(await p.locator('#nearbyLandmarkChips button').count(),2);await p.screenshot({path:'browser-shots/'+name+'-bakery-need.png'});
+  if(mobile)await chip.tap();else await p.keyboard.press('f');const card=p.locator('#bakeryDonation');await expect(card).toBeVisible();await expect(card).toContainText('正在收购');const btn=card.locator('[data-bakery-purchase]');await expect(btn).toBeEnabled();await p.screenshot({path:'browser-shots/'+name+'-bakery-commission.png'});
+  const current=await state(c);assert.equal(current.world.player.coins,before.world.player.coins);assert.equal(current.world.player.inventory.starberry,2);assert.equal(current.world.player.x,before.world.player.x);assert.equal(current.world.player.y,before.world.player.y);
+  const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='bakeryDonate'&&r.request().postDataJSON()?.mode==='purchase',{timeout:15000});await(mobile?btn.tap():btn.click());const res=await done,j=await res.json();assert.equal(res.status(),200,j.error);assert.equal(j.world.player.coins,before.world.player.coins+8);assert.equal(j.world.player.inventory.starberry||0,0);assert.equal(residentMarketView(j.world.npcs.find(n=>n.id==='mi')).coins,mi0.coins-8);assert.equal(bakeryDonationView(j.world).record.mode,'purchase');assert.ok(npcLedgerView(j.world).days[0].balanced);
+  await expect(card).toContainText('已入库');await expect(card).toContainText('你的收购凭证 · +8 星币');await expect(card.locator('[data-bakery-purchase]')).toBeHidden();await p.screenshot({path:'browser-shots/'+name+'-bakery-purchased.png'});assert.deepEqual(errors,[]);await p.close();let after=j;for(let n=0;n<8&&!bakeryDonationView(after.world).record?.batchEventId;n++)after=await action(c,'ruleStep',{});assert.ok(bakeryDonationView(after.world).record.batchEventId);assert.ok(npcLedgerView(after.world).days[0].balanced);console.log('PASS natural shortfall and '+name+' map procurement, genuine wallet transfer and actual bake',before.world.minute,j.world.player.coins-before.world.player.coins);await c.close();
  }
  // Real same-tile bakery visit: resident's profession silhouette is not hidden behind the traveler.
  for(const mobile of [false,true]){

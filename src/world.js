@@ -2770,23 +2770,25 @@ function bakeryRetailAction(w,data,shared=w){
  return own.text;
 }
 function bakeryDonate(w,data,shared=w){
- const v=bakeryDonationView({...shared,player:w.player}),m=shared.npcs.find(n=>n.id==="mi");
- if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==v.quantity)throw Error("供货日期或数量已变化，请重新查看。");
+ const v=bakeryDonationView({...shared,player:w.player}),m=shared.npcs.find(n=>n.id==="mi"),mode=data.mode===undefined?"donation":data.mode,p=w.player;
+ if(!["donation","purchase"].includes(mode)||data.day!==v.day||data.quantity!==undefined&&data.quantity!==v.quantity||mode==="purchase"&&data.price!==v.purchasePrice)throw Error("供货日期、模式、价格或数量已变化，请重新查看。");
  if(!m||v.reason)throw Error(v.reason||"面包坊暂不可用。");
  if(!v.near)throw Error("请走到蜜糖面包坊3个可通行格内。");
- if(v.held<v.quantity)throw Error("背包需要实际收获的星莓 ×"+v.quantity+"。");
- const account=residentMarketView(m),ledger=npcLedgerDay(shared),bag={...w.player.inventory};
+ if(!v.eligible)throw Error("背包需要实际获得的星莓 ×"+v.quantity+"。");
+ const paid=mode==="purchase";if(paid&&!v.purchaseEligible)throw Error(v.purchaseReason||"居民预算或个人钱包条件不满足。");
+ const account=residentMarketView(m),ledger=npcLedgerDay(shared),bag={...p.inventory};
  bag.starberry-=v.quantity;if(!bag.starberry)delete bag.starberry;
- const e=event(shared,"npcMarket","一位旅人在面包坊原料不足时捐赠星莓 ×"+v.quantity+"，进入居民原料库存，尚未制作面包。");
- Object.assign(e,{eventType:"bakeryIngredientDonation",npcId:"mi",placeId:"bakery",itemId:"starberry",quantity:v.quantity,donationDay:v.day});
- m.residentMarket={...account,berries:account.berries+v.quantity};
- shared.bakeryDonation={day:v.day,at:shared.minute,eventId:e.id};
- recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);remember(m,e,"面包坊收到了旅人捐赠的星莓原料 ×"+v.quantity+"，待我实际工作时制作。");
- w.player.inventory=bag;
- const own=event(w,"economy","你自愿把星莓 ×"+v.quantity+"捐给居民面包坊。");
- Object.assign(own,{eventType:"bakeryDonationReceipt",placeId:"bakery",quantity:v.quantity,evidenceIds:[e.id]});
- w.player.bakeryDonationReceipt={at:w.minute,eventId:own.id,worldEventId:e.id};
- return "已捐赠星莓 ×"+v.quantity+"，进入居民原料库存；等待蜜芽实际烘焙。";
+ const price=paid?v.purchasePrice:0;
+ const e=event(shared,"npcMarket",paid?"面包坊实际缺少原料时，蜜芽向一位旅人收购星莓 ×"+v.quantity+"，从居民钱包支付 "+price+" 星币，尚未制作面包。":"一位旅人在面包坊原料不足时捐赠星莓 ×"+v.quantity+"，进入居民原料库存，尚未制作面包。");
+ Object.assign(e,{eventType:paid?"bakeryIngredientPurchase":"bakeryIngredientDonation",npcId:"mi",placeId:"bakery",itemId:"starberry",quantity:v.quantity,donationDay:v.day,...(paid?{price,mode}:{})});
+ m.residentMarket={...account,berries:account.berries+v.quantity,coins:account.coins-price};
+ shared.bakeryDonation={day:v.day,at:shared.minute,eventId:e.id,...(paid?{mode,price}:{})};
+ recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);remember(m,e,paid?"面包坊原料不足时，我从居民钱包支付 "+price+" 星币，收购星莓 ×"+v.quantity+"，等待实际烘焙。":"面包坊收到了旅人捐赠的星莓原料 ×"+v.quantity+"，待我实际工作时制作。");
+ p.inventory=bag;if(paid)p.coins+=price;
+ const own=event(w,"economy",paid?"你向蜜芽交付星莓 ×"+v.quantity+"，获得她实际支付的 "+price+" 星币。":"你自愿把星莓 ×"+v.quantity+"捐给居民面包坊。");
+ Object.assign(own,{eventType:"bakeryDonationReceipt",placeId:"bakery",quantity:v.quantity,evidenceIds:[e.id],...(paid?{mode,price}:{})});
+ p.bakeryDonationReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id,...(paid?{mode,price}:{})};
+ return paid?"已交付星莓 ×"+v.quantity+"，蜜芽实际支付 "+price+" 星币，等待烘焙。":"已捐赠星莓 ×"+v.quantity+"，进入居民原料库存；等待蜜芽实际烘焙。";
 }
 function cafePantryDonate(w,data,shared=w){
  const v=cafePantryView({...shared,player:w.player}),id=data.item===undefined?"honeyBread":data.item;
@@ -2912,6 +2914,8 @@ function recordNPCMarket(w,e){
   s.berriesRetailSold=(s.berriesRetailSold||0)+e.quantity;s.orchardRetailRevenue=(s.orchardRetailRevenue||0)+e.price;
  }else if(e.eventType==="bakeryIngredientDonation"){
   s.berriesDonated=(s.berriesDonated||0)+e.quantity;
+ }else if(e.eventType==="bakeryIngredientPurchase"){
+  s.berriesProcured=(s.berriesProcured||0)+e.quantity;s.bakeryProcurementPaid=(s.bakeryProcurementPaid||0)+e.price;
  }else if(e.eventType==="cafePantryStocked"){
   if(e.itemId==="honeyBread")s.breadDonated=(s.breadDonated||0)+e.quantity;else s.pantryCookedDonated=(s.pantryCookedDonated||0)+e.quantity;
  }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"){
@@ -2965,7 +2969,7 @@ function residentSupplementBake(w,n,wasAt,previousMinute){
  const e=event(w,"npcMarket","蜜芽在面包坊完成加料烘焙，消耗居民专用星莓 ×"+NPC_SUPPLY_QTY+"，补充蜜果面包 ×"+NPC_SUPPLY_BREAD+"。");
  const donation=bakeryDonationRecord(w),pending=donation&&!donation.batchEventId;
  Object.assign(e,{eventType:"npcBatch",npcId:n.id,placeId:"bakery",inputId:"starberry",inputQty:NPC_SUPPLY_QTY,outputId:"honeyBread",outputQty:NPC_SUPPLY_BREAD,...(pending?{evidenceIds:[donation.eventId],donationEventId:donation.eventId}:{})});
- if(pending){w.bakeryDonation={...donation,usedAt:w.minute,batchEventId:e.id};e.text+=" 使用了旅人捐赠的星莓原料。";}
+ if(pending){w.bakeryDonation={...donation,usedAt:w.minute,batchEventId:e.id};e.text+=donation.mode==="purchase"?" 使用了向旅人收购的星莓原料。":" 使用了旅人捐赠的星莓原料。";}
  n.residentMarket={...m,berries:m.berries-NPC_SUPPLY_QTY,bread:m.bread+NPC_SUPPLY_BREAD,lastBatchDay:day,lastBatchEventId:e.id};recordNPCMarket(w,e);remember(n,e);
 }
 const SHOPPING_GOAL="购买面包补充体力",SHOPPING_MAX_ROUTE=15,SHOPPING_MAX_TURNS=4;
