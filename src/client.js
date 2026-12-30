@@ -3596,6 +3596,14 @@ rect(ctx,dx-48,dy-40,96,71,"#725845");rect(ctx,dx-44,dy-36,88,63,"#b99469");for(
 rect(ctx,dx-49,dy-44,98,7,"#6f5946");for(let i=0;i<5;i++)rect(ctx,dx-47+i*23,dy-43,4,30,"#775b43");
 rect(ctx,dx-36,dy-21,25,7,"#dec297");rect(ctx,dx-32,dy-14,4,10,"#745846");rect(ctx,dx-15,dy-14,4,10,"#745846");
 rect(ctx,dx+15,dy-22,22,8,"#dec297");rect(ctx,dx+17,dy-14,4,10,"#745846");rect(ctx,dx+31,dy-14,4,10,"#745846");
+// Cloud ruins: chipped stone posts only on the impassable old edge,
+ // and low paving on the two actual openings. Original pixel geometry.
+for(let y=1;y<=39;y++){if(y===21||y===22)continue;const xx=67*T,yy=y*T;
+ if(!mapPassable(67,y)){rect(ctx,xx,yy,T,T,"#586f7d");rect(ctx,xx+2,yy+3,28,25,"#8299a3");rect(ctx,xx+2,yy+3,28,3,"#abbec2");rect(ctx,xx+11,yy+12,18,3,"#526978");if(y%3===1){rect(ctx,xx+9,yy+7,14,21,"#687e91");rect(ctx,xx+12,yy+9,8,4,"#a9dedc")}}
+ else {rect(ctx,xx+1,yy+2,30,28,"#9baab0");for(let i=0;i<4;i++){rect(ctx,xx+1,yy+5+i*6,30,2,"#6b8395");rect(ctx,xx+8+i%2*12,yy+5+i*6,2,6,"#718d9b")}}
+}
+for(let y=9;y<=10;y++)for(const x of [70,71]){const xx=x*T,yy=y*T;rect(ctx,xx+2,yy+2,28,28,"#96a8b3");rect(ctx,xx+2,yy+14,28,2,"#6c839a");rect(ctx,xx+14,yy+2,2,28,"#778fa1");rect(ctx,xx+6,yy+6,5,2,"#b6d7db")}
+for(let y=11;y<=19;y++)for(let x=68;x<=74;x++){if(pathTile(x,y))continue;const xx=x*T,yy=y*T;if(rnd(x,y)<.35){rect(ctx,xx+5,yy+18,19,9,"#718692");rect(ctx,xx+7,yy+17,15,3,"#a3b6c0");rect(ctx,xx+17,yy+20,2,5,"#506579")}}
 // Southern coast: saved map dimensions and collision share the original
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
@@ -3834,7 +3842,7 @@ function updateMapLabels(){
   }
  }
 }
-const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",farEast:"viewFarEast",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与南境潮岸",forest:"东境森林与松语泉",farEast:"远东溪谷 · 晴岚花坡与望涛木台",resident:"居民观察模式",survey:"自由观察视野"};
+const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",farEast:"viewFarEast",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与南境潮岸",forest:"东境森林与松语泉",farEast:"远东溪谷 · 晴岚花坡、望涛木台与云廊遗迹",resident:"居民观察模式",survey:"自由观察视野"};
 function setMiniVisible(show){
  $("miniPanel").hidden=!show;if(typeof updateGameCameraButtons==="function")updateGameCameraButtons();$("miniToggle").setAttribute("aria-expanded",String(show));$("miniToggle").classList.toggle("active",show);lastMiniDraw=-Infinity;
 }
@@ -4020,7 +4028,7 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
  else if(mapView==="survey")camera=surveyCamera(surveyCenter,surveyZoom,ground.width,ground.height,canvas.width,canvas.height);
  else if(["east","south","forest","farEast"].includes(mapView)){
-  const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?63:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
+  const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?67:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
   if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera({x,y},canvas.width,canvas.height,ground.width,ground.height,Math.max(scale,Math.min(1.35,canvas.width/(32*T))));
   else camera={x:clamp(x-canvas.width/scale/2,0,(forest||far?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
  }else if(typeof gameShellActive==="function"&&gameShellActive()){
