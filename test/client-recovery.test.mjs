@@ -917,3 +917,18 @@ test("mobile follow camera keeps the southern-edge traveler clear of touch contr
  const desktop=c.gameFollowCamera(hero,1363,823,worldWidth,worldHeight);assert.equal(c.gameFollowBottomSafeCamera(desktop,hero,1363,823,1363,true,100).camera,desktop);
  assert.match(client,/if\(px<0\|\|py<0\|\|px>=ground.width\|\|py>=ground.height\)return/);
 });
+
+test("nearby traveler map disclosure keeps explicit expansion, accurate count, and resets after departure",()=>{
+ const nodes=new Map(),node=id=>nodes.get(id)||nodes.set(id,{dataset:{},hidden:false,textContent:"",innerHTML:"",setAttribute(key,value){this[key]=value},contains(){return false},querySelectorAll(){return []},querySelector(){return null}}).get(id);
+ const c=vm.createContext({$:node,rows:[{id:"remote-1234",name:"测试旅人",distance:1},{id:"remote-5678",name:"第二位",distance:2}],currentNearbyTravelers(){return c.rows},nearbyWaveLocked:()=>false,esc:s=>s,document:{activeElement:null}});
+ vm.runInContext(piece("function setNearbyTravelerExpansion(","// The public-facing cabinet"),c);
+ vm.runInContext("updateNearbyTravelerHUD()",c);
+ const bar=node("nearbyTravelerBar"),toggle=node("nearbyTravelerToggle");
+ assert.equal(bar.dataset.expanded,"false");assert.equal(toggle["aria-expanded"],"false");assert.equal(node("nearbyTravelerCount").textContent,"2 位");
+ toggle.onclick();assert.equal(bar.dataset.expanded,"true");assert.match(node("nearbyTravelerChips").innerHTML,/remote-1234.*remote-5678/);
+ c.rows=[{id:"remote-1234",name:"测试旅人",distance:0}];vm.runInContext("updateNearbyTravelerHUD()",c);
+ assert.equal(bar.dataset.expanded,"true");assert.equal(node("nearbyTravelerCount").textContent,"1 位");
+ c.rows=[];vm.runInContext("updateNearbyTravelerHUD()",c);assert.equal(bar.hidden,true);assert.equal(bar.dataset.expanded,"false");
+ c.rows=[{id:"remote-5678",name:"第二位",distance:1}];vm.runInContext("updateNearbyTravelerHUD()",c);
+ assert.equal(bar.hidden,false);assert.equal(toggle["aria-expanded"],"false");
+});

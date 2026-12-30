@@ -812,12 +812,18 @@ function waveNearbyTraveler(id){
  if(nearbyWaveLocked()||!currentNearbyTravelers().some(v=>v.id===id))return false;
  return social("wave",{target:id});
 }
+function setNearbyTravelerExpansion(bar,button,expanded){
+ bar.dataset.expanded=String(!!expanded);button.setAttribute("aria-expanded",String(!!expanded));button.textContent=expanded?"收起":"展开";
+ button.setAttribute("aria-label",expanded?"收起附近旅人快捷互动":"展开附近旅人快捷互动");
+}
 function updateNearbyTravelerHUD(){
- const bar=$("nearbyTravelerBar"),host=$("nearbyTravelerChips"),rows=currentNearbyTravelers();if(!bar||!host)return;
- bar.hidden=!rows.length;if(!rows.length){host.renderedHTML=null;host.innerHTML="";return}
+ const bar=$("nearbyTravelerBar"),host=$("nearbyTravelerChips"),toggle=$("nearbyTravelerToggle"),rows=currentNearbyTravelers();if(!bar||!host||!toggle)return;
+ if(!bar.dataset.expanded)setNearbyTravelerExpansion(bar,toggle,false);
+ toggle.onclick=()=>{if(currentNearbyTravelers().length)setNearbyTravelerExpansion(bar,toggle,bar.dataset.expanded!=="true")};
+ bar.hidden=!rows.length;if(!rows.length){host.renderedHTML=null;host.innerHTML="";setNearbyTravelerExpansion(bar,toggle,false);return}
  $("nearbyTravelerCount").textContent=rows.length+" 位";const locked=nearbyWaveLocked();
  const html=rows.map(v=>'<button type="button" data-nearby-wave="'+esc(v.id)+'" '+(locked?"disabled":"")+' aria-label="向附近旅人 '+esc(v.name)+' #'+esc(v.id.slice(-4).toUpperCase())+' 挥手">👋 '+esc(v.name)+' <span>· '+v.distance+'格 · #'+esc(v.id.slice(-4).toUpperCase())+'</span></button>').join("")+'<button type="button" data-nearby-players>玩家列表</button>';
- if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players")}
+ if(host.renderedHTML!==html){const prior=document.activeElement,priorWave=host.contains(prior)?prior.dataset.nearbyWave:null,priorList=host.contains(prior)&&prior.hasAttribute("data-nearby-players");host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-nearby-wave]").forEach(b=>b.onclick=()=>waveNearbyTraveler(b.dataset.nearbyWave));const open=host.querySelector("[data-nearby-players]");if(open)open.onclick=()=>setTab("players");if(priorWave||priorList){const next=priorList?open:[...host.querySelectorAll("[data-nearby-wave]")].find(b=>b.dataset.nearbyWave===priorWave&&!b.disabled);(next||open||toggle).focus({preventScroll:true})}}
 }
 // The public-facing cabinet reflects the same authoritative pantry record as
 // the cooking panel. It never exposes a traveler's private donation receipt.
