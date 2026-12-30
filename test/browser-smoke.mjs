@@ -185,12 +185,13 @@ try{
    await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));
    assert.equal(d.dodge.escaped,true);assert.ok(d.path.length>=1&&d.path.length<=2);const after=view(d),m=after.monsters.find(m=>m.id==='ruinSentinel');assert.equal(m.dangerNear,false);assert.ok(after.hp<=hp);await hud(p,d);
    assert.equal(after.wildThreat?.phase,'windup');await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true',{timeout:1200});await expect(p.locator('#combatThreatStatus')).toContainText('已离开标记，勿返回');await expect(p.locator('#combatThreatStatus .combat-threat-timer')).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-safe-mark.png'});console.log('PASS '+label+' live escaped mark stays visible without red danger');
+   const extraDelay=mobile?350:180;await p.route(origin+'/api/action',async route=>{await sleep(extraDelay);return route.continue()});
    await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-counter-open','true',{timeout:3500});await expect(p.locator('#combatThreatStatus')).toContainText('反击机会');
    const opportunity=await p.evaluate(()=>{const v=adventureView(W,adventureControlNow());return {bonus:v.monsters.find(m=>m.id==='ruinSentinel').counterBonus,base:v.monsters.find(m=>m.id==='ruinSentinel').damage,deadline:v.wildThreat.nextAt,coins:W.player.coins,xp:v.xp}});assert.ok(opportunity.bonus>=2&&opportunity.bonus<=6);
-   await p.screenshot({path:'browser-shots/'+label+'-counter-open.png'});
+   await p.screenshot({path:'browser-shots/'+label+'-counter-open.png'});const start=Date.now();
    await ready(p,'combatApproach');await (mobile?p.locator('#combatApproach').tap():p.locator('#combatApproach').click());await ready(p,'combatPrimary');
    const counter=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(counter.adventureEffect.target,'ruinSentinel');assert.equal(counter.adventureEffect.recoveryBonus,opportunity.bonus);assert.equal(counter.adventureEffect.damage,opportunity.base+opportunity.bonus);assert.equal(counter.world.player.coins,opportunity.coins);assert.equal(view(counter).xp,opportunity.xp);await expect(p.locator('#combatThreatStatus')).not.toHaveAttribute('data-counter-open','true');await p.screenshot({path:'browser-shots/'+label+'-counter-hit.png'});
-   assert.deepEqual(errors,[]);console.log('PASS '+label+' real two-grid warning, H/touch escaped:',d.path.length,'HP',after.hp,'earned single recovery bonus '+counter.adventureEffect.recoveryBonus);await p.close();
+   assert.deepEqual(errors,[]);console.log('COUNTER LATENCY '+JSON.stringify({label,artificialPostDelayMs:extraDelay,uiToHitMs:Date.now()-start,remainingAtCueMs:opportunity.deadline-start,actualDamage:counter.adventureEffect.damage,bonus:counter.adventureEffect.recoveryBonus,actualHP:view(counter).hp}));await p.unroute(origin+'/api/action');await p.close();
   }
   await actualWideDodge(c,false,'desktop');await c.close();
   const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');
