@@ -1687,3 +1687,19 @@ test("nearby battle nameplates expose authoritative visible health without addin
  strike(w,"moss1",100600);assert.equal(health("moss1","moss1",true,100600),null);assert.equal(health("moss2"),null);
  assert.match(source,/el\.dataset\.monsterHealth=risk/);assert.match(source,/el\.style\.removeProperty\("--monster-hp"\)/);assert.match(html,/linear-gradient\(to right,var\(--monster-health-fill\) var\(--monster-hp,0%\)/);
 });
+
+test("H requests one immediate real dodge without stealing modifiers, menus or Shift release",async()=>{
+ const {c,calls,event,button}=combatPhysicalHarness();
+ const press=event("h");assert.equal(c.handleAdventureKey("h",press),true);assert.equal(press.prevented,true);assert.equal(calls.length,1);assert.equal(calls[0].op,"dodge");
+ c.handleAdventureKey("h",event("h",{repeat:true}));c.adventureKeyboardRelease(event("h"));assert.equal(calls.length,1);
+ for(const modifier of [{ctrlKey:true},{metaKey:true},{altKey:true},{defaultPrevented:true}]){const e=event("h",modifier);assert.equal(c.handleAdventureKey("h",e),false);assert.equal(e.prevented,undefined)}
+ c.document.activeElement=button;assert.equal(c.handleAdventureKey("h",event("h",{target:button})),false);c.document.activeElement=event("h").target;c.gameDrawer="menu";assert.equal(c.handleAdventureKey("h",event("h")),false);c.gameDrawer=null;
+ c.handleAdventureKey("shift",event("Shift"));c.handleAdventureKey("h",event("h"));c.adventureKeyboardRelease(event("Shift"));assert.equal(calls.length,2);
+ // Integrate the actual existing dodge endpoint and held direction. The
+ // key is down, not released; exactly one authoritative displacement.
+ const w=initialWorld();go(w,"moss1");const at=100000;adventureAction(w,{operation:"pulse"},at);const before={...w.player};
+ const d=adventureDodgePlan(w,adventureView(w,at),"east");assert.ok(d?.length||d?.path?.length||d?.to);
+ c.adventureRequestDodge=()=>{adventureAction(w,{operation:"dodge",direction:"east"},at+100);};
+ c.handleAdventureKey("h",event("h"));assert.notDeepEqual([w.player.x,w.player.y],[before.x,before.y]);assert.equal(adventureView(w,at+100).dodgeCooldown,1800);
+ const after=structuredClone(w);c.handleAdventureKey("h",event("h",{repeat:true}));c.adventureKeyboardRelease(event("h"));assert.deepEqual(w,after);
+});

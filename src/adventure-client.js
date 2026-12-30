@@ -509,7 +509,7 @@ function updateAdventureHUD(){
  const potion=$("combatPotion"),potionReady=v.hp<v.maxHP&&v.potions>0;
  potion.hidden=!m&&!potionReady;controls.classList.toggle("quick-supply",!m&&potionReady);
  potion.title=potionReady?"消耗1瓶 · 恢复 "+Math.min(18,v.maxHP-v.hp)+" HP · P"+(v.zone?"":"（镇内可免费休整）"):v.hp>=v.maxHP?"生命已满":"没有恢复药";
- const dodge=$("combatDodge");dodge.hidden=!visible||!v.zone;dodge.title="方向+Shift，松开 Shift 闪避；无方向时远离当前威胁（Shift+Tab 保留系统导航）";document.body.classList.toggle("game-dodge-active",!dodge.hidden&&!!m);
+ const dodge=$("combatDodge");dodge.hidden=!visible||!v.zone;dodge.title="按 H 即时请求闪避，或方向+Shift 后松开 Shift；无方向时远离当前威胁（Shift+Tab 保留系统导航）";document.body.classList.toggle("game-dodge-active",!dodge.hidden&&!!m);
  const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=e=>{if(b.getAttribute("aria-disabled")!=="true")action(e)}};
  const primary=$("combatPrimary"),queuedAttack=adventureKeyboardTap||adventureStrideAttack?.op==="freeStrike"||adventureQueuedStrike?.op==="freeStrike";
  primary.dataset.input=queuedAttack?"queued":adventureKeyboardHeld.size||adventureHeldAttack?"held":"idle";
@@ -522,7 +522,7 @@ function updateAdventureHUD(){
  const dodgeCanBuffer=adventureCanBufferDodge(v);
  const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
  updateAdventureRecoveryMeter(dodge,dodgeMeter);
- buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":"闪避 · Shift",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
+ buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":"闪避 · H",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
  if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
@@ -885,6 +885,11 @@ function handleAdventureKey(key,e){
  }
  if(key==="p"&&!adventurePanelOpen&&!gameDrawer&&W&&(!adventureNativeFocus(e)||e.target?.closest?.("#gameCombatControls,#gameCombatHUD"))&&!adventureUILocked({allowPulse:true,allowStride:true})){
   e.preventDefault();if(!e.repeat)adventureRequestPotion();return true;
+ }
+ // A right-hand non-modifier key next to J/K/L can initiate the same
+ // dodge on keydown. Shift release remains available for native chords.
+ if(key==="h"&&adventureKeyboardContext(e,"h")&&adventureZoneAt(W.player)){
+  e.preventDefault();if(!e.repeat){adventureShiftIntent=null;adventureRequestDodge()}return true;
  }
  if(key==="shift")return adventureArmShift(e);
  if(key==="x"&&adventureSelected&&adventureKeyboardContext(e,"x")&&!adventureStridePending()&&!adventurePending){
