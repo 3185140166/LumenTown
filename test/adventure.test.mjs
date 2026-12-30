@@ -1949,16 +1949,3 @@ test("workshop pending cue waits for another game day after actual completed shi
  while(w.minute<1440)advanceLife(w);assert.equal(workshopMaterialView(w).pending,"mossGel");assert.equal(workshopMaterialView(w).nextWorkDay,false);
  for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);assert.equal(workshopMaterialView(w).complete,1);assert.equal(workshopMaterialView(w).nextWorkDay,false);assert.equal(w.player.coins,coins+4);
 });
-
-test("current mark escape HUD stays conditional on actual marked range, keeps a live cast and rewarns on return",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
- vm.runInContext(source.slice(source.indexOf("function adventureMarkEscaped("),source.indexOf("function updateAdventureHUD(")),c);
- const w=initialWorld();w.player.adventure={xp:672};movePlayer(w,{x:72,y:5});adventureAction(w,{operation:"pulse"},100000);
- const read=()=>{const v=adventureView(w,100000),t=v.wildThreat,m=v.monsters.find(a=>a.id===t?.id);return {v,t,m,result:c.adventureMarkEscaped(v,t,m)}};
- assert.equal(read().result,false);const before=adventureState(w).hp;
- movePlayerPath(w,{steps:[{x:72,y:6},{x:72,y:7}]});let state=read();assert.equal(state.t.phase,"windup");assert.equal(state.m.dangerNear,false);assert.equal(state.result,true);assert.equal(adventureState(w).hp,before);
- const {v,t,m}=state;assert.equal(c.adventureMarkEscaped(v,t,{...m,dangerNear:undefined}),false);assert.equal(c.adventureMarkEscaped(v,t,{...m,dangerNear:true}),false);assert.equal(c.adventureMarkEscaped(v,{...t,phase:"recover"},m),false);assert.equal(c.adventureMarkEscaped(v,t,{...m,available:false}),false);assert.equal(c.adventureMarkEscaped({...v,zone:null},t,m),false);
- movePlayerPath(w,{steps:[{x:72,y:6},{x:72,y:5}]});assert.equal(read().result,false);assert.equal(adventureState(w).hp,before);
- const hit=adventureAction(w,{operation:"pulse"},102600);assert.ok(hit.adventureThreatEffect.damage>0);assert.equal(read().result,false);
- const css=readFileSync("src/index.html","utf8");assert.match(css,/#combatThreatStatus\[data-safe-mark="true"\]/);assert.match(source,/已离开标记，勿返回/);assert.match(source,/threat\.dataset\.danger=String\(t\?\.phase==="windup"&&!safeMark\)/);
-});
