@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureThreatHits,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -1223,7 +1223,7 @@ test("real combat impact frames distinguish a confirmed hit, victory, hostile da
 });
 
 test("all eight actual wild threat windups draw distinct bounded postures and countdown; the deadline cannot invent damage",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster});
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const kinds=[["moss1",0,"压身蓄跳"],["bat1",24,"展翼俯冲"],["crab1",72,"张钳蓄力"],["guardian",144,"晶核聚能"],["fox1",240,"岚尾蓄势"],["skyWarden",360,"岚核凝聚"],["wisp1",504,"聚雾生火"],["ruinSentinel",672,"共鸣环蓄能"]];
  for(const [id,xp,name] of kinds){
@@ -1242,7 +1242,7 @@ test("all eight actual wild threat windups draw distinct bounded postures and co
 
 
 test("enemy warning clock is anchored to the exact response and monotonic elapsed time, not device wall clock",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,Date:{now:()=>101150}});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster,Date:{now:()=>101150}});
  vm.runInContext(source.slice(source.indexOf("function adventureClockSample("),source.indexOf("function captureAdventureClock(")),c);
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const w=initialWorld();w.player.adventure={xp:24};go(w,"bat1");adventureAction(w,{operation:"pulse"},100000);
@@ -1323,7 +1323,7 @@ test("armed guard and active telegraph cannot leak across actual retreat, stale/
 });
 
 test("guard control distinguishes real readiness from wrong lock, distance, countdown, cooldown, stale clock, and armed state",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_GUARD_WINDOW_MS:900});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_GUARD_WINDOW_MS:900,adventureRuneCaster});
  vm.runInContext(source.slice(source.indexOf("function adventureGuardCue("),source.indexOf("function adventureKeyboardTarget(")),c);
  const base={level:2,focus:2,cooldown:0,wildThreat:{id:"guardian",phase:"windup",lastAt:1000,nextAt:3050}},m={id:"guardian",alive:true,available:true,near:true,guardEligible:false,guardWindow:false},cue=(v=base,target=m,now=1700)=>c.adventureGuardCue(v,target,now);
  assert.match(cue().label,/0.5s后/);
@@ -1387,7 +1387,7 @@ test("highland boss changes rhythm only on next genuine phase after half HP, pre
  const hit=pulse(102400);assert.equal(hit.adventureThreatEffect.damage,find(w,"skyWarden").retaliation);assert.equal(state().wildThreat.phase,"recover");assert.equal(state().wildThreat.nextAt,104000);assert.equal(state().wildThreat.fury,true);
  w=JSON.parse(JSON.stringify(w));assert.equal(state().wildThreat.fury,true);
  pulse(104000);const next=state().wildThreat;assert.equal(next.phase,"windup");assert.equal(next.nextAt,105600);assert.equal(next.fury,true);
- const c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress}),source=readFileSync("src/adventure-client.js","utf8");
+ const c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster}),source=readFileSync("src/adventure-client.js","utf8");
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const shown=c.adventureWarningPose(next,find(w,"skyWarden"),104000);assert.equal(shown.pose,"狂岚聚能");assert.equal(shown.label,"1.6秒");
 
@@ -1725,7 +1725,7 @@ test("free K uses facing while L uses the real threat; neither changes manual lo
 });
 
 test("persistent HP danger uses actual adjacent enemy windup and genuine guard mitigation, without inventing or settling a hit",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureThreatRadius,ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900});vm.runInContext(source.slice(source.indexOf("function adventureHealthRisk("),source.indexOf("function adventurePlayerHUD(")),c);
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureThreatRadius,adventureRuneCaster,ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900});vm.runInContext(source.slice(source.indexOf("function adventureHealthRisk("),source.indexOf("function adventurePlayerHUD(")),c);
  const w=initialWorld();w.player.adventure={xp:24,hp:3,focus:1,potions:1};go(w,"moss1");adventureAction(w,{operation:"pulse"},100000);let v=adventureView(w,100000);const before=structuredClone(w),danger=c.adventureHealthRisk(v,100000);
  assert.equal(danger.severity,"lethal");assert.equal(danger.label,"致命风险");assert.match(danger.detail,/若实际命中将击倒.*3 HP/);assert.match(danger.detail,/恢复药/);assert.deepEqual(w,before);
  // Neither a stale server clock nor an out-of-range enemy is said to be lethal.
@@ -1737,7 +1737,7 @@ test("persistent HP danger uses actual adjacent enemy windup and genuine guard m
 });
 
 test("HP HUD retains numeric life and XP while presenting textual severity, accessibility label and resetting after recovery or world close",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),nodes={},ctx=vm.createContext({adventureThreatRadius,ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900,$:id=>nodes[id]||(nodes[id]={hidden:true,dataset:{},textContent:"",title:"",innerHTML:"",setAttribute(k,v){this[k]=v}}),esc:x=>String(x)});const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));vm.runInContext(piece("function adventureProgress(","function closeAdventurePanel(")+piece("function adventureHealthRisk(","function updateAdventureHUD("),ctx);
+ const source=readFileSync("src/adventure-client.js","utf8"),nodes={},ctx=vm.createContext({adventureThreatRadius,adventureRuneCaster,ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900,$:id=>nodes[id]||(nodes[id]={hidden:true,dataset:{},textContent:"",title:"",innerHTML:"",setAttribute(k,v){this[k]=v}}),esc:x=>String(x)});const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));vm.runInContext(piece("function adventureProgress(","function closeAdventurePanel(")+piece("function adventureHealthRisk(","function updateAdventureHUD("),ctx);
  const w=initialWorld(),v=adventureView(w,100000);ctx.adventurePlayerHUD(v,100000);assert.equal(nodes.hudHealthText.textContent,"生命 36/36");assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"normal");assert.match(nodes.hudHealthBar.innerHTML,/aria-valuenow="36"/);const xp=nodes.hudExperienceText.textContent;
  ctx.adventurePlayerHUD({...v,hp:18},100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"low");assert.equal(nodes.hudHealthText.textContent,"生命 18/36 · 低血量");assert.match(nodes.hudHealthText["aria-label"],/低血量/);assert.equal(nodes.hudExperienceText.textContent,xp);
  ctx.adventurePlayerHUD({...v,hp:9,potions:0},100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"critical");assert.match(nodes.hudHealthText.title,/免费休整/);assert.equal(nodes.hudHealthText.textContent,"生命 9/36 · 生命危急");
@@ -1760,7 +1760,7 @@ test("actual K/L skill receipts draw distinct bounded sword trails at authoritat
 
 test("on-map combat guidance follows actual free range, level, and confirmed victory without locking",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
- c.adventureThreatRadius=adventureThreatRadius;vm.runInContext(source.slice(source.indexOf("function adventureCombatInstruction("),source.indexOf("function updateAdventureHUD(")),c);
+ c.adventureThreatRadius=adventureThreatRadius;c.adventureRuneCaster=adventureRuneCaster;vm.runInContext(source.slice(source.indexOf("function adventureCombatInstruction("),source.indexOf("function updateAdventureHUD(")),c);
  const w=initialWorld(),cue=(id,selected=null,confirmed=false,now=100000)=>{const v=adventureView(w,now);return c.adventureCombatInstruction(v,v.monsters.find(m=>m.id===id),selected,confirmed)};
  assert.match(cue("moss1").text,/无需锁定.*靠近/);assert.match(cue("moss1").detail,/不自动攻击/);
  go(w,"moss1");const before=structuredClone(w);assert.match(cue("moss1").text,/无需锁定.*长按 J\/攻击/);assert.match(cue("moss1").detail,/松开停止/);assert.match(cue("moss1","moss1").text,/已锁定.*长按/);assert.match(cue("moss1","moss1").detail,/X.*解锁/);assert.deepEqual(w,before);
@@ -2003,6 +2003,38 @@ test("workshop pending cue waits for another game day after actual completed shi
  assert.match(c.workshopMaterialHTML(w,adventureView(w),false),/今日完整工坊工作已完成；需等待下个游戏日的完整工作/);assert.doesNotMatch(c.workshopMaterialHTML(noProof,adventureView(noProof),false),/需等待下个游戏日/);
  while(w.minute<1440)advanceLife(w);assert.equal(workshopMaterialView(w).pending,"mossGel");assert.equal(workshopMaterialView(w).nextWorkDay,false);
  for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);assert.equal(workshopMaterialView(w).complete,1);assert.equal(workshopMaterialView(w).nextWorkDay,false);assert.equal(w.player.coins,coins+4);
+});
+
+test("rune wisp targets a fixed legal ground cross from three cells and never tracks a moving player",()=>{
+ const make=(x=73,y=5)=>{const w=initialWorld();w.player.adventure={xp:504,focus:3};movePlayer(w,{x,y});const v=adventureView(w,100000);assert.equal(adventureThreatCandidate(w,v).id,"wisp2");return w};
+ const pulse=(w,n)=>adventureAction(w,{operation:"pulse",aimX:0,aimY:0,damage:999},n);
+ const m=w=>find(w,"wisp2"),hp=w=>adventureState(w).hp,t=w=>adventureState(w).wildThreat;
+ let w=make(),base=hp(w),coins=w.player.coins,peer=initialWorld(),peerBefore=structuredClone(peer);
+ assert.equal(m(w).near,false);assert.equal(m(w).dangerNear,true);assert.throws(()=>strike(w,"wisp2",100000),/相邻/);
+ pulse(w,100000);assert.deepEqual([t(w).aimX,t(w).aimY,t(w).nextAt],[73,5,102200]);assert.equal(adventureThreatTiles(m(w),t(w)).length,5);assert.equal(adventureThreatTiles(m(w)).length,0);
+ const marks=adventureThreatTiles(m(w),t(w)),pos={x:m(w).x,y:m(w).y};assert.ok(marks.every(p=>adventureDistance({x:73,y:5},p)<=1));assert.equal(adventureThreatHits(w.player,m(w),m(w),t(w)),true);
+ movePlayerPath(w,{steps:[{x:74,y:5},{x:74,y:6}]});assert.equal(m(w).dangerNear,false);assert.deepEqual({x:m(w).x,y:m(w).y},pos);assert.deepEqual(adventureThreatTiles(m(w),t(w)),marks);
+ w=JSON.parse(JSON.stringify(w));assert.deepEqual(adventureThreatTiles(m(w),t(w)),marks);
+ assert.equal(pulse(w,102199).adventureThreatEffect,undefined);assert.match(pulse(w,102200).receipt,/未受到伤害/);assert.equal(hp(w),base);assert.equal(t(w).phase,"recover");assert.equal(w.player.coins,coins);assert.deepEqual(peer,peerBefore);
+ pulse(w,t(w).nextAt);assert.deepEqual([t(w).aimX,t(w).aimY],[74,6]);
+ const stay=make();pulse(stay,100000);movePlayerPath(stay,{steps:[{x:74,y:5}]});assert.equal(m(stay).dangerNear,true);assert.equal(pulse(stay,102199).adventureThreatEffect,undefined);assert.equal(pulse(stay,102200).adventureThreatEffect.damage,m(stay).retaliation);assert.equal(hp(stay),base-m(stay).retaliation);
+ const back=make();pulse(back,100000);movePlayerPath(back,{steps:[{x:74,y:5},{x:74,y:6},{x:73,y:6},{x:73,y:5}]});assert.equal(m(back).dangerNear,true);assert.ok(pulse(back,102200).adventureThreatEffect);
+ const away=make();pulse(away,100000);const d=adventureAction(away,{operation:"dodge",direction:"away"},101000);assert.equal(d.dodge.escaped,true);assert.equal(m(away).dangerNear,false);assert.match(pulse(away,102200).receipt,/未受到伤害/);
+ const edge=make(74,5);pulse(edge,100000);assert.ok(adventureThreatTiles(m(edge),t(edge)).every(p=>p.x<=74&&p.x>=68&&p.y>=2&&p.y<=8));assert.equal(adventureThreatTiles(m(edge),t(edge)).length,4);
+});
+
+test("rune warnings reject bad old or out-of-zone aim, preserve real active marks, and require actual threatened melee guard",()=>{
+ const make=()=>{const w=initialWorld();w.player.adventure={xp:504,focus:3};movePlayer(w,{x:73,y:5});adventureAction(w,{operation:"pulse"},100000);return w};
+ for(const bad of [{aimX:99},{aimX:68,aimY:2},{aimY:2.5},{aimX:undefined},{nextAt:101250}]){
+  const w=make(),hp=adventureState(w).hp;Object.assign(w.player.adventure.wildThreat,bad);
+  assert.equal(adventureState(w).wildThreat,undefined);const r=adventureAction(w,{operation:"pulse"},102200);assert.equal(r.adventureThreatEffect,undefined);assert.equal(adventureState(w).hp,hp);
+ }
+ const w=make(),m=()=>find(w,"wisp2",101600);
+ movePlayerPath(w,{steps:[{x:74,y:5},{x:74,y:6},{x:74,y:7}]});assert.equal(m().near,true);assert.equal(m().dangerNear,false);assert.equal(m().guardEligible,false);assert.throws(()=>adventureAction(w,{operation:"guardStrike",target:"wisp2"},101600),/预警/);
+ const eligible=initialWorld();eligible.player.adventure={xp:504,focus:3};movePlayer(eligible,{x:73,y:6});adventureAction(eligible,{operation:"pulse"},100000);assert.equal(find(eligible,"wisp2",101600).guardEligible,true);adventureAction(eligible,{operation:"guardStrike",target:"wisp2"},101600);const hit=adventureAction(eligible,{operation:"pulse"},102200).adventureThreatEffect;assert.equal(hit.guarded,true);assert.equal(hit.damage,find(eligible,"wisp2").guardCounter);
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster});vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
+ const active=make(),view=adventureView(active,100000),warning=c.adventureWarningPose(view.wildThreat,find(active,"wisp2"),100000);
+ assert.equal(warning.pose,"雾纹定印");assert.equal(warning.rune,true);assert.equal(warning.label,"2.2秒");
 });
 
 test("current mark escape HUD stays conditional on actual marked range, keeps a live cast and rewarns on return",()=>{
