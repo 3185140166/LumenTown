@@ -596,6 +596,23 @@ function adventureXPFor(level){return 12*(level-1)*level}
 function adventureLevel(xp){
  let level=1;while(level<ADVENTURE_LEVEL_MAX&&xp>=adventureXPFor(level+1))level++;return level;
 }
+// Three mutually exclusive preparations. Same total attack+defense budget.
+const ADVENTURE_STANCES=Object.freeze({
+ balance:Object.freeze({id:"balance",name:"均衡",icon:"◇",attack:0,defense:0,detail:"保持原装备属性，稳定面对各种敌人。"}),
+ assault:Object.freeze({id:"assault",name:"破阵",icon:"⚔",attack:1,defense:-1,detail:"换取更高伤害，承受更多敌方伤害。"}),
+ ward:Object.freeze({id:"ward",name:"坚守",icon:"🛡",attack:-1,defense:1,detail:"降低输出，换取更安全的承伤。"})
+});
+function adventureStanceDelta(level){return level<3?0:Math.min(5,2+Math.floor((level-3)/4))}
+function adventureStanceUnlocked(s){return adventureLevel(s.xp)>=3&&!!s.training?.completionEventId}
+function adventureStanceKey(s){return adventureStanceUnlocked(s)&&Object.hasOwn(ADVENTURE_STANCES,s.stance)?s.stance:"balance"}
+function adventureStanceView(w,s,v){
+ const current=adventureStanceKey(s),unlocked=adventureStanceUnlocked(s),canChange=unlocked&&v.nearWorkshop&&!v.zone&&!v.engaged.length&&!s.wildThreat;
+ const choices=Object.values(ADVENTURE_STANCES).map(t=>{
+  const stats=adventureStats({...s,stance:t.id});
+  return {...t,attack:stats.attack,defense:stats.defense,attackDelta:stats.attack-v.attack,defenseDelta:stats.defense-v.defense,active:t.id===current,canSelect:canChange&&t.id!==current};
+ });
+ return {current,name:ADVENTURE_STANCES[current].name,unlocked,canChange,detail:!unlocked?"完成砾石初次训练并达到 Lv.3 解锁。":!v.nearWorkshop?"回到齿轮工坊附近切换。":!canChange?"请先安全脱离战斗。":"切换免费，生命、装备、经验与战意保持不变。",choices};
+}
 function adventureMaxHP(level){return 36+6*(level-1)}
 function adventureState(w){
  const p=w?.player;if(!p)return null;
@@ -604,17 +621,18 @@ function adventureState(w){
  const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
  // Missing old-save data starts at level one, with the initial potion.
  const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
+ const training=adventureTrainingRecord(w,r.training),stance=adventureStanceKey({xp,training,stance:r.stance});
  const enemies={},threat=adventureThreatRecord(r.wildThreat);for(const m of Object.values(ADVENTURE_MONSTERS)){
   const a=r.enemies?.[m.id];if(!a)continue;
   if(a.hp===0&&Number.isSafeInteger(a.respawnAt)&&a.respawnAt>w.minute&&a.respawnAt<=w.minute+ADVENTURE_RESPAWN_MIN)enemies[m.id]={hp:0,respawnAt:a.respawnAt,...adventureSavedPosition(m,a)};
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
- const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
- return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack,defense:1+Math.floor((level-1)/2)+armor.defense,
+ const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
+ return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack+stance.attack*delta,defense:1+Math.floor((level-1)/2)+armor.defense+stance.defense*delta,
   floorXP:adventureXPFor(level),nextXP:level<ADVENTURE_LEVEL_MAX?adventureXPFor(level+1):null};
 }
 function adventureNear(p,target,radius=1){
@@ -662,7 +680,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -796,6 +814,14 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="setStance"){
+  const vStance=v.stanceView,choice=vStance.choices.find(t=>t.id===data.stance);
+  if(!choice?.canSelect)throw Error(vStance.unlocked?vStance.canChange?"请选择其他战斗流派。":"请在安全状态下实际回到齿轮工坊3格内。":"完成初次训练并达到 Lv.3 后解锁。");
+  const old=vStance.current;if(choice.id==="balance")delete s.stance;else s.stance=choice.id;
+  const stats=adventureStats(s),e=event(w,"adventure","旅人在齿轮工坊将战斗准备切换为"+choice.name+"。");
+  Object.assign(e,{eventType:"adventureStanceChanged",from:old,stance:choice.id,attack:stats.attack,defense:stats.defense});
+  return commit("已切换"+choice.name+" · 攻击 "+stats.attack+" · 防御 "+stats.defense+"，生命和战意不变。");
+ }
  if(op==="stationTransit")return lanternStationAction(w,data,now);
  if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
