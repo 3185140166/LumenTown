@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate} from '../worker/index.js';
+import {adventureView,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -120,7 +120,37 @@ try{
   await actualWideDodge(c,false,'desktop');await c.close();
   const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');
   const win=await defeat(touch,'ruinSentinel');assert.ok(win.adventureEffect.victory);assert.equal(view(win).loot.echoShard,3);
-  const done=await gear(touch,'echoArmor','forge');assert.equal(view(done).gear.armor,'echoArmor');assert.equal(view(done).loot.echoShard,0);assert.equal(done.model.configured,false);console.log('PASS genuine sentinel victory and echo armor, zero model');await touch.close();
+  const done=await gear(touch,'echoArmor','forge');assert.equal(view(done).gear.armor,'echoArmor');assert.equal(view(done).loot.echoShard,0);assert.equal(done.model.configured,false);console.log('PASS genuine sentinel victory and echo armor, zero model');
+  // v2.8: the same real synthetic traveler now has a genuine boss proof.
+  // Start at the on-map stone console, use the real nearby route button,
+  // then actual touchscreen or keyboard interaction; no injected receipts.
+  const survey=async c=>ruinsSurveyView((await state(c)).world);
+  await action(touch,'move',{x:RUINS_SURVEY_CONSOLE.x,y:RUINS_SURVEY_CONSOLE.y});
+  const beforeSurvey=await state(touch);assert.equal(ruinsSurveyView(beforeSurvey.world).count,0);
+  let {page:p,errors}=await openPrivate(touch);
+  async function movedFromUI(p,trigger){const wait=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:10000});await trigger();const r=await wait;assert.equal(r.status(),200);return r.json()}
+  const localNext=p.locator('[data-nearby-landmark="ruins-next"]');await expect(localNext).toBeVisible();const route=await movedFromUI(p,()=>localNext.tap());assert.equal(ruinsSurveyView(route.world).count,0);
+  const first=ruinsSurveyView(route.world).sites.find(s=>s.canRead);assert.ok(first);
+  const readFirst=p.locator('[data-nearby-landmark="ruins-'+first.id+'"]');await expect(readFirst).toBeVisible({timeout:15000});await expect(readFirst).toBeEnabled({timeout:15000});
+  const one=await requestFromInput(p,'readRuinsTablet',()=>readFirst.tap());assert.equal(ruinsSurveyView(one.world).count,1);assert.equal(ruinsSurveyView(one.world).sites.find(s=>s.id===first.id).read,true);
+  await p.screenshot({path:'browser-shots/mobile-ruins-tablet.png'});
+  async function nextGuide(p,c,expectedCount,mobile){
+   await expect(p.locator('#adventureOpen')).toBeEnabled({timeout:15000});await p.locator('#adventureOpen').click();
+   const guide=p.getByRole('region',{name:'云廊遗迹勘测'});await expect(guide).toBeVisible();const button=guide.locator('button[data-adventure-travel^="ruins-guide:"]');await expect(button).toBeVisible();await expect(button).toBeEnabled();
+   const moved=await movedFromUI(p,()=>mobile?button.tap():button.click());assert.equal(ruinsSurveyView(moved.world).count,expectedCount);return moved;
+  }
+  const routeTwo=await nextGuide(p,touch,1,true),second=ruinsSurveyView(routeTwo.world).sites.find(s=>s.canRead);assert.ok(second);
+  const readSecond=p.locator('[data-nearby-landmark="ruins-'+second.id+'"]');await expect(readSecond).toBeVisible({timeout:15000});await expect(readSecond).toBeEnabled({timeout:15000});
+  const two=await requestFromInput(p,'readRuinsTablet',()=>readSecond.tap());assert.equal(ruinsSurveyView(two.world).count,2);assert.deepEqual(errors,[]);await touch.close();
+  const desk=await ctxFor(id);assert.equal((await survey(desk)).count,2);({page:p,errors}=await openPrivate(desk));
+  const routeThree=await nextGuide(p,desk,2,false),third=ruinsSurveyView(routeThree.world).sites.find(s=>s.canRead);assert.ok(third);
+  const readThird=p.locator('[data-nearby-landmark="ruins-'+third.id+'"]');await expect(readThird).toBeVisible({timeout:15000});await expect(readThird).toBeEnabled({timeout:15000});
+  const three=await requestFromInput(p,'readRuinsTablet',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(three.world).count,3);assert.equal(ruinsSurveyView(three.world).status,'ready');
+  await nextGuide(p,desk,3,false);const finish=p.locator('[data-nearby-landmark="ruins-console"]');await expect(finish).toBeVisible({timeout:15000});await expect(finish).toBeEnabled({timeout:15000});
+  const completed=await requestFromInput(p,'completeRuinsSurvey',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(completed.world).status,'complete');assert.equal(completed.world.player.coins,beforeSurvey.world.player.coins+18);await expect(finish).toHaveCount(0);await p.screenshot({path:'browser-shots/desktop-ruins-console.png'});assert.deepEqual(errors,[]);assert.equal(completed.model.configured,false);
+  await p.close();({page:p,errors}=await openPrivate(desk));assert.equal((await survey(desk)).status,'complete');await expect(p.locator('#mapLabels .ruins-survey-label[aria-label*="回响石台"]')).toContainText('✓');assert.deepEqual(errors,[]);await desk.close();
+  const other=await ctxFor('ruins-peer');assert.equal((await survey(other)).status,'locked');await other.close();
+  console.log('PASS actual mobile tablet tap, desktop F, legal guide only, single console reward and persistent private proof');
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}

@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.8.0 遗迹勘测**：参考 [Flare 地图事件与局部交互](https://github.com/flareteam/flare-engine/wiki/Map-Files)、[Flare 事件激活、奖励及任务状态](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 以及 [Veloren 地牢探索记录](https://github.com/veloren/veloren/blob/master/CHANGELOG.md)，独立设计实际守卫胜利→实际三碑勘测→实地石台完成的探索闭环。个人证据、原地F和移动严格分离，三碑任何顺序，奖励仅一次；夜铃基于本人凭证回应。
+
 **v2.7.0 云廊遗迹**：参考 [Flare Engine 能力状态及属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [Veloren 战斗与世界进展](https://veloren.net/blog/devblog-100/) / [区域内容](https://veloren.net/blog/devblog-246/)，独立设计第五野区、可读范围预警与真实Lv.7–8装备成长。地图范围扩展、旧存档迁移、旧居民触发区保持和实际浏览器控制作为发布门槛。
 
 **v2.6.0 工坊材料研究**：参考 [Veloren 经济仿真及材料交易](https://veloren.net/blog/devblog-114/) 与 [居民职业及实际需求库存](https://veloren.net/blog/devblog-104/)、[rAthena Eden 道具交付与战斗任务](https://github.com/rathena/rathena/blob/master/npc/re/quests/eden/26-40.txt)，独立实现四类掉落材料的实际收购、打造保留、居民新工作证据和永久试片陈列。不复制游戏代码或素材；共享记录不含贡献者身份，实际收购凭证隔离。
