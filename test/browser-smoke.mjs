@@ -274,8 +274,8 @@ try{
  const stancePeer=await ctxFor('stance-peer');assert.equal(view(await state(stancePeer)).stanceView.current,'balance');await stancePeer.close();
  // Real food bought, real enemy damage, real victories, then no
  // available target. Verify both shortcut and touch consume exactly one.
- for(const mobile of [false,true]){
-  const name=mobile?'mobile':'desktop',c=await ctxFor('quick-meal-'+name,mobile);
+ for(const width of [0,320,390]){
+  const mobile=width>0,name=mobile?'mobile-'+width:'desktop',c=await ctxFor('quick-meal-'+name,mobile,width||1363);
   let j=await state(c),shop=breadShopView(j.world,true);assert.ok(shop.path?.length);
   await action(c,'move',shop.path.at(-1));j=await action(c,'economy',{operation:'buy',item:'honeyBread',quantity:1});assert.equal(j.world.player.inventory.honeyBread,1);
   await position(c,'moss1');j=await action(c,'adventure',{operation:'strike',target:'moss1'});assert.ok(j.adventureEffect?.damage>0&&!j.adventureEffect.victory);
@@ -285,6 +285,10 @@ try{
   await kill(c,'moss2');await kill(c,'moss3');
   const before=await action(c,'move',{x:52,y:24}),v=view(before);assert.equal(v.zone.id,'grove');assert.ok(v.hp<v.maxHP);assert.equal(v.meals.preferred.id,'honeyBread');assert.equal(v.engaged.length,0);assert.ok(!v.wildThreat);
   const {page:p,errors}=await openPrivate(c);await expect(p.locator('#gameCombatHUD')).toBeHidden();const meal=p.locator('#combatFieldMeal');await expect(meal).toBeVisible();await expect(meal).toHaveAttribute('aria-disabled','false');await expect(meal).toContainText('+'+v.meals.preferred.gain);
+  if(mobile){
+   const bar=p.locator('#nearbyLandmarkBar'),pad=p.locator('#gameCombatControls');await expect(bar).toBeVisible();
+   const b=await bar.boundingBox(),a=await pad.boundingBox();assert.ok(b.y+b.height<=a.y-2,JSON.stringify({nearby:b,pad:a}));console.log('PASS '+width+'px field meal nearby/pad clearance '+(a.y-b.y-b.height)+'px');
+  }
   await p.screenshot({path:'browser-shots/'+name+'-quick-meal-ready.png'});
   const sent=await requestFromInput(p,'eatMeal',()=>mobile?meal.tap():p.keyboard.down('r'));if(!mobile){await p.keyboard.down('r');await p.keyboard.up('r')}
   const after=view(sent);assert.equal(sent.adventureMealEffect.itemId,'honeyBread');assert.equal(after.hp,v.hp+v.meals.preferred.gain);assert.equal(sent.world.player.inventory.honeyBread??0,0);assert.equal(after.potions,v.potions);assert.equal(after.xp,v.xp);assert.equal(sent.world.player.coins,before.world.player.coins);
