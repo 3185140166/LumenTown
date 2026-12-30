@@ -1154,10 +1154,22 @@ function adventureWarningPose(threat,m,now,reduced=false){
  const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
  return {id:m.id,kind:m.kind,pose,progress,amount,remaining,guarded:Number.isSafeInteger(threat.guardAt)&&threat.guardAt>=threat.lastAt&&threat.guardAt<threat.nextAt,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
 }
-function drawAdventureWarningClock(g,x,y,warning){
+// A wide warning's map clock stays beside the foe, not above the
+// traveler's name two tiles below it. The independent HUD clock remains
+// visible even when neither side has safe space.
+function adventureWarningClockPoint(x,y,width,wide,player,cam,viewWidth){
+ if(!wide)return {x,y:y+29};
+ if(!Number.isFinite(cam?.scale)||cam.scale<=0||!Number.isFinite(viewWidth)||viewWidth<=0)return null;
+ const half=width/2,lo=cam.x+(4-cam.ox)/cam.scale,hi=cam.x+(viewWidth-4-cam.ox)/cam.scale;
+ const clear=p=>!player||Math.abs(p.x-player.x)>half+34/cam.scale||Math.abs(p.y-(player.y-20))>9+12/cam.scale;
+ return [{x:x+half+22,y:y+7},{x:x-half-22,y:y+7}].find(p=>p.x-half>=lo&&p.x+half<=hi&&clear(p))||null;
+}
+function drawAdventureWarningClock(g,x,y,warning,player=null){
  if(!warning||mapView!=="follow")return;
- const text=warning.label,xx=Math.round(x),yy=Math.round(y+29);
+ const text=warning.label;
  g.save();g.font="bold 12px sans-serif";g.textAlign="center";g.textBaseline="middle";const ww=Math.ceil(g.measureText(text).width)+12;
+ const point=adventureWarningClockPoint(x,y,ww,warning.kind==="ruinSentinel",player,camera,canvas.width);if(!point){g.restore();return}
+ const xx=Math.round(point.x),yy=Math.round(point.y);
  g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.guarded?"#abedc8":warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
  g.fillStyle="#ffdfb4";g.fillText(text,xx,yy);g.restore();
 }
@@ -1194,13 +1206,13 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
 // Same-cell contact is legal in legacy saves. Separate the two sprite
 // anchors within that cell, without moving either authoritative position.
 // Fade in as their rendered feet reach the shared cell; overview stays exact.
-function adventureCombatCameraBias(previous,width,active,reduced=false){
+function adventureCombatCameraBias(previous,width,active,reduced=false,wide=false){
  // Narrow touch screens need extra clearance for same-tile contact spread.
- const target=active&&width<=680?(width<=480?52:24):0,delta=target-previous;
+ const target=active&&width<=680?(width<=480?(wide?80:52):(wide?36:24)):0,delta=target-previous;
  return reduced||Math.abs(delta)<.5?target:previous+delta*.2;
 }
 function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){
- adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches);
+ adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches,adventureThreatRadius({id:adventureRenderedTarget})>1);
  return {...p,x:p.x-adventureMobileBias*width/Math.max(1,cssWidth)/zoom};
 }
 function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
@@ -1413,7 +1425,7 @@ function drawAdventureMap(now){
    ctx.save();const progress=warning.progress,wide=adventureThreatRadius(m)>1;
    // The actual server reach also drives the visible, legal danger tiles.
    ctx.fillStyle=wide?"rgba(174,112,238,.32)":"rgba(251,104,89,.23)";for(const cell of adventureThreatTiles(m)){ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4);if(wide){ctx.strokeStyle="#d8a8fa";ctx.lineWidth=1;ctx.strokeRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}}
-   ctx.strokeStyle=wide?"#d8a8fa":"#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle=warning.guarded?"#b4ebcf":"#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning)
+   ctx.strokeStyle=wide?"#d8a8fa":"#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle=warning.guarded?"#b4ebcf":"#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning,{x:pVisual.x+adventureContactFrame.player,y:pVisual.y})
   }}else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}

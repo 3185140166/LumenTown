@@ -110,7 +110,9 @@ try{
    // The live warning's DOM is synchronized to a real pulse; this may be a
    // subsequent warning after opening settings, so record current HP from UI.
    const warning=await p.waitForFunction(()=>{const e=document.querySelector('#combatThreatStatus b');if(!e)return null;const n=parseFloat(e.textContent);return n>=1.5?n:null},null,{timeout:15000});
-   assert.ok(await warning.jsonValue()>=1.5);await p.screenshot({path:'browser-shots/'+label+'-ruins-warning.png'});
+   assert.ok(await warning.jsonValue()>=1.5);
+   if(mobile){const gap=await p.waitForFunction(()=>{const l=document.querySelector('#mapLabels .adventure-map-label[aria-label*="ruinSentinel"]'),h=document.querySelector('#gamePlayerHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&(a.left>=b.right+2||a.top>=b.bottom+2)&&a.right<=innerWidth?{left:a.left,hudRight:b.right,top:a.top,hudBottom:b.bottom}:null},null,{timeout:2500});console.log('PASS mobile sentinel nameplate clear of HP HUD',JSON.stringify(await gap.jsonValue()))}
+   await p.screenshot({path:'browser-shots/'+label+'-ruins-warning.png'});
    await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));
    assert.equal(d.dodge.escaped,true);assert.ok(d.path.length>=1&&d.path.length<=2);const after=view(d),m=after.monsters.find(m=>m.id==='ruinSentinel');assert.equal(m.dangerNear,false);assert.ok(after.hp<=hp);await hud(p,d);
    assert.deepEqual(errors,[]);console.log('PASS '+label+' real two-grid warning, H/touch escaped:',d.path.length,'HP',after.hp);await p.close();

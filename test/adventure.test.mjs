@@ -1823,3 +1823,16 @@ test("new ruins loot supports actual level-seven/eight forge progression without
  movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"echoArmor"},now+=600);adventureAction(w,{operation:"equip",item:"echoArmor"},now+=600);
  const loaded=JSON.parse(JSON.stringify(w));assert.equal(adventureView(loaded).gear.armor,"echoArmor");assert.equal(adventureState(loaded).loot.echoShard,0);assert.deepEqual(workshopMaterialView(loaded).entries.map(e=>[e.item,e.reserve]),old);assert.equal(adventureState(loaded).kills,before.kills+3);assert.equal(adventureState(peer).loot.echoShard,0);assert.equal(adventureBestiaryView(peer).rows.find(e=>e.kind==="ruinSentinel").unlocked,false);
 });
+
+test("wide sentinel warning clock avoids traveler label and clips safely while legacy warnings retain their position",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventureWarningClockPoint("),source.indexOf("function drawAdventureWarningClock(")),c);
+ vm.runInContext(source.slice(source.indexOf("function adventureCombatCameraBias("),source.indexOf("function adventureCombatCameraAnchor(")),c);
+ const cam={x:0,ox:0,scale:1},point=(...a)=>JSON.parse(JSON.stringify(c.adventureWarningClockPoint(...a)));
+ assert.deepEqual(point(140,80,44,false,{x:140,y:144},cam,390),{x:140,y:109});
+ assert.deepEqual(point(140,80,44,true,{x:140,y:144},cam,390),{x:184,y:87});
+ assert.deepEqual(point(350,80,44,true,{x:350,y:144},cam,390),{x:306,y:87});
+ assert.deepEqual(point(140,80,44,true,{x:184,y:107},cam,390),{x:96,y:87});
+ assert.equal(c.adventureWarningClockPoint(50,80,44,true,{x:94,y:107},cam,125),null);
+ assert.equal(c.adventureCombatCameraBias(0,390,true,true,true),80);assert.equal(c.adventureCombatCameraBias(0,320,true,true,true),80);assert.equal(c.adventureCombatCameraBias(0,580,true,true,true),36);assert.equal(c.adventureCombatCameraBias(0,1363,true,true,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true,false),52);
+});
