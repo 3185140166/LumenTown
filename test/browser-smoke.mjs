@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,adventureRuinsGuide,adventureExpeditionView,adventureNear,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
+import {adventureView,adventureRuinsGuide,adventureExpeditionView,adventureNear,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -99,7 +99,21 @@ try{
   for(let i=0;i<7*48&&workshopMaterialView(after.world).pending;i++)after=await action(c,'ruleStep',{});
   console.log('PASS '+size+' actual missed full workshop shift, day boundary cue cleared, no fabricated completion');
   const done=workshopMaterialView(after.world),result=done.entries.find(e=>e.item==='mossGel');assert.equal(done.complete,1);assert.equal(result.contributed,true);assert.ok(result.record.completedAt-60>=result.record.at);assert.ok(after.world.events.some(e=>e.id===result.record.completedId&&e.eventType==='workshopMaterialSampled'));assert.equal(after.world.player.coins,before.world.player.coins+4);assert.equal(after.model.configured,false);
-  ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await c.close();
+  ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await p.close();
+  // Natural rule ticks, no injected memory or relationships. Only genuine
+  // simulated conversations can produce the second resident's knowledge.
+  let relay,news=after;
+  for(let i=0;i<21*48&&!relay;i++){news=await action(c,'ruleStep',{});relay=workshopMaterialRelays(news.world).find(r=>r.item==='mossGel')}
+  assert.ok(relay,'genuine second natural workshop conversation');
+  const direct=workshopMaterialShares(news.world).find(r=>r.item==='mossGel'),names=workshopMaterialView(news.world).entries.find(e=>e.item==='mossGel').wordOfMouth;
+  assert.equal(relay.shareId,direct.eventId);assert.equal(relay.senderId,direct.listenerId);assert.equal(new Set(['shi',relay.senderId,relay.receiverId]).size,3);assert.equal(names.length,3);assert.equal(news.world.player.coins,before.world.player.coins+4);
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await (mobile?sample().tap():sample().click());
+  await expect(p.locator('[data-workshop-news="mossGel"]')).toContainText(names.join(' → '));await p.screenshot({path:'browser-shots/'+size+'-workshop-news.png'});assert.deepEqual(errors,[]);await p.close();
+  const actual=await state(c),n=actual.world.npcs.find(n=>n.id===relay.receiverId);assert.ok(n);await action(c,'move',{x:n.x,y:n.y});
+  ({page:p,errors}=await openPrivate(c));const quick=p.locator('[data-quick-npc="'+relay.receiverId+'"]').first();await expect(quick).toBeVisible({timeout:15000});await (mobile?quick.tap():quick.click());await expect(p.locator('#quickDialog')).toBeVisible();await p.locator('#quickInput').fill('工坊试片进度？');
+  const reply=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='chat'&&req.postDataJSON()?.npc===relay.receiverId}catch{return false}},{timeout:10000});
+  await (mobile?p.locator('#quickSend').tap():p.locator('#quickSend').click());const res=await reply;assert.equal(res.status(),200);const q=await res.json();assert.equal(q.model.configured,false);await expect(p.locator('#quickLog')).toContainText(names[1]+'向我转述');await expect(p.locator('#quickLog')).toContainText('没有参与制作或亲眼看见');
+  await p.screenshot({path:'browser-shots/'+size+'-rumor-chat.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' genuine three-resident workshop news '+names.join(' → ')+' and truthful second-hand chat '+relay.eventId);await c.close();
  }
  // v2.7: genuine progression through the public gameplay API, then real
  // desktop/mobile wide-telegraph input. The late-game save is synthetic
