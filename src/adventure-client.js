@@ -631,6 +631,18 @@ function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
  return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(wide?"2格标记范围。":"相邻范围。")};
 }
+// Mobile disclosure hides only optional forecasts and high-health meals;
+ // live threats, dangerous forecasts, and emergency healing remain visible.
+function adventureCombatIntelHTML(estimate,reward){
+ const forecast=estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?' adventure-danger':'')+'">'+esc(estimate.text)+'</div>':'';
+ const loot=reward?'<div class="combat-detail adventure-reward'+(reward.blocked?' adventure-danger':reward.levelUp?' adventure-level-up':'')+'">'+esc(reward.text)+'</div>':'';
+ const urgent=(estimate?.unsafe?forecast:'')+(reward?.blocked?loot:''),optional=(!estimate?.unsafe?forecast:'')+(!reward?.blocked?loot:'');
+ return urgent+'<div id="combatIntel"'+(!optional?' hidden':'')+'>'+optional+'</div>';
+}
+function setAdventureIntelExpanded(expanded){
+ const hud=$("gameCombatHUD"),toggle=$("combatIntelToggle");if(!hud||!toggle)return;
+ hud.dataset.intelExpanded=String(!!expanded);toggle.setAttribute("aria-expanded",String(!!expanded));toggle.textContent=expanded?"收起":"详情";
+}
 // Only a known authoritative marked attack can be shown as currently
 // escaped. The mark stays live until its actual server resolution.
 function adventureMarkEscaped(v,t,enemy){
@@ -667,11 +679,11 @@ function updateAdventureHUD(){
  // An explicit target or ongoing encounter always keeps its combat controls.
  const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?(ready||adventureTargetModel(W,v,adventureSelected)):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
  const m=target&&(!tracked||tracked.target?.kind==="adventureMonster"&&tracked.target.id===target.id)?target:null;
- hud.hidden=!m;adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);
+ hud.hidden=!m;if(!m&&hud.dataset.intelExpanded==="true")setAdventureIntelExpanded(false);adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);
  const stride=heldKeys.size>0||!!keyPosition,body=$("combatBody");
  if(!$("combatPrimary")){
-  body.innerHTML='<div id="combatStats"></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
-  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));
+  body.innerHTML='<div id="combatStats"></div><div id="combatFocusRow"><div class="combat-focus" id="combatFocus"></div><button type="button" id="combatIntelToggle" aria-expanded="false" aria-controls="combatIntel combatMeal" hidden>详情</button></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
+  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));$("combatIntelToggle").onclick=()=>setAdventureIntelExpanded(hud.dataset.intelExpanded!=="true");setAdventureIntelExpanded(false);
  }
  controls.hidden=!visible;if(!visible){adventureHeldAttack=null;cancelAdventureKeyboard()}controls.classList.toggle("free-swing-only",!m);
  for(const id of ["combatPower","combatGuard"])$(id).hidden=!m;
@@ -709,7 +721,7 @@ function updateAdventureHUD(){
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
- const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
+ const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}
@@ -730,7 +742,7 @@ function updateAdventureHUD(){
  buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
  const rest=(!m.alive||v.hp*2<=v.maxHP)?adventureRestTarget(W,v):null,restButton=$("combatRest");restButton.hidden=!rest?.distance;
  buttonState("combatRest",rest?"回镇休整："+rest.name+" · "+rest.distance+"格":"回镇休整",locked||!rest?.distance,()=>adventureTravel(c,"rest:"+rest?.id));
- const meal=v.meals.preferred,mealButton=$("combatMeal");mealButton.hidden=!meal;
+ const meal=v.meals.preferred,mealButton=$("combatMeal");mealButton.hidden=!meal;mealButton.dataset.optional=String(v.hp*2>v.maxHP);$("combatIntelToggle").hidden=!(estimate&&!estimate.unsafe||reward&&!reward.blocked||meal&&v.hp*2>v.maxHP);
  buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP":"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
 
 
