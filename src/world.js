@@ -141,7 +141,7 @@ function recordEastRun(w,path){
  }
  p.eastRun=r;
 }
-function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const from={x:w.player.x,y:w.player.y},path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length){delete w.player.restBench;delete w.player.harborWitnessPending;}w.player.x=x;w.player.y=y;recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path);if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path}
+function movePlayer(w,data){let x=Number(data.x),y=Number(data.y);if(!passable(x,y))throw Error("无法走到这里");const from={x:w.player.x,y:w.player.y},path=pathTo(w.player,{x,y});if(!path)throw Error("无法到达");if(path.length){delete w.player.restBench;delete w.player.harborWitnessPending;delete w.player.stationArrival;}w.player.x=x;w.player.y=y;recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path);if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path}
 // A short keyboard batch is atomic: every cell must be legal and adjacent.
 function movePlayerPath(w,data,{quick=false}={}){
  if(!Array.isArray(data.steps)||data.steps.length<1||data.steps.length>8)throw Error("移动批次无效");
@@ -150,7 +150,7 @@ function movePlayerPath(w,data,{quick=false}={}){
   if(!step||!Number.isInteger(step.x)||!Number.isInteger(step.y)||!passable(step.x,step.y)||distance(pos,step)!==1)throw Error("移动经过了不可通行格");
   pos={x:step.x,y:step.y};path.push(pos);
  }
- delete w.player.restBench;delete w.player.harborWitnessPending;Object.assign(w.player,pos);recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path,{quick});if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path;
+ delete w.player.restBench;delete w.player.harborWitnessPending;delete w.player.stationArrival;Object.assign(w.player,pos);recordBridgeWalk(w,from,path);recordEastRun(w,path);recordWalkAtlas(w,from,path);const adventureMovement=adventureAdvanceMovement(w,path,{quick});if(adventureMovement)Object.defineProperty(path,"adventureMovement",{value:adventureMovement});return path;
 }
 // Only an accepted movement ending near a free resident can trigger this.
 // Strictly personal, with no need/affinity reward or simulation changes.
@@ -2008,6 +2008,29 @@ function recordWorkshopMaterialShare(w,session,e){
  e.evidenceSnapshots=[actual.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.sampleId)].slice(0,3);
  w.workshopMaterialShares=[...history,{...e.workshopMaterialShare,eventId:e.id,at:e.at}];
 }
+function workshopMaterialRelayCandidate(w,session,a,b){
+ if(!a||!b||[a.id,b.id].includes("shi")||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
+ const relays=workshopMaterialRelays(w);
+ for(const r of workshopMaterialShares(w).filter(r=>r.at<=session.openedAt&&!relays.some(q=>q.item===r.item)).sort((a,b)=>a.eventId-b.eventId)){
+  const sender=[a,b].find(n=>n.id===r.listenerId),receiver=sender===a?b:a;
+  if(!sender||!receiver)continue;
+  const memory=sender.memory.find(m=>m.type==="chat"&&m.eventId===r.eventId&&m.at===r.at&&m.sourceSnapshot?.eventId===r.eventId&&m.sourceSnapshot?.at===r.at&&m.evidenceIds?.includes(r.sampleId));
+  if(!memory)continue;
+  const title=WORKSHOP_MATERIAL_SAMPLES[r.item].name;
+  return {item:r.item,sampleId:r.sampleId,shareId:r.eventId,senderId:sender.id,receiverId:receiver.id,snapshot:memory.sourceSnapshot,lines:[{id:sender.id,text:socialLine("砾石亲口告诉我他制作了《"+title+"》。我只是听他说的，不是我自己看见的。")},{id:receiver.id,text:socialLine("谢谢"+sender.name+"转述！我现在知道这件事了，但还没有自己亲眼看见。")}]};
+ }
+ return null;
+}
+function recordWorkshopMaterialRelay(w,session,e){
+ const r=session.workshopMaterialRelay;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id)),actual=workshopMaterialRelayCandidate(w,session,a,b);
+ if(!actual||["item","sampleId","shareId","senderId","receiverId"].some(k=>actual[k]!==r[k])||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt))return;
+ const history=workshopMaterialRelays(w);
+ e.workshopMaterialRelay=Object.fromEntries(["item","sampleId","shareId","senderId","receiverId"].map(k=>[k,r[k]]));
+ e.evidenceIds=[...new Set([r.shareId,r.sampleId,...e.evidenceIds])].slice(0,3);
+ e.evidenceSnapshots=[actual.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.shareId)].slice(0,3);
+ w.workshopMaterialRelays=[...history,{...e.workshopMaterialRelay,eventId:e.id,at:e.at}];
+}
 function workshopRepairCandidate(w,session,a,b){
  if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||!["workshop","market","bakery"].includes(session.location))return null;
  const n=a.id==="shi"?b:b.id==="shi"?a:null;if(!n||!Object.hasOwn(WORKSHOP_REPAIRS,n.id))return null;
@@ -2218,6 +2241,7 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.workshopMaterialRelay)return [{id:session.workshopMaterialRelay.senderId,text:"如果想核实试片，还是到工坊问砾石吧。"},{id:session.workshopMaterialRelay.receiverId,text:"好，我会区分听来的消息和自己的经历。"}];
  if(session.workshopMaterialShare)return [{id:"shi",text:"下一次实际开工时，我还会研究材料架上的新素材。"},{id:session.workshopMaterialShare.listenerId,text:"好，等你真正做好后再告诉我。"}];
  if(session.starShare)return [{id:"ye",text:"这些星谱是我自己实地研读留下的笔记。"}, {id:session.starShare.listenerId,text:"我会记得这次分享，但不会把它当成自己的观测。"}];
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -2328,7 +2352,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopMaterialShare(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2411,6 +2435,8 @@ function startConversation(w,pair,lines=null){
  }
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare&&!session.cafeFeedback&&!session.libraryBookDiscussion&&!session.hobbyShare&&!session.parkSeasonShare&&!session.starShare){
   const r=workshopMaterialShareCandidate(w,session,a,b);if(r){const {lines:spoken,...facts}=r;session.workshopMaterialShare=facts;session.topic={...session.topic,label:"聊聊工坊试片",evidenceIds:[...new Set([r.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
+  else{const relay=workshopMaterialRelayCandidate(w,session,a,b);if(relay){const {lines:spoken,...facts}=relay;session.workshopMaterialRelay=facts;session.topic={...session.topic,label:"转述工坊试片消息",evidenceIds:[...new Set([relay.shareId,relay.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}}
+
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3770,6 +3796,48 @@ function fairResidentTick(w,before,previousMinute,traces){
   remember(n,e);
  }
 }
+const PATROL_REPORT_COMPLETED_TEXT="两位旅人分别完成了今日野外巡护，星灯广场的共同巡护公告已集齐！";
+function patrolReportSource(w){
+ const r=w?.patrolReportRecord,day=Math.floor(w?.minute/1440);
+ if(w?.player||r?.day!==day||patrolReportIds(w).length!==PATROL_REPORT_GOAL)return null;
+ const matching=e=>e?.eventType==="publicPatrolReportCompleted"&&e.day===day&&e.placeId==="plaza"&&e.participantsCount===PATROL_REPORT_GOAL&&e.text===PATROL_REPORT_COMPLETED_TEXT&&Number.isSafeInteger(e.id)&&e.id>0&&e.id<=w.seq&&e.id<MEMORY_PERSONAL_EVENT_BASE&&Number.isSafeInteger(e.at)&&e.at<=w.minute&&Math.floor(e.at/1440)===day;
+ // Old saves may recover the exact retained public completion, never infer
+ // an observation just from a count or an unverified ID.
+ if(r.completedEventId===undefined&&r.completedAt===undefined){
+  const found=w.events.filter(matching);return found.length===1?found[0]:null;
+ }
+ if(!Number.isSafeInteger(r.completedEventId)||!Number.isSafeInteger(r.completedAt))return null;
+ const found=w.events.find(e=>e.id===r.completedEventId);
+ if(found)return matching(found)&&found.at===r.completedAt?found:null;
+ const snapshot={id:r.completedEventId,at:r.completedAt,eventType:"publicPatrolReportCompleted",day,placeId:"plaza",participantsCount:PATROL_REPORT_GOAL,text:PATROL_REPORT_COMPLETED_TEXT};
+ return matching(snapshot)?snapshot:null;
+}
+function patrolReportReadDistance(point){
+ if(!mapPassable(point?.x,point?.y)||Math.abs(point.x-PUBLIC_PATROL_BOARD.x)+Math.abs(point.y-PUBLIC_PATROL_BOARD.y)>3)return null;
+ const path=mapRoute(point,PUBLIC_PATROL_BOARD);return path&&path.length<=3?path.length:null;
+}
+function residentPatrolReportTick(w,previousMinute,traces){
+ const source=patrolReportSource(w);if(!source||w.minute-previousMinute!==30||source.at>previousMinute||Math.floor(previousMinute/1440)!==source.day)return;
+ for(const n of w.npcs){
+  if(n.action==="rest"||n.recovery||n.memory.some(m=>patrolReportMemory(m)&&m.reportEventId===source.id))continue;
+  const trace=traces.get(n.id);
+  if(!trace?.length||trace.length>6||trace.at(-1).x!==n.x||trace.at(-1).y!==n.y||trace.some((p,i)=>!mapPassable(p.x,p.y)||i&&distance(p,trace[i-1])!==1))continue;
+  if(trace.length===1&&(n.destination||!["work","read","socialize","wander"].includes(n.action)))continue;
+  const point=trace.map((p,i)=>({...p,step:i,d:patrolReportReadDistance(p)})).filter(p=>p.d!==null&&(trace.length===1||p.step>0)).sort((a,b)=>a.d-b.d||a.step-b.step)[0];
+  if(!point)continue;
+  const text="我"+(point.step?"途经":"在附近活动时经过")+"星灯广场的共同巡护公告，看到两位旅人已分别完成当日巡护的匿名登记；我没有亲眼见到战斗，也不知道旅人身份。";
+  const e=event(w,"patrolNotice",n.name+" "+text);
+  Object.assign(e,{eventType:"residentPatrolNoticeRead",npcId:n.id,day:source.day,placeId:"plaza",reportEventId:source.id,observedX:point.x,observedY:point.y,traceStep:point.step,evidenceIds:[source.id],evidenceSnapshots:[eventSnapshot(source)]});
+  remember(n,e,text);
+ }
+}
+function patrolReportIntent(q){return /共同巡护|公共巡护|巡护公告/.test(String(q??""))}
+function patrolReportReply(w,n,q){
+ if(!w.patrolReport)return {reply:"共同巡护公告只在公共小镇开放。这里的个人每日巡护保持独立。",evidenceIds:[]};
+ if(/怎么|如何|在哪|哪里/.test(q))return {reply:"在公共小镇完成并交付今日个人巡护，再到星灯广场实际3个合法格内，自愿匿名登记。两位不同旅人登记后集齐公告，不增加额外战利品。",evidenceIds:[]};
+ const today=Math.floor(w.minute/1440),m=n.memory.filter(m=>patrolReportMemory(m)&&(!/今日|今天/.test(q)||m.day===today)).sort(memoryOrder).at(-1);
+ return m?{reply:clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有亲自看到这部分共同巡护公告的记录，不能把公告结果说成我的亲历。",evidenceIds:[]};
+}
 // Observe only actual nearby tiles in an already-executed tick. Day/night
 // sightings are independent (three slots × two conditions), no schedule,
 // need, wallet, mood or relationship changes are introduced.
@@ -3870,7 +3938,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  trackResidentFootsteps(w,traces,previousMinute);trackResidentWalkDays(w,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
+ harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);residentPatrolReportTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -4059,6 +4127,8 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(patrolReportIntent(q))return patrolReportReply(w,n,q);
+ if(ruinsSurveyIntent(q))return ruinsSurveyReply(w,n);
  if(workshopMaterialIntent(q))return workshopMaterialReply(w,n);
  if(adventureDailyPatrolIntent(q))return adventureDailyPatrolReply(w,n);
  if(adventureExpeditionIntent(q))return adventureExpeditionReply(w,n,q);
