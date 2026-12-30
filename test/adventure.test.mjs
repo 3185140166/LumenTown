@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -1990,4 +1990,17 @@ test("quick field meal uses one currently recommended serving and rejects change
  c.adventureKeyboardHeld.add("j");assert.equal(await c.adventureRequestMeal({epoch:1}),false);c.adventureKeyboardHeld.clear();
  c.v.meals.preferred=null;assert.equal(await c.adventureRequestMeal({epoch:1}),false);
  assert.deepEqual(calls,[["eatMeal","honeyBread"],["eatMeal","riverSoup"]]);
+});
+
+test("workshop pending cue waits for another game day after actual completed shift and clears after midnight",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi");let now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);
+ advanceLife(w);advanceLife(w);assert.equal(professionView(w,n).minutes,30);now=defeat(w,"moss1",now);
+ movePlayer(w,{x:36,y:8});assert.equal(workshopMaterialView(w).entries.find(e=>e.item==="mossGel").surplus,1);
+ const coins=w.player.coins;workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});assert.equal(workshopMaterialView(w).nextWorkDay,false);
+ advanceLife(w);const work=professionView(w,n);assert.equal(work.complete,true);const v=workshopMaterialView(w);assert.equal(v.pending,"mossGel");assert.equal(v.nextWorkDay,true);assert.equal(v.complete,0);
+ const noProof=structuredClone(w);noProof.events=noProof.events.filter(e=>e.id!==work.eventId);assert.equal(workshopMaterialView(noProof).nextWorkDay,false);
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({workshopMaterialView,workshopMaterialSourceHTML:()=>"",esc:String});vm.runInContext(source.slice(source.indexOf("function workshopMaterialHTML("),source.indexOf("async function runWorkshopMaterial(")),c);
+ assert.match(c.workshopMaterialHTML(w,adventureView(w),false),/今日完整工坊工作已完成；需等待下个游戏日的完整工作/);assert.doesNotMatch(c.workshopMaterialHTML(noProof,adventureView(noProof),false),/需等待下个游戏日/);
+ while(w.minute<1440)advanceLife(w);assert.equal(workshopMaterialView(w).pending,"mossGel");assert.equal(workshopMaterialView(w).nextWorkDay,false);
+ for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);assert.equal(workshopMaterialView(w).complete,1);assert.equal(workshopMaterialView(w).nextWorkDay,false);assert.equal(w.player.coins,coins+4);
 });

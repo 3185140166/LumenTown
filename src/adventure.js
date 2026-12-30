@@ -61,6 +61,14 @@ function workshopMaterialRecords(w){
  if(rows.filter(r=>!r.completedId).length>1)invalid=true;
  return {rows,invalid};
 }
+// A pending sample deposited too late for today's qualifying shift must
+// wait for another game day. Only a matching actual work event warrants
+// this narrower statement; missing/rotated evidence retains generic wait.
+function workshopMaterialWorkdayClosed(w,artisan){
+ if(!artisan||!Number.isSafeInteger(w?.minute))return false;
+ const v=professionView(w,artisan);
+ return !!(v.complete&&v.place==="workshop"&&v.completedAt<=w.minute&&Math.floor(v.completedAt/1440)===v.day&&w.events?.some(e=>e.id===v.eventId&&e.eventType==="professionComplete"&&e.npcId==="shi"&&e.placeId==="workshop"&&e.professionDay===v.day&&e.minutes===60&&e.at===v.completedAt));
+}
 function workshopMaterialView(w,adventure=null){
  const p=w?.player,record=workshopMaterialRecords(w),pending=record.rows.find(r=>!r.completedId),near=adventureNear(p,MAP_CONFIG.places.workshop,3),artisan=w?.npcs?.find(n=>n.id==="shi"),s=p&&(!adventure?adventureState(w):null);
  const entries=Object.entries(WORKSHOP_MATERIAL_SAMPLES).map(([item,spec])=>{
@@ -69,7 +77,7 @@ function workshopMaterialView(w,adventure=null){
   const status=r?.completedId?"complete":r?"waiting":record.invalid?"blocked":"available";
   return {item,...spec,material:ADVENTURE_LOOT[item].name,held,reserve,surplus,status,record:r||null,contributed:!!receipt,canDeposit:!!p&&!!artisan&&!record.invalid&&!pending&&!r&&near&&surplus>=1&&Number.isSafeInteger(p.coins)&&p.coins>=0&&p.coins<=Number.MAX_SAFE_INTEGER-spec.reward};
  });
- return {near,pending:pending?.item||null,invalid:record.invalid,available:!!artisan,complete:entries.filter(e=>e.status==="complete").length,total:entries.length,entries};
+ return {near,pending:pending?.item||null,nextWorkDay:!!pending&&!record.invalid&&workshopMaterialWorkdayClosed(w,artisan),invalid:record.invalid,available:!!artisan,complete:entries.filter(e=>e.status==="complete").length,total:entries.length,entries};
 }
 // A resident who heard about a real exhibit may cite that exchange, not
 // claim to have crafted or observed the sample themselves.

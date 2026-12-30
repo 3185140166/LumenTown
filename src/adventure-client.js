@@ -553,7 +553,7 @@ async function runWorkshopMaterialSource(c,item,target){
 }
 function workshopMaterialHTML(w,v,locked){
  const m=workshopMaterialView(w,v),entries=m.entries.map(e=>{
-  const message=e.status==="complete"?"✓ 已完成真实试片":e.status==="waiting"?"已交付，等待砾石完成下一次完整1小时实际工作":e.status==="blocked"?"记录异常，暂停交付":m.pending?"等待材料架空出后可交付":e.surplus<1?"需要实际多余材料（打造预留 "+e.reserve+" 份）":"可交付1份 · +"+e.reward+"星币";
+  const message=e.status==="complete"?"✓ 已完成真实试片":e.status==="waiting"?(m.nextWorkDay?"已交付 · 今日完整工坊工作已完成；需等待下个游戏日的完整工作":"已交付，等待砾石完成下一次完整1小时实际工作"):e.status==="blocked"?"记录异常，暂停交付":m.pending?"等待材料架空出后可交付":e.surplus<1?"需要实际多余材料（打造预留 "+e.reserve+" 份）":"可交付1份 · +"+e.reward+"星币";
   return '<div class="adventure-row"><div><b>'+esc(e.name)+'</b><small>'+esc(e.material+" ×1 · 持有 "+e.held+" · 安全余量 "+e.surplus)+'</small><small>'+esc(message+(e.contributed?" · 你的贡献":""))+'</small>'+workshopMaterialSourceHTML(w,v,e.item,locked)+'</div>'+(e.status==="available"&&!m.pending?'<button type="button" data-workshop-material="'+esc(e.item)+'" '+(locked||!e.canDeposit?"disabled":"")+' aria-label="'+esc("交付 "+e.material+" 一份，获得 "+e.reward+" 星币")+'">交付1份 · +'+e.reward+'币</button>':'')+'</div>';
  }).join("");
  return '<section class="adventure-section" aria-label="工坊材料试片"><h3>🔧 工坊试片 · '+m.complete+'/'+m.total+'</h3><p class="adventure-help">以野外掉落支持砾石研究。每种只收购一次，材料架同时只容纳一份；实际制作后才陈列试片。收购只使用超出全部未打造装备需求的余量。</p>'+entries+'</section>';
