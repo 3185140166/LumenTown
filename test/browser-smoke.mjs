@@ -257,6 +257,36 @@ await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forg
   assert.deepEqual(errors,[]);console.log('PASS '+name+' crowded map '+count+' collapsed '+compact.height+'px / expanded '+expanded.height+'px, actual public wave');
   await observer.close();for(const q of peers)await q.c.close();
  }
+ // v3.0 actual initial training, legal leveling and an explicit workshop
+ // choice on both input devices. No state injection.
+ for(const mobile of [false,true]){
+  const name=mobile?'mobile':'desktop',c=await ctxFor('stances-'+name,mobile);
+  const goNPC=async()=>{const q=await state(c),n=q.world.npcs.find(n=>n.id==='shi');return action(c,'move',{x:n.x,y:n.y})};
+  const adv=(operation,data={})=>action(c,'adventure',{operation,...data});
+  await goNPC();await adv('acceptTraining');
+  await action(c,'move',{x:36,y:8});
+  for(const item of ['ironSword','leather']){await adv('buy',{item});await adv('equip',{item})}
+  await kill(c,'moss1');await goNPC();await adv('claimTraining');
+  for(const id of ['moss2','moss3','bat1','bat2']){
+   await action(c,'move',{x:12,y:10});const r=await state(c);if(view(r).hp<view(r).maxHP)await adv('rest');await kill(c,id);
+  }
+  await action(c,'move',{x:36,y:8});const before=await state(c),base=view(before);
+  assert.ok(base.level>=3);assert.equal(base.stanceView.current,'balance');assert.equal(base.stanceView.canChange,true);
+  let {page:p,errors}=await openPrivate(c);await p.locator('#adventureOpen').click();
+  const card=p.getByRole('region',{name:'战斗流派'});await expect(card).toBeVisible();
+  const alt=id=>card.locator('[data-adventure-op="setStance"][data-adventure-item="'+id+'"]');
+  await expect(alt('assault')).toBeEnabled();
+  await p.screenshot({path:'browser-shots/'+name+'-stance-preview.png'});
+  const fire=await requestFromInput(p,'setStance',()=>mobile?alt('assault').tap():alt('assault').click()),a=view(fire);
+  assert.equal(a.stanceView.current,'assault');assert.ok(a.attack>base.attack&&a.defense<base.defense);assert.equal(a.hp,base.hp);assert.equal(a.xp,base.xp);assert.equal(a.focus,base.focus);assert.equal(fire.world.player.coins,before.world.player.coins);
+  await expect(p.locator('#hudPlayerLevel')).toContainText('破阵');
+  await expect(alt('ward')).toBeEnabled();const ward=await requestFromInput(p,'setStance',()=>mobile?alt('ward').tap():alt('ward').click()),d=view(ward);
+  assert.equal(d.stanceView.current,'ward');assert.ok(d.attack<base.attack&&d.defense>base.defense);assert.equal(d.attack+d.defense,base.attack+base.defense);
+  await expect(p.locator('#hudPlayerLevel')).toContainText('坚守');await p.screenshot({path:'browser-shots/'+name+'-stance-ward.png'});
+  assert.deepEqual(errors,[]);await p.close();({page:p,errors}=await openPrivate(c));await expect(p.locator('#hudPlayerLevel')).toContainText('坚守');assert.equal(view(await state(c)).stanceView.current,'ward');
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' earned Lv.'+base.level+' stance, attack/defense '+base.attack+'/'+base.defense+' > '+a.attack+'/'+a.defense+' > '+d.attack+'/'+d.defense+', no resource cost, saved HUD');await c.close();
+ }
+ const stancePeer=await ctxFor('stance-peer');assert.equal(view(await state(stancePeer)).stanceView.current,'balance');await stancePeer.close();
  {
  const delay=350;
  for(const width of [0,390]){
