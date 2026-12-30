@@ -1,0 +1,55 @@
+name: Isolated movement and combat timing benchmark
+on:
+  push:
+    branches: [dot/browser-smoke]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "2.7.3"
+            ref: 1d465a07ff04da1c2d3259680f6f6619e97caa78
+            tree: f7eb4de07add794bb8130fbedd536e49bc161396
+          - version: "3.4.0"
+            ref: da1690e22b2de21e31c87b3fb1e7087c222d8398
+            tree: fe452da013abfc990af28e76834edaa3a572601b
+    name: Exact v${{ matrix.version }} isolated timing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify production tree excluding isolated browser test
+        env:
+          EXPECTED_TREE: ${{ matrix.tree }}
+        run: |
+          export GIT_INDEX_FILE="$(mktemp -u)"
+          git read-tree HEAD
+          git update-index --force-remove test/browser-smoke.mjs
+          actual="$(git write-tree)"
+          echo "Exact production tree: $actual"
+          test "$actual" = "$EXPECTED_TREE"
+          rm -f "$GIT_INDEX_FILE"
+      - run: npm run security:check && npm run build && npm run validate && git diff --exit-code -- worker/index.js
+      - run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.66.1
+      - run: npx playwright install chromium --with-deps --only-shell
+      - run: node test/browser-smoke.mjs
+        env:
+          PREVIEW_MOCK_AI: '0'
+          PREVIEW_ROLE: visitor
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: timing-${{ matrix.version }}-shots
+          path: browser-shots/*.png
+          retention-days: 3
+          if-no-files-found: warn
