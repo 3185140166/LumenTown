@@ -78,7 +78,8 @@ function workshopMaterialView(w,adventure=null){
   const r=record.rows.find(r=>r.item===item),held=adventure?.loot?.[item]??s?.loot[item]??0,reserve=adventure?.sellChoices?.find(c=>c.id===item)?.craftNeed??(s?Object.values(ADVENTURE_GEAR).filter(g=>!s.owned.includes(g.id)).reduce((sum,g)=>sum+(g.materials?.[item]||0),0):0),surplus=Math.max(0,held-reserve);
   const receipt=Array.isArray(p?.workshopMaterialReceipts)&&p.workshopMaterialReceipts.find(q=>q.item===item&&q.depositId===r?.depositId&&q.at===r?.at&&Number.isSafeInteger(q.eventId)&&q.eventId>r.depositId);
   const status=r?.completedId?"complete":r?"waiting":record.invalid?"blocked":"available";
-  return {item,...spec,material:ADVENTURE_LOOT[item].name,held,reserve,surplus,status,record:r||null,contributed:!!receipt,canDeposit:!!p&&!!artisan&&!record.invalid&&!pending&&!r&&near&&surplus>=1&&Number.isSafeInteger(p.coins)&&p.coins>=0&&p.coins<=Number.MAX_SAFE_INTEGER-spec.reward};
+  const wordOfMouth=r?.completedId&&!record.invalid?workshopMaterialWordOfMouth(w,item):[];
+  return {item,...spec,material:ADVENTURE_LOOT[item].name,held,reserve,surplus,status,wordOfMouth,record:r||null,contributed:!!receipt,canDeposit:!!p&&!!artisan&&!record.invalid&&!pending&&!r&&near&&surplus>=1&&Number.isSafeInteger(p.coins)&&p.coins>=0&&p.coins<=Number.MAX_SAFE_INTEGER-spec.reward};
  });
  return {near,pending:pending?.item||null,nextWorkDay:!!pending&&!record.invalid&&workshopMaterialWorkdayClosed(w,artisan),invalid:record.invalid,available:!!artisan,complete:entries.filter(e=>e.status==="complete").length,total:entries.length,entries};
 }
@@ -96,11 +97,34 @@ function workshopMaterialShares(w){
  }
  return out.slice(0,4);
 }
+// One secondary retelling per actual completed sample. The first
+// listener may tell a third resident, never inventing a new witness.
+function workshopMaterialRelays(w){
+ const shares=workshopMaterialShares(w),seen=new Set(),out=[];
+ for(const r of Array.isArray(w?.workshopMaterialRelays)?w.workshopMaterialRelays:[]){
+  const share=shares.find(a=>a.item===r?.item&&a.sampleId===r.sampleId&&a.eventId===r.shareId&&a.listenerId===r.senderId);
+  if(!share||seen.has(r.item)||r.receiverId==="shi"||r.receiverId===r.senderId||!w.npcs?.some(n=>n.id===r.receiverId)||!Number.isSafeInteger(r.eventId)||r.eventId<=r.shareId||r.eventId>=1000000000||r.eventId>w.seq||!Number.isSafeInteger(r.at)||r.at<share.at||r.at>w.minute)continue;
+  const e=w.events?.find(e=>e.id===r.eventId),f=e?.workshopMaterialRelay;
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||!f||f.item!==r.item||f.sampleId!==r.sampleId||f.shareId!==r.shareId||f.senderId!==r.senderId||f.receiverId!==r.receiverId||e.dialogue?.[0]?.id!==r.senderId||e.dialogue?.[1]?.id!==r.receiverId||e.evidenceIds?.slice(0,2).join("|")!==[r.shareId,r.sampleId].join("|")))continue;
+  seen.add(r.item);out.push({item:r.item,sampleId:r.sampleId,shareId:r.shareId,senderId:r.senderId,receiverId:r.receiverId,eventId:r.eventId,at:r.at});
+ }
+ return out.slice(0,4);
+}
+function workshopMaterialWordOfMouth(w,item){
+ const share=workshopMaterialShares(w).find(r=>r.item===item),relay=workshopMaterialRelays(w).find(r=>r.item===item);
+ if(!share)return [];
+ const names=[w.npcs.find(n=>n.id==="shi")?.name,w.npcs.find(n=>n.id===share.listenerId)?.name,relay&&w.npcs.find(n=>n.id===relay.receiverId)?.name];
+ return names.filter(Boolean);
+}
 function workshopMaterialIntent(q){return /工坊试片|材料试片|试片(?:架|展示|进度|委托)|星苔润滑试片|薄翼韧性试片|潮晶研磨试片|岚息共鸣试片/.test(String(q??""))}
 function workshopMaterialReply(w,n){
  if(n?.id!=="shi"){
   const heard=workshopMaterialShares(w).filter(r=>r.listenerId===n?.id&&n.memory?.some(m=>m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
-  return heard.length?{reply:"砾石曾亲口告诉我他制作了"+heard.map(r=>"《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》").join("、")+"。我是听他分享的，并不是自己制作或亲眼观赏过。其余进度请向砾石核实。",evidenceIds:heard.map(r=>r.eventId).slice(-3)}:{reply:"工坊试片由齿轮工坊的砾石负责，请向他核实制作记录。",evidenceIds:[]};
+  const relayed=workshopMaterialRelays(w).filter(r=>r.receiverId===n?.id&&n.memory?.some(m=>m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId&&m.evidenceIds?.includes(r.shareId)));
+  const details=[];
+  if(heard.length)details.push("砾石曾亲口告诉我他制作了"+heard.map(r=>"《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》").join("、")+"。我是听他分享的，并不是自己制作或亲眼观赏过。");
+  for(const r of relayed){const sender=w.npcs.find(n=>n.id===r.senderId);if(sender)details.push(sender.name+"向我转述了砾石制作《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》的消息。我只听过转述，没有参与制作或亲眼看见。")}
+  return details.length?{reply:details.join("")+"其余进度请向砾石核实。",evidenceIds:[...heard,...relayed].sort((a,b)=>a.eventId-b.eventId).map(r=>r.eventId).slice(-3)}:{reply:"工坊试片由齿轮工坊的砾石负责，请向他核实制作记录。",evidenceIds:[]};
  }
  const v=workshopMaterialView(w),finished=v.entries.filter(e=>e.status==="complete"),pending=v.entries.find(e=>e.status==="waiting");
  const done=finished.length?"已制作 "+finished.length+"/4："+finished.map(e=>"《"+e.name+"》"+(e.contributed?"（你提供了材料）":"")).join("、")+"。":"目前还没有实际完成的工坊试片。";
