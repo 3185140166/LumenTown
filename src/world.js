@@ -4059,6 +4059,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(ruinsSurveyIntent(q))return ruinsSurveyReply(w,n);
  if(workshopMaterialIntent(q))return workshopMaterialReply(w,n);
  if(adventureDailyPatrolIntent(q))return adventureDailyPatrolReply(w,n);
  if(adventureExpeditionIntent(q))return adventureExpeditionReply(w,n,q);
