@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -1835,4 +1835,85 @@ test("wide sentinel warning clock avoids traveler label and clips safely while l
  assert.deepEqual(point(140,80,44,true,{x:184,y:107},cam,390),{x:96,y:87});
  assert.equal(c.adventureWarningClockPoint(50,80,44,true,{x:94,y:107},cam,125),null);
  assert.equal(c.adventureCombatCameraBias(0,390,true,true,true),80);assert.equal(c.adventureCombatCameraBias(0,320,true,true,true),80);assert.equal(c.adventureCombatCameraBias(0,580,true,true,true),36);assert.equal(c.adventureCombatCameraBias(0,1363,true,true,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true,false),52);
+});
+
+test("ruins survey requires genuine personal sentinel defeat, three unique legal map reads and single on-site reward, with persistent evidence",()=>{
+ const w=initialWorld(),read=(site)=>adventureAction(w,{operation:"readRuinsTablet",site},100000),finish=()=>adventureAction(w,{operation:"completeRuinsSurvey",reward:999},100000);
+ movePlayer(w,RUINS_SURVEY_SITES[0]);let snap=structuredClone(w);assert.equal(ruinsSurveyView(w).status,"locked");assert.throws(()=>read("wind"),/击败/);assert.deepEqual(w,snap);
+ // High level and forged gear by themselves are not proof of beating the boss.
+ w.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};
+ assert.equal(ruinsSurveyView(w).status,"locked");assert.throws(()=>read("wind"),/击败/);
+ let now=defeat(w,"ruinSentinel",100000);assert.equal(ruinsSurveyView(w).status,"available");assert.equal(ruinsSurveyView(w).count,0);
+ snap=structuredClone(w);assert.throws(()=>read("wind"),/相邻/);assert.deepEqual(w,snap);
+ const coins=w.player.coins,loot=adventureState(w).loot;
+ for(const site of [RUINS_SURVEY_SITES[2],RUINS_SURVEY_SITES[0],RUINS_SURVEY_SITES[1]]){movePlayer(w,site);assert.ok(ruinsSurveyView(w).sites.find(s=>s.id===site.id).canRead);const r=read(site.id);assert.match(r.receipt,new RegExp(site.name));assert.throws(()=>read(site.id),/未记录/);}
+ assert.equal(ruinsSurveyView(w).status,"ready");assert.equal(ruinsSurveyView(w).count,3);assert.throws(finish,/回响石台/);
+ movePlayer(w,RUINS_SURVEY_CONSOLE);const r=finish();assert.match(r.receipt,/18 星币/);assert.equal(w.player.coins,coins+18);assert.deepEqual(adventureState(w).loot,loot);assert.equal(ruinsSurveyView(w).status,"complete");
+ assert.throws(finish,/只领取一次/);const saved=structuredClone(w);saved.events=[];assert.equal(ruinsSurveyView(saved).status,"complete");assert.equal(ruinsSurveyView(saved).count,3);assert.equal(ruinsSurveyView(initialWorld()).status,"locked");
+ const forged=structuredClone(w);forged.player.ruinsSurvey.reads[1].id=forged.player.ruinsSurvey.reads[0].id;assert.equal(ruinsSurveyView(forged).status,"blocked");assert.throws(()=>adventureAction(forged,{operation:"completeRuinsSurvey"}),/只领取一次/);
+ const wrong=structuredClone(w);wrong.events.find(e=>e.eventType==="ruinsTabletRead").x=0;assert.equal(ruinsSurveyRecord(wrong).invalid,true);
+ const fake=structuredClone(w);fake.player.ruinsSurvey.completedId=Number.MAX_SAFE_INTEGER;assert.equal(ruinsSurveyView(fake).status,"blocked");
+});
+
+test("ruins survey public actions use personal CAS and do not expose boss/read/reward evidence to peer or personal save",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,body,mode="public")=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+mode),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:mode})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,j,type,extra)=>call(uid,{revision:j.revision,playerRevision:j.playerRevision,type,...extra});
+ try{
+  let a=(await call("ruin-player")).j,b=(await call("ruin-peer")).j;
+  const row=JSON.parse((await env.DB.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("ruin-player").first()).state_json);
+  row.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};
+  await env.DB.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(row),"ruin-player").run();a=(await call("ruin-player")).j;
+  const m=adventureView(a.world,now).monsters.find(m=>m.id==="ruinSentinel");a=(await act("ruin-player",a,"move",{x:m.x,y:m.y})).j;
+  for(let i=0;i<14;i++){now+=600;const r=await act("ruin-player",a,"adventure",{operation:"strike",target:m.id});assert.equal(r.status,200);a=r.j;if(r.j.adventureEffect.victory)break}
+  assert.equal(ruinsSurveyView(a.world).status,"available");
+  const coins=a.world.player.coins;
+  for(const site of RUINS_SURVEY_SITES){a=(await act("ruin-player",a,"move",{x:site.x,y:site.y})).j;const r=await act("ruin-player",a,"adventure",{operation:"readRuinsTablet",site:site.id});assert.equal(r.status,200);a=r.j}
+  a=(await act("ruin-player",a,"move",{x:RUINS_SURVEY_CONSOLE.x,y:RUINS_SURVEY_CONSOLE.y})).j;
+  const req={operation:"completeRuinsSurvey",reward:999};const races=await Promise.all([act("ruin-player",a,"adventure",req),act("ruin-player",a,"adventure",req)]);assert.deepEqual(races.map(r=>r.status).sort(),[200,409]);
+  a=(await call("ruin-player")).j;b=(await call("ruin-peer")).j;
+  assert.equal(ruinsSurveyView(a.world).status,"complete");assert.equal(a.world.player.coins,coins+18);assert.ok(a.world.player.ruinsSurvey.completedId>=1000000000);
+  assert.equal(ruinsSurveyView(b.world).status,"locked");assert.equal(b.world.player.ruinsSurvey,undefined);assert.ok(!b.world.events.some(e=>["ruinsTabletRead","ruinsSurveyComplete"].includes(e.eventType)));assert.ok(b.world.visitors.every(v=>!v.ruinsSurvey));
+  const privateSave=(await call("ruin-player",null,"private")).j;assert.equal(ruinsSurveyView(privateSave.world).status,"locked");assert.equal(privateSave.world.player.coins,30);assert.equal(a.model.used,0);
+  const night=a.world.npcs.find(n=>n.id==="ye");a=(await act("ruin-player",a,"move",{x:night.x,y:night.y})).j;
+  const chat=await act("ruin-player",a,"chat",{npc:"ye",mode:"ai",message:"遗迹勘测进度？"});assert.equal(chat.status,200);assert.match(chat.j.reply,/18星币奖励已领取/);assert.match(chat.j.reply,/并非我亲眼/);assert.equal(chat.j.model.used,0);
+
+ }finally{Date.now=origNow}
+});
+
+test("ruins map chips and original pixel glyphs reflect actual local proof and never remotely activate",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),calls=[];
+ const ctx=vm.createContext({W:w,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyView,adventureNear,mapLegalRadiusRoute,mapRoute:(a,b)=>pathTo(a,b),adventureUILocked:()=>false,adventurePanelOpen:false,adventurePending:null,worldEpoch:1,worldMode:"private",adventureSelected:null,updateAdventureHUD(){},act:async(type,body)=>{calls.push([type,body]);return true}});
+ vm.runInContext(source.slice(source.indexOf("function ruinsSurveyNext("),source.indexOf("function adventureMarketRows(")),ctx);
+ vm.runInContext(source.slice(source.indexOf("function ruinsSurveyPixelRects("),source.indexOf("function drawRuinsSurveyMap(")),ctx);
+ const rows=[{kind:"landmark",id:"example"}];movePlayer(w,RUINS_SURVEY_SITES[0]);assert.deepEqual(ctx.ruinsSurveyRows(w,rows),rows);assert.equal(await ctx.runNearbyRuinsSurvey("wind"),false);assert.equal(calls.length,0);
+ w.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};defeat(w,"ruinSentinel",100000);assert.equal(await ctx.runNearbyRuinsSurvey("wind"),false);
+ assert.equal(await ctx.travelRuinsSurvey("wind"),true);assert.equal(calls.at(-1)[0],"move");assert.equal(calls.at(-1)[1].x>=68,true);movePlayer(w,RUINS_SURVEY_SITES[0]);const read=ctx.ruinsSurveyRows(w,rows)[0];assert.equal(read.entry,"adventure:ruins:wind");assert.equal(await ctx.runNearbyRuinsSurvey("wind"),true);assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),["adventure",{operation:"readRuinsTablet",site:"wind"}]);
+ adventureAction(w,{operation:"readRuinsTablet",site:"wind"},101000);assert.deepEqual(ctx.ruinsSurveyRows(w,rows),rows);assert.equal(await ctx.runNearbyRuinsSurvey("wind"),false);
+ for(const site of RUINS_SURVEY_SITES.slice(1)){movePlayer(w,site);adventureAction(w,{operation:"readRuinsTablet",site:site.id},101000)}
+ movePlayer(w,RUINS_SURVEY_CONSOLE);assert.equal(ctx.ruinsSurveyRows(w,rows)[0].entry,"adventure:ruins:console");assert.equal(await ctx.runNearbyRuinsSurvey("console"),true);assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),["adventure",{operation:"completeRuinsSurvey"}]);
+ const shapes=new Set();for(const id of ["wind","moon","star","console"]){const off=ctx.ruinsSurveyPixelRects(id,false,id==="console"),on=ctx.ruinsSurveyPixelRects(id,true,id==="console");assert.notEqual(JSON.stringify(off),JSON.stringify(on));assert.ok([...off,...on].every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32));shapes.add(JSON.stringify(off))}assert.equal(shapes.size,4);
+ assert.match(readFileSync("src/client.js","utf8"),/row\.entry\?\.startsWith\("adventure:ruins:"\)/);
+});
+
+test("ruins guide chooses actual nearest unread tablet and approaches only, Night Bell answers only authenticated personal records",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),calls=[];
+ const ctx=vm.createContext({W:w,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyView,adventureView,adventureNear,mapLegalRadiusRoute,mapRoute:(a,b)=>pathTo(a,b),adventureUILocked:()=>false,adventurePanelOpen:false,adventurePending:null,worldEpoch:1,worldMode:"private",adventureSelected:null,updateAdventureHUD(){},esc:String,act:async(type,body)=>{calls.push([type,body]);return true}});
+ vm.runInContext(source.slice(source.indexOf("function ruinsSurveyNext("),source.indexOf("function adventureMarketRows(")),ctx);
+ const night=w.npcs.find(n=>n.id==="ye");assert.equal(ctx.ruinsSurveyNext(w),null);assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/先亲自击败 Lv.8/);assert.match(ruinsSurveyReply(w,night).reply,/先亲自击败/);
+ w.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};
+ assert.equal(ctx.ruinsSurveyNext(w).id,"ruinSentinel");assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/前往回响守卫/);defeat(w,"ruinSentinel",100000);
+ movePlayer(w,RUINS_SURVEY_CONSOLE);const next=ctx.ruinsSurveyNext(w),row=ctx.ruinsSurveyRows(w,[])[0];assert.equal(next.id,"wind");assert.equal(row.entry,"adventure:ruins-next:wind");assert.equal(await ctx.runRuinsSurveyGuide("star"),false);assert.equal(await ctx.runRuinsSurveyGuide(next.id),true);assert.equal(calls.at(-1)[0],"move");assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[1])),next.path.at(-1));
+ movePlayer(w,RUINS_SURVEY_SITES[0]);const nowHere=ctx.ruinsSurveyNext(w);assert.equal(nowHere.path.length,0);const before=calls.length;assert.equal(await ctx.runRuinsSurveyGuide(nowHere.id),true);assert.equal(calls.length,before);assert.equal(ruinsSurveyView(w).count,0);adventureAction(w,{operation:"readRuinsTablet",site:"wind"},100000);
+ assert.notEqual(ctx.ruinsSurveyNext(w).id,"wind");assert.match(ruinsSurveyReply(w,night).reply,/1\/3.*月纹碑.*星纹碑/);assert.match(ruinsSurveyReply(w,w.npcs.find(n=>n.id==="shi")).reply,/夜铃/);
+ for(const site of RUINS_SURVEY_SITES.slice(1)){movePlayer(w,site);adventureAction(w,{operation:"readRuinsTablet",site:site.id},100000)}
+ assert.equal(ctx.ruinsSurveyNext(w).id,"console");assert.match(ruinsSurveyReply(w,night).reply,/齐全/);movePlayer(w,RUINS_SURVEY_CONSOLE);adventureAction(w,{operation:"completeRuinsSurvey"},100000);assert.equal(ctx.ruinsSurveyNext(w),null);assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/奖励|18星币已领取/);assert.match(ruinsSurveyReply(w,night).reply,/并非我亲眼/);
+});
+
+test("ruins visual paving connects only real legal sites, console beacon is proof-only and tablet label avoids same-column traveler",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8"),c);vm.runInContext(source.slice(source.indexOf("const RUINS_SURVEY_PAVING="),source.indexOf("function ruinsSurveyPixelRects("))+"\nthis.points=RUINS_SURVEY_PAVING;this.pass=mapPassable;",c);
+ assert.equal(c.points.length,15);for(const p of c.points){assert.ok(c.pass(p.x,p.y));const art=c.ruinsSurveyPavingRects(p.x,p.y,"spring");assert.ok(art.length&&art.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32));assert.notEqual(JSON.stringify(art),JSON.stringify(c.ruinsSurveyPavingRects(p.x,p.y,"winter")))}
+ assert.ok([RUINS_SURVEY_CONSOLE,...RUINS_SURVEY_SITES].every(s=>c.points.some(p=>p.x===s.x&&p.y===s.y)));assert.equal(c.ruinsSurveyPavingRects(67,11,"spring").length,0);assert.equal(c.ruinsSurveyPavingRects(12,12,"spring").length,0);
+ assert.equal(c.ruinsSurveyBeaconRects(false,1000).length,0);assert.notEqual(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100)));assert.equal(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000,true)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100,true)));
+ const tablet=RUINS_SURVEY_SITES[0],cam={x:tablet.x*32-150,ox:0,scale:1};const normal=c.ruinsSurveyLabelPoint(tablet,{x:68,y:12},cam,390),above=c.ruinsSurveyLabelPoint(tablet,{x:69,y:11},cam,390);assert.equal(above.x-normal.x,32);assert.equal(above.y,normal.y);
 });
