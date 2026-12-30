@@ -64,7 +64,9 @@ function patrolReportIds(shared){
 function patrolReportView(shared,w){
  const day=Math.floor(shared.minute/1440),ids=patrolReportIds(shared),q=w.player?.adventure?.dailyPatrol?.completionEventId?adventureDailyPatrolView(w):null,joined=ids.includes(w.player.publicId);
  const qualified=q?.status==="complete"&&q.day===day&&Math.floor(q.record.completedAt/1440)===day;
- return {day,count:ids.length,goal:PATROL_REPORT_GOAL,complete:ids.length===PATROL_REPORT_GOAL,joined,qualified:!!qualified,near:landmarkNear(w.player,"plaza")};
+ const source=patrolReportSource(shared);
+ const readers=source?shared.npcs.filter(n=>n.memory?.some(m=>patrolReportMemory(m)&&m.reportEventId===source.id)).map(n=>({id:n.id,name:n.name})):[];
+ return {day,count:ids.length,goal:PATROL_REPORT_GOAL,complete:ids.length===PATROL_REPORT_GOAL,joined,qualified:!!qualified,near:landmarkNear(w.player,"plaza"),readers};
 }
 function patrolReportAction(w,body,shared){
  if(shared===w||!w.player?.publicId||body.operation!=="report")throw Error("仅公共小镇可以提交巡护。");
@@ -78,8 +80,9 @@ function patrolReportAction(w,body,shared){
  const own=event(w,"adventure","我将今日已完成的野外巡护匿名登记到星灯广场公告。");
  Object.assign(own,{eventType:"patrolReportReceipt",day:v.day,placeId:"plaza"});
  if(ids.length===PATROL_REPORT_GOAL){
-  const e=event(shared,"festival","两位旅人分别完成了今日野外巡护，星灯广场的共同巡护公告已集齐！");
+  const e=event(shared,"festival",PATROL_REPORT_COMPLETED_TEXT);
   Object.assign(e,{eventType:"publicPatrolReportCompleted",day:v.day,placeId:"plaza",participantsCount:PATROL_REPORT_GOAL});
+  Object.assign(shared.patrolReportRecord,{completedEventId:e.id,completedAt:e.at});
  }
  return ids.length===PATROL_REPORT_GOAL?"巡护登记完成，共同目标已集齐！":"巡护已匿名登记，等待另一位旅人的真实巡护。";
 }
@@ -894,7 +897,7 @@ async function publicAction(env,uid,body){
  if(type==="butterflyPair")return butterflyPairAction(env,uid,body);
  if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
  if(type==="lightPuzzle")return lightPuzzleAction(env,uid,body);
- if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule"&&!starShareQuery(body.message)&&!flowerStudyQuery(body.message)&&!workshopMaterialIntent(sText(body.message,400))&&!ruinsSurveyIntent(sText(body.message,400)))requireModel(env,uid,"public");
+ if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule"&&!starShareQuery(body.message)&&!flowerStudyQuery(body.message)&&!workshopMaterialIntent(sText(body.message,400))&&!patrolReportIntent(sText(body.message,400))&&!ruinsSurveyIntent(sText(body.message,400)))requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
  if(type==="residentFruitOpen"||type==="residentBenchOpen"||type==="streetCare"||type==="forestInvite"||type==="localHobbyInvite"||type==="harborWatch"||type==="orchardWeatherOpen"||type==="parkSeasonOpen"||type==="starShareOpen"||type==="portableRationOpen"||type==="harborBreakOpen"||type==="bakeryLabOpen"||type==="workshopFollowupOpen"||type==="cafeFeedbackOpen"||type==="cafeStoryOpen"||type==="libraryBookClubOpen"||type==="residentLampOpen"){
   if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
@@ -1011,7 +1014,7 @@ async function publicAction(env,uid,body){
   const q=sText(body.message,400);if(!q)throw Error("请填写消息");
   if(friendshipArchiveIntent(q))w.relationshipTimeline=residentSocialArchiveView(row.world);
   const archive=friendshipArchiveChatContext(w,n,q);
-  if(body.mode==="rule"||ruinsSurveyIntent(q)||workshopMaterialIntent(q)||adventureDailyPatrolIntent(q)||starShareQuery(q)||flowerStudyQuery(q)||districtStoryQuery(q)||archive&&!archive.records.length||residentAtlasQuery(q)&&(n.id!=="ye"||!residentAtlasHistory(w).length))extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
+  if(body.mode==="rule"||ruinsSurveyIntent(q)||workshopMaterialIntent(q)||patrolReportIntent(q)||adventureDailyPatrolIntent(q)||starShareQuery(q)||flowerStudyQuery(q)||districtStoryQuery(q)||archive&&!archive.records.length||residentAtlasQuery(q)&&(n.id!=="ye"||!residentAtlasHistory(w).length))extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const selection=chatMemorySelection(w,n,q),candidates=selection.candidates,m=await complete(env,CHAT_SYSTEM+(!selection.friendshipArchive&&residentWalkDayQuery(q)?WALK_DAY_CHAT_SYSTEM:"")+(!selection.friendshipArchive&&nightRestQuery(q)?NIGHT_REST_CHAT_SYSTEM:"")+(selection.harborSampling?HARBOR_SAMPLING_CHAT_SYSTEM:"")+(selection.parkSeason?PARK_SEASON_CHAT_SYSTEM:"")+(selection.bakeryLab?BAKERY_LAB_CHAT_SYSTEM:"")+(selection.friendshipArchive?FRIENDSHIP_ARCHIVE_CHAT_SYSTEM:"")+(selection.residentAtlasRecall?ATLAS_CHAT_SYSTEM:""),{resident:selection.friendshipArchive?{id:n.id,name:n.name,role:n.role,personality:n.personality}:compactNPC(n,w,0),player:w.player.name,question:q,residentWalk:selection.friendshipArchive?undefined:residentWalkDayChatContext(w,n,q),nightRest:!selection.friendshipArchive&&nightRestQuery(q)?nightRestChatContext(w,n):undefined,relevantMemories:selection.relevantMemories,residentAtlasRecall:selection.residentAtlasRecall===true||undefined,todayActivity:selection.todayActivity,gardenRecall:selection.gardenRecall===true,harborSampling:selection.friendshipArchive?undefined:harborSamplingChatContext(w,n,q),parkSeason:selection.parkSeason,bakeryLab:selection.bakeryLab,friendshipArchive:selection.friendshipArchive,previousChat:selection.residentAtlasRecall||selection.todayActivity||selection.gardenRecall||selection.harborSampling||selection.parkSeason||selection.bakeryLab||selection.friendshipArchive?[]:n.chat.slice(-6),quest:selection.friendshipArchive?undefined:w.quest,story:selection.friendshipArchive?undefined:storyContext(w,n),daily:selection.friendshipArchive?undefined:dailyContext(w,n),letters:selection.friendshipArchive?undefined:mailContext(w,n),chronicle:selection.friendshipArchive?undefined:chronicleContext(w,n,q),world:selection.residentAtlasRecall||selection.todayActivity||selection.gardenRecall||selection.harborSampling||selection.parkSeason||selection.bakeryLab||selection.friendshipArchive?[]:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
  if(type==="adventure"&&body.operation==="pulse"&&extra.skipped)return publicResponse(env,uid,extra);

@@ -2135,8 +2135,42 @@ test("public patrol board requires two different real daily completions, a legal
   for(const v of [a,b,c]){assert.equal(v.world.patrolReport.count,2);assert.equal(v.world.patrolReport.complete,true);assert.equal(v.world.events.filter(e=>e.eventType==="publicPatrolReportCompleted").length,1);assert.ok(!("patrolReportRecord" in v.world));assert.equal(v.model.canUseAI,false);assert.ok(!JSON.stringify(v.world.patrolReport).includes(a.world.player.publicId));}
   assert.equal(a.world.player.coins,coinsA);assert.equal(b.world.player.coins,coinsB);
   assert.equal(a.world.events.filter(e=>e.eventType==="patrolReportReceipt").length,1);assert.equal(b.world.events.filter(e=>e.eventType==="patrolReportReceipt").length,1);assert.equal(c.world.events.filter(e=>e.eventType==="patrolReportReceipt").length,0);
+  assert.deepEqual(c.world.patrolReport.readers,[]);
+  for(let i=0;i<10&&!c.world.patrolReport.readers.length;i++){now+=8000;const tick=await request("report-observer",c,"ruleStep",{});assert.equal(tick.status,200,tick.j.error);c=tick.j;}
+  assert.ok(c.world.patrolReport.readers.length,"a resident must actually encounter the plaza notice");
+  const reader=c.world.npcs.find(n=>n.id===c.world.patrolReport.readers[0].id),m=reader.memory.find(m=>m.type==="patrolNotice");assert.ok(m?.evidenceIds?.length===1);
+  const visited=await request("report-observer",c,"move",{x:reader.x,y:reader.y});assert.equal(visited.status,200,visited.j.error);c=visited.j;
+  const chat=await request("report-observer",c,"chat",{npc:reader.id,message:"共同巡护公告",mode:"ai"});assert.equal(chat.status,200,chat.j.error);assert.match(chat.j.reply,/没有亲眼见到战斗/);assert.equal(chat.j.usage,undefined);assert.deepEqual(chat.j.world.npcs.find(n=>n.id===reader.id).chat.at(-1).evidenceIds,[m.eventId]);
+  assert.ok(!JSON.stringify(chat.j.world.patrolReport).includes(a.world.player.publicId));
   const personal=(await call("report-a","private")).j;assert.equal(personal.world.patrolReport,undefined);assert.equal((await request("report-a",personal,"patrolReport",{operation:"report",day:0},"private")).status,400);
   await env.DB.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1440) WHERE id=1").bind().run();
   a=await state("report-a");assert.equal(a.world.patrolReport.day,1);assert.equal(a.world.patrolReport.count,0);assert.equal(a.world.patrolReport.qualified,false);assert.equal((await report("report-a",a,{day:0})).status,409);
  }finally{Date.now=origNow}
+});
+
+test("residents acquire anonymous patrol notice only from legal actual traces after verifiable public completion",async()=>{
+ const {patrolReportSource,patrolReportReadDistance,residentPatrolReportTick,patrolReportMemory,PUBLIC_PATROL_BOARD,ruleReply}=await import("../worker/index.js");
+ const w=initialWorld();delete w.player;delete w.quest;const day=Math.floor(w.minute/1440),prior=w.minute;
+ for(const n of w.npcs){n.action="rest";delete n.destination}
+ const [a,b,c]=w.npcs;a.action="wander";b.action="wander";c.action="wander";
+ Object.assign(a,PUBLIC_PATROL_BOARD);Object.assign(b,PUBLIC_PATROL_BOARD);Object.assign(c,{x:40,y:10});
+ assert.equal(patrolReportReadDistance(a),0);assert.equal(patrolReportReadDistance(c),null);
+ const traces=new Map([[a.id,[{x:a.x,y:a.y}]],[b.id,[{x:2,y:7},{x:b.x,y:b.y}]],[c.id,[{x:c.x,y:c.y}]]]);
+ w.minute+=30;residentPatrolReportTick(w,prior,traces);assert.equal(a.memory.filter(patrolReportMemory).length,0);
+ const source={id:++w.seq,at:w.minute,eventType:"publicPatrolReportCompleted",kind:"festival",day,placeId:"plaza",participantsCount:2,text:"两位旅人分别完成了今日野外巡护，星灯广场的共同巡护公告已集齐！"};
+ w.patrolReportRecord={day,ids:["synthetic-a","synthetic-b"]};assert.equal(patrolReportSource(w),null);
+ w.events.push(source);assert.equal(patrolReportSource(w).id,source.id); // exact old saved completion
+ residentPatrolReportTick(w,prior,traces);assert.equal(a.memory.filter(patrolReportMemory).length,0); // before the completion
+ w.patrolReportRecord.completedEventId=source.id;w.patrolReportRecord.completedAt=source.at;
+ const now=w.minute;w.minute+=30;residentPatrolReportTick(w,now,traces);
+ const m=a.memory.find(patrolReportMemory);assert.ok(m);assert.deepEqual(m.evidenceIds,[source.id]);assert.equal(m.evidenceSnapshots[0].text,source.text);assert.equal(b.memory.filter(patrolReportMemory).length,0);assert.equal(c.memory.filter(patrolReportMemory).length,0);
+ assert.match(m.text,/没有亲眼见到战斗/);assert.ok(!m.text.includes("synthetic-"));
+ residentPatrolReportTick(w,now,traces);assert.equal(a.memory.filter(patrolReportMemory).length,1);
+ // After log rotation, new-format source records retain the original public evidence.
+ w.events=[];assert.equal(patrolReportSource(w).id,source.id);
+ const p={...w,player:{name:"tester"},patrolReport:{complete:true}};
+ assert.match(ruleReply(p,a,"共同巡护公告").reply,/匿名登记/);assert.deepEqual(ruleReply(p,a,"共同巡护公告").evidenceIds,[m.eventId]);
+ assert.match(ruleReply(p,b,"共同巡护公告").reply,/还没有亲自看到/);assert.deepEqual(ruleReply(p,b,"共同巡护公告").evidenceIds,[]);
+ assert.match(ruleReply({...p,patrolReport:undefined},a,"共同巡护公告").reply,/只在公共小镇/);
+ w.minute=1440;residentPatrolReportTick(w,1410,traces);assert.equal(a.memory.filter(patrolReportMemory).length,1);assert.equal(patrolReportSource(w),null);
 });
