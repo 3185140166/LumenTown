@@ -254,9 +254,10 @@ async function runAdventureAction(c,op,id,quantity){
  }
  if(op==="potion"&&(v.hp>=v.maxHP||v.potions<1)||op==="buyPotion"&&(!v.nearWorkshop||v.potions>=9||W.player.coins<4)||op==="rest"&&(!v.nearRest||v.hp>=v.maxHP))return false;
  if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal"].includes(op))return false;
+ if(op==="setStance"&&!v.stanceView?.choices.some(t=>t.id===id&&t.canSelect))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance"].includes(op))return false;
  const pending={...c,op};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
+ try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
@@ -563,6 +564,14 @@ async function runWorkshopMaterial(c,item){
  const pending={...c,op:"workshopMaterial"};adventurePending=pending;updateAdventureHUD();
  try{return await act("workshopMaterial",{operation:"deposit",item,quantity:1})}finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
+function adventureStanceHTML(v,locked){
+ const q=v.stanceView;if(!q)return "";
+ const heading='<section class="adventure-section" aria-label="战斗流派"><h3>⚔ 战斗流派 · '+esc(q.name)+'</h3><small>'+esc(q.detail)+'</small>';
+ if(!q.unlocked||!v.nearWorkshop)return heading+(q.unlocked&&!v.nearWorkshop?'<button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>前往齿轮工坊调整</button>':"")+'</section>';
+ const delta=n=>n>0?"+"+n:String(n);
+ const rows=q.choices.map(t=>'<div class="adventure-row"><div><b>'+esc(t.icon+" "+t.name+(t.active?" · ✓":""))+'</b><small>'+esc(t.detail)+'</small><small>'+esc("攻击 "+t.attack+" ("+delta(t.attackDelta)+") · 防御 "+t.defense+" ("+delta(t.defenseDelta)+")")+'</small></div><button type="button" data-adventure-op="setStance" data-adventure-item="'+esc(t.id)+'" '+(!t.canSelect||locked?"disabled":"")+'>'+ (t.active?"使用中":"切换")+'</button></div>').join("");
+ return heading+rows+'</section>';
+}
 function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
  if(sample)return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div>'+workshopMaterialHTML(W,v,locked)+'<button type="button" data-adventure-travel="workshop-gear" '+(locked?"disabled":"")+'>返回装备工坊</button>';
  if(market){
@@ -581,7 +590,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>'+adventureStanceHTML(v,locked):stats+adventureStanceHTML(v,locked)+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -604,7 +613,7 @@ function adventurePlayerHUD(v,now=adventureControlNow()){
  const hud=$("gamePlayerHUD");if(!hud)return;hud.hidden=!v;if(!v){delete hud.dataset.healthRisk;return;}
  const risk=adventureHealthRisk(v,now);hud.dataset.healthRisk=risk.severity;
  const healthText=$("hudHealthText");healthText.title=risk.detail;healthText.setAttribute("aria-label","旅人生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label+"。"+risk.detail:""));
- const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP,level="Lv."+v.level+(v.expeditionView?.complete>=3?" ✦":"");
+ const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP,level="Lv."+v.level+(v.expeditionView?.complete>=3?" ✦":"")+(v.stanceView?.current&&v.stanceView.current!=="balance"?" · "+v.stanceView.name:"");
  const texts={hudPlayerLevel:level,hudHealthText:"生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label:""),hudExperienceText:v.nextXP===null?"最高等级":"经验 "+xp+"/"+total,hudNextLevel:v.nextXP===null?"Lv."+v.level:"Lv."+(v.level+1)};
  for(const [id,text] of Object.entries(texts))if($(id).textContent!==text)$(id).textContent=text;
  const health=adventureProgress(v.hp,v.maxHP,"hp","旅人生命"),experience=adventureProgress(xp,total,"","旅人经验");
