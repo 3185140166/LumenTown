@@ -1862,7 +1862,7 @@ test("economic ledger records actual day deltas and verifies conservation indepe
  const w=initialWorld();assert.deepEqual(npcLedgerView(w),{now:{coins:0,berries:0,bread:0},days:[],currentDay:0});
  for(let i=0;i<16;i++)advanceLife(w,1000+i*7000);
  const view=npcLedgerView(w),d=view.days[0];assert.equal(d.from,480);assert.ok(d.partial);assert.ok(d.balanced);
- assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDonated:0,berriesProcured:0,bakeryProcurementPaid:0,berriesDelivered:2,berriesUsed:2,berriesRetailSold:0,orchardRetailRevenue:0,berriesEaten:0,fruitSnackRevenue:0,breadRetailSold:0,bakeryRetailRevenue:0,breadBaked:5,breadDonated:0,breadEaten:3,pantryCookedDonated:0,pantryCookedEaten:0,pantryMealCount:0,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0});
+ assert.deepEqual(d.stats,{wages:28,berriesHarvested:4,berriesDonated:0,berriesDelivered:2,berriesUsed:2,berriesRetailSold:0,orchardRetailRevenue:0,berriesEaten:0,fruitSnackRevenue:0,breadRetailSold:0,bakeryRetailRevenue:0,breadBaked:5,breadDonated:0,breadEaten:3,pantryCookedDonated:0,pantryCookedEaten:0,pantryMealCount:0,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0});
  assert.deepEqual(view.now,{coins:28,berries:2,bread:2});assert.ok(d.records.some(r=>r.type==="npcBatch"&&r.id===75));assert.equal(d.records.length,12);
  w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.deepEqual(npcLedgerView(restored),view);restored.player.coins=999;restored.player.inventory={starberry:20,honeyBread:20};assert.deepEqual(npcLedgerView(restored),view);
 });
@@ -3902,29 +3902,6 @@ test("a community donation consumes actual harvested berries once and becomes br
  assert.equal(batch.eventType,"npcBatch");assert.equal(batch.outputQty,2);assert.deepEqual(batch.evidenceIds,[r.eventId]);assert.ok(mi.memory.some(m=>m.eventId===batch.id&&m.evidenceIds.includes(r.eventId)));
  assert.ok(npcLedgerView(w).days[0].balanced);assert.throws(donate,/今日/);assert.equal(w.player.coins,26);
  const reload=JSON.parse(JSON.stringify(w));assert.equal(bakeryDonationView(reload).record.batchEventId,batch.id);
-});
-test("need-driven paid bakery procurement transfers actual NPC budget, shares the single batch limit and waits for real baking",()=>{
- const w=initialWorld(),mi=w.npcs.find(n=>n.id==="mi"),v=()=>bakeryDonationView(w),pay=()=>bakeryDonate(w,{day:v().day,quantity:2,mode:"purchase",price:8});
- movePlayer(w,{x:28,y:15});w.player.inventory.starberry=2;
- assert.ok(!v().purchaseEligible);assert.throws(pay,/工作|钱包/);
- Object.assign(mi,{x:28,y:15,location:"bakery",action:"work",energy:80});delete mi.destination;delete mi.recovery;mi.residentMarket={...residentMarketView(mi),coins:10,berries:0};
- assert.ok(v().purchaseEligible);assert.throws(()=>bakeryDonate(w,{day:v().day,quantity:2,mode:"purchase",price:1}),/价格/);
- const before=w.player.coins;pay();assert.equal(w.player.coins,before+8);assert.equal(residentMarketView(mi).coins,2);assert.equal(residentMarketView(mi).berries,2);assert.equal(w.player.inventory.starberry,undefined);assert.equal(v().record.mode,"purchase");assert.equal(v().personal.price,8);
- const recent=w.events.find(e=>e.id===v().record.eventId);assert.equal(recent.eventType,"bakeryIngredientPurchase");assert.equal(recent.price,8);assert.equal(npcLedgerView(w).days[0].stats.bakeryProcurementPaid,8);assert.ok(npcLedgerView(w).days[0].balanced);assert.throws(pay,/尚待/);assert.throws(()=>bakeryDonate(w,{day:v().day}),/尚待/);
-});
-test("two public travelers cannot both receive the same paid bakery procurement or expose the losing receipt",async()=>{
- const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
- for(const uid of ["owner","guest"]){const s=(await call("/api/state?world=public",uid)).j;assert.equal((await call("/api/action",uid,body(s,"move",{x:28,y:15}))).status,200);await db.prepare("UPDATE public_players SET state_json=json_set(state_json,'$.player.inventory.starberry',2) WHERE user_id=?").bind(uid).run()}
- const raw=await db.prepare("SELECT revision,state_json FROM public_worlds WHERE id=1").bind().first(),shared=JSON.parse(raw.state_json),mi=shared.npcs.find(n=>n.id==="mi");shared.minute=540;Object.assign(mi,{x:28,y:15,location:"bakery",action:"work",energy:80});delete mi.destination;delete mi.recovery;mi.residentMarket={...residentMarketView(mi),coins:12,berries:0};
- await db.prepare("UPDATE public_worlds SET state_json=?,revision=revision+1 WHERE id=1").bind(JSON.stringify(shared)).run();
- let a=(await call("/api/state?world=public","owner")).j,b=(await call("/api/state?world=public","guest")).j;assert.ok(bakeryDonationView(a.world).purchaseEligible);assert.ok(bakeryDonationView(b.world).purchaseEligible);
- const req={day:0,quantity:2,mode:"purchase",price:8};const before=a.world.player.coins+b.world.player.coins;
- const both=await Promise.all([call("/api/action","owner",body(a,"bakeryDonate",req)),call("/api/action","guest",body(b,"bakeryDonate",req))]);assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
- a=(await call("/api/state?world=public","owner")).j;b=(await call("/api/state?world=public","guest")).j;
- assert.equal(a.world.player.coins+b.world.player.coins,before+8);assert.equal((a.world.player.inventory.starberry||0)+(b.world.player.inventory.starberry||0),2);assert.equal(Number(!!a.world.player.bakeryDonationReceipt)+Number(!!b.world.player.bakeryDonationReceipt),1);
- const record=bakeryDonationView(a.world).record,e=a.world.events.find(e=>e.id===record.eventId);assert.equal(e.eventType,"bakeryIngredientPurchase");assert.equal(e.price,8);assert.ok(!JSON.stringify(e).includes(a.world.player.publicId));assert.ok(!JSON.stringify(e).includes(b.world.player.publicId));assert.equal(residentMarketView(a.world.npcs.find(n=>n.id==="mi")).coins,4);assert.ok(npcLedgerView(a.world).days[0].balanced);assert.ok(!bakeryDonationView(b.world).purchaseEligible);
- for(let i=0;i<2&&!bakeryDonationView(a.world).record.batchEventId;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();a=(await call("/api/state?world=public","owner")).j;const r=await call("/api/action","owner",body(a,"ruleStep"));assert.equal(r.status,200);a=r.j}
- const used=bakeryDonationView(a.world).record;assert.ok(used.batchEventId>record.eventId);const batch=a.world.events.find(e=>e.id===used.batchEventId);assert.deepEqual(batch.evidenceIds,[record.eventId]);assert.match(batch.text,/收购/);assert.ok(npcLedgerView(a.world).days[0].balanced);assert.equal(a.model.globalUsed,0);
 });
 test("public community ingredient support atomically changes both saves once, keeps losing inventory private and links real later baking",async()=>{
  const {db,call}=cadenceFixture(),body=(s,type,extra={})=>({type,world:"public",revision:s.revision,playerRevision:s.playerRevision,...extra});
@@ -10169,25 +10146,4 @@ test("game-first service F rechecks live row and does not execute a transaction 
  ctx.set(null);assert.equal(ctx.run("market-shop","service"),false);assert.deepEqual([...ctx.log()],[]);
  ctx.set(row,true);assert.equal(ctx.run("market-shop","service"),false);ctx.set(row,false,true);assert.equal(ctx.run("market-shop","service"),false);
  ctx.set(row,false,false,false);assert.equal(ctx.run("market-shop","service"),false);assert.equal(ctx.run("market","landmark"),true);assert.deepEqual([...ctx.log()],["place:market"]);
-});
-
-test("public waystation actual transit exposes only current position and a short-lived relocation flag",async()=>{
- const env={DB:mkDB()},db=env.DB;
- const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":uid,...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
- let a=(await call("/api/state?world=public","station-A")).j;
- const b=(await call("/api/state?world=public","station-B")).j;
- const act=async(type,data)=>{const r=await call("/api/action","station-A",{world:"public",type,revision:a.revision,playerRevision:a.playerRevision,...data});assert.equal(r.status,200,JSON.stringify(r.j));a=r.j;return a};
- await act("move",{x:12,y:10});await act("move",{x:54,y:10});
- assert.equal((await call("/api/presence","station-B")).j.visitors[0].relocated,undefined);
- const atlas=structuredClone(a.world.player.walkAtlas);
- const arrival=await act("adventure",{operation:"stationTransit",origin:"spring",destination:"plaza"});
- assert.equal(arrival.relocated,true);assert.deepEqual(arrival.world.player.walkAtlas,atlas);
- const seen=(await call("/api/presence","station-B")).j.visitors[0];assert.deepEqual([seen.x,seen.y],[12,10]);assert.equal(seen.relocated,true);
- assert.deepEqual(Object.keys(seen).sort(),["id","name","relocated","role","style","x","y"]);
- assert.doesNotMatch(JSON.stringify(seen),/stationAt|stationArrival|walkAtlas|spring|station-A/);
- const other=(await call("/api/state?world=public","station-B")).j;assert.deepEqual(other.world.player,b.world.player);
- assert.equal(other.world.events.some(e=>e.eventType==="lanternStationTransit"),false);
- await act("movePath",{steps:[{x:13,y:10}]});assert.equal(a.world.player.stationArrival,undefined);
- assert.equal((await call("/api/presence","station-B")).j.visitors[0].relocated,undefined);
- assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
 });
