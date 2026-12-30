@@ -89,6 +89,7 @@ function flowerStudyRecalls(w,n,q){
  const r=n.id==="hui"?residentFlowerStandStudy(w):null;
  return r?[{eventId:r.eventId,at:r.at,type:"flowerStandStudy",text:"我在彩云画室实际闲暇停留半小时，观察已共同完成的月铃花台并记录金紫配色草图。（公共花台 #"+r.boardId+"；本人写生 #"+r.eventId+"）"}]:[];
 }
+function bayShelterOpen(w){return Number.isSafeInteger(w?.bayShelterOpenedAt)&&w.bayShelterOpenedAt>=0&&w.bayShelterOpenedAt<=w.minute}
 function residentRoutineAt(n,minute,world){
  const day=Math.floor(minute/1440),m=minute-day*1440,schedule=Object.hasOwn(SCHEDULES,n?.id)?SCHEDULES[n.id]:CUSTOM_SCHEDULE;
  const index=schedule.findIndex((row,i)=>m>=row[0]*60&&m<(schedule[i+1]?.[0]??24)*60);
@@ -105,6 +106,9 @@ function residentRoutineAt(n,minute,world){
  if(["rain","snow"].includes(c.weather)&&OUTDOOR_LEISURE.has(place)&&["wander","socialize"].includes(action)){
   const [shelter,activity,label]=Object.hasOwn(SHELTER_PLANS,n?.id)?SHELTER_PLANS[n.id]:SHELTER_PLANS.custom;
   place=shelter;action=activity;goal=c.weatherName+" · "+label;sheltered=true;
+  // A nearby covered meeting spot avoids a long wet-weather commute. Only
+  // the coastal leisure blocks change, never the fixed profession or rest.
+  if(bayShelterOpen(world)&&["xi","ye"].includes(n?.id)&&(n.location==="bayShelter"||n.destination==="bayShelter"||world?.npcs?.filter(r=>["xi","ye"].includes(r.id)).every(r=>residentSocialNeed(r)))){place="bayShelter";action="socialize";goal=c.weatherName+" · 湾畔雨亭与邻居闲聊";}
  }
  return {from:day*1440+60*start,until:day*1440+60*(schedule[index+1]?.[0]??24),place,action,goal,basePlace,baseAction,sheltered};
 }

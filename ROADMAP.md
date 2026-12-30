@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v3.8.0 湾畔雨亭**：参考 [AI Town 的引擎与对话分层](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Veloren NPC 意图与执行](https://docs.veloren.net/veloren_rtsim/rule/npc_ai/index.html) 和 [FSM-CitySim 需求调度](https://github.com/NicolasCalafiore/FSM-CitySim)，原创可选近程闲暇休息地点；只依据真实天气、饱腹、社交、路程与职业时段，无虚构到达或复制美术。
+
 **v3.7.0 暖汤生活交易**：参考 [Agora 居民需求与交易](https://github.com/nicolagheza/Agora) 和 [Veloren 实际库存任务](https://docs.veloren.net/veloren_rtsim/rule/npc_ai/quest/index.html)，原创现场料理出售，预算和饥饿决定，不添加奖励通货，真实账本守恒。
 
 **v3.6.0 守卫后摇反击**：参考 [Veloren 攻击间隔](https://veloren.net/blog/devblog-242/) 与 [Godot 敌人状态机](https://github.com/CodingQuests/godot-state-machine)，原创一次性反击奖励，真实落空后才生效，保持原服务器时序、位置判定及奖励。

@@ -567,6 +567,7 @@ const PLACE_GUIDES=Object.freeze({
  lighthouse:{icon:"⚓",desc:"南境潮岸的赤白灯塔，从南部花径沿岸道抵达。黄昏灯光渐亮，海面与木栈道交相映衬。",services:[["nature","潮岸暮色观察","晴天或多云17:30–19:00实地收录"],["explore","星潮灯塔印章","到灯塔3个合法步行格内盖章"]]},
  reedbank:{icon:"🌾",desc:"潮岸东侧的芦苇浅水池，沿岸道和木栈道行走，浅水池及海面不可通行。",services:[["explore","月影芦苇滩印章","实地抵达3个合法步行格内盖章"],["fish","南境潮汐钓点","涨潮可抛竿；夜间另有星夜鳗，退潮后仍可收已锁定鱼线"],["house","潮音贝采集","退潮时沿安全岸道实地拾取，每人每日1份"],["coop","潮岸贝壳画","公共世界两位旅人各贡献一枚潮音贝"]]},
  flowerSlope:{icon:"🌸",desc:"远东溪谷的层叠野花坡。顺着松语泉东边新开的石径，沿花带抵达木牌，欣赏不同季节的花色。",services:[["explore","晴岚花坡印章","沿合法路径实地抵达3格内盖章"],["nature","晴岚花露","春夏晴天或多云06:00–10:00观察花瓣露珠"]]},
+ bayShelter:{icon:"☂",desc:"月湾码头与观星台之间的木制遮雨亭。实际开放后，汐舟与夜铃可在雨雪闲暇时自主前来。",services:[]},
  waveDeck:{icon:"🌅",desc:"溪谷南岸面向水面的木质观景台。通过第五座木桥或风铃林地东边小径前往，木台本身可以安全步行。",services:[["explore","望涛木台印章","沿木桥和东境新径实地抵达3格内盖章"],["nature","望涛金辉","晴天或多云17:30–19:00实地记录夕阳余光"]]}
 });
 function placeBuildingAt(x,y){
@@ -587,8 +588,8 @@ function nearbyLandmarkView(w){
 // Keep landmark F precedence; actual material interaction zones and exact
 // bench tiles fill the gaps between landmark centers. No transactions here.
 function nearbyInteractionView(w){
- const places=nearbyLandmarkView(w);
- if(places.length)return places.map(r=>({...r,kind:"landmark"}));
+ const places=nearbyLandmarkView(w).map(r=>r.id==="bayShelter"?{...r,kind:"service",entry:"bay-shelter",status:bayShelterOpen(w)?"已开放":"可开放",tab:"place"}:{...r,kind:"landmark"});
+ if(places.length)return places;
  const p=w?.player;if(!p||!mapPassable(p.x,p.y))return [];
  const rest=restBenchView(w),benches=rest.benches.filter(b=>b.near).map(b=>({kind:"bench",id:b.id,name:b.name,icon:"🪑",distance:0,status:rest.active?.id===b.id?(rest.active.relax?"小憩中":rest.active.ready?"可以记录":"静坐中"):b.record?"已记录 · 可小憩":"可坐下"}));
  const materials=gatherView(w).filter(r=>r.near).map(r=>({kind:"gather",id:r.id,name:ITEMS[r.item].name,icon:ITEMS[r.item].icon,distance:mapRoute(p,r).length,status:r.record?"今日已采集":r.full?"背包已满":r.available?"可采集":"暂未开放"})).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));

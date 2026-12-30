@@ -17,7 +17,7 @@ const MAP_CONFIG={
   meadow:{name:"晨风花径",x:43,y:31},tea:{name:"林间茶亭",x:11,y:34},
   spring:{name:"松语泉",x:54,y:10},forest:{name:"风铃林地",x:54,y:29},
   lighthouse:{name:"星潮灯塔",x:22,y:38},reedbank:{name:"月影芦苇滩",x:44,y:38},
-  flowerSlope:{name:"晴岚花坡",x:63,y:10},waveDeck:{name:"望涛木台",x:64,y:29}
+  flowerSlope:{name:"晴岚花坡",x:63,y:10},waveDeck:{name:"望涛木台",x:64,y:29},bayShelter:{name:"湾畔雨亭",x:26,y:25}
  },
  buildings:[
   [2,2,7,4,"#777fa9","#d2c5a6","月影图书馆","library"],
