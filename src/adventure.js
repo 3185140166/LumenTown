@@ -20,13 +20,10 @@ const ADVENTURE_LEGACY_RHYTHM=ADVENTURE_RHYTHMS.slime;
 // Phase two accelerates only the next actual transition, not an existing warning.
 const ADVENTURE_WARDEN_FURY=Object.freeze({windup:1600,recover:1600,approach:750,move:"疾步",attack:"狂岚重击"});
 function adventureWardenFury(m,hp=m.currentHP){return m.kind==="skyWarden"&&Number.isSafeInteger(hp)&&hp>0&&hp*2<=m.hp}
-// A single original ranged variant keeps the existing wisp species/loot proof.
-const ADVENTURE_RUNE_RHYTHM=Object.freeze({windup:2200,recover:1750,approach:800,move:"浮游",attack:"雾纹落印"});
-function adventureRuneCaster(m){return ADVENTURE_MONSTERS[m?.id]?.castMode==="rune"}
-function adventureRhythm(m,hp=m.currentHP){return adventureRuneCaster(m)?ADVENTURE_RUNE_RHYTHM:adventureWardenFury(m,hp)?ADVENTURE_WARDEN_FURY:ADVENTURE_RHYTHMS[m.kind]}
-function adventureCreateThreat(m,phase,now,hp=m.currentHP,aim=null){
+function adventureRhythm(m,hp=m.currentHP){return adventureWardenFury(m,hp)?ADVENTURE_WARDEN_FURY:ADVENTURE_RHYTHMS[m.kind]}
+function adventureCreateThreat(m,phase,now,hp=m.currentHP){
  const fury=adventureWardenFury(m,hp);
- return {id:m.id,phase,lastAt:now,nextAt:now+adventureRhythm(m,hp)[phase],...(fury?{fury:true}:{}),...(adventureRuneCaster(m)&&phase==="windup"&&aim?{aimX:aim.x,aimY:aim.y}:{})};
+ return {id:m.id,phase,lastAt:now,nextAt:now+adventureRhythm(m,hp)[phase],...(fury?{fury:true}:{})};
 }
 function adventureGuardWindow(t,id,now){
  return !!t&&t.id===id&&t.phase==="windup"&&!Number.isSafeInteger(t.guardAt)&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt&&t.nextAt-now<=ADVENTURE_GUARD_WINDOW_MS;
@@ -78,8 +75,7 @@ function workshopMaterialView(w,adventure=null){
   const r=record.rows.find(r=>r.item===item),held=adventure?.loot?.[item]??s?.loot[item]??0,reserve=adventure?.sellChoices?.find(c=>c.id===item)?.craftNeed??(s?Object.values(ADVENTURE_GEAR).filter(g=>!s.owned.includes(g.id)).reduce((sum,g)=>sum+(g.materials?.[item]||0),0):0),surplus=Math.max(0,held-reserve);
   const receipt=Array.isArray(p?.workshopMaterialReceipts)&&p.workshopMaterialReceipts.find(q=>q.item===item&&q.depositId===r?.depositId&&q.at===r?.at&&Number.isSafeInteger(q.eventId)&&q.eventId>r.depositId);
   const status=r?.completedId?"complete":r?"waiting":record.invalid?"blocked":"available";
-  const wordOfMouth=r?.completedId&&!record.invalid?workshopMaterialWordOfMouth(w,item):[];
-  return {item,...spec,material:ADVENTURE_LOOT[item].name,held,reserve,surplus,status,wordOfMouth,record:r||null,contributed:!!receipt,canDeposit:!!p&&!!artisan&&!record.invalid&&!pending&&!r&&near&&surplus>=1&&Number.isSafeInteger(p.coins)&&p.coins>=0&&p.coins<=Number.MAX_SAFE_INTEGER-spec.reward};
+  return {item,...spec,material:ADVENTURE_LOOT[item].name,held,reserve,surplus,status,record:r||null,contributed:!!receipt,canDeposit:!!p&&!!artisan&&!record.invalid&&!pending&&!r&&near&&surplus>=1&&Number.isSafeInteger(p.coins)&&p.coins>=0&&p.coins<=Number.MAX_SAFE_INTEGER-spec.reward};
  });
  return {near,pending:pending?.item||null,nextWorkDay:!!pending&&!record.invalid&&workshopMaterialWorkdayClosed(w,artisan),invalid:record.invalid,available:!!artisan,complete:entries.filter(e=>e.status==="complete").length,total:entries.length,entries};
 }
@@ -97,34 +93,11 @@ function workshopMaterialShares(w){
  }
  return out.slice(0,4);
 }
-// One secondary retelling per actual completed sample. The first
-// listener may tell a third resident, never inventing a new witness.
-function workshopMaterialRelays(w){
- const shares=workshopMaterialShares(w),seen=new Set(),out=[];
- for(const r of Array.isArray(w?.workshopMaterialRelays)?w.workshopMaterialRelays:[]){
-  const share=shares.find(a=>a.item===r?.item&&a.sampleId===r.sampleId&&a.eventId===r.shareId&&a.listenerId===r.senderId);
-  if(!share||seen.has(r.item)||r.receiverId==="shi"||r.receiverId===r.senderId||!w.npcs?.some(n=>n.id===r.receiverId)||!Number.isSafeInteger(r.eventId)||r.eventId<=r.shareId||r.eventId>=1000000000||r.eventId>w.seq||!Number.isSafeInteger(r.at)||r.at<share.at||r.at>w.minute)continue;
-  const e=w.events?.find(e=>e.id===r.eventId),f=e?.workshopMaterialRelay;
-  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||!f||f.item!==r.item||f.sampleId!==r.sampleId||f.shareId!==r.shareId||f.senderId!==r.senderId||f.receiverId!==r.receiverId||e.dialogue?.[0]?.id!==r.senderId||e.dialogue?.[1]?.id!==r.receiverId||e.evidenceIds?.slice(0,2).join("|")!==[r.shareId,r.sampleId].join("|")))continue;
-  seen.add(r.item);out.push({item:r.item,sampleId:r.sampleId,shareId:r.shareId,senderId:r.senderId,receiverId:r.receiverId,eventId:r.eventId,at:r.at});
- }
- return out.slice(0,4);
-}
-function workshopMaterialWordOfMouth(w,item){
- const share=workshopMaterialShares(w).find(r=>r.item===item),relay=workshopMaterialRelays(w).find(r=>r.item===item);
- if(!share)return [];
- const names=[w.npcs.find(n=>n.id==="shi")?.name,w.npcs.find(n=>n.id===share.listenerId)?.name,relay&&w.npcs.find(n=>n.id===relay.receiverId)?.name];
- return names.filter(Boolean);
-}
 function workshopMaterialIntent(q){return /工坊试片|材料试片|试片(?:架|展示|进度|委托)|星苔润滑试片|薄翼韧性试片|潮晶研磨试片|岚息共鸣试片/.test(String(q??""))}
 function workshopMaterialReply(w,n){
  if(n?.id!=="shi"){
   const heard=workshopMaterialShares(w).filter(r=>r.listenerId===n?.id&&n.memory?.some(m=>m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
-  const relayed=workshopMaterialRelays(w).filter(r=>r.receiverId===n?.id&&n.memory?.some(m=>m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId&&m.evidenceIds?.includes(r.shareId)));
-  const details=[];
-  if(heard.length)details.push("砾石曾亲口告诉我他制作了"+heard.map(r=>"《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》").join("、")+"。我是听他分享的，并不是自己制作或亲眼观赏过。");
-  for(const r of relayed){const sender=w.npcs.find(n=>n.id===r.senderId);if(sender)details.push(sender.name+"向我转述了砾石制作《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》的消息。我只听过转述，没有参与制作或亲眼看见。")}
-  return details.length?{reply:details.join("")+"其余进度请向砾石核实。",evidenceIds:[...heard,...relayed].sort((a,b)=>a.eventId-b.eventId).map(r=>r.eventId).slice(-3)}:{reply:"工坊试片由齿轮工坊的砾石负责，请向他核实制作记录。",evidenceIds:[]};
+  return heard.length?{reply:"砾石曾亲口告诉我他制作了"+heard.map(r=>"《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》").join("、")+"。我是听他分享的，并不是自己制作或亲眼观赏过。其余进度请向砾石核实。",evidenceIds:heard.map(r=>r.eventId).slice(-3)}:{reply:"工坊试片由齿轮工坊的砾石负责，请向他核实制作记录。",evidenceIds:[]};
  }
  const v=workshopMaterialView(w),finished=v.entries.filter(e=>e.status==="complete"),pending=v.entries.find(e=>e.status==="waiting");
  const done=finished.length?"已制作 "+finished.length+"/4："+finished.map(e=>"《"+e.name+"》"+(e.contributed?"（你提供了材料）":"")).join("、")+"。":"目前还没有实际完成的工坊试片。";
@@ -175,7 +148,7 @@ const ADVENTURE_MONSTERS=Object.freeze({
  fox2:Object.freeze({id:"fox2",kind:"fox",name:"岚尾灵狐",zone:"highland",x:65,y:6,level:5,hp:65,attack:17,defense:5,xp:60,coins:10,loot:"windCore",quantity:1}),
  skyWarden:Object.freeze({id:"skyWarden",kind:"skyWarden",name:"岚石巨像",zone:"highland",x:63,y:3,level:6,hp:90,attack:23,defense:7,xp:90,coins:15,loot:"windCore",quantity:3}),
  wisp1:Object.freeze({id:"wisp1",kind:"wisp",name:"遗迹雾灵",zone:"ruins",x:69,y:6,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1}),
- wisp2:Object.freeze({id:"wisp2",kind:"wisp",name:"雾纹咒灵",zone:"ruins",x:73,y:7,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1,castMode:"rune"}),
+ wisp2:Object.freeze({id:"wisp2",kind:"wisp",name:"遗迹雾灵",zone:"ruins",x:73,y:7,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1}),
  ruinSentinel:Object.freeze({id:"ruinSentinel",kind:"ruinSentinel",name:"回响守卫",zone:"ruins",x:72,y:3,level:8,hp:135,attack:34,defense:10,xp:135,coins:20,loot:"echoShard",quantity:3,attackRadius:2})
 });
 // Each four-step route is a closed walk, wholly inside its own zone.
@@ -257,13 +230,12 @@ function adventureLeash(m,player,pos=m){
  const zone=ADVENTURE_ZONES[m.zone];
  return adventureInside(zone,player)&&adventureDistance(m,player)<=ADVENTURE_LEASH&&adventureDistance(pos,player)<=ADVENTURE_LEASH&&(mapRoute(m,player)?.length??Infinity)<=ADVENTURE_LEASH;
 }
-function adventureThreatRecord(r,rawEnemy=null){
+function adventureThreatRecord(r){
  if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt)return null;
- const m=ADVENTURE_MONSTERS[r.id],fury=r.fury===true,rune=adventureRuneCaster(m)&&r.phase==="windup",durations=fury&&m.kind==="skyWarden"?[ADVENTURE_WARDEN_FURY[r.phase]]:fury?[]:adventureRuneCaster(m)?[ADVENTURE_RUNE_RHYTHM[r.phase],...(!rune?[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]]:[])]:[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]];
- if(rune&&(!Number.isSafeInteger(r.aimX)||!Number.isSafeInteger(r.aimY)||!rawEnemy||!adventureThreatInRange({x:r.aimX,y:r.aimY},m,adventureSavedPosition(m,rawEnemy))))return null;
+ const m=ADVENTURE_MONSTERS[r.id],fury=r.fury===true,durations=fury&&m.kind==="skyWarden"?[ADVENTURE_WARDEN_FURY[r.phase]]:fury?[]:[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]];
  if(!durations.includes(r.nextAt-r.lastAt))return null;
  const guarded=r.phase==="windup"&&Number.isSafeInteger(r.guardAt)&&r.guardAt>=r.lastAt&&r.guardAt<r.nextAt&&r.nextAt-r.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
- return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt,...(fury?{fury:true}:{}),...(guarded?{guardAt:r.guardAt}:{}),...(rune?{aimX:r.aimX,aimY:r.aimY}:{})};
+ return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt,...(fury?{fury:true}:{}),...(guarded?{guardAt:r.guardAt}:{})};
 }
 // An accepted movement path can advance an alerted or previously struck creature.
 // Process each actual step, not just a distant clicked destination. Walking
@@ -279,10 +251,6 @@ function adventureAdvanceMovement(w,path,{quick=false}={}){
   for(const player of path){
    const pos=adventureSavedPosition(m,r);
    if(!adventureLeash(m,player,pos)){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
-   if(adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"){
-    if(!adventureThreatHits(player,m,pos,s.wildThreat))delete s.wildThreat.guardAt;
-    r={...r,chasing:false};continue;
-   }
    if(adventureThreatInRange(player,m,pos)){r={...r,chasing:false};continue}
    if(s.wildThreat?.id===m.id){delete s.wildThreat.guardAt;
     // A wide shockwave stays centered on the foe until its real deadline.
@@ -673,23 +641,6 @@ function adventureXPFor(level){return 12*(level-1)*level}
 function adventureLevel(xp){
  let level=1;while(level<ADVENTURE_LEVEL_MAX&&xp>=adventureXPFor(level+1))level++;return level;
 }
-// Three mutually exclusive preparations. Same total attack+defense budget.
-const ADVENTURE_STANCES=Object.freeze({
- balance:Object.freeze({id:"balance",name:"均衡",icon:"◇",attack:0,defense:0,detail:"保持原装备属性，稳定面对各种敌人。"}),
- assault:Object.freeze({id:"assault",name:"破阵",icon:"⚔",attack:1,defense:-1,detail:"换取更高伤害，承受更多敌方伤害。"}),
- ward:Object.freeze({id:"ward",name:"坚守",icon:"🛡",attack:-1,defense:1,detail:"降低输出，换取更安全的承伤。"})
-});
-function adventureStanceDelta(level){return level<3?0:Math.min(5,2+Math.floor((level-3)/4))}
-function adventureStanceUnlocked(s){return adventureLevel(s.xp)>=3&&!!s.training?.completionEventId}
-function adventureStanceKey(s){return adventureStanceUnlocked(s)&&Object.hasOwn(ADVENTURE_STANCES,s.stance)?s.stance:"balance"}
-function adventureStanceView(w,s,v){
- const current=adventureStanceKey(s),unlocked=adventureStanceUnlocked(s),canChange=unlocked&&v.nearWorkshop&&!v.zone&&!v.engaged.length&&!s.wildThreat;
- const choices=Object.values(ADVENTURE_STANCES).map(t=>{
-  const stats=adventureStats({...s,stance:t.id});
-  return {...t,attack:stats.attack,defense:stats.defense,attackDelta:stats.attack-v.attack,defenseDelta:stats.defense-v.defense,active:t.id===current,canSelect:canChange&&t.id!==current};
- });
- return {current,name:ADVENTURE_STANCES[current].name,unlocked,canChange,detail:!unlocked?"完成砾石初次训练并达到 Lv.3 解锁。":!v.nearWorkshop?"回到齿轮工坊附近切换。":!canChange?"请先安全脱离战斗。":"切换免费，生命、装备、经验与战意保持不变。",choices};
-}
 function adventureMaxHP(level){return 36+6*(level-1)}
 function adventureState(w){
  const p=w?.player;if(!p)return null;
@@ -698,18 +649,17 @@ function adventureState(w){
  const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
  // Missing old-save data starts at level one, with the initial potion.
  const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
- const training=adventureTrainingRecord(w,r.training),stance=adventureStanceKey({xp,training,stance:r.stance});
- const enemies={},threat=adventureThreatRecord(r.wildThreat,r.enemies?.[r.wildThreat?.id]);for(const m of Object.values(ADVENTURE_MONSTERS)){
+ const enemies={},threat=adventureThreatRecord(r.wildThreat);for(const m of Object.values(ADVENTURE_MONSTERS)){
   const a=r.enemies?.[m.id];if(!a)continue;
   if(a.hp===0&&Number.isSafeInteger(a.respawnAt)&&a.respawnAt>w.minute&&a.respawnAt<=w.minute+ADVENTURE_RESPAWN_MIN)enemies[m.id]={hp:0,respawnAt:a.respawnAt,...adventureSavedPosition(m,a)};
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training:adventureTrainingRecord(w,r.training),expeditions:adventureExpeditionRecords(w,r.expeditions,adventureTrainingRecord(w,r.training)),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
- const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
- return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack+stance.attack*delta,defense:1+Math.floor((level-1)/2)+armor.defense+stance.defense*delta,
+ const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor];
+ return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack,defense:1+Math.floor((level-1)/2)+armor.defense,
   floorXP:adventureXPFor(level),nextXP:level<ADVENTURE_LEVEL_MAX?adventureXPFor(level+1):null};
 }
 function adventureNear(p,target,radius=1){
@@ -717,23 +667,13 @@ function adventureNear(p,target,radius=1){
 }
 // Enemy reach is independent of the player's one-tile melee range.
 function adventureThreatRadius(m){return ADVENTURE_MONSTERS[m?.id]?.attackRadius===2?2:1}
-function adventureCommittedThreat(m){return adventureRuneCaster(m)||adventureThreatRadius(m)>1}
-function adventureThreatInRange(player,m,position=m){
- if(adventureRuneCaster(m))return adventureInside(ADVENTURE_ZONES[m.zone],player)&&mapPassable(player.x,player.y)&&adventureNear(player,position,3);
- return adventureThreatRadius(m)===1?adventureNear(player,position):!!player&&adventureThreatTiles({...m,x:position.x,y:position.y}).some(p=>p.x===player.x&&p.y===player.y);
-}
-function adventureThreatHits(player,m,position,t){
- if(adventureRuneCaster(m))return !!player&&adventureThreatTiles({...m,x:position.x,y:position.y},t).some(p=>p.x===player.x&&p.y===player.y);
- return adventureThreatInRange(player,m,position);
-}
+function adventureThreatInRange(player,m,position=m){return adventureThreatRadius(m)===1?adventureNear(player,position):!!player&&adventureThreatTiles({...m,x:position.x,y:position.y}).some(p=>p.x===player.x&&p.y===player.y)}
 // The exact marked area uses a tiny legal breadth-first walk inside the
 // monster's zone. A wall is never shown as threatened through another wall.
-function adventureThreatTiles(m,t=null){
- const z=ADVENTURE_ZONES[m?.zone],rune=adventureRuneCaster(m),radius=adventureThreatRadius(m);
+function adventureThreatTiles(m){
+ const z=ADVENTURE_ZONES[m?.zone],radius=adventureThreatRadius(m);
  if(!z||!mapPassable(m?.x,m?.y)||!adventureInside(z,m))return [];
- const center=rune?{x:t?.aimX,y:t?.aimY}:m;
- if(rune&&(t?.id!==m.id||t.phase!=="windup"||!Number.isSafeInteger(center.x)||!Number.isSafeInteger(center.y)||!adventureThreatInRange(center,m)))return [];
- const q=[{x:center.x,y:center.y,d:0}],seen=new Set([center.x+","+center.y]);
+ const q=[{x:m.x,y:m.y,d:0}],seen=new Set([m.x+","+m.y]);
  for(let i=0;i<q.length;i++){const a=q[i];if(a.d>=radius)continue;for(const [dx,dy] of ADVENTURE_NEIGHBORS){const p={x:a.x+dx,y:a.y+dy,d:a.d+1},k=p.x+","+p.y;if(!seen.has(k)&&adventureInside(z,p)&&mapPassable(p.x,p.y)){seen.add(k);q.push(p)}}}
  return q.map(({x,y})=>({x,y}));
 }
@@ -756,7 +696,7 @@ function adventureView(w,now=Date.now()){
  const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now)),dodgeCooldown=s.lastDodgeAt===undefined?0:Math.max(0,Math.min(ADVENTURE_DODGE_MS,s.lastDodgeAt+ADVENTURE_DODGE_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
-  return {...m,...position,...(adventureCommittedThreat(m)?{dangerNear:adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  return {...m,...position,...(adventureThreatRadius(m)>1?{dangerNear:adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
@@ -767,7 +707,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -775,7 +715,7 @@ function adventureThreatCandidate(w,v){
  if(!w?.player||!v?.zone)return null;
  const p=w.player,choices=v.monsters.filter(m=>m.available&&m.zone===v.zone.id&&m.behavior!=="returning").map(m=>{
   const prior=v.wildThreat?.id===m.id,path=mapRoute(m,p),limit=prior?ADVENTURE_LEASH:ADVENTURE_AGGRO_RADIUS,base=ADVENTURE_MONSTERS[m.id];
-  return {m,prior,distance:path?.length??Infinity,can:!!path&&path.length<=limit&&adventureLeash(base,p,m)&&((m.dangerNear??m.near)||!!adventureChaseStep(base,m,p)||prior&&adventureCommittedThreat(m)&&v.wildThreat?.phase==="windup")};
+  return {m,prior,distance:path?.length??Infinity,can:!!path&&path.length<=limit&&adventureLeash(base,p,m)&&((m.dangerNear??m.near)||!!adventureChaseStep(base,m,p)||prior&&adventureThreatRadius(m)>1&&v.wildThreat?.phase==="windup")};
  }).filter(c=>c.can);
  choices.sort((a,b)=>Number(b.prior)-Number(a.prior)||Number(v.engaged.includes(b.m.id))-Number(v.engaged.includes(a.m.id))||a.distance-b.distance||a.m.id.localeCompare(b.m.id));
  return choices[0]?.m||null;
@@ -790,14 +730,14 @@ function adventurePulse(w,s,v,now){
  }
  const commit=(receipt="",extra={})=>{p.adventure=s;return {receipt,...(movement.disengaged.length||Object.keys(movement.routes).length?{adventureMovement:movement}:{}),...extra}};
  if(!m)return prior?commit():{skipped:"无主动威胁"};
- const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,canStart=adventureThreatInRange(p,m),wide=adventureCommittedThreat(m),near=active?.phase==="windup"?adventureThreatHits(p,m,m,active):canStart;
- const set=(phase,point=m)=>{s.wildThreat=adventureCreateThreat(m,phase,now,m.currentHP,p);s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
+ const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureThreatInRange(p,m),wide=adventureThreatRadius(m)>1;
+ const set=(phase,point=m)=>{s.wildThreat=adventureCreateThreat(m,phase,now);s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
  // No retroactive damage: first pulse, stale/offline gap, or clock change
  // always starts a fresh readable windup/approach.
- if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(canStart?"windup":"approach");return commit(m.name+"注意到了你 · "+(canStart?"即将攻击，移动可躲避":"正在靠近"))}
+ if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach");return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
  if(!near&&active.phase==="windup"&&!wide){set("approach");return commit()}
  if(now<active.nextAt)return {skipped:"敌人行动冷却中"};
- if(!near&&wide&&active.phase==="windup"){set("recover");return commit("你避开了"+m.name+"的"+adventureRhythm(m).attack+" · 未受到伤害")}
+ if(!near&&wide&&active.phase==="windup"){set("recover");return commit("你避开了"+m.name+"的回响震荡 · 未受到伤害")}
  if(!near){
   const next=adventureChaseStep(base,m,p);
   if(!next){s.enemies[m.id]=adventureReturnRecord(base,s.enemies[m.id],w.minute);delete s.wildThreat;movement.disengaged.push(m.id);return commit()}
@@ -845,9 +785,8 @@ function adventureDodgePlan(w,v,direction){
  };
  if(direction!=="away")return route(direction);
  if(!threat)return null;
- const t=v.wildThreat,mark=adventureRuneCaster(threat)&&t?.phase==="windup"&&Number.isSafeInteger(t.aimX)&&Number.isSafeInteger(t.aimY)?{x:t.aimX,y:t.aimY}:threat;
- return Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).map(c=>({...c,distance:adventureDistance(c.path.at(-1),mark)}))
-  .filter(c=>c.distance>adventureDistance(p,mark)).sort((a,b)=>b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face))[0]||null;
+ return Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).map(c=>({...c,distance:adventureDistance(c.path.at(-1),threat)}))
+  .filter(c=>c.distance>adventureDistance(p,threat)).sort((a,b)=>b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face))[0]||null;
 }
 function adventureDodge(w,s,v,data,now){
  if(!Number.isSafeInteger(now)||now<0)throw Error("闪避时刻无效。");
@@ -860,57 +799,16 @@ function adventureDodge(w,s,v,data,now){
  let escaped=!!oldThreat&&!after.wildThreat;
  if(oldThreat&&after.wildThreat?.id===oldThreat&&after.wildThreat.phase==="windup"){
   const m=adventureView(w,now).monsters.find(a=>a.id===oldThreat);
-  if(m&&!(m.dangerNear??m.near)){if(!adventureCommittedThreat(m)){after.wildThreat=adventureCreateThreat(m,"approach",now);after.enemies[m.id].chasing=true}else{after.enemies[m.id].chasing=false}escaped=true}
+  if(m&&!(m.dangerNear??m.near)){if(adventureThreatRadius(m)===1){after.wildThreat=adventureCreateThreat(m,"approach",now);after.enemies[m.id].chasing=true}else{after.enemies[m.id].chasing=false}escaped=true}
  }
  w.player.adventure=after;
  const greeting=travelerArrivalGreeting(w,from,path);
  return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围"),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
 }
-// Lantern waystations shortcut repeated long walks only after the traveler has
-// truly walked over both station tiles. Transit does not create walking proofs.
-const LANTERN_STATIONS=Object.freeze([
- {id:"plaza",name:"广场星灯驿站",x:12,y:10},
- {id:"harbor",name:"月湾星灯驿站",x:17,y:25},
- {id:"spring",name:"松语星灯驿站",x:54,y:10},
- {id:"waveDeck",name:"望涛星灯驿站",x:64,y:29},
- {id:"ruins",name:"云廊星灯驿站",x:70,y:10}
-].map(Object.freeze));
-function lanternStationView(w){
- const p=w?.player;if(!p)return null;
- const a=walkAtlasRead(w),stations=LANTERN_STATIONS.map(s=>{
-  const i=s.y*MAP_CONFIG.width+s.x,unlocked=Boolean(a.bytes[i>>3]&(1<<(i&7)));
-  return {...s,unlocked,here:p.x===s.x&&p.y===s.y};
- }),origin=stations.find(s=>s.here)||null,state=adventureState(w);
- const dangerous=!!adventureZoneAt(p)||!!state.wildThreat||Object.entries(state.enemies).some(([id,e])=>e.hp>0&&!e.returnMinute&&(e.alert||e.hp<ADVENTURE_MONSTERS[id].hp));
- const blocked=dangerous?"战斗中不能搭乘驿站":eastRunActive(w)?"定向漫跑中不能搭乘驿站":p.fishing?"请先收起鱼线":null;
- return {origin,stations,unlocked:stations.filter(s=>s.unlocked).length,blocked,canTravel:!!origin?.unlocked&&!blocked};
-}
-function lanternStationAction(w,data,now=Date.now()){
- const v=lanternStationView(w),to=v?.stations.find(s=>s.id===data.destination);
- if(!v?.origin?.unlocked||data.origin!==v.origin.id)throw Error("请先实际步行到已点亮的驿站。");
- if(v.blocked)throw Error(v.blocked);
- if(!to?.unlocked||to.here||!mapPassable(to.x,to.y)||adventureZoneAt(to))throw Error("目的驿站尚未实地点亮或不可搭乘。");
- // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
- // fabricated. The real personal relocation is atomic in the existing CAS.
- const p=w.player;delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
- p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
- const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
- Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
- return {receipt:"已搭乘星灯驿车抵达"+to.name+" · 不计步行里程",relocated:true,stationTransit:{origin:v.origin.id,destination:to.id}};
-}
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
- if(op==="setStance"){
-  const vStance=v.stanceView,choice=vStance.choices.find(t=>t.id===data.stance);
-  if(!choice?.canSelect)throw Error(vStance.unlocked?vStance.canChange?"请选择其他战斗流派。":"请在安全状态下实际回到齿轮工坊3格内。":"完成初次训练并达到 Lv.3 后解锁。");
-  const old=vStance.current;if(choice.id==="balance")delete s.stance;else s.stance=choice.id;
-  const stats=adventureStats(s),e=event(w,"adventure","旅人在齿轮工坊将战斗准备切换为"+choice.name+"。");
-  Object.assign(e,{eventType:"adventureStanceChanged",from:old,stance:choice.id,attack:stats.attack,defense:stats.defense});
-  return commit("已切换"+choice.name+" · 攻击 "+stats.attack+" · 防御 "+stats.defense+"，生命和战意不变。");
- }
- if(op==="stationTransit")return lanternStationAction(w,data,now);
  if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="dodge")return adventureDodge(w,s,v,data,now);
@@ -1009,7 +907,7 @@ function adventureAction(w,data,now=Date.now()){
   }
   // Attacking never inflicts involuntary damage or postpones an existing
   // enemy windup. The first valid surviving target gets a real telegraph.
-  if(!s.wildThreat)s.wildThreat=adventureCreateThreat(m,"windup",now,hp,p);
+  if(!s.wildThreat)s.wildThreat=adventureCreateThreat(m,"windup",now,hp);
   const current=s.wildThreat?.id===m.id?s.wildThreat:null;
   s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false,...(current?{alert:true}:{})};
   const guarded=guard&&adventureGuardWindow(current,m.id,now);

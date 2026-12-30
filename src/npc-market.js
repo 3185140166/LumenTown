@@ -1,7 +1,7 @@
 // NPC-only simulation account and bakery stock. These never alias a player's
 // wallet or the legacy player-facing shop/crafting inventory.
 const NPC_WAGE=4,NPC_WALLET_MAX=500,NPC_BREAD_CAP=12,NPC_BREAD_BATCH=3,NPC_BREAD_PRICE=3,NPC_BREAD_ENERGY=8,NPC_SELF_RESERVE=1,NPC_COMMUNITY_RESERVE=3,NPC_BERRY_CAP=12,NPC_BERRY_HARVEST=4,NPC_SUPPLY_QTY=2,NPC_SUPPLY_PRICE=2,NPC_SUPPLY_BREAD=2;
-const NPC_ORCHARD_RETAIL_PRICE=4,NPC_BREAD_RETAIL_RESERVE=6,NPC_BAKERY_PROCUREMENT_PRICE=8;
+const NPC_ORCHARD_RETAIL_PRICE=4,NPC_BREAD_RETAIL_RESERVE=6;
 function residentMarketView(n){
  const m=n?.residentMarket||{},count=(v,max)=>Number.isSafeInteger(v)?Math.max(0,Math.min(max,v)):0;
  return {coins:count(m.coins,NPC_WALLET_MAX),bread:n?.id==="mi"?count(m.bread,NPC_BREAD_CAP):0,berries:["mi","qing"].includes(n?.id)?count(m.berries,NPC_BERRY_CAP):0,
@@ -14,7 +14,7 @@ function residentMarketView(n){
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
-const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesProcured","bakeryProcurementPaid","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
+const NPC_LEDGER_FIELDS=["wages","berriesHarvested","berriesDonated","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount"];
 function npcMarketTotals(w){
  const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
 }
@@ -23,7 +23,7 @@ function npcLedgerView(w){
  const days=ledger.filter(d=>d&&Number.isSafeInteger(d.day)&&d.day>=0&&d.day<=currentDay&&Number.isSafeInteger(d.from)&&d.from>=d.day*1440&&d.from<(d.day+1)*1440&&d.start&&d.end&&d.stats&&Array.isArray(d.records)).sort((a,b)=>b.day-a.day).slice(0,NPC_LEDGER_LIMIT).map(d=>{
   const stats=Object.fromEntries(NPC_LEDGER_FIELDS.map(k=>[k,Number.isSafeInteger(d.stats[k])&&d.stats[k]>=0?d.stats[k]:0])),end=d.day===currentDay?now:d.end;
   const cookedStart=d.cookedStart??0,cookedEnd=d.day===currentDay?cafePantryCookedStock(w):d.cookedEnd??0;
-  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue+stats.bakeryRetailRevenue-stats.bakeryProcurementPaid&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated+stats.berriesProcured-stats.berriesUsed-stats.berriesRetailSold-stats.berriesEaten&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten-stats.breadRetailSold&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
+  return {...d,stats,end,cookedStart,cookedEnd,partial:d.from>d.day*1440,balanced:end.coins===d.start.coins+stats.wages+stats.orchardRetailRevenue+stats.bakeryRetailRevenue&&end.berries===d.start.berries+stats.berriesHarvested+stats.berriesDonated-stats.berriesUsed-stats.berriesRetailSold-stats.berriesEaten&&end.bread===d.start.bread+stats.breadBaked+stats.breadDonated-stats.breadEaten-stats.breadRetailSold&&cookedEnd===cookedStart+stats.pantryCookedDonated-stats.pantryCookedEaten};
  });
  return {now,days,currentDay};
 }
@@ -103,17 +103,13 @@ function bakeryDonationRecord(w){
  const r=w?.bakeryDonation,validId=id=>Number.isSafeInteger(id)&&id>0&&id<1000000000;
  if(!r||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!validId(r.eventId))return null;
  const used=Number.isSafeInteger(r.usedAt)&&r.usedAt>=r.at&&r.usedAt<=w.minute&&validId(r.batchEventId)&&r.batchEventId>r.eventId;
- return {day:r.day,at:r.at,eventId:r.eventId,...(r.mode==="purchase"&&r.price===NPC_BAKERY_PROCUREMENT_PRICE?{mode:"purchase",price:r.price}:{}),...(used?{usedAt:r.usedAt,batchEventId:r.batchEventId}:{})};
+ return {day:r.day,at:r.at,eventId:r.eventId,...(used?{usedAt:r.usedAt,batchEventId:r.batchEventId}:{})};
 }
 function bakeryDonationView(w){
  const m=w?.npcs?.find(n=>n.id==="mi"),stock=residentMarketView(m),r=bakeryDonationRecord(w),day=Math.floor(w.minute/1440);
  const held=Number.isSafeInteger(w.player?.inventory?.starberry)?w.player.inventory.starberry:0,near=landmarkNear(w.player,"bakery");
  const reason=!m?"面包师暂不可用":r&&!r.batchEventId?"上次援助原料尚待实际制作":r?.day===day?"今日小镇已领取一批旅人原料":stock.lastBatchDay===day?"蜜芽今日已完成加料烘焙":stock.berries>=NPC_SUPPLY_QTY?"原料充足，今暂不需要援助":stock.berries>NPC_BERRY_CAP-NPC_SUPPLY_QTY?"原料库存已满":"";
- const point=MAP_CONFIG.places.bakery,staffed=!!m&&!m.destination&&!m.recovery&&m.action==="work"&&m.location==="bakery"&&m.x===point.x&&m.y===point.y&&m.energy>=25&&!w.conversation?.participants?.some(p=>p.id===m.id);
- const purchaseReason=reason||(!staffed?"等待蜜芽实际在面包坊工作":stock.coins<NPC_BAKERY_PROCUREMENT_PRICE?"蜜芽居民钱包不足":"");
- const eligible=!reason&&held>=NPC_SUPPLY_QTY&&held<=ITEMS.starberry.max&&near;
- const playerCoins=w.player?.coins,validCoins=Number.isSafeInteger(playerCoins)&&playerCoins>=0&&Number.isSafeInteger(playerCoins+NPC_BAKERY_PROCUREMENT_PRICE);
- return {day,quantity:NPC_SUPPLY_QTY,held,near,stock:stock.berries,record:r,reason,eligible,personal:w.player?.bakeryDonationReceipt||null,purchasePrice:NPC_BAKERY_PROCUREMENT_PRICE,purchaseReason,purchaseEligible:eligible&&!purchaseReason&&validCoins};
+ return {day,quantity:NPC_SUPPLY_QTY,held,near,stock:stock.berries,record:r,reason,eligible:!reason&&held>=NPC_SUPPLY_QTY&&near,personal:w.player?.bakeryDonationReceipt||null};
 }
 // Anonymous café meal shelf, separate from paid consignment stock.
 function cafePantryRecord(w){

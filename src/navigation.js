@@ -431,7 +431,6 @@ function classifyLifeEvent(e,publicWorld){
  if(type==="npcTrade")return make("market","实际成交",true);
  if(type==="npcSupply")return make("market","实际供货",true);
  if(type==="bakeryIngredientDonation")return make("market","匿名旅人原料援助",true);
- if(type==="bakeryIngredientPurchase")return make("market","实际原料收购",true);
  if(type==="npcBatch")return make("market","实际生产",true);
  if(type==="shoppingIntent")return make("plans","采购计划 · 未成交");
  if(type==="shoppingCancelled")return make("plans","采购取消 · 未成交");

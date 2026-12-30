@@ -918,17 +918,6 @@ test("mobile follow camera keeps the southern-edge traveler clear of touch contr
  assert.match(client,/if\(px<0\|\|py<0\|\|px>=ground.width\|\|py>=ground.height\)return/);
 });
 
-test("a remote station arrival clears the old walking animation without fabricating a new path",()=>{
- const c=vm.createContext({T:32,renderPos:{peer:{x:680,y:336}},walkRoutes:{peer:[{x:710,y:336}]},routes:0,routeTiles(){c.routes++;return [{x:13,y:10}]}});
- vm.runInContext(piece("function remoteRoute(","function updateCoopSignalHUD("),c);
- vm.runInContext('remoteRoute({id:"peer",x:54,y:10},{id:"peer",x:12,y:10,relocated:true})',c);
- assert.equal(c.routes,0);assert.equal(c.walkRoutes.peer.length,0);assert.equal(c.renderPos.peer.x,400);
- vm.runInContext('remoteRoute({id:"peer",x:12,y:10,relocated:true},{id:"peer",x:12,y:10,relocated:true})',c);
- assert.equal(c.routes,0);
- vm.runInContext('remoteRoute({id:"peer",x:12,y:10,relocated:true},{id:"peer",x:13,y:10})',c);
- assert.equal(c.routes,1);assert.equal(c.walkRoutes.peer.length,1);
-});
-
 
 test("nearby traveler map disclosure keeps explicit expansion, accurate count, and resets after departure",()=>{
  const nodes=new Map(),node=id=>nodes.get(id)||nodes.set(id,{dataset:{},hidden:false,textContent:"",innerHTML:"",setAttribute(key,value){this[key]=value},contains(){return false},querySelectorAll(){return []},querySelector(){return null}}).get(id);
@@ -957,4 +946,9 @@ test("bounded crowd formations keep the local traveler centered and stable indep
   const again=vm.runInContext("actorCrowdOffsets("+JSON.stringify(ids.slice().reverse())+","+scale+")",c);
   for(const id of ids){assert.equal(offsets.get(id).x,again.get(id).x);assert.equal(offsets.get(id).y,again.get(id).y)}
  }
+});
+
+ test("nearby player and same-tile resident have separate visual anchors without moving the player or widening visitor-only clusters",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function actorCrowdOffsets(","let lastFrame=performance.now()"),c);
+ for(const scale of [.65,1,1.5,2]){const a=vm.runInContext('actorCrowdOffsets(["mi","player"],'+scale+')',c),b=vm.runInContext('actorCrowdOffsets(["remote-1","player"],'+scale+')',c);assert.equal(a.get("player").x,0);assert.equal(a.get("player").y,0);assert.ok(a.get("mi").x>b.get("remote-1").x);assert.ok(a.get("mi").x*scale>=30);assert.ok(a.get("mi").x*scale<=59);assert.ok(Math.abs(b.get("remote-1").x*scale-24)<=scale);}
 });
