@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -148,10 +148,10 @@ test("moving target range is authoritative, injured targets hold position and re
 
 
 test("local adventure workshop entry uses legal range and real purchasable or craftable equipment, preserving prior services",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),rows=[{id:"workshop-shop"},{id:"workshop-puzzle"},{id:"workshop"}],ctx=vm.createContext({adventureControlNow:()=>Date.now(),MAP_CONFIG:{places:{workshop:{x:36,y:8}}},adventureNear,adventureView,mapRoute:pathTo});
+ const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),rows=[{id:"workshop-shop"},{id:"workshop-puzzle"},{id:"workshop"}],ctx=vm.createContext({adventureControlNow:()=>Date.now(),MAP_CONFIG:{places:{workshop:{x:36,y:8}}},adventureNear,adventureView,workshopMaterialView,mapRoute:pathTo});
  vm.runInContext(source.slice(source.indexOf("function adventureWorkshopRows("),source.indexOf("function openAdventurePanel(")),ctx);
  assert.equal(ctx.adventureWorkshopRows(w,rows),rows);movePlayer(w,{x:36,y:8});
- const before=structuredClone(w),local=ctx.adventureWorkshopRows(w,rows);assert.equal(local[0].entry,"adventure:workshop");assert.equal(local[0].status,"可购买 2 件");assert.equal(local[0].distance,0);assert.deepEqual([...local.slice(1)],rows);assert.deepEqual(w,before);
+ const before=structuredClone(w),local=ctx.adventureWorkshopRows(w,rows);assert.equal(local[0].entry,"adventure:workshop");assert.equal(local[0].status,"可购买 2 件");assert.equal(local[0].distance,0);assert.equal(local[1].entry,"adventure:samples");assert.deepEqual([...local.slice(2)],rows);assert.deepEqual(w,before);
  adventureAction(w,{operation:"buy",item:"ironSword"},100000);assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可购买 1 件");
  w.player.adventure={...adventureState(w),xp:24,loot:{mossGel:3,wing:1,shard:0}};assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可打造 1 件");
  movePlayer(w,{x:40,y:8});assert.equal(ctx.adventureWorkshopRows(w,rows),rows);
@@ -1593,6 +1593,98 @@ test("public surplus sale settles once at the displayed amount across concurrent
   assert.equal(a.world.player.coins,coins+4);assert.equal(adventureState(a.world).loot.mossGel,3);assert.equal(a.model.used,0);
   assert.notEqual((await act("batch-other",b,"adventure",input)).status,200);assert.equal((await call("batch-other")).j.world.player.coins,30);assert.equal((await call("batch-seller","private")).j.world.player.coins,30);
  }finally{Date.now=origNow}
+});
+
+test("actual spare monster drops enter the workshop, then become a sample only after the artisan truly completes a later full work session",()=>{
+ let w=initialWorld(),now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);
+ const ask=()=>workshopMaterialView(w).entries.find(e=>e.item==="mossGel"),deposit=()=>workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});
+ assert.equal(ask().held,3);assert.equal(ask().surplus,0);movePlayer(w,{x:36,y:8});let before=structuredClone(w);assert.throws(deposit,/余量|多余/);assert.deepEqual(w,before);
+ w.minute+=60;now=defeat(w,"moss1",now);before=structuredClone(w);assert.throws(deposit,/工坊/);assert.deepEqual(w,before);
+ movePlayer(w,{x:36,y:8});assert.equal(ask().surplus,1);const coins=w.player.coins;
+ const msg=deposit();assert.match(msg,/等待砾石下一次完整/);assert.equal(w.player.coins,coins+4);assert.equal(ask().held,3);assert.equal(ask().status,"waiting");assert.equal(ask().contributed,true);assert.equal(workshopMaterialView(w).complete,0);
+ const at=ask().record.at;before=structuredClone(w);assert.throws(deposit,/工坊/);assert.deepEqual(w,before);
+ advanceLife(w);assert.equal(ask().status,"waiting");
+ for(let i=0;i<7*48&&ask().status==="waiting";i++)advanceLife(w);
+ assert.equal(ask().status,"complete");assert.equal(ask().contributed,true);const r=ask().record;assert.ok(r.completedAt-60>=at);const event=w.events.find(e=>e.id===r.completedId);assert.equal(event.eventType,"workshopMaterialSampled");assert.deepEqual(event.evidenceIds,[r.depositId,r.workId]);assert.equal(w.npcs.find(n=>n.id==="shi").memory.find(m=>m.eventId===r.completedId).type,"workshopMaterial");
+ assert.equal(w.player.coins,coins+4);assert.equal(ask().held,3);w=JSON.parse(JSON.stringify(w));w.events=[];assert.equal(ask().status,"complete");assert.equal(ask().contributed,true);assert.equal(workshopMaterialView(initialWorld()).complete,0);
+});
+
+test("public workshop deposits are a real two-row transaction, two competing travelers retain their own loot and proof, and completed sample is anonymous",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const owners=["sample-traveler-a","sample-traveler-b"],state={};
+ const refresh=async uid=>{const r=await call(uid);assert.equal(r.status,200);state[uid]=r.j;return r.j};
+ const act=async(uid,type,data,s=state[uid])=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ const step=async(uid,type,data)=>{const r=await act(uid,type,data);assert.equal(r.status,200,JSON.stringify(r.j));state[uid]=r.j;return r.j};
+ const kill=async(uid,id)=>{const m=adventureView(state[uid].world,now).monsters.find(x=>x.id===id);await step(uid,"move",{x:m.x,y:m.y});for(let i=0;i<10;i++){now+=600;await step(uid,"adventure",{operation:"strike",target:id});if(!adventureView(state[uid].world,now).monsters.find(x=>x.id===id).alive)return}assert.fail("expected actual defeat")};
+ try{
+  for(const uid of owners){await refresh(uid);for(const id of ["moss1","moss2","moss3"])await kill(uid,id);for(let i=0;i<2;i++){now+=8000;await step(uid,"ruleStep",{})}await kill(uid,"moss1");assert.equal(adventureState(state[uid].world).loot.mossGel,4);await step(uid,"move",{x:36,y:8})}
+  for(const uid of owners)await refresh(uid);
+  const before=Object.fromEntries(owners.map(uid=>[uid,state[uid].world.player.coins])),input={operation:"deposit",item:"mossGel",quantity:1,reward:999};
+  const bad=await act(owners[0],"workshopMaterial",{...input,quantity:99});assert.notEqual(bad.status,200);await refresh(owners[0]);
+  const attempts=await Promise.all(owners.map(uid=>act(uid,"workshopMaterial",input)));assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+  const winner=owners[attempts.findIndex(r=>r.status===200)],loser=owners.find(uid=>uid!==winner);
+  for(const uid of owners){const r=await refresh(uid),v=workshopMaterialView(r.world).entries.find(e=>e.item==="mossGel");assert.equal(v.status,"waiting");assert.equal(v.contributed,uid===winner);assert.equal(r.world.player.coins,before[uid]+(uid===winner?4:0));assert.equal(adventureState(r.world).loot.mossGel,uid===winner?3:4);assert.equal(r.model.used,0);assert.deepEqual(Object.keys(r.world.workshopMaterialRecords.mossGel).sort(),["at","depositId","item"]);if(uid===loser)assert.equal(r.world.player.workshopMaterialReceipts,undefined)}
+  assert.notEqual((await act(loser,"workshopMaterial",input)).status,200);
+  for(let i=0;i<7*48&&workshopMaterialView(state[winner].world).pending;i++){now+=8000;await step(winner,"ruleStep",{})}
+  for(const uid of owners){const r=await refresh(uid),v=workshopMaterialView(r.world).entries.find(e=>e.item==="mossGel");assert.equal(v.status,"complete");assert.equal(v.contributed,uid===winner);assert.deepEqual(Object.keys(r.world.workshopMaterialRecords.mossGel).sort(),["at","completedAt","completedId","depositId","item","workId"]);assert.equal(r.world.events.filter(e=>e.eventType==="workshopMaterialSampled").length,1);assert.equal(r.model.used,0)}
+  const r=await refresh(loser),shi=r.world.npcs.find(n=>n.id==="shi");await step(loser,"move",{x:shi.x,y:shi.y});const response=await step(loser,"chat",{npc:"shi",mode:"ai",message:"工坊试片进度？"});assert.match(response.reply,/已制作 1\/4/);assert.doesNotMatch(response.reply,/你提供了材料/);assert.equal(response.model.used,0);
+  const isolated=await call(winner,"private");assert.equal(workshopMaterialView(isolated.j.world).complete,0);assert.equal(isolated.j.world.player.coins,30);
+ }finally{Date.now=origNow}
+});
+
+test("workshop shelf art draws distinct pending and complete phases, no fake sample, and local dispatch checks exact current context",async()=>{
+ const w=initialWorld(),source=readFileSync("src/adventure-client.js","utf8"),calls=[];movePlayer(w,{x:36,y:8});w.player.adventure=adventureState(w);w.player.adventure.loot.mossGel=4;
+ const ctx=vm.createContext({W:w,WORKSHOP_MATERIAL_SAMPLES:{mossGel:1,wing:1,shard:1,windCore:1},ADVENTURE_ZONES,mapLegalRadiusRoute,workshopMaterialRecords,workshopMaterialView,adventureUILocked:()=>false,adventurePanelOpen:true,adventurePending:null,adventureContextCurrent:c=>c.epoch===1&&c.mode==="public",adventurePanelContext:null,esc:x=>String(x),act:async(type,data)=>{calls.push([type,data]);return true},updateAdventureHUD(){}});
+ const c={epoch:1,mode:"public",workshop:true,sample:true};ctx.adventurePanelContext=c;vm.runInContext(source.slice(source.indexOf("function workshopMaterialShelfModel("),source.indexOf("function adventurePanelHTML(")),ctx);
+ const empty=ctx.workshopMaterialShelfModel(w);assert.equal(empty.complete,0);assert.equal(ctx.workshopMaterialShelfRects(empty).filter(x=>x.kind==="sample").length,0);
+ const html=ctx.workshopMaterialHTML(w,adventureView(w),false);assert.match(html,/工坊试片 · 0\/4/);assert.match(html,/data-workshop-material="mossGel"  aria-label="交付 星苔凝胶 一份，获得 4 星币"/);
+ assert.equal(await ctx.runWorkshopMaterial({...c,mode:"private"},"mossGel"),false);assert.equal(await ctx.runWorkshopMaterial(c,"wing"),false);assert.equal(calls.length,0);assert.equal(await ctx.runWorkshopMaterial(c,"mossGel"),true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["workshopMaterial",{operation:"deposit",item:"mossGel",quantity:1}]]);
+ workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});const waiting=ctx.workshopMaterialShelfModel(w),rects=ctx.workshopMaterialShelfRects(waiting);assert.equal(waiting.pending,true);assert.equal(rects.filter(x=>x.kind==="sample").length,0);assert.equal(rects.filter(x=>x.kind==="pending").length,2);assert.equal(await ctx.runWorkshopMaterial(c,"mossGel"),false);assert.equal(calls.length,1);
+ assert.ok(rects.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=54&&r.y+r.h<=26));assert.match(ctx.workshopMaterialHTML(w,adventureView(w),false),/等待砾石完成下一次完整1小时实际工作/);
+ const real=ruleReply(w,w.npcs.find(n=>n.id==="shi"),"工坊试片进度");assert.match(real.reply,/尚未制作/);assert.match(real.reply,/你交付的/);assert.deepEqual(real.evidenceIds,[]);
+ for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);
+ const done=ctx.workshopMaterialShelfModel(w);assert.equal(done.complete,1);assert.equal(done.pending,false);assert.ok(ctx.workshopMaterialShelfRects(done).some(r=>r.kind==="sample"));assert.match(ruleReply(w,w.npcs.find(n=>n.id==="shi"),"工坊试片进度").reply,/你提供了材料/);
+ const invalid=structuredClone(w);invalid.workshopMaterialRecords.mossGel.completedId=invalid.seq+1;assert.equal(workshopMaterialRecords(invalid).invalid,true);assert.equal(workshopMaterialView(invalid).entries.some(e=>e.canDeposit),false);
+});
+
+test("workshop sample sourcing points to actual live eligible drops without selling crafting reserve or issuing stale movement",async()=>{
+ const w=initialWorld(),source=readFileSync("src/adventure-client.js","utf8"),calls=[];movePlayer(w,{x:36,y:8});
+ const ctx=vm.createContext({W:w,ADVENTURE_ZONES,mapLegalRadiusRoute,workshopMaterialView,adventureView,adventureControlNow:()=>100000,adventureUILocked:()=>false,adventurePanelOpen:true,adventureContextCurrent:c=>c.epoch===1&&c.mode==="public",adventurePanelContext:null,esc:x=>String(x),adventureTravel:async(c,id)=>{calls.push(id);return true}});
+ const c={epoch:1,mode:"public",workshop:true,sample:true};ctx.adventurePanelContext=c;vm.runInContext(source.slice(source.indexOf("function workshopMaterialSource("),source.indexOf("function workshopMaterialHTML(")),ctx);
+ let v=adventureView(w),g=ctx.workshopMaterialSource(w,v,"mossGel");assert.equal(g.missing,4);assert.equal(g.status,"ready");assert.ok(v.monsters.some(m=>m.id===g.id&&m.loot==="mossGel"&&m.available));assert.equal(ctx.workshopMaterialSource(w,v,"windCore").status,"locked");
+ assert.equal(await ctx.runWorkshopMaterialSource(c,"mossGel","bat1"),false);assert.equal(await ctx.runWorkshopMaterialSource({...c,sample:false},"mossGel",g.id),false);assert.equal(await ctx.runWorkshopMaterialSource(c,"mossGel",g.id),true);assert.deepEqual(calls,[g.id]);
+ w.player.adventure=adventureState(w);w.player.adventure.loot.mossGel=4;assert.equal(ctx.workshopMaterialSource(w,adventureView(w),"mossGel"),null);assert.equal(await ctx.runWorkshopMaterialSource(c,"mossGel",g.id),false);assert.deepEqual(calls,[g.id]);
+ workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});assert.equal(ctx.workshopMaterialSource(w,adventureView(w),"windCore"),null);assert.equal(await ctx.runWorkshopMaterialSource(c,"mossGel",g.id),false);
+});
+
+test("four workshop samples can be completed by a real beginning-to-highland traveler through earned loot, normal gear and resident work",()=>{
+ const w=initialWorld();let now=100000;const workshop=()=>movePlayer(w,{x:36,y:8});
+ const rest=()=>{movePlayer(w,{x:12,y:10});if(adventureView(w,now).hp<adventureView(w,now).maxHP)adventureAction(w,{operation:"rest"},now)};
+ const defeatOne=id=>{rest();for(let i=0;i<3&&!find(w,id,now).alive;i++)advanceLife(w);now=defeat(w,id,now+600)};
+ const buyEquip=(op,id)=>{workshop();adventureAction(w,{operation:op,item:id},now);adventureAction(w,{operation:"equip",item:id},now)};
+ const submit=item=>{workshop();const v=workshopMaterialView(w).entries.find(e=>e.item===item);assert.ok(v.canDeposit,JSON.stringify(v));const before=adventureState(w).loot[item],coins=w.player.coins;workshopMaterialAction(w,{operation:"deposit",item,quantity:1});assert.equal(adventureState(w).loot[item],before-1);assert.ok(adventureState(w).loot[item]>=v.reserve);assert.equal(w.player.coins,coins+v.reward);const deposited=workshopMaterialView(w).entries.find(e=>e.item===item);assert.equal(deposited.status,"waiting");
+  for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);
+  const actual=workshopMaterialView(w).entries.find(e=>e.item===item);assert.equal(actual.status,"complete");assert.ok(actual.record.completedAt>=actual.record.at+60);assert.equal(actual.contributed,true);
+ };
+ buyEquip("buy","ironSword");buyEquip("buy","leather");
+ for(const id of ["moss1","moss2","moss3","moss1"])defeatOne(id);submit("mossGel");assert.equal(adventureView(w).level,2);
+ for(const id of ["bat1","bat2","bat1"])defeatOne(id);submit("wing");buyEquip("forge","forestBlade");assert.ok(adventureView(w).level>=3);
+ for(const id of ["crab1","crab2"])defeatOne(id);buyEquip("forge","crystalArmor");for(const id of ["crab1","crab2","crab1","crab2","crab1"])defeatOne(id);submit("shard");assert.ok(adventureView(w).level>=5);
+ for(const id of ["fox1","fox2","fox1","fox2","fox1","fox2"])defeatOne(id);submit("windCore");assert.ok(adventureView(w).level>=6);
+ const v=workshopMaterialView(w);assert.equal(v.complete,4);assert.equal(v.pending,null);assert.ok(v.entries.every(e=>e.contributed&&!e.canDeposit));assert.equal(new Set(v.entries.map(e=>e.record.workId)).size,4);assert.equal(new Set(v.entries.map(e=>e.record.completedId)).size,4);assert.equal(w.npcs.find(n=>n.id==="shi").memory.filter(m=>m.type==="workshopMaterial").length,4);assert.match(ruleReply(w,w.npcs.find(n=>n.id==="shi"),"工坊试片进度").reply,/四种试片已经全部陈列/);assert.equal(adventureState(w).gear.weapon,"forestBlade");assert.equal(adventureState(w).gear.armor,"crystalArmor");
+ const saved=JSON.parse(JSON.stringify(w));saved.events=[];assert.equal(workshopMaterialView(saved).complete,4);
+});
+
+test("artisan naturally shares a completed sample only once with an actual nearby resident, whose later reply distinguishes hearsay from making or visiting",()=>{
+ const w=initialWorld();let now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);w.minute+=60;now=defeat(w,"moss1",now);movePlayer(w,{x:36,y:8});workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});
+ assert.equal(workshopMaterialShares(w).length,0);let heard;
+ for(let i=0;i<14*48&&!heard;i++){advanceLife(w);heard=workshopMaterialShares(w).find(r=>r.item==="mossGel")}
+ assert.ok(heard,"expected a genuine naturally opened and spoken exchange within 14 game days");const sample=workshopMaterialView(w).entries[0].record;
+ assert.equal(heard.sampleId,sample.completedId);assert.ok(heard.eventId>sample.completedId);assert.ok(heard.at>=sample.completedAt);const e=w.events.find(e=>e.id===heard.eventId);assert.equal(e.kind,"social");assert.equal(e.source,"rule");assert.equal(e.dialogue[0].id,"shi");assert.equal(e.dialogue[1].id,heard.listenerId);assert.match(e.dialogue[0].text,/制作了《星苔润滑试片》/);assert.match(e.dialogue[1].text,/听你分享/);assert.equal(e.evidenceSnapshots[0].eventId,sample.completedId);
+ const listener=w.npcs.find(n=>n.id===heard.listenerId),answer=ruleReply(w,listener,"工坊试片进度？");assert.match(answer.reply,/砾石曾亲口告诉我/);assert.match(answer.reply,/并不是自己制作或亲眼观赏过/);assert.deepEqual(answer.evidenceIds,[heard.eventId]);
+ const unrelated=w.npcs.find(n=>n.id!=="shi"&&n.id!==heard.listenerId);assert.doesNotMatch(ruleReply(w,unrelated,"工坊试片进度？").reply,/曾亲口告诉我/);assert.equal(listener.memory.filter(m=>m.type==="workshopMaterial").length,0);
+ for(let i=0;i<7*48;i++)advanceLife(w);assert.equal(workshopMaterialShares(w).filter(r=>r.item==="mossGel").length,1);const restored=JSON.parse(JSON.stringify(w));restored.events=[];assert.equal(workshopMaterialShares(restored).length,1);
 });
 
 test("brief mobile pointer and native button presses share the exact keyboard tap window, settle once, and discard cancelled or stale gestures",()=>{

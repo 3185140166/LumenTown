@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.6.0 工坊材料研究**：参考 [Veloren 经济仿真及材料交易](https://veloren.net/blog/devblog-114/) 与 [居民职业及实际需求库存](https://veloren.net/blog/devblog-104/)、[rAthena Eden 道具交付与战斗任务](https://github.com/rathena/rathena/blob/master/npc/re/quests/eden/26-40.txt)，独立实现四类掉落材料的实际收购、打造保留、居民新工作证据和永久试片陈列。不复制游戏代码或素材；共享记录不含贡献者身份，实际收购凭证隔离。
+
 **v2.5.12 窄屏实地战斗视野**：来自 v2.5.11 独立真实 Chromium 手机截图的名牌遮挡问题，在跟随战斗镜头加入更充足的平滑横向留白，未追踪任务时收起手机无内容行；不隐藏真实任务或修改坐标。
 
 **v2.5.11 即时闪避输入**：参考 [Godot 输入动作与多种输入绑定分离](https://github.com/godotengine/godot-docs/blob/master/tutorials/inputs/controllers_gamepads_joysticks.rst)；H 作为与 J/K/L 相邻的独立触发键，复用现有方向、缓冲及服务器闪避，不改变 Shift 原生导航兼容。
