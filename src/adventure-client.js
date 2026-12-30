@@ -525,6 +525,7 @@ function updateAdventureHUD(){
  buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":"闪避 · H",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
  if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
+ $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off");
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
  const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),threatText=t&&enemy?(t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":ADVENTURE_RHYTHMS[enemy.kind].attack)+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
@@ -1122,7 +1123,8 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
 // anchors within that cell, without moving either authoritative position.
 // Fade in as their rendered feet reach the shared cell; overview stays exact.
 function adventureCombatCameraBias(previous,width,active,reduced=false){
- const target=active&&width<=680?24:0,delta=target-previous;
+ // Narrow touch screens need extra clearance for same-tile contact spread.
+ const target=active&&width<=680?(width<=480?52:24):0,delta=target-previous;
  return reduced||Math.abs(delta)<.5?target:previous+delta*.2;
 }
 function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){

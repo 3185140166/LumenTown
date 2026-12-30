@@ -1040,9 +1040,10 @@ test("touch attack hold starts once, repeats while pressed, and cancels on relea
 test("mobile combat camera smoothly nudges the hero clear of the HUD without altering world coordinates",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
  vm.runInContext(source.slice(source.indexOf("function adventureCombatCameraBias("),source.indexOf("function adventureCombatCameraAnchor(")),c);
- let offset=0;for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,true);assert.ok(next>=offset&&next<=24);offset=next}
- assert.equal(offset,24);for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,false);assert.ok(next<=offset&&next>=0);offset=next}
- assert.equal(offset,0);assert.equal(c.adventureCombatCameraBias(0,1363,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true),24);
+ let offset=0;for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,true);assert.ok(next>=offset&&next<=52);offset=next}
+ assert.equal(offset,52);for(let i=0;i<60;i++){const next=c.adventureCombatCameraBias(offset,390,false);assert.ok(next<=offset&&next>=0);offset=next}
+ assert.equal(offset,0);assert.equal(c.adventureCombatCameraBias(0,1363,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true),52);assert.equal(c.adventureCombatCameraBias(0,320,true,true),52);assert.equal(c.adventureCombatCameraBias(0,580,true,true),24);
+ assert.match(source,/combatQuestSummary"\)\.dataset\.untracked=String\(trackedQuest==="off"\)/);assert.match(readFileSync("src/index.html","utf8"),/#combatQuestSummary\[data-untracked="true"\]\{display:none!important\}/);
 });
 
 test("moving after a real free swing preserves its fixed visual trail for the whole 420 ms while restoring walking pose",()=>{

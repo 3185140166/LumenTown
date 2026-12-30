@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.12 窄屏实地战斗视野**：来自 v2.5.11 独立真实 Chromium 手机截图的名牌遮挡问题，在跟随战斗镜头加入更充足的平滑横向留白，未追踪任务时收起手机无内容行；不隐藏真实任务或修改坐标。
+
 **v2.5.11 即时闪避输入**：参考 [Godot 输入动作与多种输入绑定分离](https://github.com/godotengine/godot-docs/blob/master/tutorials/inputs/controllers_gamepads_joysticks.rst)；H 作为与 J/K/L 相邻的独立触发键，复用现有方向、缓冲及服务器闪避，不改变 Shift 原生导航兼容。
 
 **v2.5.10 战斗对象血条**：参考 [GDQuest 生命条与角色世界坐标分离](https://github.com/gdquest-demos/godot-make-pro-2d-games)，把实际交战或受伤目标生命比例同步至已有清晰名牌，避免同名牌遮盖 Canvas 血条；保留原地形、战斗判定和碰撞避让。
