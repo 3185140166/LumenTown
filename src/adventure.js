@@ -34,7 +34,7 @@ function adventureGuardWindow(t,id,now){
 // An opening is earned by an actual resolved shockwave miss, not by input.
 // It rewards at most one adjacent attack in the existing boss recovery.
 function adventureRecoveryBonus(t,id,now,baseDamage){
- return id==="ruinSentinel"&&t?.id===id&&t.phase==="recover"&&t.counterReady===true&&Number.isSafeInteger(now)&&now>=t.lastAt&&now<t.nextAt?Math.max(2,Math.min(6,Math.floor(baseDamage/4))):0;
+ return id==="ruinSentinel"&&t?.id===id&&t.phase==="recover"&&t.counterReady===true&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt?Math.max(2,Math.min(6,Math.floor(baseDamage/4))):0;
 }
 function adventureThreatProgress(t,now){
  if(!t||t.phase!=="windup"||t.nextAt<=t.lastAt)return 0;
