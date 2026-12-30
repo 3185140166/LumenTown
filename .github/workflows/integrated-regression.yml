@@ -1,0 +1,49 @@
+name: Integrated candidate regression
+on:
+  push:
+    branches: [dot/browser-smoke]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "2.7"
+            ref: cc9fe4a48c3d0f4bc3a0b20e0310efa4bd187c70
+            tree: e6344237b8f017c9f6461113938822bea74bf0e9
+          - version: "2.8"
+            ref: 3b2388e3beca7d72176dc8a1a874ec644b31b7d2
+            tree: 02d4fe709bc9bd965e05963f3b1b706a89ccb84a
+          - version: "2.9"
+            ref: 129312df00a7abd25b9e2f8e456b885d2350b2cf
+            tree: 2c47427b3b5e73861e2243dd6225fba23d34c828
+    name: Exact v${{ matrix.version }} regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify production tree excluding test overlay
+        env:
+          EXPECTED_TREE: ${{ matrix.tree }}
+        run: |
+          export GIT_INDEX_FILE="$(mktemp -u)"
+          git read-tree HEAD
+          git update-index --force-remove test/browser-smoke.mjs .github/workflows/browser-smoke.yml
+          actual="$(git write-tree)"
+          echo "Exact production tree: $actual"
+          test "$actual" = "$EXPECTED_TREE"
+          rm -f "$GIT_INDEX_FILE"
+      - run: npm run security:check
+      - run: npm run build
+      - run: npm run validate
+      - run: git diff --exit-code -- worker/index.js
+      - run: npm test
