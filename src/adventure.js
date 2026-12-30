@@ -466,51 +466,6 @@ function adventureJourneyGuide(w){
  const n=q.trainer;
  return n&&mapPassable(n.x,n.y)?{...common,target:{kind:"adventureTrainer",id:q.npc,x:n.x,y:n.y,name:n.name,label:q.status==="ready"?"返回"+q.npcName+"提交证明（1/1）":"找"+q.npcName+"接取"+q.title,detail:"已到合法交谈范围 · 与"+q.npcName+"交谈",radius:3,legal:true}}:{...common,wait:{label:"等待"+q.npcName,detail:"居民当前位置暂时无法抵达。"}};
 }
-// Optional post-certificate navigation, not a fifth certification. The
-// player chooses it locally and every target follows actual readiness.
-function adventureRuinsGuide(w){
- const v=adventureView(w),common={status:"active",target:null};
- const wait=(label,detail,status="waiting")=>({...common,status,wait:{label,detail}});
- if(!v?.expeditionView||v.expeditionView.complete!==v.expeditionView.total)return wait("先完成四幕冒险","自由探索仍可进行；可选遗迹导航在四幕认证后开放。","locked");
- if(v.bestiaryView.rows.find(r=>r.kind==="ruinSentinel")?.unlocked)return wait("云廊遗迹挑战已探索","回响守卫的真实图鉴已有记录。原称号保持，可自由生活或继续探索。","complete");
- const options=v.monsters.filter(m=>m.available&&m.behavior!=="returning").map(m=>({m,risk:adventureNormalRisk(v,m),path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.risk&&a.path!==null);
- const safe=options.filter(a=>!a.risk.unsafe);
- const nearest=items=>items.slice().sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
- const training=()=>safe.filter(a=>a.m.kind!=="ruinSentinel").sort((a,b)=>b.m.level-a.m.level||a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
- const wisp=()=>nearest(safe.filter(a=>a.m.kind==="wisp"&&a.m.zone==="ruins"));
- const monster=(a,label,detail)=>({...common,target:{kind:"adventureMonster",id:a.m.id,x:a.m.x,y:a.m.y,name:a.m.name,label,detail:detail+" · 单次实际预警命中 "+a.risk.loss+" HP",radius:1,legal:true}});
- const recover=()=>{
-  if(v.engaged.length)return wait("先撤出野区","当前生命不足以承受推荐敌攻，请明确撤退或使用药水。");
-  const meal=v.meals.preferred;
-  if(meal)return {...common,target:{kind:"adventureMeal",id:meal.id,expedition:"ruinsBonus",x:w.player.x,y:w.player.y,name:meal.name,label:"先补给："+meal.name,detail:"明确食用一份恢复 "+meal.gain+" HP，或回镇免费休整。",radius:0,legal:true}};
-  const rest=adventureSafeRestTarget(w,v);
-  if(rest){const p=MAP_CONFIG.places[rest.id];return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"点击免费休整后再探索遗迹。",radius:3,legal:true}}}
-  return wait("暂时没有安全目标","等待真实复生与归位，或自行准备装备、药水。");
- };
- // If an actual enemy is already warning of lethal damage, never redirect
- // the traveler into another fight just because a distant foe is safe.
- const threat=options.find(a=>a.m.id===v.wildThreat?.id);
- if(threat?.risk.unsafe)return recover();
- if(v.level<7){const a=training();return a?monster(a,"提升至 Lv.7（当前 Lv."+v.level+"）","先练级；云廊遗迹内的野怪仍有等级限制，不自动攻击"):recover()}
- const blade=v.gearChoices.find(g=>g.id==="echoBlade");
- if(v.gear.weapon!=="echoBlade"){
-  if(blade?.canEquip)return {...common,target:{kind:"adventureEquip",id:blade.id,expedition:"ruinsBonus",x:w.player.x,y:w.player.y,name:blade.name,label:"就地装备"+blade.name,detail:"已经拥有 · 明确装备，无需重复打造或花钱",radius:0,legal:true}};
-  if(!blade?.owned){
-   const missing=blade?.materials.find(m=>m.held<m.count);
-   if(missing){const a=wisp();if(a)return monster(a,"收集"+missing.name+" "+missing.held+"/"+missing.count,"真实击败遗迹雾灵取得材料 · 不自动攻击");
-    if(options.some(a=>a.m.kind==="wisp"&&a.risk.unsafe))return recover();
-    return wait("等待遗迹雾灵","当前没有可达的活雾灵，请稍候复生或归位。")}
-   if(w.player.coins<blade.price){const a=wisp()||training();return a?monster(a,"准备打造所需星币 "+w.player.coins+"/"+blade.price,"主动挑战或自行通过小镇生活赚取星币"):recover()}
-   if(v.engaged.length)return wait("先撤出野区","材料已齐，请安全返回齿轮工坊再明确打造。");
-   const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"打造"+blade.name,detail:"材料和星币已齐 · 在工坊明确打造并装备，不会自动消耗",radius:3,legal:true}};
-  }
- }
- if(v.level<8){const a=wisp()||training();return a?monster(a,"提升至 Lv.8（当前 Lv."+v.level+"）","回响守卫仍有等级限制 · 主动挑战安全目标"):recover()}
- const boss=nearest(safe.filter(a=>a.m.id==="ruinSentinel"));
- if(boss)return monster(boss,"挑战回响守卫","实际相邻格主动攻击；紫色2格震荡需真实走出标记");
- if(options.some(a=>a.m.id==="ruinSentinel"&&a.risk.unsafe))return recover();
- return wait("等待回响守卫","当前守卫尚未复生、正在归位或无法抵达。");
-}
 // Explicit recurring patrol language must not be conflated with one-time expeditions.
 function adventureDailyPatrolIntent(q){return /每日巡护|每天巡护|日常巡护|今日巡护|今天(?:的)?巡护|日巡(?:委托|任务|进度|奖励|完成)|^日巡[？?！!。\s]*$|林缘安全巡护|暮影采集护路|潮滩步道巡护|星象观测护路/.test(String(q??""))}
 function adventureDailyPatrolReply(w,n){
