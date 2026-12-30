@@ -1937,6 +1937,35 @@ test("lantern transit requires real walking on both safe station cells and prese
  for(const s of LANTERN_STATIONS){const peer=initialWorld();assert.ok(pathTo(peer.player,s)?.length>0)}
 });
 
+test("combat stances require proven training and safe workshop; actual attack and defense use a balanced tradeoff",()=>{
+ const w=initialWorld(),at=100000,shi=w.npcs.find(n=>n.id==="shi");
+ assert.equal(adventureView(w,at).stanceView.current,"balance");assert.equal(adventureView(w,at).stanceView.unlocked,false);
+ assert.throws(()=>adventureAction(w,{operation:"setStance",stance:"assault"},at),/初次训练/);
+ movePlayer(w,shi);adventureAction(w,{operation:"acceptTraining"},at);
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"buy",item:"ironSword"},at);adventureAction(w,{operation:"equip",item:"ironSword"},at);
+ adventureAction(w,{operation:"buy",item:"leather"},at);adventureAction(w,{operation:"equip",item:"leather"},at);
+ let now=defeat(w,"moss1",at);movePlayer(w,shi);adventureAction(w,{operation:"claimTraining"},now);
+ for(const id of ["moss2","moss3","bat1","bat2"])now=defeat(w,id,now);
+ assert.ok(adventureView(w,now).level>=3);assert.equal(adventureView(w,now).stanceView.unlocked,true);
+ assert.throws(()=>adventureAction(w,{operation:"setStance",stance:"assault"},now),/安全状态/);
+ movePlayer(w,{x:36,y:8});const base=adventureView(w,now),coins=w.player.coins,hp=base.hp,xp=base.xp,focus=base.focus;
+ const set=stance=>adventureAction(w,{operation:"setStance",stance,attack:999,defense:999},now);
+ set("assault");const offensive=adventureView(w,now);assert.ok(offensive.attack>base.attack&&offensive.defense<base.defense);assert.equal(offensive.attack+offensive.defense,base.attack+base.defense);
+ assert.equal(offensive.hp,hp);assert.equal(offensive.xp,xp);assert.equal(offensive.focus,focus);assert.equal(w.player.coins,coins);
+ const afterJSON=JSON.parse(JSON.stringify(w));assert.equal(adventureView(afterJSON,now).stanceView.current,"assault");
+ const assaultWorld=structuredClone(w);
+ assert.equal(adventureView(initialWorld(),now).stanceView.current,"balance");
+ set("ward");const defensive=adventureView(w,now);assert.ok(defensive.defense>base.defense&&defensive.attack<base.attack);
+ assert.equal(defensive.attack+defensive.defense,base.attack+base.defense);
+ assert.equal(defensive.hp,hp);assert.equal(defensive.xp,xp);
+ // Strike the same real monster from each identical save; it survives.
+ const actual=(q)=>{go(q,"crab1");const m=find(q,"crab1",now+600),strikeResult=strike(q,"crab1",now+600);assert.equal(strikeResult.adventureEffect.damage,Math.min(m.damage,m.currentHP));assert.equal(strikeResult.adventureEffect.victory,false);const before=adventureView(q,now+600),deadline=before.wildThreat.nextAt;const threat=adventureAction(q,{operation:"pulse"},deadline);assert.equal(threat.adventureThreatEffect.damage,m.retaliation);return {damage:strikeResult.adventureEffect.damage,retaliation:threat.adventureThreatEffect.damage}};
+ const a=actual(assaultWorld),d=actual(structuredClone(w));assert.ok(a.damage>d.damage);assert.ok(a.retaliation>d.retaliation);
+
+ set("balance");assert.equal(adventureView(w,now).attack,base.attack);assert.equal(adventureView(w,now).defense,base.defense);
+ assert.throws(()=>set("invalid"),/请选择/);
+});
+
 test("workshop pending cue waits for another game day after actual completed shift and clears after midnight",()=>{
  const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi");let now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);
  advanceLife(w);advanceLife(w);assert.equal(professionView(w,n).minutes,30);now=defeat(w,"moss1",now);
