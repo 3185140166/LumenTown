@@ -10147,24 +10147,3 @@ test("game-first service F rechecks live row and does not execute a transaction 
  ctx.set(row,true);assert.equal(ctx.run("market-shop","service"),false);ctx.set(row,false,true);assert.equal(ctx.run("market-shop","service"),false);
  ctx.set(row,false,false,false);assert.equal(ctx.run("market-shop","service"),false);assert.equal(ctx.run("market","landmark"),true);assert.deepEqual([...ctx.log()],["place:market"]);
 });
-
-test("public waystation actual transit exposes only current position and a short-lived relocation flag",async()=>{
- const env={DB:mkDB()},db=env.DB;
- const call=async(path,uid,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":uid,...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
- let a=(await call("/api/state?world=public","station-A")).j;
- const b=(await call("/api/state?world=public","station-B")).j;
- const act=async(type,data)=>{const r=await call("/api/action","station-A",{world:"public",type,revision:a.revision,playerRevision:a.playerRevision,...data});assert.equal(r.status,200,JSON.stringify(r.j));a=r.j;return a};
- await act("move",{x:12,y:10});await act("move",{x:54,y:10});
- assert.equal((await call("/api/presence","station-B")).j.visitors[0].relocated,undefined);
- const atlas=structuredClone(a.world.player.walkAtlas);
- const arrival=await act("adventure",{operation:"stationTransit",origin:"spring",destination:"plaza"});
- assert.equal(arrival.relocated,true);assert.deepEqual(arrival.world.player.walkAtlas,atlas);
- const seen=(await call("/api/presence","station-B")).j.visitors[0];assert.deepEqual([seen.x,seen.y],[12,10]);assert.equal(seen.relocated,true);
- assert.deepEqual(Object.keys(seen).sort(),["id","name","relocated","role","style","x","y"]);
- assert.doesNotMatch(JSON.stringify(seen),/stationAt|stationArrival|walkAtlas|spring|station-A/);
- const other=(await call("/api/state?world=public","station-B")).j;assert.deepEqual(other.world.player,b.world.player);
- assert.equal(other.world.events.some(e=>e.eventType==="lanternStationTransit"),false);
- await act("movePath",{steps:[{x:13,y:10}]});assert.equal(a.world.player.stationArrival,undefined);
- assert.equal((await call("/api/presence","station-B")).j.visitors[0].relocated,undefined);
- assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
-});

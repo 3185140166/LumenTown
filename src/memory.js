@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,patrolNotice:7,workshopMaterial:4,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
+const MEMORY_LIMITS={routine:40,workshopMaterial:4,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -15,11 +15,7 @@ function bookStatus(m){
  if(LEGACY_BOOK_COMPLETE.has(m?.text))return "complete";
  return null;
 }
-function patrolReportMemory(m){
- return m?.type==="patrolNotice"&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&m.sourceSnapshot?.eventId===m.eventId&&Number.isSafeInteger(m.day)&&m.day>=0&&Number.isSafeInteger(m.at)&&Math.floor(m.at/1440)===m.day&&m.placeId==="plaza"&&Number.isSafeInteger(m.reportEventId)&&m.reportEventId>0&&m.reportEventId<m.eventId&&m.evidenceIds?.length===1&&m.evidenceIds[0]===m.reportEventId&&m.evidenceSnapshots?.length===1&&m.evidenceSnapshots[0].eventId===m.reportEventId&&Math.floor(m.evidenceSnapshots[0].at/1440)===m.day&&m.evidenceSnapshots[0].text===PATROL_REPORT_COMPLETED_TEXT;
-}
 function memoryTier(m){
- if(patrolReportMemory(m))return "patrolNotice";
  if(m?.type==="workshopMaterial"&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,m.itemId)&&m.placeId==="workshop"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "workshopMaterial";
  if(m?.type==="lampSpectator"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "lampSpectator";
  if(bookStatus(m))return "quest";
@@ -88,8 +84,7 @@ function sharedConversationFact(e){
 function remember(n,e,summary){
  if(n.memory.some(m=>m.eventId===e.id))return;
  const m={eventId:e.id,at:e.at,text:sText(summary||e.text,210)};
- if(e.eventType==="residentPatrolNoticeRead"&&e.npcId===n.id){Object.assign(m,{type:"patrolNotice",placeId:"plaza",day:e.day,reportEventId:e.reportEventId,observedX:e.observedX,observedY:e.observedY,traceStep:e.traceStep,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,1),evidenceSnapshots:e.evidenceSnapshots.slice(0,1)});}
- else if(e.eventType==="workshopMaterialSampled"&&n.id==="shi"&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,e.itemId)){Object.assign(m,{type:"workshopMaterial",placeId:"workshop",itemId:e.itemId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,2)});}
+ if(e.eventType==="workshopMaterialSampled"&&n.id==="shi"&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,e.itemId)){Object.assign(m,{type:"workshopMaterial",placeId:"workshop",itemId:e.itemId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,2)});}
  else if(e.eventType==="residentLampGameSolved"&&e.watcher?.id===n.id){Object.assign(m,{type:"lampSpectator",placeId:"plaza",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds.slice(0,1)});}
  else if(["adventureTrainingAccepted","adventureTrainingCompleted"].includes(e.eventType)&&e.trainingId===ADVENTURE_TRAINING.id&&n.id===ADVENTURE_TRAINING.npc){
   Object.assign(m,{type:"adventureTraining",trainingId:e.trainingId,trainingStatus:e.eventType==="adventureTrainingCompleted"?"complete":"accepted",sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,2)}:{})});
