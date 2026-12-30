@@ -11,8 +11,8 @@ jobs:
       matrix:
         include:
           - version: "3.7.0"
-            ref: 687b8e8c9c411a7f7006575f5c692a616e597417
-            tree: 17410a76cd1f9e2e601d6929ec4d3ab38cb65728
+            ref: cdbf15590b94bf0ded28d2567d537ba740561700
+            tree: 39baf062432a3ee1d3a232db2ba3cc47c70c0c35
     name: Exact v${{ matrix.version }} regression and feedback timing
     runs-on: ubuntu-latest
     timeout-minutes: 20
