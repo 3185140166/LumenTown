@@ -760,10 +760,43 @@ function adventureDodge(w,s,v,data,now){
  const greeting=travelerArrivalGreeting(w,from,path);
  return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围"),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
 }
+// Lantern waystations shortcut repeated long walks only after the traveler has
+// truly walked over both station tiles. Transit does not create walking proofs.
+const LANTERN_STATIONS=Object.freeze([
+ {id:"plaza",name:"广场星灯驿站",x:12,y:10},
+ {id:"harbor",name:"月湾星灯驿站",x:17,y:25},
+ {id:"spring",name:"松语星灯驿站",x:54,y:10},
+ {id:"waveDeck",name:"望涛星灯驿站",x:64,y:29},
+ {id:"ruins",name:"云廊星灯驿站",x:70,y:10}
+].map(Object.freeze));
+function lanternStationView(w){
+ const p=w?.player;if(!p)return null;
+ const a=walkAtlasRead(w),stations=LANTERN_STATIONS.map(s=>{
+  const i=s.y*MAP_CONFIG.width+s.x,unlocked=Boolean(a.bytes[i>>3]&(1<<(i&7)));
+  return {...s,unlocked,here:p.x===s.x&&p.y===s.y};
+ }),origin=stations.find(s=>s.here)||null,state=adventureState(w);
+ const dangerous=!!adventureZoneAt(p)||!!state.wildThreat||Object.entries(state.enemies).some(([id,e])=>e.hp>0&&!e.returnMinute&&(e.alert||e.hp<ADVENTURE_MONSTERS[id].hp));
+ const blocked=dangerous?"战斗中不能搭乘驿站":eastRunActive(w)?"定向漫跑中不能搭乘驿站":p.fishing?"请先收起鱼线":null;
+ return {origin,stations,unlocked:stations.filter(s=>s.unlocked).length,blocked,canTravel:!!origin?.unlocked&&!blocked};
+}
+function lanternStationAction(w,data,now=Date.now()){
+ const v=lanternStationView(w),to=v?.stations.find(s=>s.id===data.destination);
+ if(!v?.origin?.unlocked||data.origin!==v.origin.id)throw Error("请先实际步行到已点亮的驿站。");
+ if(v.blocked)throw Error(v.blocked);
+ if(!to?.unlocked||to.here||!mapPassable(to.x,to.y)||adventureZoneAt(to))throw Error("目的驿站尚未实地点亮或不可搭乘。");
+ // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
+ // fabricated. The real personal relocation is atomic in the existing CAS.
+ const p=w.player;delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
+ p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
+ const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
+ Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
+ return {receipt:"已搭乘星灯驿车抵达"+to.name+" · 不计步行里程",relocated:true,stationTransit:{origin:v.origin.id,destination:to.id}};
+}
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="stationTransit")return lanternStationAction(w,data,now);
  if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="dodge")return adventureDodge(w,s,v,data,now);
