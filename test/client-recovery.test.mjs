@@ -932,3 +932,16 @@ test("nearby traveler map disclosure keeps explicit expansion, accurate count, a
  c.rows=[{id:"remote-5678",name:"第二位",distance:1}];vm.runInContext("updateNearbyTravelerHUD()",c);
  assert.equal(bar.hidden,false);assert.equal(toggle["aria-expanded"],"false");
 });
+
+test("bounded crowd formations keep the local traveler centered and stable independent of arrival order",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function actorCrowdOffsets(","let lastFrame=performance.now()"),c);
+ const ids=["player",...Array.from({length:24},(_,i)=>"remote-"+i),...Array.from({length:10},(_,i)=>"npc-"+i)];
+ for(const scale of [.45,.8,1.5,2]){
+  const offsets=vm.runInContext("actorCrowdOffsets("+JSON.stringify(ids)+","+scale+")",c);
+  assert.equal(offsets.get("player").x,0);assert.equal(offsets.get("player").y,0);
+  assert.equal(offsets.size,ids.length);assert.equal(new Set([...offsets.values()].map(o=>o.x+","+o.y)).size,ids.length);
+  for(const o of offsets.values()){assert.ok(Math.abs(o.x)*scale<=81);assert.ok(Math.abs(o.y)*scale<=59)}
+  const again=vm.runInContext("actorCrowdOffsets("+JSON.stringify(ids.slice().reverse())+","+scale+")",c);
+  for(const id of ids){assert.equal(offsets.get(id).x,again.get(id).x);assert.equal(offsets.get(id).y,again.get(id).y)}
+ }
+});
