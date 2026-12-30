@@ -4675,7 +4675,12 @@ function actorCrowdOffsets(ids,scale){
  const px=v=>Math.round(v/z);
  if(n<=3&&!ordered.includes("player")){for(let i=0;i<n;i++)out.set(ordered[i],{x:Math.round((i-(n-1)/2)*Math.min(42,30/z)),y:0});return out}
  const center=ordered.includes("player")?"player":ordered[0],rest=ordered.filter(id=>id!==center);out.set(center,{x:0,y:0});
- if(n<=3){for(let i=0;i<rest.length;i++)out.set(rest[i],{x:px((i===0?1:-1)*24),y:0});return out}
+ if(n<=3){for(let i=0;i<rest.length;i++){
+  const id=rest[i],resident=!id.startsWith("remote-"),spread=resident?Math.max(32,Math.min(58,29*z)):24;
+  // Residents have wider original profession silhouettes; give them enough
+  // cosmetic space at nearby zoom while the true player tile stays centered.
+  out.set(id,{x:px((i===0?1:-1)*spread),y:0});
+ }return out}
  let i=0;for(const [capacity,radius] of [[6,34],[12,58],[18,80]]){
   const count=Math.min(capacity,rest.length-i);if(count<=0)break;
   for(let j=0;j<count;j++){
@@ -4687,6 +4692,12 @@ function actorCrowdOffsets(ids,scale){
  // Public presence limits guests to 24; malformed extra ids remain bounded.
  for(;i<rest.length;i++)out.set(rest[i],{x:0,y:0});
  return out;
+}
+// Horizontal spacing clears the sprite, not necessarily the longer player
+// nameplate. Stagger only the small-group resident label above their sprite.
+function sameTileResidentLabelLift(ids,id,spread,scale){
+ if(!ids||ids.length<2||ids.length>3||!ids.includes("player")||id==="player"||id.startsWith("remote-")||!spread)return 0;
+ return Math.ceil(24/Math.max(.65,Number.isFinite(scale)?scale:1));
 }
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);if(gameFollowBottomPad>0&&camera.y+canvas.height/camera.scale>ground.height){rect(ctx,0,ground.height,ground.width,3,"#365056");rect(ctx,0,ground.height+3,ground.width,2,"#293e43")}ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
@@ -4713,7 +4724,7 @@ const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y+spreadY};
 const seated=!route.length&&!p.pose.moving&&(n.id==="player"?!keyPosition&&!!restBenchCurrent(W):!!freshVisitorSeat(n)||residentBenchPose(W,n)),activity=camera.scale>=.65&&!route.length?residentActivityVisual(W,n,p,T):null,basePose=seated?{facing:"south",step:0,lift:-3,seated:true}:activity?{facing:"south",step:0,lift:0}:p.pose;
 const pose=n.id==="player"&&!keyPosition&&!route.length&&typeof currentAdventureStrikePose==="function"?currentAdventureStrikePose(W,basePose,now):basePose;
-const cargo=cargoView?.phase==="transit"&&cargoView.carrierId===n.id?cargoView:null;const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y+spreadY-size*(gear?.labelHeight||21)-6;
+const cargo=cargoView?.phase==="transit"&&cargoView.carrierId===n.id?cargoView:null;const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y+spreadY-size*(gear?.labelHeight||21)-6-sameTileResidentLabelLift(groups.get(n.x+","+n.y),n.id,spread,camera.scale);
 const meal=!route.length?residentMealVisual(W,n,p,T):null;const sleepy=nightRestDay(W.minute)!==null&&!route.length&&!p.pose.moving&&residentNightRestAt(W,n);sprite(ctx,p.x+spread,p.y+spreadY-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches),gear,cargo);if(meal&&camera.scale>=.65)drawMealReceipt(ctx,p.x+spread,p.y+spreadY-3,size,meal);if(n.id==="player"){drawTravelPet(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventureEquipped==="function")drawAdventureEquipped(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventureFreeSwing==="function")drawAdventureFreeSwing(ctx,p.x+spread,p.y+spreadY-3,pose,now);if(typeof drawAdventureFieldMeal==="function")drawAdventureFieldMeal(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventurePotion==="function")drawAdventurePotion(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventurePlayerImpact==="function")drawAdventurePlayerImpact(ctx,p.x+spread,p.y+spreadY-3,size,now)}const fishingSpot=!route.length&&!p.pose.moving?(n.id==="player"&&!keyPosition?ownFishingPose(W):n.id.startsWith("remote-")?freshVisitorFishing(n):null):null;if(fishingSpot)drawTravelerFishingRod(ctx,p.x+spread,p.y+spreadY-3,size,fishingSpot);actorLabel(fishingSpot?{...n,name:"🎣 "+n.name}:seated&&n.id!=="player"?{...n,name:"🪑 "+n.name}:lampWatch?.id===n.id&&residentLampWatcherAt(W,n)&&n.x===lampWatch.x&&n.y===lampWatch.y?{...n,name:"👀 "+n.name}:n,p.x+spread,labelY,activity,gear,cargo,n.id==="post"?postalView:null,sleepy,meal);drawActorEmote(n,p.x+spread,labelY)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
