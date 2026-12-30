@@ -1979,6 +1979,19 @@ test("mobile combat intel excludes dangerous forecasts and blocked rewards from 
  c.setAdventureIntelExpanded(false);assert.equal(nodes.gameCombatHUD.dataset.intelExpanded,"false");assert.equal(nodes.combatIntelToggle["aria-expanded"],"false");
 });
 
+test("quick field meal uses one currently recommended serving and rejects changed context or active danger",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),calls=[],c=vm.createContext({W:{},adventurePanelOpen:false,adventureKeyboardHeld:new Set(),adventureHeldAttack:null,adventureQueuedStrike:null,adventureStrideAttack:null,adventureContextCurrent:x=>x?.epoch===1,adventureUILocked:()=>c.locked,locked:false,adventureView:()=>c.v,adventureControlNow:()=>100,runAdventureAction:async(_,op,id)=>{calls.push([op,id]);return true},v:{meals:{preferred:{id:"honeyBread",gain:3}}}});
+ vm.runInContext(source.slice(source.indexOf("function adventureQuickMeal("),source.indexOf("async function adventureRequestPotion(")),c);
+ assert.equal(await c.adventureRequestMeal({epoch:1},"honeyBread"),true);
+ c.v.meals.preferred={id:"riverSoup",gain:12};assert.equal(await c.adventureRequestMeal({epoch:1},"honeyBread"),false);
+ assert.equal(await c.adventureRequestMeal({epoch:1}),true);
+ c.v.wildThreat={id:"moss1"};assert.equal(await c.adventureRequestMeal({epoch:1}),false);delete c.v.wildThreat;
+ assert.equal(await c.adventureRequestMeal({epoch:2}),false);c.locked=true;assert.equal(await c.adventureRequestMeal({epoch:1}),false);c.locked=false;
+ c.adventureKeyboardHeld.add("j");assert.equal(await c.adventureRequestMeal({epoch:1}),false);c.adventureKeyboardHeld.clear();
+ c.v.meals.preferred=null;assert.equal(await c.adventureRequestMeal({epoch:1}),false);
+ assert.deepEqual(calls,[["eatMeal","honeyBread"],["eatMeal","riverSoup"]]);
+});
+
 test("workshop pending cue waits for another game day after actual completed shift and clears after midnight",()=>{
  const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi");let now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);
  advanceLife(w);advanceLife(w);assert.equal(professionView(w,n).minutes,30);now=defeat(w,"moss1",now);
