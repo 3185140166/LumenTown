@@ -1347,9 +1347,9 @@ test("ten defaults plus three custom residents retain all gift discovery and sta
  }finally{globalThis.fetch=origin}
 });
 
-test("68x42 map retains the exact old interior collision map, all 23 destinations, and five bridges",()=>{
+test("76x42 map retains the exact old interior collision map, all 23 destinations, and five bridges",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.map=MAP_CONFIG;this.pass=mapPassable;this.route=mapRoute;",ctx);
- assert.equal(ctx.map.width,68);assert.equal(ctx.map.height,42);assert.equal(Object.keys(ctx.map.places).length,23);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53,62]);
+ assert.equal(ctx.map.width,76);assert.equal(ctx.map.height,42);assert.equal(Object.keys(ctx.map.places).length,23);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53,62]);
  const oldBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],[26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],[1,21,10,22],[14,21,26,22],[30,21,38,22]];
  for(let y=1;y<=28;y++)for(let x=1;x<=38;x++){
   const expected=!oldBlocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
@@ -1357,7 +1357,9 @@ test("68x42 map retains the exact old interior collision map, all 23 destination
  }
  const origin={x:12,y:12},queue=[origin],seen=new Set(["12,12"]);
  for(let i=0;i<queue.length;i++){const a=queue[i];for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=a.x+dx,y=a.y+dy,k=x+","+y;if(ctx.pass(x,y)&&!seen.has(k)){seen.add(k);queue.push({x,y})}}}
- for(let y=1;y<=40;y++)for(let x=1;x<=66;x++)if(ctx.pass(x,y))assert.ok(seen.has(x+","+y),"unreachable tile "+x+","+y);
+ for(let y=1;y<=40;y++)for(let x=1;x<=74;x++)if(ctx.pass(x,y))assert.ok(seen.has(x+","+y),"unreachable tile "+x+","+y);
+ for(let y=1;y<=40;y++)assert.equal(ctx.pass(67,y),y===10||y===29);
+ for(let x=67;x<=74;x++)for(const y of [21,22])assert.equal(ctx.pass(x,y),false);
  for(const [id,p] of Object.entries(ctx.map.places)){assert.ok(ctx.pass(p.x,p.y),id);assert.ok(ctx.route(origin,p)?.length,id)}
  for(let x=1;x<=66;x++)for(const y of [21,22])assert.equal(ctx.pass(x,y),[11,27,41,53,62].some(a=>x>=a&&x<=a+2));
  for(const b of ctx.map.buildings)for(let y=b[1];y<b[1]+b[3];y++)for(let x=b[0];x<b[0]+b[2];x++)assert.equal(ctx.pass(x,y),false);
@@ -6970,7 +6972,7 @@ test("public valley observations stay private and reject remote or stale windows
 test("artist takes a real independent valley excursion after work, stays for a half hour, and returns to studio",()=>{
  let w=initialWorld(),n=()=>w.npcs.find(n=>n.id==="hui");for(let i=0;i<152;i++)advanceLife(w,1000+i*7000);
  assert.equal(w.minute,5040);assert.equal(professionView(w,n()).complete,true);assert.equal(n().x,44);assert.equal(n().y,8);
- assert.equal(valleyHobbyCandidate(w,rulesDecisions(w)),null);assert.equal(openValleyExploration(w,[{x:67,y:10}]),false);
+ assert.equal(valleyHobbyCandidate(w,rulesDecisions(w)),null);assert.equal(openValleyExploration(w,[{x:67,y:10}]),false);assert.equal(openValleyExploration(w,[{x:72,y:3}]),false);
  movePlayer(w,{x:63,y:10});assert.equal(openValleyExploration(w,[w.player]),true);assert.equal(valleyExplorationOpen(w),true);
  assert.equal(valleyHobbyCandidate(w,rulesDecisions(w)).steps,21);
  const weather=structuredClone(w);weather.minute=1440+720;assert.equal(valleyHobbyCandidate(weather,rulesDecisions(weather)),null);
@@ -9363,13 +9365,17 @@ test("personal walk atlas records only actual legal movement, deduplicates cells
  const w=initialWorld(),a=walkAtlasView(w);assert.equal(a.visited,0);assert.equal(a.steps,0);assert.equal(a.startedAt,null);assert.equal(a.areas.reduce((t,r)=>t+r.total,0),a.total);
  movePlayer(w,{x:12,y:12});assert.equal(w.player.walkAtlas,undefined);
  const trace=movePlayerPath(w,{steps:[{x:12,y:13},{x:12,y:14}]});assert.equal(trace.length,2);
- let v=walkAtlasView(w);assert.equal(v.steps,2);assert.equal(v.visited,3);assert.deepEqual(v.points,[{x:12,y:12},{x:12,y:13},{x:12,y:14}]);assert.equal(v.areas.find(r=>r.id==="center").visited,3);assert.equal(w.player.walkAtlas.mask.length,714);
+ let v=walkAtlasView(w);assert.equal(v.steps,2);assert.equal(v.visited,3);assert.deepEqual(v.points,[{x:12,y:12},{x:12,y:13},{x:12,y:14}]);assert.equal(v.areas.find(r=>r.id==="center").visited,3);assert.equal(w.player.walkAtlas.mask.length,798);
  movePlayerPath(w,{steps:[{x:12,y:13},{x:12,y:12}]});v=walkAtlasView(w);assert.equal(v.steps,4);assert.equal(v.visited,3);
  const before=structuredClone(w.player.walkAtlas);assert.throws(()=>movePlayerPath(w,{steps:[{x:12,y:13},{x:2,y:2}]}),/不可通行/);assert.deepEqual(w.player.walkAtlas,before);
  const path=movePlayer(w,{x:17,y:25}),seen=new Set([...v.points,...path].map(p=>p.x+","+p.y));v=walkAtlasView(w);assert.equal(v.steps,4+path.length);assert.equal(v.visited,seen.size);assert.ok(v.areas.find(r=>r.id==="bridges").visited>0);assert.equal(v.areas.reduce((t,r)=>t+r.visited,0),v.visited);assert.deepEqual(walkAtlasView(JSON.parse(JSON.stringify(w))),v);
  const old=initialWorld(),width=40,height=30,bytes=new Uint8Array(Math.ceil(width*height/8));for(const p of [{x:12,y:12},{x:13,y:12},{x:2,y:2}]){const i=p.y*width+p.x;bytes[i>>3]|=1<<(i&7)}
  old.player.walkAtlas={width,height,mask:Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join(""),steps:1,startedAt:480,lastAt:480};assert.equal(walkAtlasView(old).visited,2);
- movePlayer(old,{x:12,y:13});assert.equal(old.player.walkAtlas.width,68);assert.equal(walkAtlasView(old).visited,3);assert.equal(walkAtlasView(old).steps,2);
+ movePlayer(old,{x:12,y:13});assert.equal(old.player.walkAtlas.width,76);assert.equal(walkAtlasView(old).visited,3);assert.equal(walkAtlasView(old).steps,2);
+ const prior=initialWorld(),priorWidth=68,priorHeight=42,priorBytes=new Uint8Array(Math.ceil(priorWidth*priorHeight/8));
+ for(const p of [{x:12,y:12},{x:66,y:6},{x:64,y:29}]){const i=p.y*priorWidth+p.x;priorBytes[i>>3]|=1<<(i&7)}
+ prior.player.walkAtlas={width:priorWidth,height:priorHeight,mask:Array.from(priorBytes,x=>x.toString(16).padStart(2,"0")).join(""),steps:2,startedAt:480,lastAt:480};
+ assert.deepEqual(walkAtlasView(prior).points,[{x:66,y:6},{x:12,y:12},{x:64,y:29}]);movePlayer(prior,{x:12,y:13});assert.equal(prior.player.walkAtlas.width,76);assert.equal(walkAtlasView(prior).visited,4);assert.equal(walkAtlasView(prior).steps,3);
  const invalid=initialWorld();invalid.player.walkAtlas={...old.player.walkAtlas,mask:"invalid"};assert.equal(walkAtlasView(invalid).visited,0);
 });
 test("walk atlas is personal under public movement CAS and private world switching, no quota or visitor leak",async()=>{
