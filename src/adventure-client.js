@@ -5,7 +5,6 @@ const ADVENTURE_TAP_BUFFER_MS=300;
 let adventureKeyboardHeld=new Map(),adventureKeyboardTap=null,adventureShiftIntent=null,adventureQuickDodge=null;
 let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0,adventureDodgeEffect=null,adventurePotionEffect=null;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
-const ruinsSurveyLabels=new Map();let ruinsSurveyMapWorld=null,ruinsSurveyMapView=null;
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
 let adventureWarningClock=null;
@@ -132,95 +131,6 @@ function adventureWorkshopRows(w,rows){
  const status=forge?"可打造 "+forge+" 件":ready.length?"可购买 "+ready.length+" 件":"查看装备与恢复药";
  return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance,status,entry:"adventure:workshop"},{kind:"service",id:"workshop-samples",name:"工坊试片",icon:"🔧",distance,status:sample.complete+"/4"+(sample.pending?" · 待制作":sample.entries.some(e=>e.canDeposit)?" · 可交付":""),entry:"adventure:samples"},...rows];
 }
-// Actual on-map readings are explicit local actions (F or click), not
-// remotely completed quest-list entries. Merely reaching a tablet is free.
-function ruinsSurveyNext(w,adventure=null){
- const v=ruinsSurveyView(w);if(!v||v.status==="complete"||v.status==="blocked")return null;
- const pathTo=point=>mapLegalRadiusRoute(w.player,point,1);
- if(v.status==="locked"){
-  const a=adventure||adventureView(w),m=a?.monsters.find(m=>m.id==="ruinSentinel"&&m.available&&m.alive&&m.behavior!=="returning"),path=m&&pathTo(m);
-  return path?{id:m.id,name:m.name,path,monster:true}:null;
- }
- const choices=v.status==="ready"?[{...v.console,id:"console"}]:v.sites.filter(s=>!s.read);
- return choices.map(s=>({id:s.id,name:s.name,path:pathTo(s),monster:false})).filter(s=>s.path!==null).sort((a,b)=>a.path.length-b.path.length||a.id.localeCompare(b.id))[0]||null;
-}
-function ruinsSurveyGuideHTML(w,a,locked){
- const v=ruinsSurveyView(w);if(!v)return "";
- const next=ruinsSurveyNext(w,a),detail=v.status==="locked"?"先亲自击败 Lv.8 回响守卫解锁。":v.status==="blocked"?"个人勘测凭证需要核验。":v.status==="complete"?"✓ 回响石台已点亮 · 18星币已领取。":v.status==="ready"?"三枚纹路齐全，回到回响石台按 F 点亮。":"按 F 或点击碑名，实地记录风、月、星三枚纹路。";
- const action=next?'<button type="button" data-adventure-travel="ruins-guide:'+esc(next.id)+'" '+(locked?"disabled":"")+'>'+esc(next.path.length?"前往"+next.name+" · "+next.path.length+"格":"返回现场 · "+next.name)+'</button>':"";
- return '<section class="adventure-section" aria-label="云廊遗迹勘测"><h3>◇ 遗迹勘测 · '+v.count+'/'+v.total+'</h3><small>'+esc(detail)+'</small>'+action+'</section>';
-}
-function lanternStationRows(w,rows){
- if(!LANTERN_STATIONS.some(s=>s.x===w?.player?.x&&s.y===w?.player?.y))return rows;
- const v=lanternStationView(w);
- if(!v?.origin)return rows;
- return [{kind:"service",id:"lantern-station",name:"星灯驿站",icon:"✦",distance:0,status:v.blocked||("实地开放 "+v.unlocked+"/"+v.stations.length+" · 前往驿站菜单"),entry:"adventure:station"},...rows];
-}
-function lanternStationHTML(w){
- const v=lanternStationView(w),locked=busy||playerTraveling()||heldKeys.size>0||!!keyPosition;
- if(!v)return "";
- const rows=v.stations.map(s=>{
-  const steps=mapRoute(w.player,s)?.length??null,detail=s.here?"当前位置":s.unlocked?"已实地点亮":"首次请步行抵达";
-  const travel=v.canTravel&&s.unlocked&&!s.here,go=!s.here&&steps!==null;
-  return '<div class="adventure-row"><div><b>'+esc((s.unlocked?"✦ ":"◇ ")+s.name)+'</b><small>'+esc(detail+(steps!==null&&!s.here?" · 步行 "+steps+" 格":""))+'</small></div>'+(travel?'<button type="button" data-station-transit="'+esc(s.id)+'" '+(locked?"disabled":"")+'>搭乘星灯驿车</button>':go?'<button type="button" data-station-walk="'+esc(s.id)+'" '+(locked?"disabled":"")+'>步行前往</button>':"")+'</div>';
- }).join("");
- return '<section class="place-card" id="lanternStations" aria-label="星灯驿站"><div class="row"><h3>✦ 星灯驿站</h3><span class="pill">'+v.unlocked+'/'+v.stations.length+'</span></div><p>亲自步行经过每座驿站的实际格子即可点亮。站在已点亮的驿站才能搭车前往其他已点亮的站点。免费搭乘，不计步行里程、探索或战斗证明。</p><p>'+esc(v.blocked||(!v.origin?"先步行前往最近的驿站。":v.canTravel?"请选择目的站。":"需先真正步行经过本站。"))+'</p>'+rows+'</section>';
-}
-function openLanternStation(){
- if(!W||!lanternStationView(W)?.origin)return false;
- setTab("place");$("lanternStations")?.scrollIntoView({block:"start"});return true;
-}
-async function runLanternStation(id,transit=false){
- if(!W||tab!=="place"||document.hidden||busy||playerTraveling()||heldKeys.size||keyPosition||adventurePending||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext)return false;
- const v=lanternStationView(W),s=v.stations.find(s=>s.id===id);
- if(!s||s.here||transit&&(!v.canTravel||!s.unlocked))return false;
- if(!transit&&mapRoute(W.player,s)===null)return false;
- closeGameDrawer({focus:true});setView("follow");adventureSelected=null;
- return transit?act("adventure",{operation:"stationTransit",origin:v.origin.id,destination:s.id}):act("move",{x:s.x,y:s.y});
-}
-let lanternStationArtWorld=null,lanternStationArtView=null;
-function drawLanternStationMap(g,w){
- if(!w?.player)return;
- if(lanternStationArtWorld!==w){lanternStationArtWorld=w;lanternStationArtView=lanternStationView(w)}
- for(const s of lanternStationArtView.stations){
-  const x=s.x*T,y=s.y*T,c=s.unlocked?"#f4d582":"#91a3aa";
-  // Low ground markings retain all walkable tiles and actor visibility.
-  for(const [a,b,d,e] of [[2,2,5,2],[2,2,2,5],[25,2,5,2],[28,2,2,5],[2,28,5,2],[2,25,2,5],[25,28,5,2],[28,25,2,5]])rect(g,x+a,y+b,d,e,c);
-  rect(g,x+13,y+2,6,2,c);rect(g,x+15,y,2,6,c);
- }
-}
-function ruinsSurveyRows(w,rows){
- if(!w?.player||(!adventureNear(w.player,RUINS_SURVEY_CONSOLE)&&!RUINS_SURVEY_SITES.some(s=>adventureNear(w.player,s))))return rows;
- const v=ruinsSurveyView(w),available=v.sites.filter(s=>s.canRead).map(s=>({kind:"service",id:"ruins-"+s.id,name:"勘测"+s.name,icon:"◇",distance:mapRoute(w.player,s).length,status:"遗迹勘测 "+v.count+"/"+v.total,entry:"adventure:ruins:"+s.id}));
- if(v.canClaim)available.push({kind:"service",id:"ruins-console",name:"点亮回响石台",icon:"✧",distance:mapRoute(w.player,v.console).length,status:"三枚纹路已记录 · "+v.console.reward+"星币",entry:"adventure:ruins:console"});
- else if(v.nearConsole&&(v.status==="available"||v.status==="collecting"||v.status==="locked")){
-  const next=ruinsSurveyNext(w);if(next?.path.length)available.push({kind:"service",id:"ruins-next",name:"前往"+next.name,icon:"◇",distance:mapRoute(w.player,v.console).length,status:"遗迹勘测 · "+next.path.length+"格 · 只步行",entry:"adventure:ruins-next:"+next.id});
- }
- return available.length?[...available,...rows]:rows;
-}
-async function runNearbyRuinsSurvey(id){
- if(adventurePanelOpen||adventureUILocked())return false;
- const v=ruinsSurveyView(W),site=v?.sites.find(s=>s.id===id);
- if(id==="console"?!v?.canClaim:!site?.canRead)return false;
- const pending={epoch:worldEpoch,mode:worldMode};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",id==="console"?{operation:"completeRuinsSurvey"}:{operation:"readRuinsTablet",site:id})}
- finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
-}
-async function runRuinsSurveyGuide(id,c=null){
- if(adventureUILocked()||c&&(!adventureContextCurrent(c)||!adventurePanelOpen||adventurePanelContext!==c))return false;
- if(!c&&adventurePanelOpen)return false;
- const next=ruinsSurveyNext(W);if(!next||next.id!==id)return false;
- if(c)closeAdventurePanel({focus:true});adventureSelected=next.monster?next.id:null;
- if(!next.path.length){updateAdventureHUD();return true}
- const {x,y}=next.path.at(-1);return act("move",{x,y});
-}
-async function travelRuinsSurvey(id){
- if(adventureUILocked()||adventurePanelOpen)return false;
- const v=ruinsSurveyView(W),site=id==="console"?v?.console:v?.sites.find(s=>s.id===id);if(!site)return false;
- const path=mapLegalRadiusRoute(W.player,site,1);if(path===null)return false;
- if(!path.length)return runNearbyRuinsSurvey(id);
- const {x,y}=path.at(-1);adventureSelected=null;return act("move",{x,y});
-}
 function adventureMarketRows(w,rows){
  const place=MAP_CONFIG.places.market;
  if(!w?.player||!adventureNear(w.player,place,3))return rows;
@@ -254,10 +164,9 @@ async function runAdventureAction(c,op,id,quantity){
  }
  if(op==="potion"&&(v.hp>=v.maxHP||v.potions<1)||op==="buyPotion"&&(!v.nearWorkshop||v.potions>=9||W.player.coins<4)||op==="rest"&&(!v.nearRest||v.hp>=v.maxHP))return false;
  if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
- if(op==="setStance"&&!v.stanceView?.choices.some(t=>t.id===id&&t.canSelect))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance"].includes(op))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal"].includes(op))return false;
  const pending={...c,op};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
+ try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
@@ -290,7 +199,6 @@ async function runAdventureMealSource(c,key){
 }
 async function adventureTravel(c,key){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- if(key?.startsWith("ruins-guide:"))return runRuinsSurveyGuide(key.slice("ruins-guide:".length),c);
  if(key==="workshop-samples"||key==="workshop-gear"){if(!c.workshop||!adventurePanelOpen||adventurePanelContext!==c)return false;return openAdventurePanel({workshop:true,sample:key==="workshop-samples"})}
  const v=adventureView(W,adventureControlNow()),monsters=v.monsters,m=monsters.find(m=>m.id===key),z=ADVENTURE_ZONES[key],place=key==="workshop"?MAP_CONFIG.places.workshop:key==="market"?MAP_CONFIG.places.market:key==="plaza"?MAP_CONFIG.places.plaza:null;
  if(key==="trainer"){
@@ -554,7 +462,7 @@ async function runWorkshopMaterialSource(c,item,target){
 function workshopMaterialHTML(w,v,locked){
  const m=workshopMaterialView(w,v),entries=m.entries.map(e=>{
   const message=e.status==="complete"?"✓ 已完成真实试片":e.status==="waiting"?(m.nextWorkDay?"已交付 · 今日完整工坊工作已完成；需等待下个游戏日的完整工作":"已交付，等待砾石完成下一次完整1小时实际工作"):e.status==="blocked"?"记录异常，暂停交付":m.pending?"等待材料架空出后可交付":e.surplus<1?"需要实际多余材料（打造预留 "+e.reserve+" 份）":"可交付1份 · +"+e.reward+"星币";
-  return '<div class="adventure-row"><div><b>'+esc(e.name)+'</b><small>'+esc(e.material+" ×1 · 持有 "+e.held+" · 安全余量 "+e.surplus)+'</small><small>'+esc(message+(e.contributed?" · 你的贡献":""))+'</small>'+(e.wordOfMouth?.length>1?'<small data-workshop-news="'+esc(e.item)+'">'+esc("口耳相传："+e.wordOfMouth.join(" → "))+'</small>':"")+workshopMaterialSourceHTML(w,v,e.item,locked)+'</div>'+(e.status==="available"&&!m.pending?'<button type="button" data-workshop-material="'+esc(e.item)+'" '+(locked||!e.canDeposit?"disabled":"")+' aria-label="'+esc("交付 "+e.material+" 一份，获得 "+e.reward+" 星币")+'">交付1份 · +'+e.reward+'币</button>':'')+'</div>';
+  return '<div class="adventure-row"><div><b>'+esc(e.name)+'</b><small>'+esc(e.material+" ×1 · 持有 "+e.held+" · 安全余量 "+e.surplus)+'</small><small>'+esc(message+(e.contributed?" · 你的贡献":""))+'</small>'+workshopMaterialSourceHTML(w,v,e.item,locked)+'</div>'+(e.status==="available"&&!m.pending?'<button type="button" data-workshop-material="'+esc(e.item)+'" '+(locked||!e.canDeposit?"disabled":"")+' aria-label="'+esc("交付 "+e.material+" 一份，获得 "+e.reward+" 星币")+'">交付1份 · +'+e.reward+'币</button>':'')+'</div>';
  }).join("");
  return '<section class="adventure-section" aria-label="工坊材料试片"><h3>🔧 工坊试片 · '+m.complete+'/'+m.total+'</h3><p class="adventure-help">以野外掉落支持砾石研究。每种只收购一次，材料架同时只容纳一份；实际制作后才陈列试片。收购只使用超出全部未打造装备需求的余量。</p>'+entries+'</section>';
 }
@@ -563,14 +471,6 @@ async function runWorkshopMaterial(c,item){
  const e=workshopMaterialView(W).entries.find(e=>e.item===item);if(!e?.canDeposit)return false;
  const pending={...c,op:"workshopMaterial"};adventurePending=pending;updateAdventureHUD();
  try{return await act("workshopMaterial",{operation:"deposit",item,quantity:1})}finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
-}
-function adventureStanceHTML(v,locked){
- const q=v.stanceView;if(!q)return "";
- const heading='<section class="adventure-section" aria-label="战斗流派"><h3>⚔ 战斗流派 · '+esc(q.name)+'</h3><small>'+esc(q.detail)+'</small>';
- if(!q.unlocked||!v.nearWorkshop)return heading+(q.unlocked&&!v.nearWorkshop?'<button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>前往齿轮工坊调整</button>':"")+'</section>';
- const delta=n=>n>0?"+"+n:String(n);
- const rows=q.choices.map(t=>'<div class="adventure-row"><div><b>'+esc(t.icon+" "+t.name+(t.active?" · ✓":""))+'</b><small>'+esc(t.detail)+'</small><small>'+esc("攻击 "+t.attack+" ("+delta(t.attackDelta)+") · 防御 "+t.defense+" ("+delta(t.defenseDelta)+")")+'</small></div><button type="button" data-adventure-op="setStance" data-adventure-item="'+esc(t.id)+'" '+(!t.canSelect||locked?"disabled":"")+'>'+ (t.active?"使用中":"切换")+'</button></div>').join("");
- return heading+rows+'</section>';
 }
 function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
  if(sample)return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div>'+workshopMaterialHTML(W,v,locked)+'<button type="button" data-adventure-travel="workshop-gear" '+(locked?"disabled":"")+'>返回装备工坊</button>';
@@ -590,7 +490,7 @@ function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>'+adventureStanceHTML(v,locked):stats+adventureStanceHTML(v,locked)+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>':stats+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+adventureBestiaryHTML(v.bestiaryView))+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -603,7 +503,7 @@ function adventureHealthRisk(v,now){
  const windup=!!v.zone&&!!m&&m.zone===v.zone.id&&m.alive&&m.available&&(m.dangerNear??m.near)&&m.behavior!=="returning"&&t?.phase==="windup"&&Number.isFinite(now)&&Number.isSafeInteger(t.lastAt)&&Number.isSafeInteger(t.nextAt)&&t.nextAt>t.lastAt&&now>=t.lastAt&&now-t.lastAt<=ADVENTURE_PULSE_GAP_MS;
  const guarded=windup&&Number.isSafeInteger(t.guardAt)&&t.guardAt>=t.lastAt&&t.guardAt<=now&&t.guardAt<t.nextAt&&t.nextAt-t.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
  const hit=windup?(guarded?m.guardCounter:m.retaliation):null,lethal=Number.isSafeInteger(hit)&&hit>=v.hp;
- if(lethal)return {severity:"lethal",label:"致命风险",detail:"当前"+m.name+"若实际命中将击倒你（预计 −"+hit+" HP）。移动或闪避离开"+(adventureRuneCaster(m)?"固定落印标记":adventureThreatRadius(m)>1?"标记范围（2格）":"相邻范围")+(v.potions>0?"，也可使用恢复药。":"。")};
+ if(lethal)return {severity:"lethal",label:"致命风险",detail:"当前"+m.name+"若实际命中将击倒你（预计 −"+hit+" HP）。移动或闪避离开"+(adventureThreatRadius(m)>1?"标记范围（2格）":"相邻范围")+(v.potions>0?"，也可使用恢复药。":"。")};
  const recovery=v.potions>0?"可用恢复药，或前往安全地点。":"可在广场或咖啡馆免费休整。";
  if(v.hp*4<=v.maxHP)return {severity:"critical",label:"生命危急",detail:"生命值不超过25%。"+recovery};
  if(v.hp*2<=v.maxHP)return {severity:"low",label:"低血量",detail:"生命值不超过50%。"+recovery};
@@ -613,7 +513,7 @@ function adventurePlayerHUD(v,now=adventureControlNow()){
  const hud=$("gamePlayerHUD");if(!hud)return;hud.hidden=!v;if(!v){delete hud.dataset.healthRisk;return;}
  const risk=adventureHealthRisk(v,now);hud.dataset.healthRisk=risk.severity;
  const healthText=$("hudHealthText");healthText.title=risk.detail;healthText.setAttribute("aria-label","旅人生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label+"。"+risk.detail:""));
- const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP,level="Lv."+v.level+(v.expeditionView?.complete>=3?" ✦":"")+(v.stanceView?.current&&v.stanceView.current!=="balance"?" · "+v.stanceView.name:"");
+ const xp=v.nextXP===null?v.xp:v.xp-v.floorXP,total=v.nextXP===null?Math.max(1,v.xp):v.nextXP-v.floorXP,level="Lv."+v.level+(v.expeditionView?.complete>=3?" ✦":"");
  const texts={hudPlayerLevel:level,hudHealthText:"生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label:""),hudExperienceText:v.nextXP===null?"最高等级":"经验 "+xp+"/"+total,hudNextLevel:v.nextXP===null?"Lv."+v.level:"Lv."+(v.level+1)};
  for(const [id,text] of Object.entries(texts))if($(id).textContent!==text)$(id).textContent=text;
  const health=adventureProgress(v.hp,v.maxHP,"hp","旅人生命"),experience=adventureProgress(xp,total,"","旅人经验");
@@ -622,26 +522,14 @@ function adventurePlayerHUD(v,now=adventureControlNow()){
 // One compact instruction in the existing target-mode row, derived from
 // actual range and authorization; never imply that locking is required.
 function adventureCombatInstruction(v,m,selected,defeatedLock=false){
- const locked=selected===m.id,mode=locked?"已锁定":"无需锁定",wide=adventureThreatRadius(m)>1,rune=adventureRuneCaster(m);
+ const locked=selected===m.id,mode=locked?"已锁定":"无需锁定",wide=adventureThreatRadius(m)>1;
  if(locked&&defeatedLock)return {text:"已击败 · 松开再攻击",detail:"松开 J 或攻击按钮后再次按下，恢复自由挥剑；不自动锁定下一只。"};
  if(!m.alive)return {text:mode+" · 等待重生",detail:"不可攻击已击败的目标。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(m.behavior==="returning")return {text:mode+" · 等待归位",detail:"目标正在返回领地，不能攻击。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(v.level<m.level)return {text:mode+" · 需 Lv."+m.level,detail:"等级不足，换一个符合等级的目标。"};
- if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"注意：雾纹咒灵可在3格内锁定你的当前位置，落印不会追踪。":wide?"注意：回响震荡可攻击2格内的标记区域。":"")};
+ if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(wide?"注意：回响震荡可攻击2格内的标记区域。":"")};
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
- return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(rune?"固定落印标记。":wide?"2格标记范围。":"相邻范围。")};
-}
-// Mobile disclosure hides only optional forecasts and high-health meals;
- // live threats, dangerous forecasts, and emergency healing remain visible.
-function adventureCombatIntelHTML(estimate,reward){
- const forecast=estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?' adventure-danger':'')+'">'+esc(estimate.text)+'</div>':'';
- const loot=reward?'<div class="combat-detail adventure-reward'+(reward.blocked?' adventure-danger':reward.levelUp?' adventure-level-up':'')+'">'+esc(reward.text)+'</div>':'';
- const urgent=(estimate?.unsafe?forecast:'')+(reward?.blocked?loot:''),optional=(!estimate?.unsafe?forecast:'')+(!reward?.blocked?loot:'');
- return urgent+'<div id="combatIntel"'+(!optional?' hidden':'')+'>'+optional+'</div>';
-}
-function setAdventureIntelExpanded(expanded){
- const hud=$("gameCombatHUD"),toggle=$("combatIntelToggle");if(!hud||!toggle)return;
- hud.dataset.intelExpanded=String(!!expanded);toggle.setAttribute("aria-expanded",String(!!expanded));toggle.textContent=expanded?"收起":"详情";
+ return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(wide?"2格标记范围。":"相邻范围。")};
 }
 // Only a known authoritative marked attack can be shown as currently
 // escaped. The mark stays live until its actual server resolution.
@@ -651,7 +539,7 @@ function adventureMarkEscaped(v,t,enemy){
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const now=adventureControlNow(),shell=gameShellActive(),v=W?adventureView(W,now):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null,now);
- if(!shell||!v){header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active","game-field-meal-active");return}
+ if(!shell||!v){header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active");return}
  header.hidden=false;const risk=adventureHealthRisk(v,now);header.dataset.healthRisk=risk.severity;const certified=v.expeditionView?.complete>=3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
@@ -680,17 +568,16 @@ function updateAdventureHUD(){
  // An explicit target or ongoing encounter always keeps its combat controls.
  const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?(ready||adventureTargetModel(W,v,adventureSelected)):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
  const m=target&&(!tracked||tracked.target?.kind==="adventureMonster"&&tracked.target.id===target.id)?target:null;
- hud.hidden=!m;if(!m&&hud.dataset.intelExpanded==="true")setAdventureIntelExpanded(false);adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);
+ hud.hidden=!m;adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);
  const stride=heldKeys.size>0||!!keyPosition,body=$("combatBody");
  if(!$("combatPrimary")){
-  body.innerHTML='<div id="combatStats"></div><div id="combatFocusRow"><div class="combat-focus" id="combatFocus"></div><button type="button" id="combatIntelToggle" aria-expanded="false" aria-controls="combatIntel combatMeal" hidden>详情</button></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
-  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="secondary" id="combatFieldMeal" hidden></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));$("combatIntelToggle").onclick=()=>setAdventureIntelExpanded(hud.dataset.intelExpanded!=="true");setAdventureIntelExpanded(false);
+  body.innerHTML='<div id="combatStats"></div><div class="combat-focus" id="combatFocus"></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
+  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));
  }
  controls.hidden=!visible;if(!visible){adventureHeldAttack=null;cancelAdventureKeyboard()}controls.classList.toggle("free-swing-only",!m);
  for(const id of ["combatPower","combatGuard"])$(id).hidden=!m;
  const potion=$("combatPotion"),potionReady=v.hp<v.maxHP&&v.potions>0;
- const quickMeal=adventureQuickMeal(v),fieldMeal=$("combatFieldMeal"),quickMealReady=!m&&!!quickMeal;
- potion.hidden=!m&&!potionReady;fieldMeal.hidden=!quickMealReady;controls.classList.toggle("quick-supply",!m&&(potionReady||quickMealReady));controls.classList.toggle("double-supply",!m&&potionReady&&quickMealReady);document.body.classList.toggle("game-field-meal-active",visible&&quickMealReady);
+ potion.hidden=!m&&!potionReady;controls.classList.toggle("quick-supply",!m&&potionReady);
  potion.title=potionReady?"消耗1瓶 · 恢复 "+Math.min(18,v.maxHP-v.hp)+" HP · P"+(v.zone?"":"（镇内可免费休整）"):v.hp>=v.maxHP?"生命已满":"没有恢复药";
  const dodge=$("combatDodge");dodge.hidden=!visible||!v.zone;dodge.title="按 H 即时请求闪避，或方向+Shift 后松开 Shift；无方向时远离当前威胁（Shift+Tab 保留系统导航）";document.body.classList.toggle("game-dodge-active",!dodge.hidden&&!!m);
  const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=e=>{if(b.getAttribute("aria-disabled")!=="true")action(e)}};
@@ -702,9 +589,6 @@ function updateAdventureHUD(){
  updateAdventureRecoveryMeter(primary,attackMeter);
  buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS,e=>{if(e.detail===0)adventureButtonAttackTap()});
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
- fieldMeal.title=quickMeal?"食用1份 "+quickMeal.name+"，恢复 "+quickMeal.gain+" HP · R（不消耗药水）":"只在野区脱战、生命未满时食用";
- fieldMeal.setAttribute("aria-label",fieldMeal.title);
- buttonState("combatFieldMeal",quickMeal?quickMeal.icon+" 餐 +"+quickMeal.gain+" · R":"旅行餐 · R",locked||!quickMealReady,()=>adventureRequestMeal(c,quickMeal?.id));
  const dodgeCanBuffer=adventureCanBufferDodge(v);
  const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
  updateAdventureRecoveryMeter(dodge,dodgeMeter);
@@ -714,7 +598,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off");
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -726,7 +610,7 @@ function updateAdventureHUD(){
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
- const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
+ const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+(estimate?'<div class="combat-detail adventure-forecast'+(estimate.unsafe?" adventure-danger":"")+'">'+esc(estimate.text)+'</div>':"")+(reward?'<div class="combat-detail adventure-reward'+(reward.blocked?" adventure-danger":reward.levelUp?" adventure-level-up":"")+'">'+esc(reward.text)+'</div>':"");
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}
@@ -747,8 +631,8 @@ function updateAdventureHUD(){
  buttonState("combatNext",next?"下一只："+next.name+(next.distance?" · "+next.distance+"格":" · 相邻"):"暂无其他目标",locked||!next,()=>runAdventureNext(c,m.id,next?.id));
  const rest=(!m.alive||v.hp*2<=v.maxHP)?adventureRestTarget(W,v):null,restButton=$("combatRest");restButton.hidden=!rest?.distance;
  buttonState("combatRest",rest?"回镇休整："+rest.name+" · "+rest.distance+"格":"回镇休整",locked||!rest?.distance,()=>adventureTravel(c,"rest:"+rest?.id));
- const meal=v.meals.preferred,mealButton=$("combatMeal");mealButton.hidden=!meal;mealButton.dataset.optional=String(v.hp*2>v.maxHP);$("combatIntelToggle").hidden=!(estimate&&!estimate.unsafe||reward&&!reward.blocked||meal&&v.hp*2>v.maxHP);
- buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP"+(quickMeal?.id===meal.id?" · R":""):"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
+ const meal=v.meals.preferred,mealButton=$("combatMeal");mealButton.hidden=!meal;
+ buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP":"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
 
 
 }
@@ -764,7 +648,6 @@ function adventureGuardCue(v,m,now){
  const t=v.wildThreat;
  if(t&&t.id!==m.id)return cue("切换 T","当前来袭者不是锁定的目标，按 T 切换");
  if(!t||t.phase!=="windup")return cue("等预警","等待该敌人真实蓄力");
- if(adventureRuneCaster(m)&&!m.dangerNear)return cue("已避开","当前固定落印不会命中你");
  if(m.guardEligible)return cue("时机！","现在可架起守势","ready");
  if(!Number.isFinite(now)||now<t.lastAt)return cue("同步中","等待服务器时钟同步");
  if(now>=t.nextAt)return cue("待结算","本次预警已截止");
@@ -875,14 +758,6 @@ async function executeAdventureDodge(c,v,direction){
  try{return await act("adventure",{operation:"dodge",direction})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
-// One explicit serving; the same authoritative preference is rechecked
-// when the button/key is handled. Never queue food through a battle pulse.
-function adventureQuickMeal(v){return v?.meals?.preferred&&!v.wildThreat?v.meals.preferred:null}
-async function adventureRequestMeal(c,expectedId=null){
- if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked()||adventureKeyboardHeld.size||adventureHeldAttack||adventureQueuedStrike||adventureStrideAttack)return false;
- const meal=adventureQuickMeal(adventureView(W,adventureControlNow()));if(!meal||expectedId!==null&&meal.id!==expectedId)return false;
- return runAdventureAction(c,"eatMeal",meal.id);
-}
 async function adventureRequestPotion(){
  if(!W)return false;
  return requestAdventureInput({epoch:worldEpoch,mode:worldMode},"potion");
@@ -930,6 +805,13 @@ async function executeAdventureInput(c,op,id){
  if(op==="strike")adventureSelected=id;
  return runAdventureAction(c,op,id);
 }
+// A real accepted local buffer gets immediate visual acknowledgement; the
+// actual attack, damage, cooldown and reward still wait for the server path.
+function adventureShowQueuedAttack(op){
+ if(op!=="freeStrike"||typeof $!=="function")return;
+ const b=$("combatPrimary");if(!b?.dataset||b.hidden)return;
+ b.dataset.input="queued";if(b.textContent!=="⚔ 已缓冲 · J")b.textContent="⚔ 已缓冲 · J";
+}
 async function requestAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked({allowPulse:true,allowStride:true}))return false;
  const v=adventureView(W,adventureControlNow()),attack=["strike","powerStrike","guardStrike","freeStrike","dodge","potion"].includes(op);
@@ -949,12 +831,12 @@ async function requestAdventureInput(c,op,id){
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
   if(adventureMayReplaceIntent(v,adventureStrideAttack,op,id)&&(op==="freeStrike"||op==="dodge"||op==="potion"||v.monsters.some(m=>m.id===id&&m.available))){
-   if(op==="strike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};if(typeof keyboardTick==="function")keyboardTick();return true;
+   if(op==="strike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};adventureShowQueuedAttack(op);if(typeof keyboardTick==="function")keyboardTick();return true;
   }
   return false;
  }
  if(adventurePulseInFlight){
-  if(adventureInputAllowed(v,op,id)&&adventureMayReplaceIntent(v,adventureQueuedStrike,op,id)){adventureQueuedStrike={...c,op,id};return true}
+  if(adventureInputAllowed(v,op,id)&&adventureMayReplaceIntent(v,adventureQueuedStrike,op,id)){adventureQueuedStrike={...c,op,id};adventureShowQueuedAttack(op);return true}
   return false;
  }
  return executeAdventureInput(c,op,id);
@@ -1082,9 +964,6 @@ function handleAdventureKey(key,e){
  if(key==="p"&&!adventurePanelOpen&&!gameDrawer&&W&&(!adventureNativeFocus(e)||e.target?.closest?.("#gameCombatControls,#gameCombatHUD"))&&!adventureUILocked({allowPulse:true,allowStride:true})){
   e.preventDefault();if(!e.repeat)adventureRequestPotion();return true;
  }
- if(key==="r"&&adventureKeyboardContext(e,"r")&&adventureQuickMeal(adventureView(W,adventureControlNow()))&&!adventureUILocked()){
-  e.preventDefault();if(!e.repeat)adventureRequestMeal({epoch:worldEpoch,mode:worldMode});return true;
- }
  // A right-hand non-modifier key next to J/K/L can initiate the same
  // dodge on keydown. Shift release remains available for native chords.
  if(key==="h"&&adventureKeyboardContext(e,"h")&&adventureZoneAt(W.player)){
@@ -1187,7 +1066,7 @@ function captureAdventureEffect(j){
   adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
 }
 function clearAdventureMapLabels(){
- for(const el of [...adventureMapLabels.values(),...adventureZoneLabels.values(),...ruinsSurveyLabels.values()])el.hidden=true;
+ for(const el of [...adventureMapLabels.values(),...adventureZoneLabels.values()])el.hidden=true;
 }
 // The optional minimap uses the same current personal adventure snapshot
 // as combat, not decorative spawn points or other travelers' encounters.
@@ -1231,63 +1110,12 @@ function updateAdventureMiniMap(g,w,mw,mh,worldWidth,worldHeight,tile){
  if(image&&image.getAttribute("aria-label")!==label)image.setAttribute("aria-label",label);
 }
 function adventureLabelEntries(){
- return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24})),...Array.from(ruinsSurveyLabels,([id,el])=>({id:"ruins:"+id,el,priority:38}))].filter(a=>!a.el.hidden);
+ return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24}))].filter(a=>!a.el.hidden);
 }
 function adventureMapPosition(el,x,y,margin=10){
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
  el.hidden=sx<margin||sx>canvas.width-margin||sy<margin||sy>canvas.height-margin;
  if(!el.hidden){el.style.left="clamp(48px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 48px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
-}
-// Original stone route connects the four real survey points. It is
-// decorative paving on legal ground, never a pathfinding override.
-const RUINS_SURVEY_PAVING=Object.freeze([[72,10],[72,11],[72,12],[71,12],[70,12],[69,12],[72,13],[72,14],[72,15],[73,15],[72,16],[72,17],[72,18],[71,18],[70,18]].map(([x,y])=>Object.freeze({x,y})));
-function ruinsSurveyPavingRects(x,y,season){
- if(!mapPassable(x,y)||!RUINS_SURVEY_PAVING.some(p=>p.x===x&&p.y===y))return [];
- const winter=season==="winter",out=[],add=(x,y,w,h,color)=>out.push({x,y,w,h,color}),seed=(x*17+y*23)%5;
- add(2,2,28,28,winter?"#b0c6cb":"#819fab");add(3,3,26,3,winter?"#d3e1e3":"#a8c0c7");add(3,15,26,2,"#607b8b");
- add(12+seed,3,2,12,"#678795");add(19-seed,17,2,12,"#678795");add(5,22,5,1,"#c5d7d7");return out;
-}
-function ruinsSurveyBeaconRects(lit,now,reduced=false){
- if(!lit)return [];
- const out=[{x:2,y:2,w:28,h:2,color:"#efd78f"},{x:2,y:28,w:28,h:2,color:"#efd78f"},{x:2,y:3,w:2,h:25,color:"#efd78f"},{x:28,y:3,w:2,h:25,color:"#efd78f"},{x:13,y:-5,w:6,h:5,color:"#ffe7a0"},{x:15,y:-10,w:2,h:5,color:"#fff5cf"}];
- if(!reduced&&Number.isFinite(now)){const f=Math.floor(now/150)%4;out.push({x:5+(f%2)*2,y:-3-f,w:2,h:2,color:"#f9dfa0"},{x:25-(f%2)*2,y:-6+f,w:2,h:2,color:"#ffefbd"})}
- return out;
-}
-function ruinsSurveyLabelPoint(site,player,cam,viewWidth,tile=32){
- const x=site.x*tile+tile/2,y=site.y*tile-7;
- if(!player||player.x!==site.x||player.y!==site.y-1||!Number.isFinite(cam?.scale)||cam.scale<=0)return {x,y};
- const sx=c=>cam.ox+(c-cam.x)*cam.scale,offset=32;
- const fits=c=>sx(c)>=48&&sx(c)<=viewWidth-48;
- return {x:fits(x+offset)?x+offset:fits(x-offset)?x-offset:x,y};
-}
-// Local original pixel tablets: dark stones become luminous only when
-// this traveler's actual read or completion is persisted. Other travelers
-// cannot unlock or light our own record.
-function ruinsSurveyPixelRects(id,lit,console=false){
- const out=[],add=(x,y,w,h,color)=>out.push({x,y,w,h,color}),ink=lit?"#f7e5a3":"#7695a4",stone=lit?"#9eb9bc":"#718b9b";
- add(2,25,28,5,"#526a78");add(6,22,20,5,"#8aa1ac");
- if(console){add(4,14,24,9,"#526579");add(7,10,18,6,stone);add(10,7,12,4,ink);add(14,3,4,9,ink);add(10,6,12,3,ink);if(lit){add(13,0,6,3,"#fff4d2");add(8,4,2,2,"#e8ce93");add(22,4,2,2,"#e8ce93")}}
- else{add(9,4,14,19,"#4f6577");add(11,5,10,15,stone);add(9,3,14,3,"#a4b9c4");
-  if(id==="wind"){add(12,9,7,2,ink);add(15,13,6,2,ink);add(12,16,4,2,ink)}
-  else if(id==="moon"){add(12,8,4,11,ink);add(15,8,5,2,ink);add(15,17,5,2,ink)}
-  else{add(15,7,2,12,ink);add(11,12,10,2,ink);add(13,9,6,2,ink);add(13,15,6,2,ink)}
- }
- return out;
-}
-function drawRuinsSurveyMap(g,w,now=0){
- if(!w?.player)return;
- if(ruinsSurveyMapWorld!==w){ruinsSurveyMapWorld=w;ruinsSurveyMapView=ruinsSurveyView(w)}
- const v=ruinsSurveyMapView,points=[...v.sites,{...v.console,id:"console",read:v.status==="complete",canRead:v.canClaim,near:v.nearConsole}];
- for(const s of points){
-  const xx=s.x*T,yy=s.y*T;for(const p of ruinsSurveyPixelRects(s.id,s.read,s.id==="console"))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
-  if(s.id==="console")for(const p of ruinsSurveyBeaconRects(s.read,now,reducedMotion.matches))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
-  if(s.canRead){g.save();g.strokeStyle="#f1d68c";g.lineWidth=2;g.strokeRect(xx+3,yy+2,T-6,T-4);g.restore()}
-  let el=ruinsSurveyLabels.get(s.id);if(!el){el=document.createElement("button");el.type="button";el.className="actor-name ruins-survey-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))travelRuinsSurvey(s.id)};$("mapLabels").append(el);ruinsSurveyLabels.set(s.id,el)}
-  const console=s.id==="console",detail=s.read?(console?"已点亮":"已记录"):v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
-  if(el.textContent!==label)el.textContent=label;
-  el.title=s.name+" · "+detail+(s.canRead?"，就地点击或 F":s.near?"，当前位置已抵达":"，点击只前往相邻格");el.setAttribute("aria-label",el.title);el.classList.toggle("selected",s.canRead);const anchor=ruinsSurveyLabelPoint(s,w.player,camera,canvas.width,T);adventureMapPosition(el,anchor.x,anchor.y,12);
-  if(mapView!=="follow")el.hidden=true;
- }
 }
 // Ground decoration only: low, deterministic pixels inside real walkable
 // tiles. Paths keep their original material and blocked forest stays intact.
@@ -1333,11 +1161,11 @@ function adventureTerrainRects(x,y,season,road=false){
 // deadline we wait for the actual pulse instead of predicting a hit.
 function adventureWarningPose(threat,m,now,reduced=false){
  if(!m?.alive||!Object.hasOwn(ADVENTURE_RHYTHMS,m.kind)||!threat||threat.id!==m.id||threat.phase!=="windup"||m.behavior==="returning"||!Number.isSafeInteger(threat.lastAt)||!Number.isSafeInteger(threat.nextAt)||threat.nextAt<=threat.lastAt||threat.nextAt-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
- const pose=adventureRuneCaster(m)?"雾纹定印":threat.fury&&m.kind==="skyWarden"?"狂岚聚能":{slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能",fox:"岚尾蓄势",skyWarden:"岚核凝聚",wisp:"聚雾生火",ruinSentinel:"共鸣环蓄能"}[m.kind];
- if(!Number.isFinite(now))return {id:m.id,kind:m.kind,rune:adventureRuneCaster(m),pose,progress:1,amount:1,remaining:null,waiting:false,label:"同步中"};
+ const pose=threat.fury&&m.kind==="skyWarden"?"狂岚聚能":{slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能",fox:"岚尾蓄势",skyWarden:"岚核凝聚",wisp:"聚雾生火",ruinSentinel:"共鸣环蓄能"}[m.kind];
+ if(!Number.isFinite(now))return {id:m.id,kind:m.kind,pose,progress:1,amount:1,remaining:null,waiting:false,label:"同步中"};
  if(now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
  const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
- return {id:m.id,kind:m.kind,rune:adventureRuneCaster(m),pose,progress,amount,remaining,guarded:Number.isSafeInteger(threat.guardAt)&&threat.guardAt>=threat.lastAt&&threat.guardAt<threat.nextAt,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
+ return {id:m.id,kind:m.kind,pose,progress,amount,remaining,guarded:Number.isSafeInteger(threat.guardAt)&&threat.guardAt>=threat.lastAt&&threat.guardAt<threat.nextAt,waiting:remaining===0,label:remaining>0?(Math.ceil(remaining/100)/10).toFixed(1)+"秒":"待结算"};
 }
 // A wide warning's map clock stays beside the foe, not above the
 // traveler's name two tiles below it. The independent HUD clock remains
@@ -1353,7 +1181,7 @@ function drawAdventureWarningClock(g,x,y,warning,player=null){
  if(!warning||mapView!=="follow")return;
  const text=warning.label;
  g.save();g.font="bold 12px sans-serif";g.textAlign="center";g.textBaseline="middle";const ww=Math.ceil(g.measureText(text).width)+12;
- const point=adventureWarningClockPoint(x,y,ww,warning.kind==="ruinSentinel"||warning.rune,player,camera,canvas.width);if(!point){g.restore();return}
+ const point=adventureWarningClockPoint(x,y,ww,warning.kind==="ruinSentinel",player,camera,canvas.width);if(!point){g.restore();return}
  const xx=Math.round(point.x),yy=Math.round(point.y);
  g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.guarded?"#abedc8":warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
  g.fillStyle="#ffdfb4";g.fillText(text,xx,yy);g.restore();
@@ -1377,7 +1205,7 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
  }else if(m.kind==="skyWarden"){
   const arm=Math.round(charge*6),ink=m.currentHP*2<=m.hp?(warning?"#ffe1a3":"#e5a2a2"):warning?"#f7dd9a":"#b8bce8";rect(g,-11,-12,22,22,"#4c4e70");rect(g,-8,-15,16,15,"#908bb3");rect(g,-15,-9-arm,7,16,"#6c658f");rect(g,8,-9-arm,7,16,"#6c658f");rect(g,-7,8,6,6,"#50476d");rect(g,1,8,6,6,"#50476d");rect(g,-4,-6,8,8,ink);rect(g,-2,-9,4,14,"#f3e8db");rect(g,-6,-13,2,3,ink);rect(g,4,-13,2,3,ink);rect(g,-10,-2,4,2,ink);rect(g,6,-2,4,2,ink);
  }else if(m.kind==="wisp"){
-  const flare=Math.round(charge*4),rune=m.castMode==="rune",core=warning?"#ffe1a3":rune?"#ffe49b":"#c4fff0";rect(g,-8,-6,16,10,rune?"#6b517e":"#526f8c");rect(g,-6,-10-flare,12,13+flare,rune?"#b28fc8":"#84bec9");rect(g,-3,-13-flare,6,4,rune?"#eed6a0":"#b0e4e0");if(rune){rect(g,-11,-7-flare,3,3,"#e2bf75");rect(g,8,-7-flare,3,3,"#e2bf75");}rect(g,-5,4,10,4,"#7095b0");rect(g,-8,-1,3,4,"#a6ced9");rect(g,5,-1,3,4,"#a6ced9");rect(g,-3,-5,6,6,core);rect(g,-1,-4,2,3,"#33536a");rect(g,-2,6,4,5,"#729bb0");
+  const flare=Math.round(charge*4),core=warning?"#ffe1a3":"#c4fff0";rect(g,-8,-6,16,10,"#526f8c");rect(g,-6,-10-flare,12,13+flare,"#84bec9");rect(g,-3,-13-flare,6,4,"#b0e4e0");rect(g,-5,4,10,4,"#7095b0");rect(g,-8,-1,3,4,"#a6ced9");rect(g,5,-1,3,4,"#a6ced9");rect(g,-3,-5,6,6,core);rect(g,-1,-4,2,3,"#33536a");rect(g,-2,6,4,5,"#729bb0");
  }else if(m.kind==="ruinSentinel"){
   const arm=Math.round(charge*5),core=warning?"#fff0bd":"#a9eee8";rect(g,-12,-10,24,19,"#415467");rect(g,-9,-14,18,16,"#718d9b");rect(g,-11,-15,22,4,"#a7c2c7");rect(g,-16,-7-arm,7,14,"#526c80");rect(g,9,-7-arm,7,14,"#526c80");rect(g,-15,-8-arm,5,3,core);rect(g,10,-8-arm,5,3,core);rect(g,-10,6,7,8,"#405b6c");rect(g,3,6,7,8,"#405b6c");rect(g,-5,-6,10,10,"#30465d");rect(g,-3,-8,6,14,core);rect(g,-7,-1,14,4,core);rect(g,-1,-3,2,8,"#ecfff3");rect(g,-8,-12,4,2,"#d2edf1");rect(g,4,-12,4,2,"#d2edf1");
  }else{
@@ -1397,7 +1225,7 @@ function adventureCombatCameraBias(previous,width,active,reduced=false,wide=fals
  return reduced||Math.abs(delta)<.5?target:previous+delta*.2;
 }
 function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){
- adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches,adventureCommittedThreat({id:adventureRenderedTarget}));
+ adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches,adventureThreatRadius({id:adventureRenderedTarget})>1);
  return {...p,x:p.x-adventureMobileBias*width/Math.max(1,cssWidth)/zoom};
 }
 function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
@@ -1604,16 +1432,13 @@ function drawAdventureMap(now){
   let el=adventureZoneLabels.get(z.id);if(!el){el=document.createElement("span");el.className="map-label outdoor";el.textContent="⚔ "+z.name+" · Lv."+z.level;$("mapLabels").append(el);adventureZoneLabels.set(z.id,el)}
   adventureMapPosition(el,x+ww/2,y+7,12);
  }
- drawLanternStationMap(ctx,W);
- drawRuinsSurveyMap(ctx,W,now);
  for(const m of v.monsters){
   const pos=positions[m.id],x=pos.x+adventureContactMonsterOffset(m.id),y=pos.y;
   if(m.alive){const warning=adventureWarningPose(v.wildThreat,m,adventureWarningNow(),reducedMotion.matches);drawAdventureMonster(ctx,m,x,y,now,warning);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(warning){
-   ctx.save();const progress=warning.progress,wide=adventureThreatRadius(m)>1,rune=adventureRuneCaster(m);
+   ctx.save();const progress=warning.progress,wide=adventureThreatRadius(m)>1;
    // The actual server reach also drives the visible, legal danger tiles.
-   ctx.fillStyle=rune?"rgba(244,184,72,.40)":wide?"rgba(174,112,238,.32)":"rgba(251,104,89,.23)";for(const cell of adventureThreatTiles(m,v.wildThreat)){ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4);if(wide||rune){ctx.strokeStyle=rune?"#ffe19b":"#d8a8fa";ctx.lineWidth=1;ctx.strokeRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}}
-   if(rune&&Number.isSafeInteger(v.wildThreat?.aimX)&&Number.isSafeInteger(v.wildThreat?.aimY)){const ax=v.wildThreat.aimX*T+T/2,ay=v.wildThreat.aimY*T+T/2;ctx.strokeStyle="#ffe19b";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(ax-8,ay);ctx.lineTo(ax+8,ay);ctx.moveTo(ax,ay-8);ctx.lineTo(ax,ay+8);ctx.stroke()}
-   ctx.strokeStyle=rune?"#ffe19b":wide?"#d8a8fa":"#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle=warning.guarded?"#b4ebcf":"#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning,{x:pVisual.x+adventureContactFrame.player,y:pVisual.y})
+   ctx.fillStyle=wide?"rgba(174,112,238,.32)":"rgba(251,104,89,.23)";for(const cell of adventureThreatTiles(m)){ctx.fillRect(cell.x*T+2,cell.y*T+2,T-4,T-4);if(wide){ctx.strokeStyle="#d8a8fa";ctx.lineWidth=1;ctx.strokeRect(cell.x*T+2,cell.y*T+2,T-4,T-4)}}
+   ctx.strokeStyle=wide?"#d8a8fa":"#ff977f";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.stroke();ctx.strokeStyle=warning.guarded?"#b4ebcf":"#ffe0ad";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*(reducedMotion.matches?1:progress));ctx.stroke();ctx.restore();drawAdventureWarningClock(ctx,x,y,warning,{x:pVisual.x+adventureContactFrame.player,y:pVisual.y})
   }}else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}

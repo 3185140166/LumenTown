@@ -41,7 +41,7 @@ try{
   await expect(p.locator('#combatPrimary')).toContainText('已缓冲',{timeout:1500});await p.screenshot({path:'browser-shots/'+name+'-stride-buffered.png'});
   const response=await result,j=await response.json();assert.equal(response.status(),200,j.error);assert.ok(j.adventureEffect?.damage>0);await p.screenshot({path:'browser-shots/'+name+'-stride-hit.png'});
   const metrics=await p.evaluate(()=>({bufferFeedbackMs:window.__queuedAt-window.__benchmarkInputAt,swingAfterInputMs:adventureFreeSwing?.start-window.__benchmarkInputAt,x:W.player.x}));
-  assert.ok(Number.isFinite(metrics.bufferFeedbackMs)&&Number.isFinite(metrics.swingAfterInputMs));assert.ok(metrics.bufferFeedbackMs>=0&&metrics.swingAfterInputMs>=0);assert.deepEqual(errors,[]);
+  assert.ok(Number.isFinite(metrics.bufferFeedbackMs)&&Number.isFinite(metrics.swingAfterInputMs));assert.ok(metrics.bufferFeedbackMs>=0&&metrics.bufferFeedbackMs<60&&metrics.swingAfterInputMs>=0,JSON.stringify(metrics));assert.deepEqual(errors,[]);
   console.log('STRIDE '+JSON.stringify({name,artificialRequestDelayMs:delay,prediction,...metrics,damage:j.adventureEffect.damage,target:j.adventureEffect.target}));await c.close();
  }
  console.log('Isolated preview with artificial per-request delay; actual production network latency not measured.');
