@@ -2008,29 +2008,6 @@ function recordWorkshopMaterialShare(w,session,e){
  e.evidenceSnapshots=[actual.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.sampleId)].slice(0,3);
  w.workshopMaterialShares=[...history,{...e.workshopMaterialShare,eventId:e.id,at:e.at}];
 }
-function workshopMaterialRelayCandidate(w,session,a,b){
- if(!a||!b||[a.id,b.id].includes("shi")||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule"))return null;
- const relays=workshopMaterialRelays(w);
- for(const r of workshopMaterialShares(w).filter(r=>r.at<=session.openedAt&&!relays.some(q=>q.item===r.item)).sort((a,b)=>a.eventId-b.eventId)){
-  const sender=[a,b].find(n=>n.id===r.listenerId),receiver=sender===a?b:a;
-  if(!sender||!receiver)continue;
-  const memory=sender.memory.find(m=>m.type==="chat"&&m.eventId===r.eventId&&m.at===r.at&&m.sourceSnapshot?.eventId===r.eventId&&m.sourceSnapshot?.at===r.at&&m.evidenceIds?.includes(r.sampleId));
-  if(!memory)continue;
-  const title=WORKSHOP_MATERIAL_SAMPLES[r.item].name;
-  return {item:r.item,sampleId:r.sampleId,shareId:r.eventId,senderId:sender.id,receiverId:receiver.id,snapshot:memory.sourceSnapshot,lines:[{id:sender.id,text:socialLine("砾石亲口告诉我他制作了《"+title+"》。我只是听他说的，不是我自己看见的。")},{id:receiver.id,text:socialLine("谢谢"+sender.name+"转述！我现在知道这件事了，但还没有自己亲眼看见。")}]};
- }
- return null;
-}
-function recordWorkshopMaterialRelay(w,session,e){
- const r=session.workshopMaterialRelay;if(!r||e.source!=="rule"||session.dialogue.length<2)return;
- const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id)),actual=workshopMaterialRelayCandidate(w,session,a,b);
- if(!actual||["item","sampleId","shareId","senderId","receiverId"].some(k=>actual[k]!==r[k])||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt))return;
- const history=workshopMaterialRelays(w);
- e.workshopMaterialRelay=Object.fromEntries(["item","sampleId","shareId","senderId","receiverId"].map(k=>[k,r[k]]));
- e.evidenceIds=[...new Set([r.shareId,r.sampleId,...e.evidenceIds])].slice(0,3);
- e.evidenceSnapshots=[actual.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==r.shareId)].slice(0,3);
- w.workshopMaterialRelays=[...history,{...e.workshopMaterialRelay,eventId:e.id,at:e.at}];
-}
 function workshopRepairCandidate(w,session,a,b){
  if(session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||!["workshop","market","bakery"].includes(session.location))return null;
  const n=a.id==="shi"?b:b.id==="shi"?a:null;if(!n||!Object.hasOwn(WORKSHOP_REPAIRS,n.id))return null;
@@ -2241,7 +2218,6 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
- if(session.workshopMaterialRelay)return [{id:session.workshopMaterialRelay.senderId,text:"如果想核实试片，还是到工坊问砾石吧。"},{id:session.workshopMaterialRelay.receiverId,text:"好，我会区分听来的消息和自己的经历。"}];
  if(session.workshopMaterialShare)return [{id:"shi",text:"下一次实际开工时，我还会研究材料架上的新素材。"},{id:session.workshopMaterialShare.listenerId,text:"好，等你真正做好后再告诉我。"}];
  if(session.starShare)return [{id:"ye",text:"这些星谱是我自己实地研读留下的笔记。"}, {id:session.starShare.listenerId,text:"我会记得这次分享，但不会把它当成自己的观测。"}];
  if(session.pantryExchange)return [{id:session.pantryExchange.npcId,text:"这份餐食让我暖暖地继续生活，我会记住这件小事。"}, {id:session.pantryExchange.otherId,text:"愿每位需要帮助的邻居都能被照顾到。"}];
@@ -2352,7 +2328,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordWorkshopMaterialShare(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2435,8 +2411,6 @@ function startConversation(w,pair,lines=null){
  }
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation&&!session.aquariumExchange&&!session.pantryExchange&&!session.bulletinExchange&&!session.repairExchange&&!session.artFeedback&&!session.repairFollowup&&!session.orchardWeatherShare&&!session.cafeFeedback&&!session.libraryBookDiscussion&&!session.hobbyShare&&!session.parkSeasonShare&&!session.starShare){
   const r=workshopMaterialShareCandidate(w,session,a,b);if(r){const {lines:spoken,...facts}=r;session.workshopMaterialShare=facts;session.topic={...session.topic,label:"聊聊工坊试片",evidenceIds:[...new Set([r.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
-  else{const relay=workshopMaterialRelayCandidate(w,session,a,b);if(relay){const {lines:spoken,...facts}=relay;session.workshopMaterialRelay=facts;session.topic={...session.topic,label:"转述工坊试片消息",evidenceIds:[...new Set([relay.shareId,relay.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}}
-
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
