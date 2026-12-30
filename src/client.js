@@ -3598,6 +3598,7 @@ for(let y=1;y<=39;y++){if(y===21||y===22)continue;const xx=67*T,yy=y*T;
 }
 for(let y=9;y<=10;y++)for(const x of [70,71]){const xx=x*T,yy=y*T;rect(ctx,xx+2,yy+2,28,28,"#96a8b3");rect(ctx,xx+2,yy+14,28,2,"#6c839a");rect(ctx,xx+14,yy+2,2,28,"#778fa1");rect(ctx,xx+6,yy+6,5,2,"#b6d7db")}
 for(let y=11;y<=19;y++)for(let x=68;x<=74;x++){if(pathTile(x,y))continue;const xx=x*T,yy=y*T;if(rnd(x,y)<.35){rect(ctx,xx+5,yy+18,19,9,"#718692");rect(ctx,xx+7,yy+17,15,3,"#a3b6c0");rect(ctx,xx+17,yy+20,2,5,"#506579")}}
+if(typeof ruinsSurveyPavingRects==="function")for(let x=68;x<=74;x++)for(let y=10;y<=18;y++)for(const p of ruinsSurveyPavingRects(x,y,mapArtSeason))rect(ctx,x*T+p.x,y*T+p.y,p.w,p.h,p.color);
 // Southern coast: saved map dimensions and collision share the original
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){

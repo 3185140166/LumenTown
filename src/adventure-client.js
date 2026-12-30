@@ -1156,6 +1156,28 @@ function adventureMapPosition(el,x,y,margin=10){
  el.hidden=sx<margin||sx>canvas.width-margin||sy<margin||sy>canvas.height-margin;
  if(!el.hidden){el.style.left="clamp(48px, "+(sx/canvas.width*100).toFixed(2)+"%, calc(100% - 48px))";el.style.top=(sy/canvas.height*100).toFixed(2)+"%"}
 }
+// Original stone route connects the four real survey points. It is
+// decorative paving on legal ground, never a pathfinding override.
+const RUINS_SURVEY_PAVING=Object.freeze([[72,10],[72,11],[72,12],[71,12],[70,12],[69,12],[72,13],[72,14],[72,15],[73,15],[72,16],[72,17],[72,18],[71,18],[70,18]].map(([x,y])=>Object.freeze({x,y})));
+function ruinsSurveyPavingRects(x,y,season){
+ if(!mapPassable(x,y)||!RUINS_SURVEY_PAVING.some(p=>p.x===x&&p.y===y))return [];
+ const winter=season==="winter",out=[],add=(x,y,w,h,color)=>out.push({x,y,w,h,color}),seed=(x*17+y*23)%5;
+ add(2,2,28,28,winter?"#b0c6cb":"#819fab");add(3,3,26,3,winter?"#d3e1e3":"#a8c0c7");add(3,15,26,2,"#607b8b");
+ add(12+seed,3,2,12,"#678795");add(19-seed,17,2,12,"#678795");add(5,22,5,1,"#c5d7d7");return out;
+}
+function ruinsSurveyBeaconRects(lit,now,reduced=false){
+ if(!lit)return [];
+ const out=[{x:2,y:2,w:28,h:2,color:"#efd78f"},{x:2,y:28,w:28,h:2,color:"#efd78f"},{x:2,y:3,w:2,h:25,color:"#efd78f"},{x:28,y:3,w:2,h:25,color:"#efd78f"},{x:13,y:-5,w:6,h:5,color:"#ffe7a0"},{x:15,y:-10,w:2,h:5,color:"#fff5cf"}];
+ if(!reduced&&Number.isFinite(now)){const f=Math.floor(now/150)%4;out.push({x:5+(f%2)*2,y:-3-f,w:2,h:2,color:"#f9dfa0"},{x:25-(f%2)*2,y:-6+f,w:2,h:2,color:"#ffefbd"})}
+ return out;
+}
+function ruinsSurveyLabelPoint(site,player,cam,viewWidth,tile=32){
+ const x=site.x*tile+tile/2,y=site.y*tile-7;
+ if(!player||player.x!==site.x||player.y!==site.y-1||!Number.isFinite(cam?.scale)||cam.scale<=0)return {x,y};
+ const sx=c=>cam.ox+(c-cam.x)*cam.scale,offset=32;
+ const fits=c=>sx(c)>=48&&sx(c)<=viewWidth-48;
+ return {x:fits(x+offset)?x+offset:fits(x-offset)?x-offset:x,y};
+}
 // Local original pixel tablets: dark stones become luminous only when
 // this traveler's actual read or completion is persisted. Other travelers
 // cannot unlock or light our own record.
@@ -1170,17 +1192,18 @@ function ruinsSurveyPixelRects(id,lit,console=false){
  }
  return out;
 }
-function drawRuinsSurveyMap(g,w){
+function drawRuinsSurveyMap(g,w,now=0){
  if(!w?.player)return;
  if(ruinsSurveyMapWorld!==w){ruinsSurveyMapWorld=w;ruinsSurveyMapView=ruinsSurveyView(w)}
  const v=ruinsSurveyMapView,points=[...v.sites,{...v.console,id:"console",read:v.status==="complete",canRead:v.canClaim,near:v.nearConsole}];
  for(const s of points){
   const xx=s.x*T,yy=s.y*T;for(const p of ruinsSurveyPixelRects(s.id,s.read,s.id==="console"))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
+  if(s.id==="console")for(const p of ruinsSurveyBeaconRects(s.read,now,reducedMotion.matches))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
   if(s.canRead){g.save();g.strokeStyle="#f1d68c";g.lineWidth=2;g.strokeRect(xx+3,yy+2,T-6,T-4);g.restore()}
   let el=ruinsSurveyLabels.get(s.id);if(!el){el=document.createElement("button");el.type="button";el.className="actor-name ruins-survey-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))travelRuinsSurvey(s.id)};$("mapLabels").append(el);ruinsSurveyLabels.set(s.id,el)}
-  const console=s.id==="console",detail=s.read?"✓ 已记录":v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
+  const console=s.id==="console",detail=s.read?(console?"已点亮":"已记录"):v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
   if(el.textContent!==label)el.textContent=label;
-  el.title=s.name+" · "+detail+(s.canRead?"，就地点击或 F":s.near?"，当前位置已抵达":"，点击只前往相邻格");el.setAttribute("aria-label",el.title);el.classList.toggle("selected",s.canRead);adventureMapPosition(el,xx+16,yy-7,12);
+  el.title=s.name+" · "+detail+(s.canRead?"，就地点击或 F":s.near?"，当前位置已抵达":"，点击只前往相邻格");el.setAttribute("aria-label",el.title);el.classList.toggle("selected",s.canRead);const anchor=ruinsSurveyLabelPoint(s,w.player,camera,canvas.width,T);adventureMapPosition(el,anchor.x,anchor.y,12);
   if(mapView!=="follow")el.hidden=true;
  }
 }
@@ -1499,7 +1522,7 @@ function drawAdventureMap(now){
   let el=adventureZoneLabels.get(z.id);if(!el){el=document.createElement("span");el.className="map-label outdoor";el.textContent="⚔ "+z.name+" · Lv."+z.level;$("mapLabels").append(el);adventureZoneLabels.set(z.id,el)}
   adventureMapPosition(el,x+ww/2,y+7,12);
  }
- drawRuinsSurveyMap(ctx,W);
+ drawRuinsSurveyMap(ctx,W,now);
  for(const m of v.monsters){
   const pos=positions[m.id],x=pos.x+adventureContactMonsterOffset(m.id),y=pos.y;
   if(m.alive){const warning=adventureWarningPose(v.wildThreat,m,adventureWarningNow(),reducedMotion.matches);drawAdventureMonster(ctx,m,x,y,now,warning);if(adventureRenderedTarget===m.id&&mapView==="follow"){ctx.save();ctx.strokeStyle=adventureSelected===m.id?"#ffec98":"#e8c778";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+8,15,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}if(warning){

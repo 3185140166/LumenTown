@@ -1909,3 +1909,11 @@ test("ruins guide chooses actual nearest unread tablet and approaches only, Nigh
  for(const site of RUINS_SURVEY_SITES.slice(1)){movePlayer(w,site);adventureAction(w,{operation:"readRuinsTablet",site:site.id},100000)}
  assert.equal(ctx.ruinsSurveyNext(w).id,"console");assert.match(ruinsSurveyReply(w,night).reply,/齐全/);movePlayer(w,RUINS_SURVEY_CONSOLE);adventureAction(w,{operation:"completeRuinsSurvey"},100000);assert.equal(ctx.ruinsSurveyNext(w),null);assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/奖励|18星币已领取/);assert.match(ruinsSurveyReply(w,night).reply,/并非我亲眼/);
 });
+
+test("ruins visual paving connects only real legal sites, console beacon is proof-only and tablet label avoids same-column traveler",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8"),c);vm.runInContext(source.slice(source.indexOf("const RUINS_SURVEY_PAVING="),source.indexOf("function ruinsSurveyPixelRects("))+"\nthis.points=RUINS_SURVEY_PAVING;this.pass=mapPassable;",c);
+ assert.equal(c.points.length,15);for(const p of c.points){assert.ok(c.pass(p.x,p.y));const art=c.ruinsSurveyPavingRects(p.x,p.y,"spring");assert.ok(art.length&&art.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32));assert.notEqual(JSON.stringify(art),JSON.stringify(c.ruinsSurveyPavingRects(p.x,p.y,"winter")))}
+ assert.ok([RUINS_SURVEY_CONSOLE,...RUINS_SURVEY_SITES].every(s=>c.points.some(p=>p.x===s.x&&p.y===s.y)));assert.equal(c.ruinsSurveyPavingRects(67,11,"spring").length,0);assert.equal(c.ruinsSurveyPavingRects(12,12,"spring").length,0);
+ assert.equal(c.ruinsSurveyBeaconRects(false,1000).length,0);assert.notEqual(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100)));assert.equal(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000,true)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100,true)));
+ const tablet=RUINS_SURVEY_SITES[0],cam={x:tablet.x*32-150,ox:0,scale:1};const normal=c.ruinsSurveyLabelPoint(tablet,{x:68,y:12},cam,390),above=c.ruinsSurveyLabelPoint(tablet,{x:69,y:11},cam,390);assert.equal(above.x-normal.x,32);assert.equal(above.y,normal.y);
+});
