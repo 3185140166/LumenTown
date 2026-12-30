@@ -1,0 +1,58 @@
+// Actual Chromium only against the local in-memory fixture, never production.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {chromium,expect} from '@playwright/test';
+import {adventureView} from '../worker/index.js';
+const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
+for(const k of Object.keys(env))if(k.startsWith('LLM_'))delete env[k];
+const child=spawn(process.execPath,['scripts/dev.mjs','--port','0'],{env,stdio:['ignore','pipe','inherit']});
+let browser;
+try{
+ const origin=await new Promise((resolve,reject)=>{let out='';const timer=setTimeout(()=>reject(Error('preview startup timeout')),10000);child.once('error',reject);child.once('exit',code=>reject(Error('preview exit '+code)));child.stdout.on('data',b=>{out+=String(b);const m=out.match(/http:\/\/127\.0\.0\.1:(\d+)\//);if(m){clearTimeout(timer);resolve('http://127.0.0.1:'+m[1])}})});
+ browser=await chromium.launch({headless:true});console.log('Chromium:',browser.version());
+ const ctxFor=async(id,mobile=false)=>{
+  const context=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-'+id},viewport:mobile?{width:390,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
+  await context.addInitScript(()=>{sessionStorage.setItem('lumen-free-paused','1');sessionStorage.setItem('lumen-track-private','off');sessionStorage.setItem('lumen-track-public','off')});
+  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  return context;
+ };
+ const state=async c=>{const r=await c.request.get(origin+'/api/state?world=private');assert.equal(r.status(),200);const j=await r.json();assert.equal(j.model.configured,false);return j};
+ const action=async(c,type,data)=>{const a=await state(c),r=await c.request.post(origin+'/api/action',{data:{world:'private',revision:a.revision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
+ const view=j=>adventureView(j.world,Date.now());
+ async function position(c,id){const a=await state(c),m=view(a).monsters.find(m=>m.id===id);assert.ok(m.alive);const p=await action(c,'move',{x:m.x,y:m.y});assert.ok(view(p).monsters.find(m=>m.id===id).near,'real setup within range');return p}
+ async function train(c){for(const id of ['moss1','moss2']){await position(c,id);for(let n=0;n<3;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)break;if(n===2)throw Error('setup did not defeat '+id)}}const s=await state(c);assert.equal(view(s).level,2);assert.equal(view(s).focus,3)}
+ async function openPrivate(c){const page=await c.newPage(),errors=[];page.on('pageerror',err=>errors.push(err.message));await page.goto(origin+'/');await expect(page.locator('#gamePlayerHUD')).toBeVisible({timeout:20000});await page.locator('#gameSettingsOpen').click();await page.locator('#worldPrivate').click();await expect(page.locator('#gameWorldLabel')).toHaveText('个人',{timeout:15000});await expect(page.locator('#gamePlayerHUD')).toBeVisible();await page.locator('#gameFollow').click();await expect(page.locator('#gameCombatControls')).toBeVisible();return {page,errors}}
+ async function requestFromInput(page,operation,trigger){
+  const result=page.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.operation===operation}catch{return false}},{timeout:8000});
+  await trigger();const r=await result;const j=await r.json();assert.equal(r.status(),200,JSON.stringify(j.error||j.receipt));return j;
+ }
+ const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
+ const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Desktop: actual unselected J hit, visible target HP meter, H keydown dodge.
+ {
+  const c=await ctxFor('desktop');await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+  const j=await requestFromInput(p,'strike',()=>p.keyboard.press('j'));assert.ok(j.adventureEffect?.damage>0);assert.equal(j.adventureEffect.power,false);await hud(p,j);
+  await expect(p.locator('#combatLockText')).toContainText('无需锁定');
+  const meter=p.locator('.adventure-map-label[data-monster-health="wounded"],.adventure-map-label[data-monster-health="critical"]');await expect(meter.first()).toBeAttached();
+  await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.keyboard.down('h'));await p.keyboard.up('h');assert.ok(d.dodge&&d.path.length>=1&&d.path.length<=2);assert.notDeepEqual(d.dodge.from,d.dodge.to);await hud(p,d);
+  assert.deepEqual(errors,[]);console.log('PASS desktop J unlocked actual hit:',j.adventureEffect.damage,'H dodge:',d.path.length,'HUD',view(d).hp);await c.close();
+ }
+ // Actual level unlock and K from a separately trained private synthetic save.
+ {
+  const c=await ctxFor('power');await train(c);await position(c,'bat1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPower');
+  const j=await requestFromInput(p,'powerStrike',()=>p.keyboard.press('k'));assert.equal(j.adventureEffect?.power,true);assert.ok(j.adventureEffect.damage>0);assert.equal(view(j).focus,0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop K actual charge:',j.adventureEffect.damage);await c.close();
+ }
+ // Guard timing: real level 2 + naturally scheduled enemy windup. No injected state.
+ {
+  const c=await ctxFor('guard');await train(c);await position(c,'bat1');const {page:p,errors}=await openPrivate(c);await expect(p.locator('#combatGuard')).toHaveAttribute('data-guard','ready',{timeout:10000});
+  const j=await requestFromInput(p,'guardStrike',()=>p.keyboard.press('l'));assert.equal(j.adventureEffect?.guard,true);assert.ok(j.adventureEffect.damage>0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop L actual guard strike:',j.adventureEffect.damage);await c.close();
+ }
+ // Mobile Chromium emulation: real pointer/touch input, not JS click or direct API.
+ {
+  const c=await ctxFor('mobile',true);await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+  const j=await requestFromInput(p,'strike',()=>p.locator('#combatPrimary').tap());assert.ok(j.adventureEffect?.damage>0);await hud(p,j);
+  await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.locator('#combatDodge').tap());assert.ok(d.dodge&&d.path.length>=1);await hud(p,d);assert.deepEqual(errors,[]);console.log('PASS 390x844 touch J and dodge:',j.adventureEffect.damage,d.path.length);await c.close();
+ }
+ console.log('All isolated Chromium checks completed; no production identities or model configured.');
+}finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
