@@ -53,6 +53,39 @@ async function lightLantern(env,uid,body){
  }
  throw Object.assign(Error("小镇正在同步，请再试一次。"),{status:409});
 }
+// Public patrol board: only an actually completed personal patrol can count.
+// The bounded contributor list stays server-side; other travelers see only
+// aggregate progress. Reporting is optional and awards no extra resources.
+const PATROL_REPORT_GOAL=2;
+function patrolReportIds(shared){
+ const day=Math.floor(shared.minute/1440),r=shared.patrolReportRecord;
+ return r?.day===day&&Array.isArray(r.ids)?[...new Set(r.ids.filter(id=>typeof id==="string"&&id.trim()))].slice(0,PATROL_REPORT_GOAL):[];
+}
+function patrolReportView(shared,w){
+ const day=Math.floor(shared.minute/1440),ids=patrolReportIds(shared),q=w.player?.adventure?.dailyPatrol?.completionEventId?adventureDailyPatrolView(w):null,joined=ids.includes(w.player.publicId);
+ const qualified=q?.status==="complete"&&q.day===day&&Math.floor(q.record.completedAt/1440)===day;
+ const source=patrolReportSource(shared);
+ const readers=source?shared.npcs.filter(n=>n.memory?.some(m=>patrolReportMemory(m)&&m.reportEventId===source.id)).map(n=>({id:n.id,name:n.name})):[];
+ return {day,count:ids.length,goal:PATROL_REPORT_GOAL,complete:ids.length===PATROL_REPORT_GOAL,joined,qualified:!!qualified,near:landmarkNear(w.player,"plaza"),readers};
+}
+function patrolReportAction(w,body,shared){
+ if(shared===w||!w.player?.publicId||body.operation!=="report")throw Error("仅公共小镇可以提交巡护。");
+ const v=patrolReportView(shared,w);
+ if(body.day!==v.day)throw Object.assign(Error("今日巡护公告已刷新，请重新同步。"),{status:409});
+ if(v.joined||v.complete)throw Error("今日已提交或共同目标已完成。");
+ if(!v.qualified)throw Error("请先完成今日个人巡护，并向负责居民交付。");
+ if(!v.near)throw Error("请实际走到星灯广场3个合法格内。");
+ const ids=[...patrolReportIds(shared),w.player.publicId];
+ shared.patrolReportRecord={day:v.day,ids};
+ const own=event(w,"adventure","我将今日已完成的野外巡护匿名登记到星灯广场公告。");
+ Object.assign(own,{eventType:"patrolReportReceipt",day:v.day,placeId:"plaza"});
+ if(ids.length===PATROL_REPORT_GOAL){
+  const e=event(shared,"festival",PATROL_REPORT_COMPLETED_TEXT);
+  Object.assign(e,{eventType:"publicPatrolReportCompleted",day:v.day,placeId:"plaza",participantsCount:PATROL_REPORT_GOAL});
+  Object.assign(shared.patrolReportRecord,{completedEventId:e.id,completedAt:e.at});
+ }
+ return ids.length===PATROL_REPORT_GOAL?"巡护登记完成，共同目标已集齐！":"巡护已匿名登记，等待另一位旅人的真实巡护。";
+}
 // Unlike the asynchronous plaza lamps, this daily outing requires two
 // distinct live travelers to consent while actually standing together.
 const SCENIC_PAIR_PLACES=Object.freeze(["pond","park","forest"]),SCENIC_PAIR_TTL=60000;
@@ -698,6 +731,7 @@ function playerView(shared,p,includeSharedEvents=true){
  w.parcels=parcelView(shared,p.player);delete w.parcelRecords;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
+ w.patrolReport=patrolReportView(shared,w);delete w.patrolReportRecord;
  return w;
 }
 function extractPersonal(w){
@@ -708,9 +742,14 @@ function extractPersonal(w){
 async function touchPublicPlayer(db,uid,prior){
  if(Date.now()-prior.active_at_ms>=HEARTBEAT_MS)await db.prepare("UPDATE public_players SET active_at_ms=? WHERE user_id=? AND active_at_ms<=?").bind(Date.now(),uid,Date.now()-HEARTBEAT_MS).run();
 }
+// Only an expiring boolean is shared. No origin station, private event,
+// receipt, atlas, timestamp, or route is exposed to other visitors.
+function publicStationArrival(p,now){
+ return Number.isSafeInteger(p.stationAt)&&p.stationAt<=now&&now-p.stationAt<=PRESENCE_TTL_MS&&p.stationX===p.x&&p.stationY===p.y&&LANTERN_STATIONS.some(s=>s.x===p.x&&s.y===p.y);
+}
 async function otherVisitors(db,uid,now=Date.now()){
- const r=await db.prepare("SELECT json_extract(state_json,'$.player.publicId') AS publicId,json_extract(state_json,'$.player.name') AS name,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y,json_extract(state_json,'$.player.style') AS style, json_extract(state_json,'$.player.restBench.id') AS benchId, json_extract(state_json,'$.player.restBench.startId') AS benchStartId, json_extract(state_json,'$.player.restBench.startedAt') AS benchStartedAt, json_extract(state_json,'$.player.fishing.spot') AS fishSpot, json_extract(state_json,'$.player.fishing.item') AS fishItem, json_extract(state_json,'$.player.fishing.startedAt') AS fishStartedAt, json_extract(state_json,'$.player.fishing.readyAt') AS fishReadyAt, json_extract(state_json,'$.player.fishing.bait') AS fishBait, json_extract((SELECT state_json FROM public_worlds WHERE id=1),'$.minute') AS worldMinute FROM public_players WHERE user_id<>? AND active_at_ms>=? ORDER BY active_at_ms DESC LIMIT 24").bind(uid,now-PRESENCE_TTL_MS).all();
- return (r.results||[]).flatMap(p=>{if(!p.publicId||!mapPassable(p.x,p.y))return [];const fishingSpot=publicFishingPose(p);return [{id:"remote-"+p.publicId,name:p.name,x:p.x,y:p.y,style:playerStyle(p),role:"其他玩家",...(publicBenchPose(p)?{seated:true}:{}),...(fishingSpot?{fishingSpot}:{})}]});
+ const r=await db.prepare("SELECT json_extract(state_json,'$.player.publicId') AS publicId,json_extract(state_json,'$.player.name') AS name,json_extract(state_json,'$.player.x') AS x,json_extract(state_json,'$.player.y') AS y,json_extract(state_json,'$.player.style') AS style, json_extract(state_json,'$.player.stationArrival.x') AS stationX, json_extract(state_json,'$.player.stationArrival.y') AS stationY, json_extract(state_json,'$.player.stationArrival.at') AS stationAt, json_extract(state_json,'$.player.restBench.id') AS benchId, json_extract(state_json,'$.player.restBench.startId') AS benchStartId, json_extract(state_json,'$.player.restBench.startedAt') AS benchStartedAt, json_extract(state_json,'$.player.fishing.spot') AS fishSpot, json_extract(state_json,'$.player.fishing.item') AS fishItem, json_extract(state_json,'$.player.fishing.startedAt') AS fishStartedAt, json_extract(state_json,'$.player.fishing.readyAt') AS fishReadyAt, json_extract(state_json,'$.player.fishing.bait') AS fishBait, json_extract((SELECT state_json FROM public_worlds WHERE id=1),'$.minute') AS worldMinute FROM public_players WHERE user_id<>? AND active_at_ms>=? ORDER BY active_at_ms DESC LIMIT 24").bind(uid,now-PRESENCE_TTL_MS).all();
+ return (r.results||[]).flatMap(p=>{if(!p.publicId||!mapPassable(p.x,p.y))return [];const fishingSpot=publicFishingPose(p);return [{id:"remote-"+p.publicId,name:p.name,x:p.x,y:p.y,style:playerStyle(p),role:"其他玩家",...(publicStationArrival(p,now)?{relocated:true}:{}),...(publicBenchPose(p)?{seated:true}:{}),...(fishingSpot?{fishingSpot}:{})}]});
 }
 const EMOTE_MARKERS=Object.values(PUBLIC_EMOTES).map(e=>e.marker),EMOTE_SQL_SLOTS=EMOTE_MARKERS.map(()=>"?").join(",");
 function serverEmote(row){
@@ -837,7 +876,7 @@ async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
  const target=body.type==="travelerParcel"&&body.operation==="send"?(await otherVisitors(db,uid)).find(v=>v.id===body.target):null;
- const receipt=body.type==="starAtlas"?starAtlasAction(w,body,row.world):body.type==="readerShelf"?readerShelfAction(w,body,row.world):body.type==="communitySoup"?communitySoupAction(w,body,row.world):body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="bakeryRetail"?bakeryRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="workshopMaterial"?workshopMaterialAction(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):body.type==="flowerStand"?flowerStandAction(w,body,row.world):aquariumDonate(w,body,row.world);
+ const receipt=body.type==="patrolReport"?patrolReportAction(w,body,row.world):body.type==="starAtlas"?starAtlasAction(w,body,row.world):body.type==="readerShelf"?readerShelfAction(w,body,row.world):body.type==="communitySoup"?communitySoupAction(w,body,row.world):body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="bakeryRetail"?bakeryRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="workshopMaterial"?workshopMaterialAction(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):body.type==="flowerStand"?flowerStandAction(w,body,row.world):aquariumDonate(w,body,row.world);
  const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
@@ -858,7 +897,7 @@ async function publicAction(env,uid,body){
  if(type==="butterflyPair")return butterflyPairAction(env,uid,body);
  if(type==="travelerBoard")return travelerBoardAction(env,uid,body);
  if(type==="lightPuzzle")return lightPuzzleAction(env,uid,body);
- if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule"&&!starShareQuery(body.message)&&!flowerStudyQuery(body.message)&&!workshopMaterialIntent(sText(body.message,400))&&!ruinsSurveyIntent(sText(body.message,400)))requireModel(env,uid,"public");
+ if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule"&&!starShareQuery(body.message)&&!flowerStudyQuery(body.message)&&!workshopMaterialIntent(sText(body.message,400))&&!patrolReportIntent(sText(body.message,400))&&!ruinsSurveyIntent(sText(body.message,400)))requireModel(env,uid,"public");
  const row=await getShared(db),p=await getPublicPlayer(db,uid),now=Date.now();
  if(type==="residentFruitOpen"||type==="residentBenchOpen"||type==="streetCare"||type==="forestInvite"||type==="localHobbyInvite"||type==="harborWatch"||type==="orchardWeatherOpen"||type==="parkSeasonOpen"||type==="starShareOpen"||type==="portableRationOpen"||type==="harborBreakOpen"||type==="bakeryLabOpen"||type==="workshopFollowupOpen"||type==="cafeFeedbackOpen"||type==="cafeStoryOpen"||type==="libraryBookClubOpen"||type==="residentLampOpen"){
   if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
@@ -867,7 +906,7 @@ async function publicAction(env,uid,body){
   if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   return publicResponse(env,uid,{receipt});
  }
- if(type==="starAtlas"||type==="readerShelf"||type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="workshopMaterial"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="flowerStand"||type==="travelerParcel"||type==="communitySoup")return sharePublicSupport(env,uid,body,row,p);
+ if(type==="patrolReport"||type==="starAtlas"||type==="readerShelf"||type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="workshopMaterial"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="flowerStand"||type==="travelerParcel"||type==="communitySoup")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){
@@ -975,7 +1014,7 @@ async function publicAction(env,uid,body){
   const q=sText(body.message,400);if(!q)throw Error("请填写消息");
   if(friendshipArchiveIntent(q))w.relationshipTimeline=residentSocialArchiveView(row.world);
   const archive=friendshipArchiveChatContext(w,n,q);
-  if(body.mode==="rule"||ruinsSurveyIntent(q)||workshopMaterialIntent(q)||adventureDailyPatrolIntent(q)||starShareQuery(q)||flowerStudyQuery(q)||districtStoryQuery(q)||archive&&!archive.records.length||residentAtlasQuery(q)&&(n.id!=="ye"||!residentAtlasHistory(w).length))extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
+  if(body.mode==="rule"||ruinsSurveyIntent(q)||workshopMaterialIntent(q)||patrolReportIntent(q)||adventureDailyPatrolIntent(q)||starShareQuery(q)||flowerStudyQuery(q)||districtStoryQuery(q)||archive&&!archive.records.length||residentAtlasQuery(q)&&(n.id!=="ye"||!residentAtlasHistory(w).length))extra.reply=recordChat(w,n,ruleReply(w,n,q),q,"rule");
   else{await reserve(env,uid);const selection=chatMemorySelection(w,n,q),candidates=selection.candidates,m=await complete(env,CHAT_SYSTEM+(!selection.friendshipArchive&&residentWalkDayQuery(q)?WALK_DAY_CHAT_SYSTEM:"")+(!selection.friendshipArchive&&nightRestQuery(q)?NIGHT_REST_CHAT_SYSTEM:"")+(selection.harborSampling?HARBOR_SAMPLING_CHAT_SYSTEM:"")+(selection.parkSeason?PARK_SEASON_CHAT_SYSTEM:"")+(selection.bakeryLab?BAKERY_LAB_CHAT_SYSTEM:"")+(selection.friendshipArchive?FRIENDSHIP_ARCHIVE_CHAT_SYSTEM:"")+(selection.residentAtlasRecall?ATLAS_CHAT_SYSTEM:""),{resident:selection.friendshipArchive?{id:n.id,name:n.name,role:n.role,personality:n.personality}:compactNPC(n,w,0),player:w.player.name,question:q,residentWalk:selection.friendshipArchive?undefined:residentWalkDayChatContext(w,n,q),nightRest:!selection.friendshipArchive&&nightRestQuery(q)?nightRestChatContext(w,n):undefined,relevantMemories:selection.relevantMemories,residentAtlasRecall:selection.residentAtlasRecall===true||undefined,todayActivity:selection.todayActivity,gardenRecall:selection.gardenRecall===true,harborSampling:selection.friendshipArchive?undefined:harborSamplingChatContext(w,n,q),parkSeason:selection.parkSeason,bakeryLab:selection.bakeryLab,friendshipArchive:selection.friendshipArchive,previousChat:selection.residentAtlasRecall||selection.todayActivity||selection.gardenRecall||selection.harborSampling||selection.parkSeason||selection.bakeryLab||selection.friendshipArchive?[]:n.chat.slice(-6),quest:selection.friendshipArchive?undefined:w.quest,story:selection.friendshipArchive?undefined:storyContext(w,n),daily:selection.friendshipArchive?undefined:dailyContext(w,n),letters:selection.friendshipArchive?undefined:mailContext(w,n),chronicle:selection.friendshipArchive?undefined:chronicleContext(w,n,q),world:selection.residentAtlasRecall||selection.todayActivity||selection.gardenRecall||selection.harborSampling||selection.parkSeason||selection.bakeryLab||selection.friendshipArchive?[]:row.world.events.slice(-8).map(e=>({kind:e.kind,text:e.text})),location:n.destination?"前往"+PLACES[n.destination].name+"的街道":PLACES[n.location].name,time:clockDisplay(w.minute),climate:climateContext(w.minute)},240);extra.reply=recordChat(w,n,m.parsed,q,"ai",candidates);extra.usage=m.usage;extra.providerModel=m.model}
  }else throw Error("未知操作");
  if(type==="adventure"&&body.operation==="pulse"&&extra.skipped)return publicResponse(env,uid,extra);
