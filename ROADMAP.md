@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.10 战斗对象血条**：参考 [GDQuest 生命条与角色世界坐标分离](https://github.com/gdquest-demos/godot-make-pro-2d-games)，把实际交战或受伤目标生命比例同步至已有清晰名牌，避免同名牌遮盖 Canvas 血条；保留原地形、战斗判定和碰撞避让。
+
 **v2.5.9 实地操作提示**：参考 [GDQuest 动作 RPG 的近战与界面分层](https://github.com/gdquest-demos/godot-make-pro-2d-games) 和 [命中区域上真实攻击操作](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)，在原目标行根据实际战斗状态提示相邻、自由挥剑、连续攻击和重选；不增加弹窗或复制素材。
 
 **v2.5.8 技能命中视觉反馈**：参考 [GDQuest 真实命中事件](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox) 与 [Veloren 按命中结果呈现战斗反馈](https://veloren.net/blog/devblog-114/)，用原权威实际技能回执绘制差异化剑弧；不复制素材、不影响战斗判定。

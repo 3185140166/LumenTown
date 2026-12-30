@@ -1676,3 +1676,14 @@ test("on-map combat guidance follows actual free range, level, and confirmed vic
  go(w,"bat1");assert.match(cue("bat1",null,false,101200).text,/需 Lv.2/);
  assert.match(source,/id="combatLockText" title="'\+esc\(instruction.detail\)/);assert.match(source,/预警 · 闪避\/移动/);
 });
+
+test("nearby battle nameplates expose authoritative visible health without adding overview or dead labels",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),html=readFileSync("src/index.html","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventureNameplateHealth("),source.indexOf("function drawAdventureMap(")),c);
+ const w=initialWorld(),health=(id,target=null,follow=true,now=100000)=>{const v=adventureView(w,now);return c.adventureNameplateHealth(v.monsters.find(m=>m.id===id),v.zone,follow,target)};
+ assert.equal(health("moss1","moss1"),null);go(w,"moss1");assert.equal(health("moss1"),null);assert.equal(health("moss1","moss1").percent,100);assert.equal(health("moss1","moss1",false),null);assert.equal(health("bat1","bat1"),null);
+ strike(w,"moss1",100000);const before=structuredClone(w);assert.equal(health("moss1",null,true,100100).percent,50);assert.equal(health("moss1",null,true,100100).risk,"wounded");assert.deepEqual(w,before);
+ const real=find(w,"moss1",100100),zone=adventureView(w,100100).zone;assert.equal(c.adventureNameplateHealth({...real,currentHP:1},zone,true,null).risk,"critical");assert.equal(c.adventureNameplateHealth({...real,behavior:"returning"},zone,true,"moss1"),null);
+ strike(w,"moss1",100600);assert.equal(health("moss1","moss1",true,100600),null);assert.equal(health("moss2"),null);
+ assert.match(source,/el\.dataset\.monsterHealth=risk/);assert.match(source,/el\.style\.removeProperty\("--monster-hp"\)/);assert.match(html,/linear-gradient\(to right,var\(--monster-health-fill\) var\(--monster-hp,0%\)/);
+});

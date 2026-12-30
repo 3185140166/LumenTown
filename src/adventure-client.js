@@ -1295,6 +1295,13 @@ function drawAdventurePlayerImpact(g,x,y,size,now){
  const lx=adventureMealLabelX(x,canvas.width,camera,!$("gameCombatHUD").hidden),ly=y+32+f.lift;
  g.strokeText(label,lx,ly);g.fillText(label,lx,ly);g.restore();
 }
+// The canvas HP strip can be covered by its crisp HTML nameplate. Put a
+// small actual-health meter into the existing label for local combat only.
+function adventureNameplateHealth(m,zone,follow,target){
+ if(!follow||!zone||m.zone!==zone.id||!m.alive||m.behavior==="returning"||!Number.isSafeInteger(m.hp)||!Number.isSafeInteger(m.currentHP)||m.hp<1||m.currentHP<1||m.currentHP>m.hp)return null;
+ if(m.id!==target&&m.currentHP===m.hp&&m.behavior!=="engaged"&&m.behavior!=="pursuing")return null;
+ return {percent:Math.max(1,Math.round(m.currentHP/m.hp*100)),risk:m.currentHP*4<=m.hp?"critical":m.currentHP*2<=m.hp?"wounded":"normal"};
+}
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
  if(adventureMapWorld!==W){
@@ -1333,6 +1340,10 @@ function drawAdventureMap(now){
   const patrolTarget=trackedQuest==="dailyPatrol"&&adventureDailyPatrolTarget(v.dailyPatrolView,m);
   const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
   if(el.textContent!==name)el.textContent=name;if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);
+  const health=adventureNameplateHealth(m,v.zone,mapView==="follow",adventureRenderedTarget),risk=health?.risk||"none",percent=health?health.percent+"%":"";
+  if(el.dataset.monsterHealth!==risk)el.dataset.monsterHealth=risk;
+  if(el.style.getPropertyValue("--monster-hp")!==percent){if(health)el.style.setProperty("--monster-hp",percent);else el.style.removeProperty("--monster-hp")}
+
   el.classList.toggle("selected",adventureRenderedTarget===m.id);el.classList.toggle("patrol-target",patrolTarget);el.classList.toggle("resting",!m.alive||m.behavior==="returning");el.classList.toggle("pursuing",m.behavior==="pursuing");adventureMapPosition(el,x,y-20,12);
  }
  if(mapView!=="follow"||adventurePanelOpen||gameDrawer||document.hidden)return;
