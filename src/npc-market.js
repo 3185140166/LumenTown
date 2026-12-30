@@ -11,6 +11,18 @@ function residentMarketView(n){
   lastBatchDay:Number.isSafeInteger(m.lastBatchDay)?m.lastBatchDay:null,lastBatchEventId:Number.isSafeInteger(m.lastBatchEventId)?m.lastBatchEventId:null};
 }
 
+// A separately enabled, finite surplus-order program. The ordinary supply and
+// baking rules remain untouched while closed. All receipts derive from tick events.
+function bakerySurplusOpen(w){return Number.isSafeInteger(w?.bakerySurplusOpenedAt)&&w.bakerySurplusOpenedAt>=0&&w.bakerySurplusOpenedAt<=w.minute;}
+function bakerySurplusRecord(w){
+ const r=w?.bakerySurplusRecord;if(!bakerySurplusOpen(w)||!r||!Number.isSafeInteger(r.day)||!Number.isSafeInteger(r.at)||r.at<=w.bakerySurplusOpenedAt||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!Number.isSafeInteger(r.supplyId)||r.supplyId<1||r.supplyId>w.seq||r.quantity!==4||r.price!==4)return null;
+ const supply=w.events?.find(e=>e.id===r.supplyId);if(supply&&(supply.eventType!=="npcSupply"||supply.at!==r.at||supply.buyerId!=="mi"||supply.sellerId!=="qing"||supply.placeId!=="bakery"||supply.quantity!==4||supply.price!==4||supply.surplusOrder!==true))return null;
+ if(r.batchId!==undefined){if(!Number.isSafeInteger(r.batchId)||r.batchId<=r.supplyId||r.batchId>w.seq||!Number.isSafeInteger(r.batchAt)||r.batchAt<=r.at||r.batchAt>w.minute||Math.floor(r.batchAt/1440)!==r.day||!Number.isSafeInteger(r.ordinaryBatchId)||r.ordinaryBatchId<=r.supplyId||r.ordinaryBatchId>=r.batchId)return null;
+ const batch=w.events?.find(e=>e.id===r.batchId);if(batch&&(batch.eventType!=="npcBatch"||batch.at!==r.batchAt||batch.npcId!=="mi"||batch.placeId!=="bakery"||batch.inputQty!==2||batch.outputQty!==2||batch.surplusBatch!==true||!batch.evidenceIds?.includes(r.supplyId)||!batch.evidenceIds?.includes(r.ordinaryBatchId)))return null;}
+ return r;
+}
+function bakerySurplusView(w){const bakery=w.npcs?.find(n=>n.id==="mi"),orchard=w.npcs?.find(n=>n.id==="qing"),m=residentMarketView(bakery),q=residentMarketView(orchard),record=bakerySurplusRecord(w);return {opened:bakerySurplusOpen(w),near:!!w.player&&landmarkNear(w.player,"bakery"),bread:m.bread,ingredients:m.berries,orchard:q.berries,record,day:Math.floor(w.minute/1440)};}
+
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
