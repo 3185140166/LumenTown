@@ -918,18 +918,6 @@ test("mobile follow camera keeps the southern-edge traveler clear of touch contr
  assert.match(client,/if\(px<0\|\|py<0\|\|px>=ground.width\|\|py>=ground.height\)return/);
 });
 
-test("a remote station arrival clears the old walking animation without fabricating a new path",()=>{
- const c=vm.createContext({T:32,renderPos:{peer:{x:680,y:336}},walkRoutes:{peer:[{x:710,y:336}]},routes:0,routeTiles(){c.routes++;return [{x:13,y:10}]}});
- vm.runInContext(piece("function remoteRoute(","function updateCoopSignalHUD("),c);
- vm.runInContext('remoteRoute({id:"peer",x:54,y:10},{id:"peer",x:12,y:10,relocated:true})',c);
- assert.equal(c.routes,0);assert.equal(c.walkRoutes.peer.length,0);assert.equal(c.renderPos.peer.x,400);
- vm.runInContext('remoteRoute({id:"peer",x:12,y:10,relocated:true},{id:"peer",x:12,y:10,relocated:true})',c);
- assert.equal(c.routes,0);
- vm.runInContext('remoteRoute({id:"peer",x:12,y:10,relocated:true},{id:"peer",x:13,y:10})',c);
- assert.equal(c.routes,1);assert.equal(c.walkRoutes.peer.length,1);
-});
-
-
 test("nearby traveler map disclosure keeps explicit expansion, accurate count, and resets after departure",()=>{
  const nodes=new Map(),node=id=>nodes.get(id)||nodes.set(id,{dataset:{},hidden:false,textContent:"",innerHTML:"",setAttribute(key,value){this[key]=value},contains(){return false},querySelectorAll(){return []},querySelector(){return null}}).get(id);
  const c=vm.createContext({$:node,rows:[{id:"remote-1234",name:"测试旅人",distance:1},{id:"remote-5678",name:"第二位",distance:2}],currentNearbyTravelers(){return c.rows},nearbyWaveLocked:()=>false,esc:s=>s,document:{activeElement:null}});
@@ -943,4 +931,17 @@ test("nearby traveler map disclosure keeps explicit expansion, accurate count, a
  c.rows=[];vm.runInContext("updateNearbyTravelerHUD()",c);assert.equal(bar.hidden,true);assert.equal(bar.dataset.expanded,"false");
  c.rows=[{id:"remote-5678",name:"第二位",distance:1}];vm.runInContext("updateNearbyTravelerHUD()",c);
  assert.equal(bar.hidden,false);assert.equal(toggle["aria-expanded"],"false");
+});
+
+test("bounded crowd formations keep the local traveler centered and stable independent of arrival order",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function actorCrowdOffsets(","let lastFrame=performance.now()"),c);
+ const ids=["player",...Array.from({length:24},(_,i)=>"remote-"+i),...Array.from({length:10},(_,i)=>"npc-"+i)];
+ for(const scale of [.45,.8,1.5,2]){
+  const offsets=vm.runInContext("actorCrowdOffsets("+JSON.stringify(ids)+","+scale+")",c);
+  assert.equal(offsets.get("player").x,0);assert.equal(offsets.get("player").y,0);
+  assert.equal(offsets.size,ids.length);assert.equal(new Set([...offsets.values()].map(o=>o.x+","+o.y)).size,ids.length);
+  for(const o of offsets.values()){assert.ok(Math.abs(o.x)*scale<=81);assert.ok(Math.abs(o.y)*scale<=59)}
+  const again=vm.runInContext("actorCrowdOffsets("+JSON.stringify(ids.slice().reverse())+","+scale+")",c);
+  for(const id of ids){assert.equal(offsets.get(id).x,again.get(id).x);assert.equal(offsets.get(id).y,again.get(id).y)}
+ }
 });

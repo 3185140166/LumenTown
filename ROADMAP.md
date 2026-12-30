@@ -23,11 +23,7 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
-**v2.9.0 星灯驿站**：参考 [FLARE Empyrean 地标间驿站设计](https://github.com/flareteam/flare-game/wiki/Codename-Empyrean-design-guide) 和 [FLARE 地图事件](https://github.com/flareteam/flare-engine/wiki/Map-Files)，原创五处安全驿站，实际步行点亮、主动选择搭乘、战斗与步行挑战互斥，搭乘不计作步行证明；不复制代码、美术或游戏素材。
-
-**v2.8.0 遗迹勘测**：参考 [Flare 地图事件与局部交互](https://github.com/flareteam/flare-engine/wiki/Map-Files)、[Flare 事件激活、奖励及任务状态](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 以及 [Veloren 地牢探索记录](https://github.com/veloren/veloren/blob/master/CHANGELOG.md)，独立设计实际守卫胜利→实际三碑勘测→实地石台完成的探索闭环。个人证据、原地F和移动严格分离，三碑任何顺序，奖励仅一次；夜铃基于本人凭证回应。
-
-**v2.7.0 云廊遗迹**：参考 [Flare Engine 能力状态及属性](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [Veloren 战斗与世界进展](https://veloren.net/blog/devblog-100/) / [区域内容](https://veloren.net/blog/devblog-246/)，独立设计第五野区、可读范围预警与真实Lv.7–8装备成长。地图范围扩展、旧存档迁移、旧居民触发区保持和实际浏览器控制作为发布门槛。
+**v2.6.2 同格多人可视化**：真实11人与16人聚集测试发现单行精灵横跨地图。按实际同格角色稳定分层绘制，保持自己的逻辑坐标与高亮一致，所有公共坐标及地图路径保持原样。
 
 **v2.6.1 多人地图视野**：真实手机双玩家截图发现附近旅人的列表占用大量地图，默认折叠为人数，主动展开全部可交互玩家，保留真实在线状态和原公开挥手规则；高级布局仍为完整列表。
 

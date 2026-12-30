@@ -12,9 +12,7 @@ const ADVENTURE_RHYTHMS=Object.freeze({
  crab:Object.freeze({windup:1500,recover:1850,approach:900,move:"横移",attack:"巨钳夹击"}),
  guardian:Object.freeze({windup:2050,recover:2550,approach:1100,move:"踏步",attack:"晶壳重击"}),
  fox:Object.freeze({windup:1200,recover:1450,approach:550,move:"疾跑",attack:"岚尾横扫"}),
- skyWarden:Object.freeze({windup:2400,recover:2300,approach:950,move:"踏风",attack:"裂空重击"}),
- wisp:Object.freeze({windup:1250,recover:1450,approach:600,move:"浮游",attack:"雾火撞击"}),
- ruinSentinel:Object.freeze({windup:2600,recover:2600,approach:1050,move:"巡阵",attack:"回响震荡"})
+ skyWarden:Object.freeze({windup:2400,recover:2300,approach:950,move:"踏风",attack:"裂空重击"})
 });
 const ADVENTURE_LEGACY_RHYTHM=ADVENTURE_RHYTHMS.slime;
 // Phase two accelerates only the next actual transition, not an existing warning.
@@ -32,7 +30,7 @@ function adventureThreatProgress(t,now){
  if(!t||t.phase!=="windup"||t.nextAt<=t.lastAt)return 0;
  return Math.max(0,Math.min(1,(now-t.lastAt)/(t.nextAt-t.lastAt)));
 }
-const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4},windCore:{name:"岚息晶核",icon:"✦",salePrice:6},echoShard:{name:"回响碎晶",icon:"🔷",salePrice:8}});
+const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4},windCore:{name:"岚息晶核",icon:"✦",salePrice:6}});
 // Each sample is a finite community project, backed by a real deposited
 // adventure material and a later, actual full work session by the artisan.
 const WORKSHOP_MATERIAL_SAMPLES=Object.freeze({
@@ -124,8 +122,7 @@ const ADVENTURE_ZONES=Object.freeze({
  grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
  dusk:Object.freeze({id:"dusk",name:"暮影林地",x:56,y:33,minX:53,maxX:58,minY:32,maxY:35,level:2,color:"#c9b9df"}),
  reef:Object.freeze({id:"reef",name:"潮晶荒滩",x:64,y:36,minX:62,maxX:66,minY:35,maxY:39,level:3,color:"#92d3d4"}),
- highland:Object.freeze({id:"highland",name:"岚石高地",x:63,y:6,minX:60,maxX:66,minY:2,maxY:7,level:5,color:"#d8c6f1"}),
- ruins:Object.freeze({id:"ruins",name:"云廊遗迹",x:71,y:8,minX:68,maxX:74,minY:2,maxY:8,level:7,color:"#c6e2e9"})
+ highland:Object.freeze({id:"highland",name:"岚石高地",x:63,y:6,minX:60,maxX:66,minY:2,maxY:7,level:5,color:"#d8c6f1"})
 });
 const ADVENTURE_MONSTERS=Object.freeze({
  moss1:Object.freeze({id:"moss1",kind:"slime",name:"星苔史莱姆",zone:"grove",x:53,y:26,level:1,hp:12,attack:4,defense:0,xp:12,coins:3,loot:"mossGel",quantity:1}),
@@ -138,18 +135,14 @@ const ADVENTURE_MONSTERS=Object.freeze({
  guardian:Object.freeze({id:"guardian",kind:"guardian",name:"晶壳守卫",zone:"reef",x:65,y:38,level:4,hp:48,attack:13,defense:3,xp:45,coins:9,loot:"shard",quantity:2}),
  fox1:Object.freeze({id:"fox1",kind:"fox",name:"岚尾灵狐",zone:"highland",x:61,y:6,level:5,hp:65,attack:17,defense:5,xp:60,coins:10,loot:"windCore",quantity:1}),
  fox2:Object.freeze({id:"fox2",kind:"fox",name:"岚尾灵狐",zone:"highland",x:65,y:6,level:5,hp:65,attack:17,defense:5,xp:60,coins:10,loot:"windCore",quantity:1}),
- skyWarden:Object.freeze({id:"skyWarden",kind:"skyWarden",name:"岚石巨像",zone:"highland",x:63,y:3,level:6,hp:90,attack:23,defense:7,xp:90,coins:15,loot:"windCore",quantity:3}),
- wisp1:Object.freeze({id:"wisp1",kind:"wisp",name:"遗迹雾灵",zone:"ruins",x:69,y:6,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1}),
- wisp2:Object.freeze({id:"wisp2",kind:"wisp",name:"遗迹雾灵",zone:"ruins",x:73,y:7,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1}),
- ruinSentinel:Object.freeze({id:"ruinSentinel",kind:"ruinSentinel",name:"回响守卫",zone:"ruins",x:72,y:3,level:8,hp:135,attack:34,defense:10,xp:135,coins:20,loot:"echoShard",quantity:3,attackRadius:2})
+ skyWarden:Object.freeze({id:"skyWarden",kind:"skyWarden",name:"岚石巨像",zone:"highland",x:63,y:3,level:6,hp:90,attack:23,defense:7,xp:90,coins:15,loot:"windCore",quantity:3})
 });
 // Each four-step route is a closed walk, wholly inside its own zone.
 const ADVENTURE_PATROLS=Object.freeze(Object.fromEntries(Object.entries({
  moss1:[[53,26],[54,26],[55,26],[54,26]],moss2:[[57,24],[58,24],[58,25],[58,24]],moss3:[[55,27],[55,28],[54,28],[55,28]],
  bat1:[[56,33],[57,33],[58,33],[57,33]],bat2:[[54,34],[55,34],[56,34],[55,34]],
  crab1:[[64,36],[65,36],[65,37],[65,36]],crab2:[[66,36],[66,37],[66,38],[66,37]],guardian:[[65,38],[65,39],[66,39],[65,39]],
- fox1:[[61,6],[62,6],[62,7],[61,7]],fox2:[[65,6],[66,6],[66,7],[65,7]],skyWarden:[[63,3],[63,2],[64,2],[63,2]],
- wisp1:[[69,6],[69,5],[70,5],[70,6]],wisp2:[[73,7],[73,8],[74,8],[74,7]],ruinSentinel:[[72,3],[72,2],[73,2],[73,3]]
+ fox1:[[61,6],[62,6],[62,7],[61,7]],fox2:[[65,6],[66,6],[66,7],[65,7]],skyWarden:[[63,3],[63,2],[64,2],[63,2]]
 }).map(([id,points])=>[id,Object.freeze(points.map(([x,y])=>Object.freeze({x,y})))])));
 function adventurePatrol(m,minute){
  const points=ADVENTURE_PATROLS[m.id],step=Math.floor((minute-480)/30);
@@ -243,11 +236,8 @@ function adventureAdvanceMovement(w,path,{quick=false}={}){
   for(const player of path){
    const pos=adventureSavedPosition(m,r);
    if(!adventureLeash(m,player,pos)){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
-   if(adventureThreatInRange(player,m,pos)){r={...r,chasing:false};continue}
-   if(s.wildThreat?.id===m.id){delete s.wildThreat.guardAt;
-    // A wide shockwave stays centered on the foe until its real deadline.
-    if(adventureThreatRadius(m)>1&&s.wildThreat.phase==="windup"){r={...r,chasing:false};continue}
-   }
+   if(adventureNear(pos,player)){r={...r,chasing:false};continue}
+   if(s.wildThreat?.id===m.id)delete s.wildThreat.guardAt;
    // A real short dodge settles the player steps before the creature's next
    // timed chase. It still checks the leash on every actual tile.
    if(quick){r={...r,chasing:true};continue}
@@ -269,9 +259,7 @@ const ADVENTURE_GEAR=Object.freeze({
  forestBlade:Object.freeze({id:"forestBlade",slot:"weapon",name:"风铃长剑",icon:"⚔",attack:7,defense:0,level:2,price:6,materials:Object.freeze({mossGel:3,wing:1})}),
  crystalArmor:Object.freeze({id:"crystalArmor",slot:"armor",name:"潮晶护甲",icon:"🛡",attack:0,defense:5,level:3,price:8,materials:Object.freeze({shard:2,wing:1})}),
  stormBlade:Object.freeze({id:"stormBlade",slot:"weapon",name:"岚风长刃",icon:"⚔",attack:10,defense:0,level:5,price:10,materials:Object.freeze({windCore:2,shard:2})}),
- skyArmor:Object.freeze({id:"skyArmor",slot:"armor",name:"苍岚护甲",icon:"🛡",attack:0,defense:8,level:6,price:12,materials:Object.freeze({windCore:3,shard:2})}),
- echoBlade:Object.freeze({id:"echoBlade",slot:"weapon",name:"回响长剑",icon:"⚔",attack:13,defense:0,level:7,price:14,materials:Object.freeze({echoShard:2})}),
- echoArmor:Object.freeze({id:"echoArmor",slot:"armor",name:"云纹护甲",icon:"🛡",attack:0,defense:11,level:8,price:15,materials:Object.freeze({echoShard:3})})
+ skyArmor:Object.freeze({id:"skyArmor",slot:"armor",name:"苍岚护甲",icon:"🛡",attack:0,defense:8,level:6,price:12,materials:Object.freeze({windCore:3,shard:2})})
 });
 const ADVENTURE_TRAINING=Object.freeze({id:"first-adventure",npc:"shi",title:"砾石的初次冒险训练",reward:8,relation:4});
 function adventureTrainingRecord(w,r=w?.player?.adventure?.training){
@@ -488,7 +476,7 @@ function adventureDefeatLedger(w,r=w?.player?.adventure){
   if(!m||kind&&m.kind!==kind||!validId(eventId)||!Number.isSafeInteger(at)||at<0||at>w.minute)return;
   const old=out[m.kind];if(!old||eventId<old.eventId)out[m.kind]={monsterId:m.id,at,eventId};
  };
- for(const kind of ["slime","bat","crab","guardian","fox","skyWarden","wisp","ruinSentinel"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
+ for(const kind of ["slime","bat","crab","guardian","fox","skyWarden"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
  // Older saves can recover only actual, still-retained personal victory
  // events or the durable first-training proof. Missing history stays unknown.
  for(const e of w.events||[]){
@@ -503,77 +491,11 @@ function adventurePreserveDefeats(w){
  const r=w?.player?.adventure;if(Number.isSafeInteger(r?.kills)&&r.kills>0&&!Object.hasOwn(r,"bestiary"))r.bestiary=adventureDefeatLedger(w,r);
 }
 function adventureBestiaryView(w,record=adventureDefeatLedger(w)){
- const rows=["slime","bat","crab","guardian","fox","skyWarden","wisp","ruinSentinel"].map(kind=>{
+ const rows=["slime","bat","crab","guardian","fox","skyWarden"].map(kind=>{
   const m=Object.values(ADVENTURE_MONSTERS).find(x=>x.kind===kind),proof=record[kind]||null;
   return {kind,name:m.name,zone:m.zone,level:m.level,unlocked:!!proof,proof,...(proof?{hp:m.hp,attack:m.attack,defense:m.defense,xp:m.xp,coins:m.coins,loot:ADVENTURE_LOOT[m.loot].name,quantity:m.quantity}:{})};
  });
  return {count:rows.filter(r=>r.unlocked).length,total:rows.length,rows};
-}
-// Separate optional exploration after a genuine sentinel defeat. All
-// evidence, rewards, and visible changes are scoped to the current traveler.
-const RUINS_SURVEY_SITES=Object.freeze([
- Object.freeze({id:"wind",name:"风纹碑",glyph:"风",x:69,y:12,clue:"风穿过石廊，纹路指向云间。"}),
- Object.freeze({id:"moon",name:"月纹碑",glyph:"月",x:73,y:15,clue:"月光落入石槽，映出一圈缺口。"}),
- Object.freeze({id:"star",name:"星纹碑",glyph:"星",x:70,y:18,clue:"星纹在古老云石的中心汇合。"})
-]);
-const RUINS_SURVEY_CONSOLE=Object.freeze({id:"echo-console",name:"回响石台",x:72,y:10,reward:18});
-function ruinsSurveyRecord(w){
- const p=w?.player,boss=adventureDefeatLedger(w).ruinSentinel||null,raw=p?.ruinsSurvey;
- if(raw===undefined)return {boss,record:null,invalid:false};
- const validId=id=>adventurePersonalProofId(w,id),validAt=at=>Number.isSafeInteger(at)&&at>=0&&at<=w.minute;
- const invalid=()=>({boss,record:null,invalid:true});
- if(!boss||!raw||typeof raw!=="object"||Array.isArray(raw)||raw.bossEventId!==boss.eventId||!Array.isArray(raw.reads)||raw.reads.length<1||raw.reads.length>RUINS_SURVEY_SITES.length)return invalid();
- const reads=[],seen=new Set();let previous={eventId:boss.eventId,at:boss.at};
- for(const r of raw.reads){
-  const site=RUINS_SURVEY_SITES.find(x=>x.id===r?.id),e=w.events?.find(e=>e.id===r?.eventId);
-  if(!site||seen.has(site.id)||!validId(r.eventId)||r.eventId<=previous.eventId||!validAt(r.at)||r.at<previous.at||
-     (e&&(e.kind!=="adventure"||e.eventType!=="ruinsTabletRead"||e.siteId!==site.id||e.at!==r.at||e.bossEventId!==boss.eventId||e.x!==site.x||e.y!==site.y)))return invalid();
-  const proof={id:site.id,eventId:r.eventId,at:r.at};reads.push(proof);seen.add(site.id);previous=proof;
- }
- const record={bossEventId:boss.eventId,reads};
- if(raw.completedId!==undefined||raw.completedAt!==undefined){
-  const e=w.events?.find(e=>e.id===raw.completedId),ids=[boss.eventId,...reads.map(r=>r.eventId)];
-  if(reads.length!==RUINS_SURVEY_SITES.length||!validId(raw.completedId)||raw.completedId<=previous.eventId||!validAt(raw.completedAt)||raw.completedAt<previous.at||
-     (e&&(e.kind!=="adventure"||e.eventType!=="ruinsSurveyComplete"||e.at!==raw.completedAt||e.coins!==RUINS_SURVEY_CONSOLE.reward||e.evidenceIds?.length!==ids.length||!ids.every((id,i)=>e.evidenceIds[i]===id))))return invalid();
-  Object.assign(record,{completedId:raw.completedId,completedAt:raw.completedAt});
- }
- return {boss,record,invalid:false};
-}
-function ruinsSurveyView(w){
- if(!w?.player)return null;
- const {boss,record,invalid}=ruinsSurveyRecord(w),count=record?.reads.length||0,complete=!!record?.completedId;
- const status=invalid?"blocked":!boss?"locked":complete?"complete":count===RUINS_SURVEY_SITES.length?"ready":count?"collecting":"available";
- const sites=RUINS_SURVEY_SITES.map(site=>{const read=record?.reads.find(r=>r.id===site.id),near=adventureNear(w.player,site);return {...site,near,read:!!read,proof:read||null,canRead:!!boss&&!complete&&!invalid&&!read&&near}});
- const nearConsole=adventureNear(w.player,RUINS_SURVEY_CONSOLE),canClaim=status==="ready"&&nearConsole&&Number.isSafeInteger(w.player.coins)&&w.player.coins>=0&&w.player.coins<=Number.MAX_SAFE_INTEGER-RUINS_SURVEY_CONSOLE.reward;
- return {status,count,total:sites.length,sites,console:RUINS_SURVEY_CONSOLE,nearConsole,canClaim,boss,record};
-}
-function ruinsSurveyIntent(q){return /遗迹勘测|回响石台|风纹碑|月纹碑|星纹碑|遗迹.{0,8}纹路/.test(String(q??""))}
-function ruinsSurveyReply(w,n){
- const v=ruinsSurveyView(w);
- if(n?.id!=="ye")return {reply:"云廊的古碑记录属于夜铃研究的星象范围，具体如何勘测请向她咨询。",evidenceIds:[]};
- if(!v||v.status==="blocked")return {reply:"遗迹勘测凭证目前无法核验，先不要重复领取奖励。",evidenceIds:[]};
- if(v.status==="locked")return {reply:"先亲自击败云廊遗迹的回响守卫，才可记录风、月、星三枚古碑。守卫的紫色范围预警要实际避开。",evidenceIds:[]};
- if(v.status==="complete")return {reply:"你的个人勘测记录显示三枚古碑都已经记录，并且回响石台已经点亮，18星币奖励已领取。这是根据你的记录核实的，并非我亲眼看到的过程。",evidenceIds:[v.record.completedId]};
- const remaining=v.sites.filter(s=>!s.read);
- return remaining.length?{reply:"你的个人勘测记录为 "+v.count+"/3。还需实地走到"+remaining.map(s=>s.name).join("、")+"相邻的合法格，按 F 记录纹路；仅仅经过不算。",evidenceIds:v.record?.reads.map(r=>r.eventId).slice(-3)||[]}:{reply:"你的记录显示三枚纹路已齐全。亲自回到回响石台相邻格，按 F 点亮并领取一次性18星币奖励。",evidenceIds:v.record.reads.map(r=>r.eventId)};
-}
-function ruinsSurveyAction(w,data){
- const v=ruinsSurveyView(w),p=w.player;
- if(data.operation==="readRuinsTablet"){
-  const site=v.sites.find(s=>s.id===data.site);if(!site?.canRead)throw Error("请先实际击败回响守卫，再到未记录石碑的相邻合法格内明确勘测。");
-  const e=event(w,"adventure","你实地勘测"+site.name+"，记录了"+site.glyph+"纹。");
-  Object.assign(e,{eventType:"ruinsTabletRead",siteId:site.id,x:site.x,y:site.y,bossEventId:v.boss.eventId});
-  p.ruinsSurvey={bossEventId:v.boss.eventId,reads:[...(v.record?.reads||[]),{id:site.id,eventId:e.id,at:e.at}]};
-  return {receipt:e.text+" "+p.ruinsSurvey.reads.length+"/"+v.total+" · "+site.clue};
- }
- if(data.operation==="completeRuinsSurvey"){
-  if(!v.canClaim)throw Error("请先实际记录三枚石碑，再亲自到回响石台完成勘测；奖励只领取一次。");
-  const e=event(w,"adventure","你将三枚真实纹路记录带回回响石台，点亮个人遗迹勘测徽记，获得 "+RUINS_SURVEY_CONSOLE.reward+" 星币。");
-  Object.assign(e,{eventType:"ruinsSurveyComplete",coins:RUINS_SURVEY_CONSOLE.reward,evidenceIds:[v.boss.eventId,...v.record.reads.map(r=>r.eventId)]});
-  p.coins+=RUINS_SURVEY_CONSOLE.reward;p.ruinsSurvey={...v.record,completedId:e.id,completedAt:e.at};
-  return {receipt:e.text};
- }
- throw Error("未知遗迹勘测操作。");
 }
 function adventureTrainingIntent(q){return /初次冒险训练|冒险训练|训练认证|砾石.{0,6}(?:冒险|训练)|星苔史莱姆.{0,7}(?:委托|任务)/.test(String(q??""))}
 function adventureTrainingReply(w,n){
@@ -612,18 +534,6 @@ function adventureStats(s){
 function adventureNear(p,target,radius=1){
  return !!p&&!!target&&Math.abs(p.x-target.x)+Math.abs(p.y-target.y)<=radius&&(mapRoute(p,target)?.length??Infinity)<=radius;
 }
-// Enemy reach is independent of the player's one-tile melee range.
-function adventureThreatRadius(m){return ADVENTURE_MONSTERS[m?.id]?.attackRadius===2?2:1}
-function adventureThreatInRange(player,m,position=m){return adventureThreatRadius(m)===1?adventureNear(player,position):!!player&&adventureThreatTiles({...m,x:position.x,y:position.y}).some(p=>p.x===player.x&&p.y===player.y)}
-// The exact marked area uses a tiny legal breadth-first walk inside the
-// monster's zone. A wall is never shown as threatened through another wall.
-function adventureThreatTiles(m){
- const z=ADVENTURE_ZONES[m?.zone],radius=adventureThreatRadius(m);
- if(!z||!mapPassable(m?.x,m?.y)||!adventureInside(z,m))return [];
- const q=[{x:m.x,y:m.y,d:0}],seen=new Set([m.x+","+m.y]);
- for(let i=0;i<q.length;i++){const a=q[i];if(a.d>=radius)continue;for(const [dx,dy] of ADVENTURE_NEIGHBORS){const p={x:a.x+dx,y:a.y+dy,d:a.d+1},k=p.x+","+p.y;if(!seen.has(k)&&adventureInside(z,p)&&mapPassable(p.x,p.y)){seen.add(k);q.push(p)}}}
- return q.map(({x,y})=>({x,y}));
-}
 function adventureZoneAt(p){
  return p&&Object.values(ADVENTURE_ZONES).find(z=>p.x>=z.minX&&p.x<=z.maxX&&p.y>=z.minY&&p.y<=z.maxY)||null;
 }
@@ -643,7 +553,7 @@ function adventureView(w,now=Date.now()){
  const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now)),dodgeCooldown=s.lastDodgeAt===undefined?0:Math.max(0,Math.min(ADVENTURE_DODGE_MS,s.lastDodgeAt+ADVENTURE_DODGE_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
-  return {...m,...position,...(adventureThreatRadius(m)>1?{dangerNear:adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  return {...m,...position,behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
@@ -662,7 +572,7 @@ function adventureThreatCandidate(w,v){
  if(!w?.player||!v?.zone)return null;
  const p=w.player,choices=v.monsters.filter(m=>m.available&&m.zone===v.zone.id&&m.behavior!=="returning").map(m=>{
   const prior=v.wildThreat?.id===m.id,path=mapRoute(m,p),limit=prior?ADVENTURE_LEASH:ADVENTURE_AGGRO_RADIUS,base=ADVENTURE_MONSTERS[m.id];
-  return {m,prior,distance:path?.length??Infinity,can:!!path&&path.length<=limit&&adventureLeash(base,p,m)&&((m.dangerNear??m.near)||!!adventureChaseStep(base,m,p)||prior&&adventureThreatRadius(m)>1&&v.wildThreat?.phase==="windup")};
+  return {m,prior,distance:path?.length??Infinity,can:!!path&&path.length<=limit&&adventureLeash(base,p,m)&&(m.near||!!adventureChaseStep(base,m,p))};
  }).filter(c=>c.can);
  choices.sort((a,b)=>Number(b.prior)-Number(a.prior)||Number(v.engaged.includes(b.m.id))-Number(v.engaged.includes(a.m.id))||a.distance-b.distance||a.m.id.localeCompare(b.m.id));
  return choices[0]?.m||null;
@@ -677,18 +587,17 @@ function adventurePulse(w,s,v,now){
  }
  const commit=(receipt="",extra={})=>{p.adventure=s;return {receipt,...(movement.disengaged.length||Object.keys(movement.routes).length?{adventureMovement:movement}:{}),...extra}};
  if(!m)return prior?commit():{skipped:"无主动威胁"};
- const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureThreatInRange(p,m),wide=adventureThreatRadius(m)>1;
+ const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,near=adventureNear(p,m);
  const set=(phase,point=m)=>{s.wildThreat=adventureCreateThreat(m,phase,now);s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
  // No retroactive damage: first pulse, stale/offline gap, or clock change
  // always starts a fresh readable windup/approach.
  if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(near?"windup":"approach");return commit(m.name+"注意到了你 · "+(near?"即将攻击，移动可躲避":"正在靠近"))}
- if(!near&&active.phase==="windup"&&!wide){set("approach");return commit()}
+ if(!near&&active.phase==="windup"){set("approach");return commit()}
  if(now<active.nextAt)return {skipped:"敌人行动冷却中"};
- if(!near&&wide&&active.phase==="windup"){set("recover");return commit("你避开了"+m.name+"的回响震荡 · 未受到伤害")}
  if(!near){
   const next=adventureChaseStep(base,m,p);
   if(!next){s.enemies[m.id]=adventureReturnRecord(base,s.enemies[m.id],w.minute);delete s.wildThreat;movement.disengaged.push(m.id);return commit()}
-  const close=adventureThreatInRange(p,m,next);set(close?"windup":"approach",next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
+  const close=adventureNear(p,next);set(close?"windup":"approach",next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
  }
  if(active.phase!=="windup"){set("windup");return commit(m.name+"准备攻击，注意闪避！")}
  const guarded=Number.isSafeInteger(active.guardAt)&&active.guardAt>=active.lastAt&&active.guardAt<active.nextAt&&active.nextAt-active.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
@@ -746,50 +655,16 @@ function adventureDodge(w,s,v,data,now){
  let escaped=!!oldThreat&&!after.wildThreat;
  if(oldThreat&&after.wildThreat?.id===oldThreat&&after.wildThreat.phase==="windup"){
   const m=adventureView(w,now).monsters.find(a=>a.id===oldThreat);
-  if(m&&!(m.dangerNear??m.near)){if(adventureThreatRadius(m)===1){after.wildThreat=adventureCreateThreat(m,"approach",now);after.enemies[m.id].chasing=true}else{after.enemies[m.id].chasing=false}escaped=true}
+  if(m&&!m.near){after.wildThreat=adventureCreateThreat(m,"approach",now);after.enemies[m.id].chasing=true;escaped=true}
  }
  w.player.adventure=after;
  const greeting=travelerArrivalGreeting(w,from,path);
  return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围"),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
 }
-// Lantern waystations shortcut repeated long walks only after the traveler has
-// truly walked over both station tiles. Transit does not create walking proofs.
-const LANTERN_STATIONS=Object.freeze([
- {id:"plaza",name:"广场星灯驿站",x:12,y:10},
- {id:"harbor",name:"月湾星灯驿站",x:17,y:25},
- {id:"spring",name:"松语星灯驿站",x:54,y:10},
- {id:"waveDeck",name:"望涛星灯驿站",x:64,y:29},
- {id:"ruins",name:"云廊星灯驿站",x:70,y:10}
-].map(Object.freeze));
-function lanternStationView(w){
- const p=w?.player;if(!p)return null;
- const a=walkAtlasRead(w),stations=LANTERN_STATIONS.map(s=>{
-  const i=s.y*MAP_CONFIG.width+s.x,unlocked=Boolean(a.bytes[i>>3]&(1<<(i&7)));
-  return {...s,unlocked,here:p.x===s.x&&p.y===s.y};
- }),origin=stations.find(s=>s.here)||null,state=adventureState(w);
- const dangerous=!!adventureZoneAt(p)||!!state.wildThreat||Object.entries(state.enemies).some(([id,e])=>e.hp>0&&!e.returnMinute&&(e.alert||e.hp<ADVENTURE_MONSTERS[id].hp));
- const blocked=dangerous?"战斗中不能搭乘驿站":eastRunActive(w)?"定向漫跑中不能搭乘驿站":p.fishing?"请先收起鱼线":null;
- return {origin,stations,unlocked:stations.filter(s=>s.unlocked).length,blocked,canTravel:!!origin?.unlocked&&!blocked};
-}
-function lanternStationAction(w,data,now=Date.now()){
- const v=lanternStationView(w),to=v?.stations.find(s=>s.id===data.destination);
- if(!v?.origin?.unlocked||data.origin!==v.origin.id)throw Error("请先实际步行到已点亮的驿站。");
- if(v.blocked)throw Error(v.blocked);
- if(!to?.unlocked||to.here||!mapPassable(to.x,to.y)||adventureZoneAt(to))throw Error("目的驿站尚未实地点亮或不可搭乘。");
- // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
- // fabricated. The real personal relocation is atomic in the existing CAS.
- const p=w.player;delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
- p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
- const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
- Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
- return {receipt:"已搭乘星灯驿车抵达"+to.name+" · 不计步行里程",relocated:true,stationTransit:{origin:v.origin.id,destination:to.id}};
-}
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
- if(op==="stationTransit")return lanternStationAction(w,data,now);
- if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="dodge")return adventureDodge(w,s,v,data,now);
  if(op==="acceptTraining"||op==="claimTraining"){

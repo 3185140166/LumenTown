@@ -1049,7 +1049,7 @@ function residentForestHistory(n){
  }
  return out;
 }
-function valleyTravelerAt(p){return !!p&&p.x>=60&&p.x<=66&&p.y<40&&mapPassable(p.x,p.y)}
+function valleyTravelerAt(p){return !!p&&p.x>=60&&p.y<40&&mapPassable(p.x,p.y)}
 function valleyExplorationOpen(w){return Number.isSafeInteger(w?.valleyOpenedAt)&&w.valleyOpenedAt>=0&&w.valleyOpenedAt<=w.minute}
 function openValleyExploration(w,players=[]){
  if(valleyExplorationOpen(w)||!players.some(valleyTravelerAt))return false;

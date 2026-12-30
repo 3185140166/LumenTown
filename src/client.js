@@ -107,11 +107,6 @@ function drawActorEmote(n,x,y){
 }
 $("publicEmoteBar").querySelectorAll("[data-map-emote]").forEach(b=>b.onclick=()=>{if(W&&worldMode==="public"&&!socialBusy&&Date.now()>=emoteCooldownUntil)social("emote",{emote:b.dataset.mapEmote})});
 function remoteRoute(old,n){
- // An authoritative station arrival interrupts pending remote walk animation.
- // Repeated presence polls for the same arrival do not move it again.
- if(n.relocated===true&&(!old||old.relocated!==true||old.x!==n.x||old.y!==n.y)){
-  renderPos[n.id]={x:n.x*T+16,y:n.y*T+16};walkRoutes[n.id]=[];return;
- }
  if(!old||old.x===n.x&&old.y===n.y)return;
  const remaining=walkRoutes[n.id]||[];
  if(!renderPos[n.id])renderPos[n.id]={x:old.x*T+16,y:old.y*T+16};
@@ -843,7 +838,7 @@ function withPantrySceneStatus(w,rows){
  if(!rows.some(row=>row.entry==="cook:cafe"))return rows;
  const v=cafePantrySceneView(w);return v?.status?rows.map(row=>row.entry==="cook:cafe"?{...row,status:row.status+" · "+v.status}:row):rows;
 }
-function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof ruinsSurveyRows==="function")rows=ruinsSurveyRows(W,rows);if(typeof lanternStationRows==="function")rows=lanternStationRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
+function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
 // In-world farming uses the same validated plot-specific server actions as
 // the full farm handbook. This view contains no automatic action or spend.
 function gameFarmModel(w,id){
@@ -1029,7 +1024,7 @@ function updateGameCookHUD(){
 function openNearbyLandmark(id,kind="landmark"){
  const row=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W)).find(r=>r.id===id&&r.kind===kind);
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!row)return false;
- if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:station")return openLanternStation();if(gameShellActive()&&row.entry?.startsWith("adventure:ruins-next:"))return typeof runRuinsSurveyGuide==="function"&&runRuinsSurveyGuide(row.entry.slice("adventure:ruins-next:".length));if(gameShellActive()&&row.entry?.startsWith("adventure:ruins:"))return typeof runNearbyRuinsSurvey==="function"&&runNearbyRuinsSurvey(row.entry.slice("adventure:ruins:".length));if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:samples")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true,sample:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
+ if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:samples")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true,sample:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
  if(kind==="landmark")openPlaceGuide(id);
  else if(kind==="gather"){setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})}
  else if(kind==="bench"){setTab("explore");$("restBench-"+id)?.scrollIntoView({block:"nearest"})}
@@ -2657,7 +2652,7 @@ html=fairHTML();
 }else if(tab==="nature"){
 html=natureHTML();
 }else if(tab==="place"){
-html=lanternStationHTML(W)+travelBookmarksHTML()+placeGuideHTML();
+html=travelBookmarksHTML()+placeGuideHTML();
 }else if(tab==="mail"){
 html=mailboxHTML();
 }else if(tab==="house"){
@@ -2732,8 +2727,6 @@ document.querySelectorAll("[data-bench-pair-sync]").forEach(b=>b.onclick=()=>{if
 document.querySelectorAll("[data-bench-pair-op]").forEach(b=>b.onclick=()=>{const v=W?.benchPair;if(!v||busy||playerTraveling()||heldKeys.size)return;act("benchPair",{operation:b.dataset.benchPairOp,day:v.day,token:v.token})});
 document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour",{place:b.dataset.tourStop}));
 if($("bookmarkName"))$("bookmarkName").oninput=e=>{bookmarkDraft=e.target.value};
-document.querySelectorAll("[data-station-transit]").forEach(b=>b.onclick=()=>runLanternStation(b.dataset.stationTransit,true));
-document.querySelectorAll("[data-station-walk]").forEach(b=>b.onclick=()=>runLanternStation(b.dataset.stationWalk));
 document.querySelectorAll("[data-bookmark-save]").forEach(b=>b.onclick=async()=>{if(!W||busy||playerTraveling())return;if(await act("travelBookmark",{operation:"save",name:bookmarkDraft})){bookmarkDraft="";renderPanel()}});
 document.querySelectorAll("[data-bookmark-remove]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling())act("travelBookmark",{operation:"remove",id:b.dataset.bookmarkRemove})});
 document.querySelectorAll("[data-bookmark-go]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling())return;const mark=travelBookmarkHistory(W).find(r=>r.id===b.dataset.bookmarkGo);if(mark){setView("follow");act("move",{x:mark.x,y:mark.y})}});
@@ -3603,15 +3596,6 @@ rect(ctx,dx-48,dy-40,96,71,"#725845");rect(ctx,dx-44,dy-36,88,63,"#b99469");for(
 rect(ctx,dx-49,dy-44,98,7,"#6f5946");for(let i=0;i<5;i++)rect(ctx,dx-47+i*23,dy-43,4,30,"#775b43");
 rect(ctx,dx-36,dy-21,25,7,"#dec297");rect(ctx,dx-32,dy-14,4,10,"#745846");rect(ctx,dx-15,dy-14,4,10,"#745846");
 rect(ctx,dx+15,dy-22,22,8,"#dec297");rect(ctx,dx+17,dy-14,4,10,"#745846");rect(ctx,dx+31,dy-14,4,10,"#745846");
-// Cloud ruins: chipped stone posts only on the impassable old edge,
- // and low paving on the two actual openings. Original pixel geometry.
-for(let y=1;y<=39;y++){if(y===21||y===22)continue;const xx=67*T,yy=y*T;
- if(!mapPassable(67,y)){rect(ctx,xx,yy,T,T,"#586f7d");rect(ctx,xx+2,yy+3,28,25,"#8299a3");rect(ctx,xx+2,yy+3,28,3,"#abbec2");rect(ctx,xx+11,yy+12,18,3,"#526978");if(y%3===1){rect(ctx,xx+9,yy+7,14,21,"#687e91");rect(ctx,xx+12,yy+9,8,4,"#a9dedc")}}
- else {rect(ctx,xx+1,yy+2,30,28,"#9baab0");for(let i=0;i<4;i++){rect(ctx,xx+1,yy+5+i*6,30,2,"#6b8395");rect(ctx,xx+8+i%2*12,yy+5+i*6,2,6,"#718d9b")}}
-}
-for(let y=9;y<=10;y++)for(const x of [70,71]){const xx=x*T,yy=y*T;rect(ctx,xx+2,yy+2,28,28,"#96a8b3");rect(ctx,xx+2,yy+14,28,2,"#6c839a");rect(ctx,xx+14,yy+2,2,28,"#778fa1");rect(ctx,xx+6,yy+6,5,2,"#b6d7db")}
-for(let y=11;y<=19;y++)for(let x=68;x<=74;x++){if(pathTile(x,y))continue;const xx=x*T,yy=y*T;if(rnd(x,y)<.35){rect(ctx,xx+5,yy+18,19,9,"#718692");rect(ctx,xx+7,yy+17,15,3,"#a3b6c0");rect(ctx,xx+17,yy+20,2,5,"#506579")}}
-if(typeof ruinsSurveyPavingRects==="function")for(let x=68;x<=74;x++)for(let y=10;y<=18;y++)for(const p of ruinsSurveyPavingRects(x,y,mapArtSeason))rect(ctx,x*T+p.x,y*T+p.y,p.w,p.h,p.color);
 // Southern coast: saved map dimensions and collision share the original
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
@@ -3850,7 +3834,7 @@ function updateMapLabels(){
   }
  }
 }
-const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",farEast:"viewFarEast",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与南境潮岸",forest:"东境森林与松语泉",farEast:"远东溪谷 · 晴岚花坡、望涛木台与云廊遗迹",resident:"居民观察模式",survey:"自由观察视野"};
+const VIEW_BUTTONS={follow:"viewFollow",overview:"viewOverview",east:"viewEast",south:"viewSouth",forest:"viewForest",farEast:"viewFarEast",resident:"viewResident",survey:"viewSurvey"},VIEW_LABELS={follow:"跟随旅行者",overview:"全镇地图",east:"东部生活区",south:"南部花径与南境潮岸",forest:"东境森林与松语泉",farEast:"远东溪谷 · 晴岚花坡与望涛木台",resident:"居民观察模式",survey:"自由观察视野"};
 function setMiniVisible(show){
  $("miniPanel").hidden=!show;if(typeof updateGameCameraButtons==="function")updateGameCameraButtons();$("miniToggle").setAttribute("aria-expanded",String(show));$("miniToggle").classList.toggle("active",show);lastMiniDraw=-Infinity;
 }
@@ -4036,7 +4020,7 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
  else if(mapView==="survey")camera=surveyCamera(surveyCenter,surveyZoom,ground.width,ground.height,canvas.width,canvas.height);
  else if(["east","south","forest","farEast"].includes(mapView)){
-  const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?67:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
+  const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?63:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
   if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera({x,y},canvas.width,canvas.height,ground.width,ground.height,Math.max(scale,Math.min(1.35,canvas.width/(32*T))));
   else camera={x:clamp(x-canvas.width/scale/2,0,(forest||far?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
  }else if(typeof gameShellActive==="function"&&gameShellActive()){
@@ -4674,6 +4658,27 @@ function drawPetPerches(now){
   const cx=(s.call.x+.5)*T,cy=(s.call.y+.5)*T;ctx.save();ctx.strokeStyle="#87e9b5";ctx.lineWidth=2;ctx.strokeRect(cx-12,cy-12,24,24);rect(ctx,cx-3,cy-3,6,6,"#baf9cd");ctx.restore();
  }
 }
+// Cosmetic, bounded same-tile crowd formation. The local traveler remains
+// centered on the authoritative tile; no logical positions or routes change.
+function actorCrowdOffsets(ids,scale){
+ const out=new Map(),ordered=[...ids].sort(),n=ordered.length,z=Math.max(.65,Number.isFinite(scale)?scale:1);
+ if(!n)return out;
+ const px=v=>Math.round(v/z);
+ if(n<=3&&!ordered.includes("player")){for(let i=0;i<n;i++)out.set(ordered[i],{x:Math.round((i-(n-1)/2)*Math.min(42,30/z)),y:0});return out}
+ const center=ordered.includes("player")?"player":ordered[0],rest=ordered.filter(id=>id!==center);out.set(center,{x:0,y:0});
+ if(n<=3){for(let i=0;i<rest.length;i++)out.set(rest[i],{x:px((i===0?1:-1)*24),y:0});return out}
+ let i=0;for(const [capacity,radius] of [[6,34],[12,58],[18,80]]){
+  const count=Math.min(capacity,rest.length-i);if(count<=0)break;
+  for(let j=0;j<count;j++){
+   const a=-Math.PI/2+j*2*Math.PI/count;
+   out.set(rest[i+j],{x:px(Math.cos(a)*radius),y:px(Math.sin(a)*radius*.72)});
+  }
+  i+=count;
+ }
+ // Public presence limits guests to 24; malformed extra ids remain bounded.
+ for(;i<rest.length;i++)out.set(rest[i],{x:0,y:0});
+ return out;
+}
 let lastFrame=performance.now();
 function animate(){requestAnimationFrame(animate);const now=performance.now(),frame=Math.min(2,Math.max(.25,(now-lastFrame)/16.667));lastFrame=now;tick+=frame;updateCamera();updateMapLabels();const climate=W?climateAt(W.minute):null;if(climate)updateGroundSeason(climate.season);ctx.fillStyle="#213942";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.save();ctx.translate(camera.ox,camera.oy);ctx.scale(camera.scale,camera.scale);ctx.translate(-camera.x,-camera.y);if(gameFollowBottomPad>0&&camera.y+canvas.height/camera.scale>ground.height){rect(ctx,0,ground.height,ground.width,3,"#365056");rect(ctx,0,ground.height+3,ground.width,2,"#293e43")}ctx.drawImage(ground,0,0);drawWaterSurface(climate,now);drawBreeze(climate,now);drawFootfall();drawWalkAtlas();
 if(!W){if(typeof clearAdventureMapLabels==="function")clearAdventureMapLabels();for(const el of [...Object.values(benchPins),...Object.values(butterflyPins),driftBottlePin,tideSurveyPin])el.hidden=true;fishMapPin.hidden=true;boardMapPin.hidden=true;lightPuzzleMapPin.hidden=true;residentLampMapPin.hidden=true;updateResidentLampLiveHUD();for(const el of Object.values(farmLabels))el.hidden=true;basketLabel.hidden=true;gardenLabel.hidden=true;mosaicLabel.hidden=true;flowerStandLabel.hidden=true;artLabel.hidden=true;for(const el of [...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)])el.hidden=true;ctx.restore();drawMiniMap(now);layoutMapLabels(now);return}drawArtistExhibit();if(typeof drawWorkshopMaterialShelf==="function")drawWorkshopMaterialShelf();drawFarmPlot();drawSharedBasket();drawTravelerBoard();drawLightPuzzleMap();drawResidentLampMap();drawBridgeWalkFlags();drawEastRunFlags();drawCommunityGarden();drawCoastMosaic();drawFlowerStand();drawCafePantryShelf();drawReaderShelf();drawStarAtlas();drawTravelBookmarks();drawRestBenches();drawFishingSpots(now);drawGatherNodes();drawStreetCare();drawPetPerches(now);drawTideSurveyGauge();drawCoastMirrors();drawSeasonFair(climate);drawWeather(climate);drawTownLight(W.minute);drawTrail(climate);drawLampPatrolFlags();drawRiverSkip();drawGardenFireflies();drawPlazaSnowLights();drawValleyNature();drawButterflies();drawDriftBottle();const cargoView=cafeDeliveryVisual(W),postalView=currentPostalFrame();const lampWatchGame=W.residentLampGame?residentLampActive(W):null,lampWatch=lampWatchGame?.watcher&&currentResidentLampLive()?.startId===lampWatchGame.startId?lampWatchGame.watcher:null;drawCafeDeliveredParcel(cargoView);if(typeof drawAdventureMap==="function")drawAdventureMap(now);
@@ -4687,14 +4692,20 @@ for(const n of all){
  const dst={x:n.x*T+16,y:n.y*T+16},p=renderPos[n.id]||(renderPos[n.id]={...dst}),route=walkRoutes[n.id]||[],traveler=n.id==="player"||n.id.startsWith("remote-");
  advanceActorVisual(p,route,dst,(traveler?(n.id==="player"&&typeof adventureDodgeSpeed==="function"?adventureDodgeSpeed(now):5.5):0.85)*frame,traveler?64:32,reducedMotion.matches);
 }
-const focusPair=mapView==="resident"&&observedConversation?conversationObservation(W,renderPos,observedConversation,T):null;all.sort((a,b)=>renderPos[a.id].y-renderPos[b.id].y);for(const n of all){const p=renderPos[n.id],contact=n.id==="player"&&typeof adventureContactPlayerOffset==="function"?adventureContactPlayerOffset():0;const route=walkRoutes[n.id]||[],observed=mapView==="resident"&&(n.id===observedNPC||focusPair?.ids.includes(n.id));if(n.id===selected||n.id==="player"||n.id===selectedVisitor||observed){ctx.strokeStyle=observed?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x+contact,p.y+17,16,7,0,0,Math.PI*2);ctx.stroke()}
-const group=groups.get(n.x+","+n.y),idx=group.indexOf(n.id),spread=contact||(route.length||p.pose.moving?0:(idx-(group.length-1)/2)*Math.min(42,30/camera.scale));
+const focusPair=mapView==="resident"&&observedConversation?conversationObservation(W,renderPos,observedConversation,T):null;
+const formation=new Map();for(const group of groups.values())for(const [id,offset] of actorCrowdOffsets(group,camera.scale))formation.set(id,offset);
+const visual=new Map();for(const n of all){
+ const p=renderPos[n.id],route=walkRoutes[n.id]||[],contact=n.id==="player"&&typeof adventureContactPlayerOffset==="function"?adventureContactPlayerOffset():0;
+ const offset=contact||route.length||p.pose.moving?{x:contact,y:0}:formation.get(n.id)||{x:0,y:0};visual.set(n.id,{...offset,depth:p.y+offset.y+(n.id==="player"&&groups.get(n.x+","+n.y).length>=4?Math.min(60,65/camera.scale):0)});
+}
+all.sort((a,b)=>visual.get(a.id).depth-visual.get(b.id).depth);
+for(const n of all){const p=renderPos[n.id],route=walkRoutes[n.id]||[],offset=visual.get(n.id),spread=offset.x,spreadY=offset.y,observed=mapView==="resident"&&(n.id===observedNPC||focusPair?.ids.includes(n.id));if(n.id===selected||n.id==="player"||n.id===selectedVisitor||observed){ctx.strokeStyle=observed?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x+spread,p.y+spreadY+17,16,7,0,0,Math.PI*2);ctx.stroke()}
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
-hitPos[n.id]={x:p.x+spread,y:p.y};
+hitPos[n.id]={x:p.x+spread,y:p.y+spreadY};
 const seated=!route.length&&!p.pose.moving&&(n.id==="player"?!keyPosition&&!!restBenchCurrent(W):!!freshVisitorSeat(n)||residentBenchPose(W,n)),activity=camera.scale>=.65&&!route.length?residentActivityVisual(W,n,p,T):null,basePose=seated?{facing:"south",step:0,lift:-3,seated:true}:activity?{facing:"south",step:0,lift:0}:p.pose;
 const pose=n.id==="player"&&!keyPosition&&!route.length&&typeof currentAdventureStrikePose==="function"?currentAdventureStrikePose(W,basePose,now):basePose;
-const cargo=cargoView?.phase==="transit"&&cargoView.carrierId===n.id?cargoView:null;const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y-size*(gear?.labelHeight||21)-6;
-const meal=!route.length?residentMealVisual(W,n,p,T):null;const sleepy=nightRestDay(W.minute)!==null&&!route.length&&!p.pose.moving&&residentNightRestAt(W,n);sprite(ctx,p.x+spread,p.y-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches),gear,cargo);if(meal&&camera.scale>=.65)drawMealReceipt(ctx,p.x+spread,p.y-3,size,meal);if(n.id==="player"){drawTravelPet(ctx,p.x+spread,p.y-3,size,pose,now);if(typeof drawAdventureEquipped==="function")drawAdventureEquipped(ctx,p.x+spread,p.y-3,size,pose,now);if(typeof drawAdventureFreeSwing==="function")drawAdventureFreeSwing(ctx,p.x+spread,p.y-3,pose,now);if(typeof drawAdventureFieldMeal==="function")drawAdventureFieldMeal(ctx,p.x+spread,p.y-3,size,pose,now);if(typeof drawAdventurePotion==="function")drawAdventurePotion(ctx,p.x+spread,p.y-3,size,pose,now);if(typeof drawAdventurePlayerImpact==="function")drawAdventurePlayerImpact(ctx,p.x+spread,p.y-3,size,now)}const fishingSpot=!route.length&&!p.pose.moving?(n.id==="player"&&!keyPosition?ownFishingPose(W):n.id.startsWith("remote-")?freshVisitorFishing(n):null):null;if(fishingSpot)drawTravelerFishingRod(ctx,p.x+spread,p.y-3,size,fishingSpot);actorLabel(fishingSpot?{...n,name:"🎣 "+n.name}:seated&&n.id!=="player"?{...n,name:"🪑 "+n.name}:lampWatch?.id===n.id&&residentLampWatcherAt(W,n)&&n.x===lampWatch.x&&n.y===lampWatch.y?{...n,name:"👀 "+n.name}:n,p.x+spread,labelY,activity,gear,cargo,n.id==="post"?postalView:null,sleepy,meal);drawActorEmote(n,p.x+spread,labelY)}
+const cargo=cargoView?.phase==="transit"&&cargoView.carrierId===n.id?cargoView:null;const gear=actorWeatherGear(climate.weather,n,pose,activity),labelY=p.y+spreadY-size*(gear?.labelHeight||21)-6;
+const meal=!route.length?residentMealVisual(W,n,p,T):null;const sleepy=nightRestDay(W.minute)!==null&&!route.length&&!p.pose.moving&&residentNightRestAt(W,n);sprite(ctx,p.x+spread,p.y+spreadY-3,n,size,pose,activity,residentActivityFrame(now,n.x+n.y,reducedMotion.matches),gear,cargo);if(meal&&camera.scale>=.65)drawMealReceipt(ctx,p.x+spread,p.y+spreadY-3,size,meal);if(n.id==="player"){drawTravelPet(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventureEquipped==="function")drawAdventureEquipped(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventureFreeSwing==="function")drawAdventureFreeSwing(ctx,p.x+spread,p.y+spreadY-3,pose,now);if(typeof drawAdventureFieldMeal==="function")drawAdventureFieldMeal(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventurePotion==="function")drawAdventurePotion(ctx,p.x+spread,p.y+spreadY-3,size,pose,now);if(typeof drawAdventurePlayerImpact==="function")drawAdventurePlayerImpact(ctx,p.x+spread,p.y+spreadY-3,size,now)}const fishingSpot=!route.length&&!p.pose.moving?(n.id==="player"&&!keyPosition?ownFishingPose(W):n.id.startsWith("remote-")?freshVisitorFishing(n):null):null;if(fishingSpot)drawTravelerFishingRod(ctx,p.x+spread,p.y+spreadY-3,size,fishingSpot);actorLabel(fishingSpot?{...n,name:"🎣 "+n.name}:seated&&n.id!=="player"?{...n,name:"🪑 "+n.name}:lampWatch?.id===n.id&&residentLampWatcherAt(W,n)&&n.x===lampWatch.x&&n.y===lampWatch.y?{...n,name:"👀 "+n.name}:n,p.x+spread,labelY,activity,gear,cargo,n.id==="post"?postalView:null,sleepy,meal);drawActorEmote(n,p.x+spread,labelY)}
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id];
  if(a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
