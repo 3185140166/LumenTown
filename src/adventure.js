@@ -31,6 +31,93 @@ function adventureThreatProgress(t,now){
  return Math.max(0,Math.min(1,(now-t.lastAt)/(t.nextAt-t.lastAt)));
 }
 const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4},windCore:{name:"岚息晶核",icon:"✦",salePrice:6}});
+// Each sample is a finite community project, backed by a real deposited
+// adventure material and a later, actual full work session by the artisan.
+const WORKSHOP_MATERIAL_SAMPLES=Object.freeze({
+ mossGel:Object.freeze({name:"星苔润滑试片",reward:4}),wing:Object.freeze({name:"薄翼韧性试片",reward:5}),shard:Object.freeze({name:"潮晶研磨试片",reward:6}),windCore:Object.freeze({name:"岚息共鸣试片",reward:8})
+});
+function workshopMaterialRecords(w){
+ const source=w?.workshopMaterialRecords,rows=[],validId=v=>Number.isSafeInteger(v)&&v>0&&v<1000000000&&(!Number.isSafeInteger(w.seq)||v<=w.seq),validAt=v=>Number.isSafeInteger(v)&&v>=0&&v<=w.minute;
+ if(source===undefined)return {rows,invalid:false};
+ if(!source||typeof source!=="object"||Array.isArray(source)||Object.keys(source).some(id=>!Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,id)))return {rows,invalid:true};
+ let invalid=false;const ids=new Set();
+ for(const [item,r] of Object.entries(source)){
+  if(!r||r.item!==item||!validId(r.depositId)||!validAt(r.at)||ids.has(r.depositId)){invalid=true;continue}
+  const deposit=w.events?.find(e=>e.id===r.depositId);
+  if(deposit&&(deposit.eventType!=="workshopMaterialStocked"||deposit.itemId!==item||deposit.at!==r.at||deposit.quantity!==1||deposit.placeId!=="workshop")){invalid=true;continue}
+  ids.add(r.depositId);const row={item,depositId:r.depositId,at:r.at};
+  const complete=r.completedId!==undefined||r.workId!==undefined||r.completedAt!==undefined;
+  if(complete){
+   const work=w.events?.find(e=>e.id===r.workId),done=w.events?.find(e=>e.id===r.completedId);
+   if(!validId(r.workId)||!validId(r.completedId)||r.workId<=r.depositId||r.completedId<=r.workId||!validAt(r.completedAt)||r.completedAt-60<r.at||ids.has(r.workId)||ids.has(r.completedId)||
+     work&&(work.eventType!=="professionComplete"||work.npcId!=="shi"||work.placeId!=="workshop"||work.at!==r.completedAt||work.minutes!==60)||
+     done&&(done.eventType!=="workshopMaterialSampled"||done.itemId!==item||done.at!==r.completedAt||done.npcId!=="shi"||done.placeId!=="workshop"||done.quantity!==1||done.evidenceIds?.join("|")!==[r.depositId,r.workId].join("|"))){invalid=true;continue}
+   ids.add(r.workId);ids.add(r.completedId);Object.assign(row,{completedId:r.completedId,workId:r.workId,completedAt:r.completedAt});
+  }
+  rows.push(row);
+ }
+ if(rows.filter(r=>!r.completedId).length>1)invalid=true;
+ return {rows,invalid};
+}
+function workshopMaterialView(w,adventure=null){
+ const p=w?.player,record=workshopMaterialRecords(w),pending=record.rows.find(r=>!r.completedId),near=adventureNear(p,MAP_CONFIG.places.workshop,3),artisan=w?.npcs?.find(n=>n.id==="shi"),s=p&&(!adventure?adventureState(w):null);
+ const entries=Object.entries(WORKSHOP_MATERIAL_SAMPLES).map(([item,spec])=>{
+  const r=record.rows.find(r=>r.item===item),held=adventure?.loot?.[item]??s?.loot[item]??0,reserve=adventure?.sellChoices?.find(c=>c.id===item)?.craftNeed??(s?Object.values(ADVENTURE_GEAR).filter(g=>!s.owned.includes(g.id)).reduce((sum,g)=>sum+(g.materials?.[item]||0),0):0),surplus=Math.max(0,held-reserve);
+  const receipt=Array.isArray(p?.workshopMaterialReceipts)&&p.workshopMaterialReceipts.find(q=>q.item===item&&q.depositId===r?.depositId&&q.at===r?.at&&Number.isSafeInteger(q.eventId)&&q.eventId>r.depositId);
+  const status=r?.completedId?"complete":r?"waiting":record.invalid?"blocked":"available";
+  return {item,...spec,material:ADVENTURE_LOOT[item].name,held,reserve,surplus,status,record:r||null,contributed:!!receipt,canDeposit:!!p&&!!artisan&&!record.invalid&&!pending&&!r&&near&&surplus>=1&&Number.isSafeInteger(p.coins)&&p.coins>=0&&p.coins<=Number.MAX_SAFE_INTEGER-spec.reward};
+ });
+ return {near,pending:pending?.item||null,invalid:record.invalid,available:!!artisan,complete:entries.filter(e=>e.status==="complete").length,total:entries.length,entries};
+}
+// A resident who heard about a real exhibit may cite that exchange, not
+// claim to have crafted or observed the sample themselves.
+function workshopMaterialShares(w){
+ const records=workshopMaterialRecords(w);if(records.invalid)return [];
+ const seen=new Set(),out=[];
+ for(const r of Array.isArray(w?.workshopMaterialShares)?w.workshopMaterialShares:[]){
+  const sample=records.rows.find(x=>x.item===r?.item&&x.completedId===r.sampleId);
+  if(!sample||seen.has(r.item)||r.listenerId==="shi"||!w.npcs?.some(n=>n.id===r.listenerId)||!Number.isSafeInteger(r.eventId)||r.eventId<=sample.completedId||r.eventId>=1000000000||r.eventId>w.seq||!Number.isSafeInteger(r.at)||r.at<sample.completedAt||r.at>w.minute)continue;
+  const e=w.events?.find(e=>e.id===r.eventId);
+  if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.workshopMaterialShare?.item!==r.item||e.workshopMaterialShare?.sampleId!==r.sampleId||e.workshopMaterialShare?.listenerId!==r.listenerId))continue;
+  seen.add(r.item);out.push({item:r.item,sampleId:r.sampleId,listenerId:r.listenerId,eventId:r.eventId,at:r.at});
+ }
+ return out.slice(0,4);
+}
+function workshopMaterialIntent(q){return /工坊试片|材料试片|试片(?:架|展示|进度|委托)|星苔润滑试片|薄翼韧性试片|潮晶研磨试片|岚息共鸣试片/.test(String(q??""))}
+function workshopMaterialReply(w,n){
+ if(n?.id!=="shi"){
+  const heard=workshopMaterialShares(w).filter(r=>r.listenerId===n?.id&&n.memory?.some(m=>m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
+  return heard.length?{reply:"砾石曾亲口告诉我他制作了"+heard.map(r=>"《"+WORKSHOP_MATERIAL_SAMPLES[r.item].name+"》").join("、")+"。我是听他分享的，并不是自己制作或亲眼观赏过。其余进度请向砾石核实。",evidenceIds:heard.map(r=>r.eventId).slice(-3)}:{reply:"工坊试片由齿轮工坊的砾石负责，请向他核实制作记录。",evidenceIds:[]};
+ }
+ const v=workshopMaterialView(w),finished=v.entries.filter(e=>e.status==="complete"),pending=v.entries.find(e=>e.status==="waiting");
+ const done=finished.length?"已制作 "+finished.length+"/4："+finished.map(e=>"《"+e.name+"》"+(e.contributed?"（你提供了材料）":"")).join("、")+"。":"目前还没有实际完成的工坊试片。";
+ const next=v.invalid?"材料记录需要核实，暂不收购。":pending?"材料架有"+pending.material+" ×1"+(pending.contributed?"（你交付的）":"")+"，等待我在工坊完成后续连续1小时的实际工作，尚未制作。":v.complete===v.total?"四种试片已经全部陈列。":"你可以到工坊用超出打造需求的材料交付一份。";
+ return {reply:done+next,evidenceIds:finished.map(e=>e.record.completedId).filter(id=>n.memory.some(m=>m.eventId===id)).slice(-3)};
+}
+function workshopMaterialAction(w,data,shared=w){
+ const p=w?.player,v=workshopMaterialView({...shared,player:p}),id=data.item,entry=v.entries.find(e=>e.item===id);
+ if(data.operation!=="deposit"||data.quantity!==1||!entry?.canDeposit)throw Error("请在齿轮工坊确认当前空余试片位、真实多余材料及收购数量；打造预留材料不会交付。");
+ const s=adventureState(w);s.loot[id]--;p.adventure=s;p.coins+=entry.reward;
+ // No personal identity or receipt is written to the community world.
+ const e=event(shared,"profession","一位旅人交付"+entry.material+" ×1，齿轮工坊收入待研究材料架；砾石尚未制作试片。");
+ Object.assign(e,{eventType:"workshopMaterialStocked",itemId:id,quantity:1,placeId:"workshop"});
+ shared.workshopMaterialRecords={...(shared.workshopMaterialRecords||{}),[id]:{item:id,depositId:e.id,at:shared.minute}};
+ const own=event(w,"adventure","你向齿轮工坊交付多余的"+entry.material+" ×1，获 "+entry.reward+" 星币；保留打造材料。");
+ Object.assign(own,{eventType:"workshopMaterialReceipt",itemId:id,quantity:1,placeId:"workshop",coins:entry.reward,evidenceIds:[e.id]});
+ const prior=Array.isArray(p.workshopMaterialReceipts)?p.workshopMaterialReceipts.filter(r=>r&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,r.item)&&r.item!==id).slice(0,3):[];
+ p.workshopMaterialReceipts=[...prior,{item:id,depositId:e.id,at:shared.minute,eventId:own.id}];
+ return own.text+" 等待砾石下一次完整的1小时实际工坊工作。";
+}
+function workshopMaterialTick(w,n,work){
+ if(n?.id!=="shi"||work?.eventType!=="professionComplete"||work.npcId!==n.id||work.placeId!=="workshop"||work.minutes!==60||work.at!==w.minute||!w.events?.some(e=>e===work)||!professionAt(n,professionSpec(n)))return false;
+ const r=workshopMaterialRecords(w);if(r.invalid)return false;
+ const pending=r.rows.find(a=>!a.completedId);if(!pending||pending.at>work.at-60||pending.depositId>=work.id)return false;
+ const spec=WORKSHOP_MATERIAL_SAMPLES[pending.item],material=ADVENTURE_LOOT[pending.item].name;
+ const e=event(w,"profession","砾石在真实工坊工作中消耗待研究的"+material+" ×1，制作了《"+spec.name+"》，收入小镇试片展示架。" );
+ Object.assign(e,{eventType:"workshopMaterialSampled",npcId:n.id,placeId:"workshop",itemId:pending.item,quantity:1,evidenceIds:[pending.depositId,work.id]});
+ w.workshopMaterialRecords={...w.workshopMaterialRecords,[pending.item]:{...pending,completedId:e.id,completedAt:e.at,workId:work.id}};
+ remember(n,e,"我在实际工作中用了"+material+" ×1，制作《"+spec.name+"》并收入展示架。");return true;
+}
 const ADVENTURE_ZONES=Object.freeze({
  grove:Object.freeze({id:"grove",name:"风铃林外缘",x:53,y:26,minX:52,maxX:58,minY:24,maxY:28,level:1,color:"#d8dfa1"}),
  dusk:Object.freeze({id:"dusk",name:"暮影林地",x:56,y:33,minX:53,maxX:58,minY:32,maxY:35,level:2,color:"#c9b9df"}),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView} from '../worker/index.js';
+import {adventureView,workshopMaterialView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -61,6 +61,26 @@ try{
   const gap=await clearance.jsonValue();assert.ok(gap.gap>=2);console.log('PASS '+width+'px clear player label',JSON.stringify(gap));
   await p.screenshot({path:'browser-shots/mobile-'+width+'-combat.png'});
   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.locator('#combatDodge').tap());assert.ok(d.dodge&&d.path.length>=1);await hud(p,d);assert.deepEqual(errors,[]);console.log('PASS '+width+'x844 touch J and dodge:',j.adventureEffect.damage,d.path.length);await c.close();
+ }
+ // v2.6: real earned loot, existing map chips, explicit donation, and
+ // subsequent actual NPC occupation completion. Run separately on desktop/mobile.
+ async function kill(c,id){await position(c,id);for(let n=0;n<5;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)return j;}throw Error('expected actual victory '+id)}
+ for(const mobile of [false,true]){
+  const size=mobile?'mobile':'desktop',c=await ctxFor('workshop-'+size,mobile);await train(c);await kill(c,'moss3');await action(c,'move',{x:36,y:8});
+  const reserved=await state(c);assert.equal(workshopMaterialView(reserved.world).entries.find(e=>e.item==='mossGel').surplus,0);
+  let {page:p,errors}=await openPrivate(c);
+  const sample=()=>p.locator('[data-nearby-landmark="workshop-samples"]');
+  await expect(sample()).toBeVisible();await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 0\/4/})).toBeVisible();
+  await expect(p.locator('[data-workshop-material="mossGel"]')).toBeDisabled();await expect(p.getByText(/取得安全余量还需 1 份/).first()).toBeVisible();
+  assert.deepEqual(errors,[]);await p.close();
+  await action(c,'ruleStep',{});await action(c,'ruleStep',{});await kill(c,'moss1');await action(c,'move',{x:36,y:8});
+  let before=await state(c);const row=workshopMaterialView(before.world).entries.find(e=>e.item==='mossGel');assert.equal(row.held,4);assert.equal(row.surplus,1);assert.equal(row.canDeposit,true);
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await sample().click();const deposit=p.locator('[data-workshop-material="mossGel"]');await expect(deposit).toBeEnabled();
+  const j=await requestFromInput(p,'deposit',()=>mobile?deposit.tap():deposit.click());const pending=workshopMaterialView(j.world);assert.equal(pending.pending,'mossGel');assert.equal(pending.complete,0);assert.equal(j.world.player.coins,before.world.player.coins+4);assert.equal(pending.entries.find(e=>e.item==='mossGel').held,3);
+  await expect(p.getByText(/已交付，等待砾石完成下一次完整1小时实际工作/)).toBeVisible();assert.equal(await deposit.count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-waiting.png'});assert.deepEqual(errors,[]);await p.close();
+  let after=j;for(let i=0;i<7*48&&workshopMaterialView(after.world).pending;i++)after=await action(c,'ruleStep',{});
+  const done=workshopMaterialView(after.world),result=done.entries.find(e=>e.item==='mossGel');assert.equal(done.complete,1);assert.equal(result.contributed,true);assert.ok(result.record.completedAt-60>=result.record.at);assert.ok(after.world.events.some(e=>e.id===result.record.completedId&&e.eventType==='workshopMaterialSampled'));assert.equal(after.world.player.coins,before.world.player.coins+4);assert.equal(after.model.configured,false);
+  ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await c.close();
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
