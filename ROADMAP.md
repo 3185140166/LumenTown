@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v2.5.9 实地操作提示**：参考 [GDQuest 动作 RPG 的近战与界面分层](https://github.com/gdquest-demos/godot-make-pro-2d-games) 和 [命中区域上真实攻击操作](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)，在原目标行根据实际战斗状态提示相邻、自由挥剑、连续攻击和重选；不增加弹窗或复制素材。
+
 **v2.5.8 技能命中视觉反馈**：参考 [GDQuest 真实命中事件](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox) 与 [Veloren 按命中结果呈现战斗反馈](https://veloren.net/blog/devblog-114/)，用原权威实际技能回执绘制差异化剑弧；不复制素材、不影响战斗判定。
 
 **v2.5.7 生命与危险可见性**：参考 [W3C 使用色彩与文字并行表达](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)，在已有常驻生命栏中呈现真实低血量及条件致命风险，计算遵循现有权威敌攻、冷却和守势，不更改游戏规则或地图空间。

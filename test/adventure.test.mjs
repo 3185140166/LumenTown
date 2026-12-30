@@ -1664,3 +1664,15 @@ test("actual K/L skill receipts draw distinct bounded sword trails at authoritat
  c.drawAdventureSkillTrail(g,frame,false);const gold=[...calls];assert.ok(gold.some(x=>x[0]==="stroke"&&x[1]==="#ffd47e"&&x[2]===5));calls.length=0;c.drawAdventureSkillTrail(g,f,false);assert.ok(calls.some(x=>x[0]==="stroke"&&x[1]==="#a2ebcd"&&x[2]===3));assert.ok(calls.some(x=>x[0]==="arc"&&x[3]===27));
  calls.length=0;c.drawAdventureSkillTrail(g,{...frame,progress:.1},true);const reduced=[...calls];calls.length=0;c.drawAdventureSkillTrail(g,{...frame,progress:.9},true);assert.deepEqual(calls,reduced);
 });
+
+test("on-map combat guidance follows actual free range, level, and confirmed victory without locking",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventureCombatInstruction("),source.indexOf("function updateAdventureHUD(")),c);
+ const w=initialWorld(),cue=(id,selected=null,confirmed=false,now=100000)=>{const v=adventureView(w,now);return c.adventureCombatInstruction(v,v.monsters.find(m=>m.id===id),selected,confirmed)};
+ assert.match(cue("moss1").text,/无需锁定.*靠近/);assert.match(cue("moss1").detail,/不自动攻击/);
+ go(w,"moss1");const before=structuredClone(w);assert.match(cue("moss1").text,/无需锁定.*长按 J\/攻击/);assert.match(cue("moss1").detail,/松开停止/);assert.match(cue("moss1","moss1").text,/已锁定.*长按/);assert.match(cue("moss1","moss1").detail,/X.*解锁/);assert.deepEqual(w,before);
+ strike(w,"moss1",100000);const hit=cue("moss1",null,false,100100);assert.match(hit.text,/无需锁定.*长按/);assert.match(hit.detail,/实际离开相邻范围/);
+ const win=strike(w,"moss1",100600);assert.equal(win.adventureEffect.victory,true);assert.match(cue("moss1","moss1",false,100600).text,/等待重生/);assert.match(cue("moss1","moss1",true,100600).text,/松开再攻击/);assert.match(cue("moss1",null,false,100600).text,/等待重生/);
+ go(w,"bat1");assert.match(cue("bat1",null,false,101200).text,/需 Lv.2/);
+ assert.match(source,/id="combatLockText" title="'\+esc\(instruction.detail\)/);assert.match(source,/预警 · 闪避\/移动/);
+});
