@@ -171,13 +171,13 @@ async function runAdventureAction(c,op,id,quantity){
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- const t=adventureJourneyGuide(W)?.target;
+ const t=(expedition==="ruinsBonus"?adventureRuinsGuide(W):adventureJourneyGuide(W))?.target;
  if(t?.kind!=="adventureEquip"||t.expedition!==expedition||t.id!==item)return false;
  return runAdventureAction(c,"equip",item);
 }
 async function runAdventureExpeditionMeal(c,expedition,item){
  if(!adventureContextCurrent(c)||adventureUILocked())return false;
- const t=adventureJourneyGuide(W)?.target;
+ const t=(expedition==="ruinsBonus"?adventureRuinsGuide(W):adventureJourneyGuide(W))?.target;
  if(t?.kind!=="adventureMeal"||t.expedition!==expedition||t.id!==item)return false;
  return runAdventureAction(c,"eatMeal",item);
 }
@@ -275,7 +275,7 @@ function adventureTrainingPanelHTML(v,locked,story){
   const q=story.current,guide=q?adventureJourneyGuide(W):null,t=guide?.target;
   const label=t?.kind==="adventureTrainer"?q.near?"与"+q.npcName+"交谈":"前往"+q.npcName:t?.kind==="adventureWorkshop"?"前往齿轮工坊":t?.kind==="adventureEquip"?"就地装备"+t.name:t?.kind==="adventureRest"?"前往休整点":t?.kind==="adventureMeal"?"食用"+t.name+" ×1":t?.kind==="adventureMonster"?guide.status==="prepare"?t.label:"前往"+ADVENTURE_ZONES[q.zone].name:"等待真实目标";
   const progress='<div class="adventure-chapters" aria-label="四幕冒险认证">① 初次训练 ✓ · '+(story.complete>=2?"② 暮影巡护 ✓":"② 暮影巡护")+' · '+(story.complete>=3?"③ 潮晶守护 ✓":"③ 潮晶守护")+' · '+(story.complete>=4?"④ 岚石守望 ✓":"④ 岚石守望")+'</div>';
-  return '<section class="adventure-section" aria-label="四幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/'+story.total+' · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small>'+(guide?.wait?'<small>'+esc(guide.wait.detail)+'</small>':t?.kind==="adventureMeal"?'<small>'+esc(t.detail)+'</small>':'')+'<small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:t?.kind==="adventureMeal"?"expeditionMeal:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">四幕冒险均已认证，星灯巡护者与岚石守望者的称号已永久记录。</p>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
+  return '<section class="adventure-section" aria-label="四幕冒险主线"><h3>⚔ 冒险主线 '+story.complete+'/'+story.total+' · '+esc(story.title)+'</h3>'+progress+(q?'<div class="adventure-row"><div><b>第'+q.chapter+'幕 · '+esc(q.title)+'</b><small>'+esc(adventureExpeditionDetail(q))+'</small>'+(guide?.wait?'<small>'+esc(guide.wait.detail)+'</small>':t?.kind==="adventureMeal"?'<small>'+esc(t.detail)+'</small>':'')+'<small>认证奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'</small></div><button type="button" data-adventure-travel="'+(t?.kind==="adventureEquip"?"expeditionEquip:"+q.id+":"+t.id:t?.kind==="adventureMeal"?"expeditionMeal:"+q.id+":"+t.id:"expedition:"+q.id)+'" '+(locked||!t?"disabled":"")+'>'+esc(label)+'</button></div>':'<p class="adventure-help">四幕冒险均已认证，星灯巡护者与岚石守望者的称号已永久记录。</p><button type="button" data-ruins-adventure-track aria-pressed="'+(trackedQuest==="ruinsAdventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="ruinsAdventure"?"结束遗迹探索 · 自由生活":"继续探索云廊遗迹")+'</button><small class="adventure-help">可选 · 不新增认证，随时停止追踪。</small>')+'<button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪主线":"地图追踪主线")+'</button></section>';
  }
  const target=v.status==="accepted"?"grove":"trainer",label=v.status==="accepted"?"前往风铃林外缘":v.near?"与砾石交谈":"前往砾石";
  return '<section class="adventure-section" aria-label="冒险训练任务"><h3>⚔ 冒险主线 0/4</h3><div class="adventure-chapters">① 初次训练 · ② 暮影巡护 🔒 · ③ 潮晶守护 🔒 · ④ 岚石守望 🔒</div><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
@@ -558,6 +558,7 @@ function updateAdventureHUD(){
    body.querySelectorAll("[data-workshop-source]").forEach(b=>b.onclick=()=>runWorkshopMaterialSource(context,b.dataset.workshopSource,b.dataset.workshopTarget));
    body.querySelectorAll("[data-adventure-source]").forEach(b=>b.onclick=()=>runAdventureCraftSource(context,b.dataset.adventureSource,b.dataset.adventureLoot,b.dataset.adventureTarget));
    const track=body.querySelector("[data-adventure-track]");if(track)track.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="adventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"adventure":"off");updateAdventureHUD()};
+   const ruinsTrack=body.querySelector("[data-ruins-adventure-track]");if(ruinsTrack)ruinsTrack.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked()||v.expeditionView.complete!==v.expeditionView.total)return;const enabled=trackedQuest!=="ruinsAdventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"ruinsAdventure":"off");updateAdventureHUD()};
    const patrolTrack=body.querySelector("[data-action-daily-patrol-track]");if(patrolTrack)patrolTrack.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="dailyPatrol";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"dailyPatrol":"off");updateAdventureHUD()};
    if(priorOp||priorTravel||priorSource){const next=[...body.querySelectorAll("button")].find(b=>!b.disabled&&(priorOp?b.dataset.adventureOp===priorOp&&b.dataset.adventureItem===priorItem:priorSource?b.dataset.adventureSource===priorSource&&b.dataset.adventureLoot===priorLoot:b.dataset.adventureTravel===priorTravel));if(next)next.focus({preventScroll:true})}
   }

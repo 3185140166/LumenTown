@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {professionView,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {professionView,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -606,6 +606,24 @@ test("four-act expedition preserves the three prior certificates, requires actua
  adventureAction(w,{operation:"equip",item:"stormBlade"},now);w.minute+=60;recover();now=defeat(w,"skyWarden",now+600);assert.equal(current().status,"ready");assert.equal(current().record.defeatGear,"stormBlade");
  move("ye");const coinsBefore=w.player.coins;act("claimExpedition","highland-watch");assert.equal(w.player.coins,coinsBefore+44);assert.equal(story().complete,4);assert.equal(story().title,"岚石守望者");assert.equal(guide().status,"complete");assert.equal(story().rows[1].status,"complete");assert.throws(()=>act("claimExpedition","highland-watch"),/当前巡护委托/);
  const fourth=story().rows[2].record;assert.deepEqual(ruleReply(w,n("ye"),"岚石高地守望").evidenceIds,[fourth.completionEventId]);
+ // Real four-certificate save unlocks only the optional guide, not a new quest.
+ const original=structuredClone(w),recordBefore=structuredClone(w.player.adventure.expeditions);
+ const newGuide=adventureRuinsGuide(w);assert.ok(newGuide);assert.deepEqual(w,original);assert.equal(guide().status,"complete");assert.equal(adventureRuinsGuide(initialWorld()).status,"locked");
+ const old=structuredClone(w);old.player.adventure.xp=360;old.player.adventure.hp=adventureMax(old);old.player.adventure.enemies={};delete old.player.adventure.wildThreat;
+ function adventureMax(world){return adventureView(world).maxHP}
+ const low=adventureRuinsGuide(old);assert.equal(low.target.kind,"adventureMonster");assert.match(low.target.label,/提升至 Lv.7/);assert.ok(find(old,low.target.id).level<=6);assert.notEqual(find(old,low.target.id).zone,"ruins");
+ const hungry=structuredClone(old);hungry.player.adventure.hp=1;movePlayer(hungry,{x:12,y:10});assert.equal(adventureRuinsGuide(hungry).target.kind,"adventureRest");
+ const later=structuredClone(w);later.player.adventure.xp=504;later.player.adventure.hp=adventureMax(later);later.player.adventure.loot.echoShard=0;later.player.adventure.enemies={};delete later.player.adventure.wildThreat;
+ const collect=adventureRuinsGuide(later);assert.equal(collect.target.kind,"adventureMonster");assert.equal(find(later,collect.target.id).kind,"wisp");assert.match(collect.target.label,/回响碎晶 0\/2/);
+ let laterNow=now+600;laterNow=defeat(later,"wisp1",laterNow);movePlayer(later,{x:12,y:10});if(adventureView(later).hp<adventureView(later).maxHP)adventureAction(later,{operation:"rest"},laterNow+=600);laterNow=defeat(later,"wisp2",laterNow);assert.equal(adventureView(later).level,8);
+ assert.equal(adventureRuinsGuide(later).target.kind,"adventureWorkshop");assert.match(adventureRuinsGuide(later).target.label,/打造回响长剑/);
+ movePlayer(later,{x:36,y:8});adventureAction(later,{operation:"forge",item:"echoBlade"},laterNow+=600);assert.equal(adventureRuinsGuide(later).target.kind,"adventureEquip");assert.equal(adventureRuinsGuide(later).target.id,"echoBlade");assert.equal(adventureState(later).loot.echoShard,0);
+ adventureAction(later,{operation:"equip",item:"echoBlade"},laterNow+=600);
+ movePlayer(later,{x:12,y:10});if(adventureView(later).hp<adventureView(later).maxHP)adventureAction(later,{operation:"rest"},laterNow+=600);assert.equal(adventureRuinsGuide(later).target.id,"ruinSentinel");
+ const justLooking=structuredClone(later);adventureRuinsGuide(later);assert.deepEqual(later,justLooking);assert.equal(adventureState(later).gear.weapon,"echoBlade");
+ laterNow=defeat(later,"ruinSentinel",laterNow+600);assert.equal(adventureRuinsGuide(later).status,"complete");assert.equal(adventureRuinsGuide(later).target,null);assert.equal(adventureExpeditionView(later).title,"岚石守望者");assert.deepEqual(later.player.adventure.expeditions,recordBefore);
+ assert.equal(adventureRuinsGuide(JSON.parse(JSON.stringify(later))).status,"complete");assert.deepEqual(w.player.adventure.expeditions,recordBefore);
+
  const records=structuredClone(w.player.adventure.expeditions);w.events=[];assert.equal(story().complete,4);w.player.adventure.expeditions["reef-patrol"].defeatGear="cloth";assert.equal(story().complete,2);assert.equal(current().status,"accepted");w.player.adventure.expeditions=records;
  w.player.adventure.expeditions["dusk-patrol"].completionEventId=records["dusk-patrol"].acceptedEventId;assert.equal(story().complete,1);assert.equal(current().status,"ready");assert.equal(adventureExpeditionRecords(w)["reef-patrol"],undefined);
 });
@@ -1861,4 +1879,16 @@ test("current mark escape HUD stays conditional on actual marked range, keeps a 
  movePlayerPath(w,{steps:[{x:72,y:6},{x:72,y:5}]});assert.equal(read().result,false);assert.equal(adventureState(w).hp,before);
  const hit=adventureAction(w,{operation:"pulse"},102600);assert.ok(hit.adventureThreatEffect.damage>0);assert.equal(read().result,false);
  const css=readFileSync("src/index.html","utf8");assert.match(css,/#combatThreatStatus\[data-safe-mark="true"\]/);assert.match(source,/已离开标记，勿返回/);assert.match(source,/threat\.dataset\.danger=String\(t\?\.phase==="windup"&&!safeMark\)/);
+});
+
+test("optional ruins route is explicitly opt-in from the completed handbook and has independent map tracking",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({trackedQuest:"off",esc:s=>String(s)});
+ vm.runInContext(source.slice(source.indexOf("function adventureTrainingPanelHTML("),source.indexOf("function quickAdventureTrainingMarkup(")),c);
+ const story={trained:true,current:null,complete:4,total:4,title:"岚石守望者"},v={status:"complete"};
+ let html=c.adventureTrainingPanelHTML(v,false,story);assert.match(html,/data-ruins-adventure-track aria-pressed="false"/);assert.match(html,/继续探索云廊遗迹/);assert.match(html,/四幕冒险均已认证/);
+ c.trackedQuest="ruinsAdventure";html=c.adventureTrainingPanelHTML(v,false,story);assert.match(html,/data-ruins-adventure-track aria-pressed="true"/);assert.match(html,/结束遗迹探索 · 自由生活/);assert.match(html,/冒险主线 4\/4/);
+ const w=initialWorld(),target={kind:"adventureEquip",id:"echoBlade",x:w.player.x,y:w.player.y,radius:0,legal:true};
+ const nav=readFileSync("src/navigation.js","utf8"),n=vm.createContext({adventureRuinsGuide:()=>({target}),mapLegalRadiusRoute});
+ vm.runInContext(nav.slice(nav.indexOf("function questTarget("),nav.indexOf("function visualTravel(")),n);
+ assert.equal(n.questTarget(w,"ruinsAdventure").id,"echoBlade");assert.equal(n.questRoute(w,"ruinsAdventure").path.length,0);
 });
