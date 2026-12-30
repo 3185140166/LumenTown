@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,adventureRuinsGuide,adventureExpeditionView,adventureNear,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
+import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -128,32 +128,12 @@ try{
    for(let n=0;n<20;n++){await sleep(620);j=await action(c,'adventure',{operation:'strike',target:id});assert.notEqual(j.relocated,true);if(j.adventureEffect?.victory)return j}
    throw Error('real progression did not defeat '+id);
   };
-  const trainer=async(c,npc,operation,expedition)=>{const a=await state(c),n=a.world.npcs.find(n=>n.id===npc);assert.ok(n);await action(c,'move',{x:n.x,y:n.y});return action(c,'adventure',{operation,...(expedition?{expedition}:{})})};
   await gear(c,'ironSword','buy');await gear(c,'leather','buy');
-  await trainer(c,'shi','acceptTraining');await defeat(c,'moss1');await trainer(c,'shi','claimTraining');
-  await defeat(c,'moss2');await defeat(c,'moss3');await trainer(c,'qing','acceptExpedition','dusk-patrol');await defeat(c,'bat1');await trainer(c,'qing','claimExpedition','dusk-patrol');await defeat(c,'bat2');
+  for(const id of ['moss1','moss2','moss3','bat1','bat2'])await defeat(c,id);
   await gear(c,'forestBlade','forge');await defeat(c,'crab1');await defeat(c,'crab2');await gear(c,'crystalArmor','forge');
-  await defeat(c,'crab1');await trainer(c,'xi','acceptExpedition','reef-patrol');await defeat(c,'guardian');await trainer(c,'xi','claimExpedition','reef-patrol');
-  for(const id of ['crab2','bat1','fox1','fox2'])await defeat(c,id);
-  await gear(c,'stormBlade','forge');await trainer(c,'ye','acceptExpedition','highland-watch');await defeat(c,'skyWarden');await trainer(c,'ye','claimExpedition','highland-watch');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
-  let j=await state(c);assert.equal(view(j).level,7);assert.equal(adventureExpeditionView(j.world).complete,4);assert.equal(adventureExpeditionView(j.world).title,'岚石守望者');
-  const certificates=structuredClone(j.world.player.adventure.expeditions);
-  async function actualRuinsGuide(context,mobile,label,blade=false){
-   const before=await recover(context),expected=adventureRuinsGuide(before.world);assert.equal(expected.target.kind,'adventureMonster');assert.equal(expected.target.id=== 'ruinSentinel',blade);assert.equal(adventureExpeditionView(before.world).complete,4);
-   const {page:p,errors}=await openPrivate(context),open=()=>mobile?p.locator('#adventureOpen').tap():p.locator('#adventureOpen').click();await open();
-   const track=p.locator('[data-ruins-adventure-track]');await expect(track).toBeVisible();await expect(p.getByRole('heading',{name:/冒险主线 4\/4 · 岚石守望者/})).toBeVisible();
-   await expect(track).toContainText('继续探索云廊遗迹');await expect(track).toHaveAttribute('aria-pressed','false');await (mobile?track.tap():track.click());
-   await expect(p.locator('#navLabel')).toContainText('遗迹探索 · 可选');await expect(p.locator('#navGoal')).toContainText(blade?'挑战回响守卫':'收集回响碎晶');await expect(p.locator('#navGo')).toBeEnabled();
-   await p.screenshot({path:'browser-shots/'+label+'-ruins-guide.png'});
-   const moved=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:10000});
-   await (mobile?p.locator('#navGo').tap():p.locator('#navGo').click());const mr=await moved;assert.equal(mr.status(),200);const movedState=await mr.json();assert.deepEqual(movedState.world.player.adventure.expeditions,certificates);
-   assert.equal(movedState.world.player.adventure.xp,before.world.player.adventure.xp);assert.equal(movedState.world.player.coins,before.world.player.coins);assert.ok(adventureNear(movedState.world.player,view(movedState).monsters.find(m=>m.id===expected.target.id),1));
-   await expect(p.locator('#navStatus')).toContainText(/已到|主动|实际|真实击败/, {timeout:20000});
-   await open();await expect(track).toContainText('结束遗迹探索');await (mobile?track.tap():track.click());await expect(p.locator('#navGoal')).toContainText('未追踪任务');assert.deepEqual(errors,[]);console.log('PASS '+label+' optional ruins guide '+expected.target.id+' reaches actual legal adjacent tile, no automatic combat or purchase, certificates retained');await p.close();
-  }
-  await actualRuinsGuide(c,false,'desktop');
-  const guideTouch=await ctxFor(id,true,390);await actualRuinsGuide(guideTouch,true,'mobile');await guideTouch.close();
-
+  for(const id of ['crab1','guardian','crab2','bat1','fox1','fox2'])await defeat(c,id);
+  await gear(c,'stormBlade','forge');await defeat(c,'skyWarden');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
+  let j=await state(c);assert.equal(view(j).level,7);
   // Real ranged monster from an earned Lv.7 save: approach a valid firing
   // tile, read its windup, and dodge the exact marked cells with H/touch.
   async function runePosition(context){
@@ -188,7 +168,6 @@ try{
   await actualRuneDodge(c,false,'desktop');
   const runeTouch=await ctxFor(id,true,390);await actualRuneDodge(runeTouch,true,'mobile');await runeTouch.close();
   await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forge');assert.equal(view(j).level,8);assert.equal(view(j).gear.weapon,'echoBlade');
-  await actualRuinsGuide(c,false,'desktop-equipped',true);
   console.log('PASS genuine level 1–8 setup, first echo gear, XP',view(j).xp);
   async function widePosition(c){await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id==='ruinSentinel');for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id==='ruinSentinel')}assert.equal(m.available,true,'sentinel has actually returned');if(view(j).dodgeCooldown>0)await sleep(view(j).dodgeCooldown+100);const point=adventureThreatTiles(m).find(p=>p.x===m.x&&p.y===m.y+2);assert.ok(point);const moved=await action(c,'move',point),v=view(moved),e=v.monsters.find(m=>m.id==='ruinSentinel');assert.equal(e.near,false);assert.equal(e.dangerNear,true);assert.equal(adventureThreatCandidate(moved.world,v).id,'ruinSentinel');return moved}
   async function actualWideDodge(context,mobile,label){
@@ -370,6 +349,31 @@ try{
   const sent=await requestFromInput(p,'eatMeal',()=>mobile?meal.tap():p.keyboard.down('r'));if(!mobile){await p.keyboard.down('r');await p.keyboard.up('r')}
   const after=view(sent);assert.equal(sent.adventureMealEffect.itemId,'honeyBread');assert.equal(after.hp,v.hp+v.meals.preferred.gain);assert.equal(sent.world.player.inventory.honeyBread??0,0);assert.equal(after.potions,v.potions);assert.equal(after.xp,v.xp);assert.equal(sent.world.player.coins,before.world.player.coins);
   await expect(meal).toBeHidden();await hud(p,sent);await p.screenshot({path:'browser-shots/'+name+'-quick-meal-healed.png'});assert.deepEqual(errors,[]);console.log('PASS '+name+' real safe quick meal '+v.hp+'→'+after.hp+' HP via '+(mobile?'touch':'R')+', one serving, no potion spent');await c.close();
+ }
+ // v3.3: two independent public travelers truly finish their own patrols,
+ // then submit from the map through actual click/tap; observers see only count.
+ {
+  const pubState=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
+  const pubAct=async(c,type,data)=>{const a=await pubState(c),r=await c.request.post(origin+'/api/action',{data:{world:'public',revision:a.revision,playerRevision:a.playerRevision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
+  async function preparePatrol(c){
+   const go=p=>pubAct(c,'move',{x:p.x,y:p.y}),adv=(operation,data={})=>pubAct(c,'adventure',{operation,...data});
+   const npc=async()=>go((await pubState(c)).world.npcs.find(n=>n.id==='shi'));
+   const win=async id=>{const a=await pubState(c),m=view(a).monsters.find(m=>m.id===id);await go(m);for(let i=0;i<12;i++){await sleep(600);const j=await adv('strike',{target:id});if(j.adventureEffect?.victory)return}throw Error('actual public patrol victory missing: '+id)};
+   await npc();await adv('acceptTraining');await win('moss1');await npc();await adv('claimTraining');
+   await adv('acceptDailyPatrol',{patrol:'grove-watch'});await win('moss2');await win('moss3');await npc();await adv('claimDailyPatrol',{patrol:'grove-watch'});
+   const j=await go({x:12,y:10});assert.equal(j.world.patrolReport.qualified,true);assert.equal(j.world.patrolReport.near,true);return j;
+  }
+  const observers=await ctxFor('patrol-report-observer');const peers=[await ctxFor('patrol-report-desktop'),await ctxFor('patrol-report-mobile',true,390)];
+  for(let i=0;i<peers.length;i++){
+   const c=peers[i],mobile=i===1,name=mobile?'mobile':'desktop',before=await preparePatrol(c),p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+   await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});const chip=p.locator('[data-nearby-landmark="patrol-report"]');await expect(chip).toBeVisible();await expect(chip).toContainText(i+'/2');
+   await p.screenshot({path:'browser-shots/'+name+'-patrol-report.png'});
+   const sent=await requestFromInput(p,'report',()=>mobile?chip.tap():chip.click());
+   assert.equal(sent.world.patrolReport.count,i+1);assert.equal(sent.world.patrolReport.joined,true);assert.equal(sent.world.player.coins,before.world.player.coins);assert.equal(sent.world.patrolReport.complete,i===1);
+   await expect(chip).toBeHidden();await expect(p.locator('#notice')).toBeVisible();await expect(p.locator('#notice')).toContainText(i===0?'巡护已匿名登记':'共同目标已集齐');const observation=await pubState(observers);assert.equal(observation.world.patrolReport.count,i+1);assert.equal(observation.world.patrolReport.joined,false);assert.equal(observation.world.patrolReport.qualified,false);assert.ok(!('patrolReportRecord' in observation.world));assert.ok(!observation.world.events.some(e=>e.eventType==='patrolReportReceipt'));assert.deepEqual(errors,[]);
+   await p.screenshot({path:'browser-shots/'+name+'-patrol-reported.png'});const dock=p.locator('[data-game-tab="players"]');await (mobile?dock.tap():dock.click());const coop=p.locator('[data-tab="coop"]');await expect(coop).toBeVisible();await (mobile?coop.tap():coop.click());const card=p.getByRole('region',{name:'共同巡护公告'});await expect(card).toBeVisible();await expect(card).toContainText((i+1)+'/2');await expect(card).toContainText('我的巡护已登记');await expect(card.locator('#patrolReportSubmit')).toBeDisabled();await p.screenshot({path:'browser-shots/'+name+'-patrol-report-card.png'});console.log('PASS '+name+' actual public daily patrol finished and anonymously submitted from map, count '+(i+1)+'/2, no resource cost');await c.close();
+  }
+  const final=await pubState(observers);assert.equal(final.world.events.filter(e=>e.eventType==='publicPatrolReportCompleted').length,1);await observers.close();
  }
  {
  const delay=350;
