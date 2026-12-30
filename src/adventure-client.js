@@ -805,6 +805,13 @@ async function executeAdventureInput(c,op,id){
  if(op==="strike")adventureSelected=id;
  return runAdventureAction(c,op,id);
 }
+// A real accepted local buffer gets immediate visual acknowledgement; the
+// actual attack, damage, cooldown and reward still wait for the server path.
+function adventureShowQueuedAttack(op){
+ if(op!=="freeStrike"||typeof $!=="function")return;
+ const b=$("combatPrimary");if(!b?.dataset||b.hidden)return;
+ b.dataset.input="queued";if(b.textContent!=="⚔ 已缓冲 · J")b.textContent="⚔ 已缓冲 · J";
+}
 async function requestAdventureInput(c,op,id){
  if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked({allowPulse:true,allowStride:true}))return false;
  const v=adventureView(W,adventureControlNow()),attack=["strike","powerStrike","guardStrike","freeStrike","dodge","potion"].includes(op);
@@ -824,12 +831,12 @@ async function requestAdventureInput(c,op,id){
  // One explicit attack is buffered; no predicted-coordinate hits.
  if(attack&&(heldKeys.size||keyPosition||keyboardSending)){
   if(adventureMayReplaceIntent(v,adventureStrideAttack,op,id)&&(op==="freeStrike"||op==="dodge"||op==="potion"||v.monsters.some(m=>m.id===id&&m.available))){
-   if(op==="strike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};if(typeof keyboardTick==="function")keyboardTick();return true;
+   if(op==="strike")adventureSelected=id;adventureStrideAttack={...c,op,id,expires:performance.now()+1800};adventureShowQueuedAttack(op);if(typeof keyboardTick==="function")keyboardTick();return true;
   }
   return false;
  }
  if(adventurePulseInFlight){
-  if(adventureInputAllowed(v,op,id)&&adventureMayReplaceIntent(v,adventureQueuedStrike,op,id)){adventureQueuedStrike={...c,op,id};return true}
+  if(adventureInputAllowed(v,op,id)&&adventureMayReplaceIntent(v,adventureQueuedStrike,op,id)){adventureQueuedStrike={...c,op,id};adventureShowQueuedAttack(op);return true}
   return false;
  }
  return executeAdventureInput(c,op,id);

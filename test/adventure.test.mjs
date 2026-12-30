@@ -1892,3 +1892,17 @@ test("optional ruins route is explicitly opt-in from the completed handbook and 
  vm.runInContext(nav.slice(nav.indexOf("function questTarget("),nav.indexOf("function visualTravel(")),n);
  assert.equal(n.questTarget(w,"ruinsAdventure").id,"echoBlade");assert.equal(n.questRoute(w,"ruinsAdventure").path.length,0);
 });
+
+
+test("accepted deferred normal attack updates the existing buffer button before movement or pulse resolves",async()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),b={dataset:{input:"idle"},textContent:"⚔ 普攻 · J"},calls=[],c=vm.createContext({$:()=>b,W:{player:{}},worldEpoch:1,worldMode:"public",adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventureSelected:null,adventureFreeSwing:null,heldKeys:new Map([["d",[1,0]]]),keyPosition:{x:53,y:26},keyboardSending:true,performance:{now:()=>1000},adventureControlNow:()=>100000,adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>({zone:{id:"grove"},cooldown:0,monsters:[]}),adventureSwingCooldown:()=>false,keyboardTick:()=>calls.push(b.dataset.input),runAdventureAction:()=>calls.push("hit")});
+ vm.runInContext(source.split("let lastAdventureTick")[0].replace(/^[\s\S]*?(?=function adventureShowQueuedAttack)/,"").split("function adventureStridePending")[0],c);
+ // Dependencies evaluated by the full fixture below; isolate the narrow UI
+ // helper without assuming a simulated attack or server response.
+ c.adventureMayReplaceIntent=()=>true;c.adventureInputAllowed=()=>true;
+ const session={epoch:1,mode:"public",keyboardInput:true};
+ assert.equal(await c.requestAdventureInput(session,"freeStrike",null),true);assert.equal(b.dataset.input,"queued");assert.equal(b.textContent,"⚔ 已缓冲 · J");assert.deepEqual(calls,["queued"]);assert.equal(c.adventureStrideAttack.op,"freeStrike");
+ c.adventureStrideAttack=null;c.heldKeys.clear();c.keyPosition=null;c.keyboardSending=false;c.adventurePulseInFlight=true;b.dataset.input="idle";b.textContent="⚔ 普攻 · J";
+ assert.equal(await c.requestAdventureInput(session,"freeStrike",null),true);assert.equal(b.dataset.input,"queued");assert.equal(c.adventureQueuedStrike.op,"freeStrike");assert.deepEqual(calls,["queued"]);
+ b.dataset.input="idle";b.textContent="保持";c.adventureShowQueuedAttack("dodge");assert.equal(b.textContent,"保持");
+});
