@@ -23,8 +23,6 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
-**v3.0.0 战斗流派**：参考 [GDQuest 基础/最终战斗属性分层](https://github.com/gdquest-demos/godot-2d-jrpg-combat/) 与 [FLARE 被动能力、属性约束](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)，独立实现均衡、破阵、坚守的互斥属性选择；真实训练凭证、等级和工坊位置限制，服务器统一计算攻防、保留原攻击与闪避节奏，不复制任何源码、素材。
-
 **v2.9.0 星灯驿站**：参考 [FLARE Empyrean 地标间驿站设计](https://github.com/flareteam/flare-game/wiki/Codename-Empyrean-design-guide) 和 [FLARE 地图事件](https://github.com/flareteam/flare-engine/wiki/Map-Files)，原创五处安全驿站，实际步行点亮、主动选择搭乘、战斗与步行挑战互斥，搭乘不计作步行证明；不复制代码、美术或游戏素材。
 
 **v2.8.0 遗迹勘测**：参考 [Flare 地图事件与局部交互](https://github.com/flareteam/flare-engine/wiki/Map-Files)、[Flare 事件激活、奖励及任务状态](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 以及 [Veloren 地牢探索记录](https://github.com/veloren/veloren/blob/master/CHANGELOG.md)，独立设计实际守卫胜利→实际三碑勘测→实地石台完成的探索闭环。个人证据、原地F和移动严格分离，三碑任何顺序，奖励仅一次；夜铃基于本人凭证回应。

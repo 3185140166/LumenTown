@@ -1,0 +1,62 @@
+name: Safe mark future integrated checks
+on:
+  push:
+    branches: [dot/browser-smoke]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "3.0.0"
+            ref: ff5f1225cb2dc0e2e631f5e0e03128e25155f290
+            tree: 5a31e9799f222924a72b73dbbf7c803f8ffc1ad5
+          - version: "3.0.1"
+            ref: 1e6666d17a2bc144e0078e6bf67f9561730be8f3
+            tree: fca622e3adce7f5147d3fcc8c5f046ff2c027ee7
+          - version: "3.0.2"
+            ref: 4387333554c52cd64a1b366441706881bb8aa405
+            tree: 95eedab289c19b46d04753159ddc3168d75d5416
+          - version: "3.1.0"
+            ref: fa4ec82d8360676974eb9c9e6730c8d85a7b1da3
+            tree: e60a405bf788e2d6670850d6125d5a76e03b0825
+    name: Exact v${{ matrix.version }} regression and browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify production tree excluding isolated browser test
+        env:
+          EXPECTED_TREE: ${{ matrix.tree }}
+        run: |
+          export GIT_INDEX_FILE="$(mktemp -u)"
+          git read-tree HEAD
+          git update-index --force-remove test/browser-smoke.mjs
+          actual="$(git write-tree)"
+          echo "Exact production tree: $actual"
+          test "$actual" = "$EXPECTED_TREE"
+          rm -f "$GIT_INDEX_FILE"
+      - run: npm run security:check && npm run build && npm run validate && git diff --exit-code -- worker/index.js
+      - run: npm test
+      - run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.66.1
+      - run: npx playwright install chromium --with-deps --only-shell
+      - run: node test/browser-smoke.mjs
+        env:
+          PREVIEW_MOCK_AI: '0'
+          PREVIEW_ROLE: visitor
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: safe-mark-${{ matrix.version }}-shots
+          path: browser-shots/*.png
+          retention-days: 3
+          if-no-files-found: warn
