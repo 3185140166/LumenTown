@@ -918,6 +918,7 @@ test("mobile follow camera keeps the southern-edge traveler clear of touch contr
  assert.match(client,/if\(px<0\|\|py<0\|\|px>=ground.width\|\|py>=ground.height\)return/);
 });
 
+
 test("nearby traveler map disclosure keeps explicit expansion, accurate count, and resets after departure",()=>{
  const nodes=new Map(),node=id=>nodes.get(id)||nodes.set(id,{dataset:{},hidden:false,textContent:"",innerHTML:"",setAttribute(key,value){this[key]=value},contains(){return false},querySelectorAll(){return []},querySelector(){return null}}).get(id);
  const c=vm.createContext({$:node,rows:[{id:"remote-1234",name:"测试旅人",distance:1},{id:"remote-5678",name:"第二位",distance:2}],currentNearbyTravelers(){return c.rows},nearbyWaveLocked:()=>false,esc:s=>s,document:{activeElement:null}});
@@ -932,6 +933,7 @@ test("nearby traveler map disclosure keeps explicit expansion, accurate count, a
  c.rows=[{id:"remote-5678",name:"第二位",distance:1}];vm.runInContext("updateNearbyTravelerHUD()",c);
  assert.equal(bar.hidden,false);assert.equal(toggle["aria-expanded"],"false");
 });
+
 
 test("bounded crowd formations keep the local traveler centered and stable independent of arrival order",()=>{
  const c=vm.createContext({});vm.runInContext(piece("function actorCrowdOffsets(","let lastFrame=performance.now()"),c);
