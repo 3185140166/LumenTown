@@ -150,6 +150,45 @@ function ruinsSurveyGuideHTML(w,a,locked){
  const action=next?'<button type="button" data-adventure-travel="ruins-guide:'+esc(next.id)+'" '+(locked?"disabled":"")+'>'+esc(next.path.length?"前往"+next.name+" · "+next.path.length+"格":"返回现场 · "+next.name)+'</button>':"";
  return '<section class="adventure-section" aria-label="云廊遗迹勘测"><h3>◇ 遗迹勘测 · '+v.count+'/'+v.total+'</h3><small>'+esc(detail)+'</small>'+action+'</section>';
 }
+function lanternStationRows(w,rows){
+ if(!LANTERN_STATIONS.some(s=>s.x===w?.player?.x&&s.y===w?.player?.y))return rows;
+ const v=lanternStationView(w);
+ if(!v?.origin)return rows;
+ return [{kind:"service",id:"lantern-station",name:"星灯驿站",icon:"✦",distance:0,status:v.blocked||("实地开放 "+v.unlocked+"/"+v.stations.length+" · 前往驿站菜单"),entry:"adventure:station"},...rows];
+}
+function lanternStationHTML(w){
+ const v=lanternStationView(w),locked=busy||playerTraveling()||heldKeys.size>0||!!keyPosition;
+ if(!v)return "";
+ const rows=v.stations.map(s=>{
+  const steps=mapRoute(w.player,s)?.length??null,detail=s.here?"当前位置":s.unlocked?"已实地点亮":"首次请步行抵达";
+  const travel=v.canTravel&&s.unlocked&&!s.here,go=!s.here&&steps!==null;
+  return '<div class="adventure-row"><div><b>'+esc((s.unlocked?"✦ ":"◇ ")+s.name)+'</b><small>'+esc(detail+(steps!==null&&!s.here?" · 步行 "+steps+" 格":""))+'</small></div>'+(travel?'<button type="button" data-station-transit="'+esc(s.id)+'" '+(locked?"disabled":"")+'>搭乘星灯驿车</button>':go?'<button type="button" data-station-walk="'+esc(s.id)+'" '+(locked?"disabled":"")+'>步行前往</button>':"")+'</div>';
+ }).join("");
+ return '<section class="place-card" id="lanternStations" aria-label="星灯驿站"><div class="row"><h3>✦ 星灯驿站</h3><span class="pill">'+v.unlocked+'/'+v.stations.length+'</span></div><p>亲自步行经过每座驿站的实际格子即可点亮。站在已点亮的驿站才能搭车前往其他已点亮的站点。免费搭乘，不计步行里程、探索或战斗证明。</p><p>'+esc(v.blocked||(!v.origin?"先步行前往最近的驿站。":v.canTravel?"请选择目的站。":"需先真正步行经过本站。"))+'</p>'+rows+'</section>';
+}
+function openLanternStation(){
+ if(!W||!lanternStationView(W)?.origin)return false;
+ setTab("place");$("lanternStations")?.scrollIntoView({block:"start"});return true;
+}
+async function runLanternStation(id,transit=false){
+ if(!W||tab!=="place"||document.hidden||busy||playerTraveling()||heldKeys.size||keyPosition||adventurePending||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext)return false;
+ const v=lanternStationView(W),s=v.stations.find(s=>s.id===id);
+ if(!s||s.here||transit&&(!v.canTravel||!s.unlocked))return false;
+ if(!transit&&mapRoute(W.player,s)===null)return false;
+ closeGameDrawer({focus:true});setView("follow");adventureSelected=null;
+ return transit?act("adventure",{operation:"stationTransit",origin:v.origin.id,destination:s.id}):act("move",{x:s.x,y:s.y});
+}
+let lanternStationArtWorld=null,lanternStationArtView=null;
+function drawLanternStationMap(g,w){
+ if(!w?.player)return;
+ if(lanternStationArtWorld!==w){lanternStationArtWorld=w;lanternStationArtView=lanternStationView(w)}
+ for(const s of lanternStationArtView.stations){
+  const x=s.x*T,y=s.y*T,c=s.unlocked?"#f4d582":"#91a3aa";
+  // Low ground markings retain all walkable tiles and actor visibility.
+  for(const [a,b,d,e] of [[2,2,5,2],[2,2,2,5],[25,2,5,2],[28,2,2,5],[2,28,5,2],[2,25,2,5],[25,28,5,2],[28,25,2,5]])rect(g,x+a,y+b,d,e,c);
+  rect(g,x+13,y+2,6,2,c);rect(g,x+15,y,2,6,c);
+ }
+}
 function ruinsSurveyRows(w,rows){
  if(!w?.player||(!adventureNear(w.player,RUINS_SURVEY_CONSOLE)&&!RUINS_SURVEY_SITES.some(s=>adventureNear(w.player,s))))return rows;
  const v=ruinsSurveyView(w),available=v.sites.filter(s=>s.canRead).map(s=>({kind:"service",id:"ruins-"+s.id,name:"勘测"+s.name,icon:"◇",distance:mapRoute(w.player,s).length,status:"遗迹勘测 "+v.count+"/"+v.total,entry:"adventure:ruins:"+s.id}));
@@ -1528,6 +1567,7 @@ function drawAdventureMap(now){
   let el=adventureZoneLabels.get(z.id);if(!el){el=document.createElement("span");el.className="map-label outdoor";el.textContent="⚔ "+z.name+" · Lv."+z.level;$("mapLabels").append(el);adventureZoneLabels.set(z.id,el)}
   adventureMapPosition(el,x+ww/2,y+7,12);
  }
+ drawLanternStationMap(ctx,W);
  drawRuinsSurveyMap(ctx,W,now);
  for(const m of v.monsters){
   const pos=positions[m.id],x=pos.x+adventureContactMonsterOffset(m.id),y=pos.y;
