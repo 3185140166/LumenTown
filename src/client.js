@@ -107,11 +107,6 @@ function drawActorEmote(n,x,y){
 }
 $("publicEmoteBar").querySelectorAll("[data-map-emote]").forEach(b=>b.onclick=()=>{if(W&&worldMode==="public"&&!socialBusy&&Date.now()>=emoteCooldownUntil)social("emote",{emote:b.dataset.mapEmote})});
 function remoteRoute(old,n){
- // An authoritative station arrival interrupts pending remote walk animation.
- // Repeated presence polls for the same arrival do not move it again.
- if(n.relocated===true&&(!old||old.relocated!==true||old.x!==n.x||old.y!==n.y)){
-  renderPos[n.id]={x:n.x*T+16,y:n.y*T+16};walkRoutes[n.id]=[];return;
- }
  if(!old||old.x===n.x&&old.y===n.y)return;
  const remaining=walkRoutes[n.id]||[];
  if(!renderPos[n.id])renderPos[n.id]={x:old.x*T+16,y:old.y*T+16};
@@ -209,20 +204,20 @@ function renderPlayerPanel(){
  if(log.renderedHTML!==messages){log.renderedHTML=messages;const nearBottom=log.scrollHeight-log.scrollTop-log.clientHeight<40;log.innerHTML=messages;if(nearBottom)log.scrollTop=log.scrollHeight}
 }
 
-function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","postcard","home","forest","journey","journey-farm","journey-fish","adventure","dailyPatrol","off"].includes(s)?s:"journey"}catch{return "journey"}}
+function loadQuestTracking(){try{const s=sessionStorage.getItem("lumen-track-"+worldMode);return ["book","fruit","daily","story","postcard","home","forest","journey","journey-farm","journey-fish","adventure","dailyPatrol","ruinsAdventure","off"].includes(s)?s:"journey"}catch{return "journey"}}
 let trackedQuest=loadQuestTracking(),navCache=null,navKey="",wasWalking=false,guideWorld=null,guideCache=new Map();
-function currentQuestGuide(id){if(W!==guideWorld){guideWorld=W;guideCache=new Map()}if(!guideCache.has(id))guideCache.set(id,id==="adventure"?adventureJourneyGuide(W):id==="dailyPatrol"?adventureDailyPatrolGuide(W):journeyTrack(id)?travelerJourneyGuide(W,id):["postcard","home","forest"].includes(id)?advancedStoryGuide(W,id):{target:questTarget(W,id)});return guideCache.get(id)}
+function currentQuestGuide(id){if(W!==guideWorld){guideWorld=W;guideCache=new Map()}if(!guideCache.has(id))guideCache.set(id,id==="adventure"?adventureJourneyGuide(W):id==="ruinsAdventure"?adventureRuinsGuide(W):id==="dailyPatrol"?adventureDailyPatrolGuide(W):journeyTrack(id)?travelerJourneyGuide(W,id):["postcard","home","forest"].includes(id)?advancedStoryGuide(W,id):{target:questTarget(W,id)});return guideCache.get(id)}
 function playerTraveling(){return visualTravel(W?.player,renderPos.player,(walkRoutes.player||[]).length,!!keyPosition||keyboardSending,T)}
 function navigation(){if(!W)return null;const target=currentQuestGuide(trackedQuest)?.target;const k=target?[trackedQuest,W.player.x,W.player.y,target.x,target.y,target.id,target.label,target.kind==="adventureMeal"?target.detail:""].join("|"):"none";if(k!==navKey){navKey=k;navCache=questRoute(W,trackedQuest)}return navCache}
 function trackQuest(id){trackedQuest=id;navKey="";try{sessionStorage.setItem("lumen-track-"+worldMode,id)}catch{}updateNavigation();if(tab==="quests")renderPanel()}
 function questTrackButton(id){return '<button data-track-quest="'+id+'"'+(id==="home"?' aria-label="追踪砾石故事"':id==="postcard"?' aria-label="追踪绘溪故事"':id==="forest"?' aria-label="追踪东境育种"':"")+' aria-pressed="'+(trackedQuest===id)+'" class="'+(trackedQuest===id?"active":"")+'">'+(trackedQuest===id?"正在追踪":"地图追踪")+'</button>'}
-function openTrackedObjective(){const guide=currentQuestGuide(trackedQuest),t=guide?.target;if(trackedQuest==="adventure"||trackedQuest==="dailyPatrol"){if(t?.kind==="adventureTrainer"){adventureSelected=null;openQuickResident(t.id)}else if(t?.kind==="adventureMonster")focusAdventureMonster(t.id);else if(t?.kind==="adventureWorkshop")openAdventurePanel({workshop:true});else if(t?.kind==="adventureMeal"){if(mapView!=="follow")setView("follow");runAdventureExpeditionMeal({epoch:worldEpoch,mode:worldMode},t.expedition,t.id)}else if(t?.kind==="adventureRest"){if(mapView!=="follow")setView("follow");runNearbyAdventureRest()}else if(t?.kind==="adventureEquip"){if(mapView!=="follow")setView("follow");runAdventureExpeditionEquip({epoch:worldEpoch,mode:worldMode},t.expedition,t.id)}return}if(journeyTrack(trackedQuest)){openJourneyEntry(t||guide?.wait);return}if(t?.kind==="book"||t?.tab==="people"){selected=t.id;draft="";setTab("people")}else if(t)setTab(t.tab||"quests");else if(guide?.wait)setTab(guide.wait.tab)}
+function openTrackedObjective(){const guide=currentQuestGuide(trackedQuest),t=guide?.target;if(trackedQuest==="adventure"||trackedQuest==="dailyPatrol"||trackedQuest==="ruinsAdventure"){if(t?.kind==="adventureTrainer"){adventureSelected=null;openQuickResident(t.id)}else if(t?.kind==="adventureMonster")focusAdventureMonster(t.id);else if(t?.kind==="adventureWorkshop")openAdventurePanel({workshop:true});else if(t?.kind==="adventureMeal"){if(mapView!=="follow")setView("follow");runAdventureExpeditionMeal({epoch:worldEpoch,mode:worldMode},t.expedition,t.id)}else if(t?.kind==="adventureRest"){if(mapView!=="follow")setView("follow");runNearbyAdventureRest()}else if(t?.kind==="adventureEquip"){if(mapView!=="follow")setView("follow");runAdventureExpeditionEquip({epoch:worldEpoch,mode:worldMode},t.expedition,t.id)}return}if(journeyTrack(trackedQuest)){openJourneyEntry(t||guide?.wait);return}if(t?.kind==="book"||t?.tab==="people"){selected=t.id;draft="";setTab("people")}else if(t)setTab(t.tab||"quests");else if(guide?.wait)setTab(guide.wait.tab)}
 async function goTracked(){
  if(!W||busy||keyPosition||playerTraveling())return;
  const nav=navigation();if(!nav||!nav.path){if(currentQuestGuide(trackedQuest)?.wait)openTrackedObjective();return}
- if(journeyTrack(trackedQuest)||trackedQuest==="adventure"||trackedQuest==="dailyPatrol"){if(!nav.path.length){openTrackedObjective();return}}else openTrackedObjective();
+ if(journeyTrack(trackedQuest)||trackedQuest==="adventure"||trackedQuest==="dailyPatrol"||trackedQuest==="ruinsAdventure"){if(!nav.path.length){openTrackedObjective();return}}else openTrackedObjective();
  if(!nav.path.length){show("已在任务目标附近");return}
- if(trackedQuest==="adventure"||trackedQuest==="dailyPatrol"){adventureSelected=null;closeAdventurePanel()}
+ if(trackedQuest==="adventure"||trackedQuest==="dailyPatrol"||trackedQuest==="ruinsAdventure"){adventureSelected=null;closeAdventurePanel()}
  if(mapView==="resident")setView("follow");
  // Route preview ends at the closest legal tile within interaction range.
  const {x,y}=nav.destination;await act("move",{x,y});
@@ -843,7 +838,7 @@ function withPantrySceneStatus(w,rows){
  if(!rows.some(row=>row.entry==="cook:cafe"))return rows;
  const v=cafePantrySceneView(w);return v?.status?rows.map(row=>row.entry==="cook:cafe"?{...row,status:row.status+" · "+v.status}:row):rows;
 }
-function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof ruinsSurveyRows==="function")rows=ruinsSurveyRows(W,rows);if(typeof lanternStationRows==="function")rows=lanternStationRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
+function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
 // In-world farming uses the same validated plot-specific server actions as
 // the full farm handbook. This view contains no automatic action or spend.
 function gameFarmModel(w,id){
@@ -1029,7 +1024,7 @@ function updateGameCookHUD(){
 function openNearbyLandmark(id,kind="landmark"){
  const row=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W)).find(r=>r.id===id&&r.kind===kind);
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!row)return false;
- if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:station")return openLanternStation();if(gameShellActive()&&row.entry?.startsWith("adventure:ruins-next:"))return typeof runRuinsSurveyGuide==="function"&&runRuinsSurveyGuide(row.entry.slice("adventure:ruins-next:".length));if(gameShellActive()&&row.entry?.startsWith("adventure:ruins:"))return typeof runNearbyRuinsSurvey==="function"&&runNearbyRuinsSurvey(row.entry.slice("adventure:ruins:".length));if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:samples")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true,sample:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
+ if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:samples")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true,sample:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
  if(kind==="landmark")openPlaceGuide(id);
  else if(kind==="gather"){setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})}
  else if(kind==="bench"){setTab("explore");$("restBench-"+id)?.scrollIntoView({block:"nearest"})}
@@ -2657,7 +2652,7 @@ html=fairHTML();
 }else if(tab==="nature"){
 html=natureHTML();
 }else if(tab==="place"){
-html=lanternStationHTML(W)+travelBookmarksHTML()+placeGuideHTML();
+html=travelBookmarksHTML()+placeGuideHTML();
 }else if(tab==="mail"){
 html=mailboxHTML();
 }else if(tab==="house"){
@@ -2732,8 +2727,6 @@ document.querySelectorAll("[data-bench-pair-sync]").forEach(b=>b.onclick=()=>{if
 document.querySelectorAll("[data-bench-pair-op]").forEach(b=>b.onclick=()=>{const v=W?.benchPair;if(!v||busy||playerTraveling()||heldKeys.size)return;act("benchPair",{operation:b.dataset.benchPairOp,day:v.day,token:v.token})});
 document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour",{place:b.dataset.tourStop}));
 if($("bookmarkName"))$("bookmarkName").oninput=e=>{bookmarkDraft=e.target.value};
-document.querySelectorAll("[data-station-transit]").forEach(b=>b.onclick=()=>runLanternStation(b.dataset.stationTransit,true));
-document.querySelectorAll("[data-station-walk]").forEach(b=>b.onclick=()=>runLanternStation(b.dataset.stationWalk));
 document.querySelectorAll("[data-bookmark-save]").forEach(b=>b.onclick=async()=>{if(!W||busy||playerTraveling())return;if(await act("travelBookmark",{operation:"save",name:bookmarkDraft})){bookmarkDraft="";renderPanel()}});
 document.querySelectorAll("[data-bookmark-remove]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling())act("travelBookmark",{operation:"remove",id:b.dataset.bookmarkRemove})});
 document.querySelectorAll("[data-bookmark-go]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling())return;const mark=travelBookmarkHistory(W).find(r=>r.id===b.dataset.bookmarkGo);if(mark){setView("follow");act("move",{x:mark.x,y:mark.y})}});
@@ -3611,7 +3604,6 @@ for(let y=1;y<=39;y++){if(y===21||y===22)continue;const xx=67*T,yy=y*T;
 }
 for(let y=9;y<=10;y++)for(const x of [70,71]){const xx=x*T,yy=y*T;rect(ctx,xx+2,yy+2,28,28,"#96a8b3");rect(ctx,xx+2,yy+14,28,2,"#6c839a");rect(ctx,xx+14,yy+2,2,28,"#778fa1");rect(ctx,xx+6,yy+6,5,2,"#b6d7db")}
 for(let y=11;y<=19;y++)for(let x=68;x<=74;x++){if(pathTile(x,y))continue;const xx=x*T,yy=y*T;if(rnd(x,y)<.35){rect(ctx,xx+5,yy+18,19,9,"#718692");rect(ctx,xx+7,yy+17,15,3,"#a3b6c0");rect(ctx,xx+17,yy+20,2,5,"#506579")}}
-if(typeof ruinsSurveyPavingRects==="function")for(let x=68;x<=74;x++)for(let y=10;y<=18;y++)for(const p of ruinsSurveyPavingRects(x,y,mapArtSeason))rect(ctx,x*T+p.x,y*T+p.y,p.w,p.h,p.color);
 // Southern coast: saved map dimensions and collision share the original
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
@@ -4539,13 +4531,13 @@ function updateQuestStep(hint){
 function updateNavigation(){
  const nav=navigation(),marker=$("questMarker"),title=$("navGoal"),status=$("navStatus"),go=$("navGo");
  const target=nav?.target,guide=currentQuestGuide(trackedQuest),wait=guide?.wait,walk=playerTraveling();
- const labelNode=$("navLabel");if(labelNode){const text=trackedQuest==="adventure"&&guide?(guide.chapter?"冒险主线 · "+guide.completed+"/"+guide.total:"冒险训练 · "+guide.progress+"/1"):trackedQuest==="dailyPatrol"&&guide?"每日巡护 · "+guide.progress+"/"+guide.total:journeyTrack(trackedQuest)&&guide?"成长旅程 · "+guide.chapter+" "+guide.count+"/"+guide.total:"任务导航";if(labelNode.textContent!==text)labelNode.textContent=text;$("gameQuestHUD").dataset.inactive=String(trackedQuest==="off")}
+ const labelNode=$("navLabel");if(labelNode){const text=trackedQuest==="adventure"&&guide?(guide.chapter?"冒险主线 · "+guide.completed+"/"+guide.total:"冒险训练 · "+guide.progress+"/1"):trackedQuest==="ruinsAdventure"&&guide?"遗迹探索 · 可选":trackedQuest==="dailyPatrol"&&guide?"每日巡护 · "+guide.progress+"/"+guide.total:journeyTrack(trackedQuest)&&guide?"成长旅程 · "+guide.chapter+" "+guide.count+"/"+guide.total:"任务导航";if(labelNode.textContent!==text)labelNode.textContent=text;$("gameQuestHUD").dataset.inactive=String(trackedQuest==="off")}
  const label=target?target.label:wait?wait.label:trackedQuest==="off"?"未追踪任务":W?"当前任务已完成或暂无目标":"正在加载目标…";
  if(title.textContent!==label)title.textContent=label;
  const desc=!target?(wait?wait.detail:"在任务栏选择地图追踪"):walk?"正在行走 · 到达后再操作":nav.path===null?"暂无可通行路线":!nav.path.length?(target.detail||"已在目标 3 格内"):"步行 "+nav.path.length+" 格 · 路线随目标更新";
 
- go.disabled=((trackedQuest==="adventure"||trackedQuest==="dailyPatrol")&&!target)||(!target&&!wait)||!!target&&!nav.path||busy||walk;
- const goText=wait?((trackedQuest==="adventure"||trackedQuest==="dailyPatrol")?(guide.status==="complete"?"已完成":"等待目标"):wait.entry==="today"?"今日可玩":"查看指引"):target&&!nav.path?.length?((trackedQuest==="adventure"||trackedQuest==="dailyPatrol")?(target.kind==="adventureTrainer"?"与"+target.name+"交谈":target.kind==="adventureWorkshop"?"打开装备工坊":target.kind==="adventureEquip"?"装备"+target.name:target.kind==="adventureRest"?"免费休整":target.kind==="adventureMeal"?"食用"+target.name+" ×1":"选择小怪"):journeyTrack(trackedQuest)?"开始互动":"查看任务"):"前往目标";if(go.textContent!==goText)go.textContent=goText;
+ go.disabled=((trackedQuest==="adventure"||trackedQuest==="dailyPatrol"||trackedQuest==="ruinsAdventure")&&!target)||(!target&&!wait)||!!target&&!nav.path||busy||walk;
+ const goText=wait?((trackedQuest==="adventure"||trackedQuest==="dailyPatrol"||trackedQuest==="ruinsAdventure")?(guide.status==="complete"?"已完成":"等待目标"):wait.entry==="today"?"今日可玩":"查看指引"):target&&!nav.path?.length?((trackedQuest==="adventure"||trackedQuest==="dailyPatrol"||trackedQuest==="ruinsAdventure")?(target.kind==="adventureTrainer"?"与"+target.name+"交谈":target.kind==="adventureWorkshop"?"打开装备工坊":target.kind==="adventureEquip"?"装备"+target.name:target.kind==="adventureRest"?"免费休整":target.kind==="adventureMeal"?"食用"+target.name+" ×1":"选择小怪"):journeyTrack(trackedQuest)?"开始互动":"查看任务"):"前往目标";if(go.textContent!==goText)go.textContent=goText;
  $("navClear").disabled=trackedQuest==="off";
  for(const id of ["journey","book","fruit","daily","story","postcard","home","forest"]) {const b=$({journey:"navJourney",book:"navBook",fruit:"navFruit",daily:"navDaily",story:"navStory",postcard:"navPostcard",home:"navHome",forest:"navForest"}[id]);const pressed=String(id==="journey"?journeyTrack(trackedQuest):trackedQuest===id);if(b.getAttribute("aria-pressed")!==pressed){b.setAttribute("aria-pressed",pressed);b.classList.toggle("active",trackedQuest===id)}const guide=currentQuestGuide(id);b.disabled=!guide?.target&&!guide?.wait}
  if(!target){marker.hidden=true;updateQuestStep(null);if(status.textContent!==desc)status.textContent=desc;return}

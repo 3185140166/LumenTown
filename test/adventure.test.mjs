@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {professionView,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -606,6 +606,24 @@ test("four-act expedition preserves the three prior certificates, requires actua
  adventureAction(w,{operation:"equip",item:"stormBlade"},now);w.minute+=60;recover();now=defeat(w,"skyWarden",now+600);assert.equal(current().status,"ready");assert.equal(current().record.defeatGear,"stormBlade");
  move("ye");const coinsBefore=w.player.coins;act("claimExpedition","highland-watch");assert.equal(w.player.coins,coinsBefore+44);assert.equal(story().complete,4);assert.equal(story().title,"岚石守望者");assert.equal(guide().status,"complete");assert.equal(story().rows[1].status,"complete");assert.throws(()=>act("claimExpedition","highland-watch"),/当前巡护委托/);
  const fourth=story().rows[2].record;assert.deepEqual(ruleReply(w,n("ye"),"岚石高地守望").evidenceIds,[fourth.completionEventId]);
+ // Real four-certificate save unlocks only the optional guide, not a new quest.
+ const original=structuredClone(w),recordBefore=structuredClone(w.player.adventure.expeditions);
+ const newGuide=adventureRuinsGuide(w);assert.ok(newGuide);assert.deepEqual(w,original);assert.equal(guide().status,"complete");assert.equal(adventureRuinsGuide(initialWorld()).status,"locked");
+ const old=structuredClone(w);old.player.adventure.xp=360;old.player.adventure.hp=adventureMax(old);old.player.adventure.enemies={};delete old.player.adventure.wildThreat;
+ function adventureMax(world){return adventureView(world).maxHP}
+ const low=adventureRuinsGuide(old);assert.equal(low.target.kind,"adventureMonster");assert.match(low.target.label,/提升至 Lv.7/);assert.ok(find(old,low.target.id).level<=6);assert.notEqual(find(old,low.target.id).zone,"ruins");
+ const hungry=structuredClone(old);hungry.player.adventure.hp=1;movePlayer(hungry,{x:12,y:10});assert.equal(adventureRuinsGuide(hungry).target.kind,"adventureRest");
+ const later=structuredClone(w);later.player.adventure.xp=504;later.player.adventure.hp=adventureMax(later);later.player.adventure.loot.echoShard=0;later.player.adventure.enemies={};delete later.player.adventure.wildThreat;
+ const collect=adventureRuinsGuide(later);assert.equal(collect.target.kind,"adventureMonster");assert.equal(find(later,collect.target.id).kind,"wisp");assert.match(collect.target.label,/回响碎晶 0\/2/);
+ let laterNow=now+600;laterNow=defeat(later,"wisp1",laterNow);movePlayer(later,{x:12,y:10});if(adventureView(later).hp<adventureView(later).maxHP)adventureAction(later,{operation:"rest"},laterNow+=600);laterNow=defeat(later,"wisp2",laterNow);assert.equal(adventureView(later).level,8);
+ assert.equal(adventureRuinsGuide(later).target.kind,"adventureWorkshop");assert.match(adventureRuinsGuide(later).target.label,/打造回响长剑/);
+ movePlayer(later,{x:36,y:8});adventureAction(later,{operation:"forge",item:"echoBlade"},laterNow+=600);assert.equal(adventureRuinsGuide(later).target.kind,"adventureEquip");assert.equal(adventureRuinsGuide(later).target.id,"echoBlade");assert.equal(adventureState(later).loot.echoShard,0);
+ adventureAction(later,{operation:"equip",item:"echoBlade"},laterNow+=600);
+ movePlayer(later,{x:12,y:10});if(adventureView(later).hp<adventureView(later).maxHP)adventureAction(later,{operation:"rest"},laterNow+=600);assert.equal(adventureRuinsGuide(later).target.id,"ruinSentinel");
+ const justLooking=structuredClone(later);adventureRuinsGuide(later);assert.deepEqual(later,justLooking);assert.equal(adventureState(later).gear.weapon,"echoBlade");
+ laterNow=defeat(later,"ruinSentinel",laterNow+600);assert.equal(adventureRuinsGuide(later).status,"complete");assert.equal(adventureRuinsGuide(later).target,null);assert.equal(adventureExpeditionView(later).title,"岚石守望者");assert.deepEqual(later.player.adventure.expeditions,recordBefore);
+ assert.equal(adventureRuinsGuide(JSON.parse(JSON.stringify(later))).status,"complete");assert.deepEqual(w.player.adventure.expeditions,recordBefore);
+
  const records=structuredClone(w.player.adventure.expeditions);w.events=[];assert.equal(story().complete,4);w.player.adventure.expeditions["reef-patrol"].defeatGear="cloth";assert.equal(story().complete,2);assert.equal(current().status,"accepted");w.player.adventure.expeditions=records;
  w.player.adventure.expeditions["dusk-patrol"].completionEventId=records["dusk-patrol"].acceptedEventId;assert.equal(story().complete,1);assert.equal(current().status,"ready");assert.equal(adventureExpeditionRecords(w)["reef-patrol"],undefined);
 });
@@ -1837,106 +1855,6 @@ test("wide sentinel warning clock avoids traveler label and clips safely while l
  assert.equal(c.adventureCombatCameraBias(0,390,true,true,true),80);assert.equal(c.adventureCombatCameraBias(0,320,true,true,true),80);assert.equal(c.adventureCombatCameraBias(0,580,true,true,true),36);assert.equal(c.adventureCombatCameraBias(0,1363,true,true,true),0);assert.equal(c.adventureCombatCameraBias(0,390,true,true,false),52);
 });
 
-test("ruins survey requires genuine personal sentinel defeat, three unique legal map reads and single on-site reward, with persistent evidence",()=>{
- const w=initialWorld(),read=(site)=>adventureAction(w,{operation:"readRuinsTablet",site},100000),finish=()=>adventureAction(w,{operation:"completeRuinsSurvey",reward:999},100000);
- movePlayer(w,RUINS_SURVEY_SITES[0]);let snap=structuredClone(w);assert.equal(ruinsSurveyView(w).status,"locked");assert.throws(()=>read("wind"),/击败/);assert.deepEqual(w,snap);
- // High level and forged gear by themselves are not proof of beating the boss.
- w.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};
- assert.equal(ruinsSurveyView(w).status,"locked");assert.throws(()=>read("wind"),/击败/);
- let now=defeat(w,"ruinSentinel",100000);assert.equal(ruinsSurveyView(w).status,"available");assert.equal(ruinsSurveyView(w).count,0);
- snap=structuredClone(w);assert.throws(()=>read("wind"),/相邻/);assert.deepEqual(w,snap);
- const coins=w.player.coins,loot=adventureState(w).loot;
- for(const site of [RUINS_SURVEY_SITES[2],RUINS_SURVEY_SITES[0],RUINS_SURVEY_SITES[1]]){movePlayer(w,site);assert.ok(ruinsSurveyView(w).sites.find(s=>s.id===site.id).canRead);const r=read(site.id);assert.match(r.receipt,new RegExp(site.name));assert.throws(()=>read(site.id),/未记录/);}
- assert.equal(ruinsSurveyView(w).status,"ready");assert.equal(ruinsSurveyView(w).count,3);assert.throws(finish,/回响石台/);
- movePlayer(w,RUINS_SURVEY_CONSOLE);const r=finish();assert.match(r.receipt,/18 星币/);assert.equal(w.player.coins,coins+18);assert.deepEqual(adventureState(w).loot,loot);assert.equal(ruinsSurveyView(w).status,"complete");
- assert.throws(finish,/只领取一次/);const saved=structuredClone(w);saved.events=[];assert.equal(ruinsSurveyView(saved).status,"complete");assert.equal(ruinsSurveyView(saved).count,3);assert.equal(ruinsSurveyView(initialWorld()).status,"locked");
- const forged=structuredClone(w);forged.player.ruinsSurvey.reads[1].id=forged.player.ruinsSurvey.reads[0].id;assert.equal(ruinsSurveyView(forged).status,"blocked");assert.throws(()=>adventureAction(forged,{operation:"completeRuinsSurvey"}),/只领取一次/);
- const wrong=structuredClone(w);wrong.events.find(e=>e.eventType==="ruinsTabletRead").x=0;assert.equal(ruinsSurveyRecord(wrong).invalid,true);
- const fake=structuredClone(w);fake.player.ruinsSurvey.completedId=Number.MAX_SAFE_INTEGER;assert.equal(ruinsSurveyView(fake).status,"blocked");
-});
-
-test("ruins survey public actions use personal CAS and do not expose boss/read/reward evidence to peer or personal save",async()=>{
- const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
- const call=async(uid,body,mode="public")=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+mode),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:mode})}:{})}),env);return {status:r.status,j:await r.json()}};
- const act=async(uid,j,type,extra)=>call(uid,{revision:j.revision,playerRevision:j.playerRevision,type,...extra});
- try{
-  let a=(await call("ruin-player")).j,b=(await call("ruin-peer")).j;
-  const row=JSON.parse((await env.DB.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("ruin-player").first()).state_json);
-  row.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};
-  await env.DB.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(row),"ruin-player").run();a=(await call("ruin-player")).j;
-  const m=adventureView(a.world,now).monsters.find(m=>m.id==="ruinSentinel");a=(await act("ruin-player",a,"move",{x:m.x,y:m.y})).j;
-  for(let i=0;i<14;i++){now+=600;const r=await act("ruin-player",a,"adventure",{operation:"strike",target:m.id});assert.equal(r.status,200);a=r.j;if(r.j.adventureEffect.victory)break}
-  assert.equal(ruinsSurveyView(a.world).status,"available");
-  const coins=a.world.player.coins;
-  for(const site of RUINS_SURVEY_SITES){a=(await act("ruin-player",a,"move",{x:site.x,y:site.y})).j;const r=await act("ruin-player",a,"adventure",{operation:"readRuinsTablet",site:site.id});assert.equal(r.status,200);a=r.j}
-  a=(await act("ruin-player",a,"move",{x:RUINS_SURVEY_CONSOLE.x,y:RUINS_SURVEY_CONSOLE.y})).j;
-  const req={operation:"completeRuinsSurvey",reward:999};const races=await Promise.all([act("ruin-player",a,"adventure",req),act("ruin-player",a,"adventure",req)]);assert.deepEqual(races.map(r=>r.status).sort(),[200,409]);
-  a=(await call("ruin-player")).j;b=(await call("ruin-peer")).j;
-  assert.equal(ruinsSurveyView(a.world).status,"complete");assert.equal(a.world.player.coins,coins+18);assert.ok(a.world.player.ruinsSurvey.completedId>=1000000000);
-  assert.equal(ruinsSurveyView(b.world).status,"locked");assert.equal(b.world.player.ruinsSurvey,undefined);assert.ok(!b.world.events.some(e=>["ruinsTabletRead","ruinsSurveyComplete"].includes(e.eventType)));assert.ok(b.world.visitors.every(v=>!v.ruinsSurvey));
-  const privateSave=(await call("ruin-player",null,"private")).j;assert.equal(ruinsSurveyView(privateSave.world).status,"locked");assert.equal(privateSave.world.player.coins,30);assert.equal(a.model.used,0);
-  const night=a.world.npcs.find(n=>n.id==="ye");a=(await act("ruin-player",a,"move",{x:night.x,y:night.y})).j;
-  const chat=await act("ruin-player",a,"chat",{npc:"ye",mode:"ai",message:"遗迹勘测进度？"});assert.equal(chat.status,200);assert.match(chat.j.reply,/18星币奖励已领取/);assert.match(chat.j.reply,/并非我亲眼/);assert.equal(chat.j.model.used,0);
-
- }finally{Date.now=origNow}
-});
-
-test("ruins map chips and original pixel glyphs reflect actual local proof and never remotely activate",async()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),calls=[];
- const ctx=vm.createContext({W:w,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyView,adventureNear,mapLegalRadiusRoute,mapRoute:(a,b)=>pathTo(a,b),adventureUILocked:()=>false,adventurePanelOpen:false,adventurePending:null,worldEpoch:1,worldMode:"private",adventureSelected:null,updateAdventureHUD(){},act:async(type,body)=>{calls.push([type,body]);return true}});
- vm.runInContext(source.slice(source.indexOf("function ruinsSurveyNext("),source.indexOf("function adventureMarketRows(")),ctx);
- vm.runInContext(source.slice(source.indexOf("function ruinsSurveyPixelRects("),source.indexOf("function drawRuinsSurveyMap(")),ctx);
- const rows=[{kind:"landmark",id:"example"}];movePlayer(w,RUINS_SURVEY_SITES[0]);assert.deepEqual(ctx.ruinsSurveyRows(w,rows),rows);assert.equal(await ctx.runNearbyRuinsSurvey("wind"),false);assert.equal(calls.length,0);
- w.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};defeat(w,"ruinSentinel",100000);assert.equal(await ctx.runNearbyRuinsSurvey("wind"),false);
- assert.equal(await ctx.travelRuinsSurvey("wind"),true);assert.equal(calls.at(-1)[0],"move");assert.equal(calls.at(-1)[1].x>=68,true);movePlayer(w,RUINS_SURVEY_SITES[0]);const read=ctx.ruinsSurveyRows(w,rows)[0];assert.equal(read.entry,"adventure:ruins:wind");assert.equal(await ctx.runNearbyRuinsSurvey("wind"),true);assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),["adventure",{operation:"readRuinsTablet",site:"wind"}]);
- adventureAction(w,{operation:"readRuinsTablet",site:"wind"},101000);assert.deepEqual(ctx.ruinsSurveyRows(w,rows),rows);assert.equal(await ctx.runNearbyRuinsSurvey("wind"),false);
- for(const site of RUINS_SURVEY_SITES.slice(1)){movePlayer(w,site);adventureAction(w,{operation:"readRuinsTablet",site:site.id},101000)}
- movePlayer(w,RUINS_SURVEY_CONSOLE);assert.equal(ctx.ruinsSurveyRows(w,rows)[0].entry,"adventure:ruins:console");assert.equal(await ctx.runNearbyRuinsSurvey("console"),true);assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))),["adventure",{operation:"completeRuinsSurvey"}]);
- const shapes=new Set();for(const id of ["wind","moon","star","console"]){const off=ctx.ruinsSurveyPixelRects(id,false,id==="console"),on=ctx.ruinsSurveyPixelRects(id,true,id==="console");assert.notEqual(JSON.stringify(off),JSON.stringify(on));assert.ok([...off,...on].every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32));shapes.add(JSON.stringify(off))}assert.equal(shapes.size,4);
- assert.match(readFileSync("src/client.js","utf8"),/row\.entry\?\.startsWith\("adventure:ruins:"\)/);
-});
-
-test("ruins guide chooses actual nearest unread tablet and approaches only, Night Bell answers only authenticated personal records",async()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),calls=[];
- const ctx=vm.createContext({W:w,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyView,adventureView,adventureNear,mapLegalRadiusRoute,mapRoute:(a,b)=>pathTo(a,b),adventureUILocked:()=>false,adventurePanelOpen:false,adventurePending:null,worldEpoch:1,worldMode:"private",adventureSelected:null,updateAdventureHUD(){},esc:String,act:async(type,body)=>{calls.push([type,body]);return true}});
- vm.runInContext(source.slice(source.indexOf("function ruinsSurveyNext("),source.indexOf("function adventureMarketRows(")),ctx);
- const night=w.npcs.find(n=>n.id==="ye");assert.equal(ctx.ruinsSurveyNext(w),null);assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/先亲自击败 Lv.8/);assert.match(ruinsSurveyReply(w,night).reply,/先亲自击败/);
- w.player.adventure={xp:672,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};
- assert.equal(ctx.ruinsSurveyNext(w).id,"ruinSentinel");assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/前往回响守卫/);defeat(w,"ruinSentinel",100000);
- movePlayer(w,RUINS_SURVEY_CONSOLE);const next=ctx.ruinsSurveyNext(w),row=ctx.ruinsSurveyRows(w,[])[0];assert.equal(next.id,"wind");assert.equal(row.entry,"adventure:ruins-next:wind");assert.equal(await ctx.runRuinsSurveyGuide("star"),false);assert.equal(await ctx.runRuinsSurveyGuide(next.id),true);assert.equal(calls.at(-1)[0],"move");assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[1])),next.path.at(-1));
- movePlayer(w,RUINS_SURVEY_SITES[0]);const nowHere=ctx.ruinsSurveyNext(w);assert.equal(nowHere.path.length,0);const before=calls.length;assert.equal(await ctx.runRuinsSurveyGuide(nowHere.id),true);assert.equal(calls.length,before);assert.equal(ruinsSurveyView(w).count,0);adventureAction(w,{operation:"readRuinsTablet",site:"wind"},100000);
- assert.notEqual(ctx.ruinsSurveyNext(w).id,"wind");assert.match(ruinsSurveyReply(w,night).reply,/1\/3.*月纹碑.*星纹碑/);assert.match(ruinsSurveyReply(w,w.npcs.find(n=>n.id==="shi")).reply,/夜铃/);
- for(const site of RUINS_SURVEY_SITES.slice(1)){movePlayer(w,site);adventureAction(w,{operation:"readRuinsTablet",site:site.id},100000)}
- assert.equal(ctx.ruinsSurveyNext(w).id,"console");assert.match(ruinsSurveyReply(w,night).reply,/齐全/);movePlayer(w,RUINS_SURVEY_CONSOLE);adventureAction(w,{operation:"completeRuinsSurvey"},100000);assert.equal(ctx.ruinsSurveyNext(w),null);assert.match(ctx.ruinsSurveyGuideHTML(w,adventureView(w),false),/奖励|18星币已领取/);assert.match(ruinsSurveyReply(w,night).reply,/并非我亲眼/);
-});
-
-test("ruins visual paving connects only real legal sites, console beacon is proof-only and tablet label avoids same-column traveler",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8"),c);vm.runInContext(source.slice(source.indexOf("const RUINS_SURVEY_PAVING="),source.indexOf("function ruinsSurveyPixelRects("))+"\nthis.points=RUINS_SURVEY_PAVING;this.pass=mapPassable;",c);
- assert.equal(c.points.length,15);for(const p of c.points){assert.ok(c.pass(p.x,p.y));const art=c.ruinsSurveyPavingRects(p.x,p.y,"spring");assert.ok(art.length&&art.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32));assert.notEqual(JSON.stringify(art),JSON.stringify(c.ruinsSurveyPavingRects(p.x,p.y,"winter")))}
- assert.ok([RUINS_SURVEY_CONSOLE,...RUINS_SURVEY_SITES].every(s=>c.points.some(p=>p.x===s.x&&p.y===s.y)));assert.equal(c.ruinsSurveyPavingRects(67,11,"spring").length,0);assert.equal(c.ruinsSurveyPavingRects(12,12,"spring").length,0);
- assert.equal(c.ruinsSurveyBeaconRects(false,1000).length,0);assert.notEqual(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100)));assert.equal(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000,true)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100,true)));
- const tablet=RUINS_SURVEY_SITES[0],cam={x:tablet.x*32-150,ox:0,scale:1};const normal=c.ruinsSurveyLabelPoint(tablet,{x:68,y:12},cam,390),above=c.ruinsSurveyLabelPoint(tablet,{x:69,y:11},cam,390);assert.equal(above.x-normal.x,32);assert.equal(above.y,normal.y);
-});
-
-test("lantern transit requires real walking on both safe station cells and preserves walking evidence",async()=>{
- const {LANTERN_STATIONS,lanternStationView}=await import("../worker/index.js");
- const w=initialWorld(),go=id=>movePlayer(w,LANTERN_STATIONS.find(s=>s.id===id));
- assert.equal(lanternStationView(w).unlocked,0);
- go("plaza");assert.equal(lanternStationView(w).unlocked,1);
- assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"plaza",destination:"spring"},1000),/尚未/);
- go("spring");assert.equal(lanternStationView(w).stations.find(s=>s.id==="spring").unlocked,true);
- const before=structuredClone(w.player.walkAtlas),coins=w.player.coins,adventure=structuredClone(w.player.adventure);
- assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"plaza",destination:"spring"},1000),/实际步行/);
- w.player.fishing={spot:"pond"};assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"spring",destination:"plaza"},1000),/鱼线/);delete w.player.fishing;
- w.player.eastRun={steps:0,checks:[],startedAt:w.minute,startId:1};assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"spring",destination:"plaza"},1000),/漫跑/);delete w.player.eastRun;
- const r=adventureAction(w,{operation:"stationTransit",origin:"spring",destination:"plaza"},1000);
- assert.equal(r.relocated,true);assert.equal(r.path,undefined);assert.deepEqual([w.player.x,w.player.y],[12,10]);
- assert.deepEqual(w.player.walkAtlas,before);assert.deepEqual(w.player.adventure,adventure);assert.equal(w.player.coins,coins);
- assert.equal(w.events.at(-1).eventType,"lanternStationTransit");
- assert.equal(lanternStationView(initialWorld()).unlocked,0);
- for(const s of LANTERN_STATIONS){const peer=initialWorld();assert.ok(pathTo(peer.player,s)?.length>0)}
-});
-
 test("workshop pending cue waits for another game day after actual completed shift and clears after midnight",()=>{
  const w=initialWorld(),n=w.npcs.find(n=>n.id==="shi");let now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);
  advanceLife(w);advanceLife(w);assert.equal(professionView(w,n).minutes,30);now=defeat(w,"moss1",now);
@@ -1948,4 +1866,29 @@ test("workshop pending cue waits for another game day after actual completed shi
  assert.match(c.workshopMaterialHTML(w,adventureView(w),false),/今日完整工坊工作已完成；需等待下个游戏日的完整工作/);assert.doesNotMatch(c.workshopMaterialHTML(noProof,adventureView(noProof),false),/需等待下个游戏日/);
  while(w.minute<1440)advanceLife(w);assert.equal(workshopMaterialView(w).pending,"mossGel");assert.equal(workshopMaterialView(w).nextWorkDay,false);
  for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);assert.equal(workshopMaterialView(w).complete,1);assert.equal(workshopMaterialView(w).nextWorkDay,false);assert.equal(w.player.coins,coins+4);
+});
+
+test("current mark escape HUD stays conditional on actual marked range, keeps a live cast and rewarns on return",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf("function adventureMarkEscaped("),source.indexOf("function updateAdventureHUD(")),c);
+ const w=initialWorld();w.player.adventure={xp:672};movePlayer(w,{x:72,y:5});adventureAction(w,{operation:"pulse"},100000);
+ const read=()=>{const v=adventureView(w,100000),t=v.wildThreat,m=v.monsters.find(a=>a.id===t?.id);return {v,t,m,result:c.adventureMarkEscaped(v,t,m)}};
+ assert.equal(read().result,false);const before=adventureState(w).hp;
+ movePlayerPath(w,{steps:[{x:72,y:6},{x:72,y:7}]});let state=read();assert.equal(state.t.phase,"windup");assert.equal(state.m.dangerNear,false);assert.equal(state.result,true);assert.equal(adventureState(w).hp,before);
+ const {v,t,m}=state;assert.equal(c.adventureMarkEscaped(v,t,{...m,dangerNear:undefined}),false);assert.equal(c.adventureMarkEscaped(v,t,{...m,dangerNear:true}),false);assert.equal(c.adventureMarkEscaped(v,{...t,phase:"recover"},m),false);assert.equal(c.adventureMarkEscaped(v,t,{...m,available:false}),false);assert.equal(c.adventureMarkEscaped({...v,zone:null},t,m),false);
+ movePlayerPath(w,{steps:[{x:72,y:6},{x:72,y:5}]});assert.equal(read().result,false);assert.equal(adventureState(w).hp,before);
+ const hit=adventureAction(w,{operation:"pulse"},102600);assert.ok(hit.adventureThreatEffect.damage>0);assert.equal(read().result,false);
+ const css=readFileSync("src/index.html","utf8");assert.match(css,/#combatThreatStatus\[data-safe-mark="true"\]/);assert.match(source,/已离开标记，勿返回/);assert.match(source,/threat\.dataset\.danger=String\(t\?\.phase==="windup"&&!safeMark\)/);
+});
+
+test("optional ruins route is explicitly opt-in from the completed handbook and has independent map tracking",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({trackedQuest:"off",esc:s=>String(s)});
+ vm.runInContext(source.slice(source.indexOf("function adventureTrainingPanelHTML("),source.indexOf("function quickAdventureTrainingMarkup(")),c);
+ const story={trained:true,current:null,complete:4,total:4,title:"岚石守望者"},v={status:"complete"};
+ let html=c.adventureTrainingPanelHTML(v,false,story);assert.match(html,/data-ruins-adventure-track aria-pressed="false"/);assert.match(html,/继续探索云廊遗迹/);assert.match(html,/四幕冒险均已认证/);
+ c.trackedQuest="ruinsAdventure";html=c.adventureTrainingPanelHTML(v,false,story);assert.match(html,/data-ruins-adventure-track aria-pressed="true"/);assert.match(html,/结束遗迹探索 · 自由生活/);assert.match(html,/冒险主线 4\/4/);
+ const w=initialWorld(),target={kind:"adventureEquip",id:"echoBlade",x:w.player.x,y:w.player.y,radius:0,legal:true};
+ const nav=readFileSync("src/navigation.js","utf8"),n=vm.createContext({adventureRuinsGuide:()=>({target}),mapLegalRadiusRoute});
+ vm.runInContext(nav.slice(nav.indexOf("function questTarget("),nav.indexOf("function visualTravel(")),n);
+ assert.equal(n.questTarget(w,"ruinsAdventure").id,"echoBlade");assert.equal(n.questRoute(w,"ruinsAdventure").path.length,0);
 });
