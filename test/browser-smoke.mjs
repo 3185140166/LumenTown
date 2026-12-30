@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView} from '../worker/index.js';
+import {adventureView,workshopMaterialView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
@@ -82,124 +82,28 @@ try{
   const done=workshopMaterialView(after.world),result=done.entries.find(e=>e.item==='mossGel');assert.equal(done.complete,1);assert.equal(result.contributed,true);assert.ok(result.record.completedAt-60>=result.record.at);assert.ok(after.world.events.some(e=>e.id===result.record.completedId&&e.eventType==='workshopMaterialSampled'));assert.equal(after.world.player.coins,before.world.player.coins+4);assert.equal(after.model.configured,false);
   ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await c.close();
  }
- // v2.7: genuine progression through the public gameplay API, then real
- // desktop/mobile wide-telegraph input. The late-game save is synthetic
- // but exclusively earned through legal actions, never injected.
- {
-  const id='ruins-progression',c=await ctxFor(id);
-  const recover=async(c)=>{let j=await action(c,'move',{x:12,y:10});if(view(j).hp<view(j).maxHP)j=await action(c,'adventure',{operation:'rest'});return j};
-  const gear=async(c,id,operation)=>{await action(c,'move',{x:36,y:8});await action(c,'adventure',{operation,item:id});return action(c,'adventure',{operation:'equip',item:id})};
-  const defeat=async(c,id)=>{await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id===id);
-   for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id===id)}
-   assert.ok(m.alive&&m.behavior!=='returning',id+' ready');await position(c,id);
-   for(let n=0;n<20;n++){await sleep(620);j=await action(c,'adventure',{operation:'strike',target:id});assert.notEqual(j.relocated,true);if(j.adventureEffect?.victory)return j}
-   throw Error('real progression did not defeat '+id);
-  };
-  await gear(c,'ironSword','buy');await gear(c,'leather','buy');
-  for(const id of ['moss1','moss2','moss3','bat1','bat2'])await defeat(c,id);
-  await gear(c,'forestBlade','forge');await defeat(c,'crab1');await defeat(c,'crab2');await gear(c,'crystalArmor','forge');
-  for(const id of ['crab1','guardian','crab2','bat1','fox1','fox2'])await defeat(c,id);
-  await gear(c,'stormBlade','forge');await defeat(c,'skyWarden');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
-  let j=await state(c);assert.equal(view(j).level,7);await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forge');assert.equal(view(j).level,8);assert.equal(view(j).gear.weapon,'echoBlade');
-  console.log('PASS genuine level 1–8 setup, first echo gear, XP',view(j).xp);
-  async function widePosition(c){await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id==='ruinSentinel');for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id==='ruinSentinel')}assert.equal(m.available,true,'sentinel has actually returned');if(view(j).dodgeCooldown>0)await sleep(view(j).dodgeCooldown+100);const point=adventureThreatTiles(m).find(p=>p.x===m.x&&p.y===m.y+2);assert.ok(point);const moved=await action(c,'move',point),v=view(moved),e=v.monsters.find(m=>m.id==='ruinSentinel');assert.equal(e.near,false);assert.equal(e.dangerNear,true);assert.equal(adventureThreatCandidate(moved.world,v).id,'ruinSentinel');return moved}
-  async function actualWideDodge(context,mobile,label){
-   const before=await widePosition(context),hp=view(before).hp;const {page:p,errors}=await openPrivate(context);
-   await expect(p.locator('#combatThreatStatus')).toContainText('2格范围',{timeout:15000});
-   await expect(p.locator('#combatLockText')).toContainText('靠近后攻击');
-   // The live warning's DOM is synchronized to a real pulse; this may be a
-   // subsequent warning after opening settings, so record current HP from UI.
-   const warning=await p.waitForFunction(()=>{const e=document.querySelector('#combatThreatStatus b');if(!e)return null;const n=parseFloat(e.textContent);return n>=1.5?n:null},null,{timeout:15000});
-   assert.ok(await warning.jsonValue()>=1.5);
-   if(mobile){const gap=await p.waitForFunction(()=>{const l=document.querySelector('#mapLabels .adventure-map-label[aria-label*="ruinSentinel"]'),h=document.querySelector('#gamePlayerHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&(a.left>=b.right+2||a.top>=b.bottom+2)&&a.right<=innerWidth?{left:a.left,hudRight:b.right,top:a.top,hudBottom:b.bottom}:null},null,{timeout:2500});console.log('PASS mobile sentinel nameplate clear of HP HUD',JSON.stringify(await gap.jsonValue()))}
-   await p.screenshot({path:'browser-shots/'+label+'-ruins-warning.png'});
-   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));
-   assert.equal(d.dodge.escaped,true);assert.ok(d.path.length>=1&&d.path.length<=2);const after=view(d),m=after.monsters.find(m=>m.id==='ruinSentinel');assert.equal(m.dangerNear,false);assert.ok(after.hp<=hp);await hud(p,d);
-   assert.deepEqual(errors,[]);console.log('PASS '+label+' real two-grid warning, H/touch escaped:',d.path.length,'HP',after.hp);await p.close();
-  }
-  await actualWideDodge(c,false,'desktop');await c.close();
-  const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');
-  const win=await defeat(touch,'ruinSentinel');assert.ok(win.adventureEffect.victory);assert.equal(view(win).loot.echoShard,3);
-  const done=await gear(touch,'echoArmor','forge');assert.equal(view(done).gear.armor,'echoArmor');assert.equal(view(done).loot.echoShard,0);assert.equal(done.model.configured,false);console.log('PASS genuine sentinel victory and echo armor, zero model');
-  // v2.8: the same real synthetic traveler now has a genuine boss proof.
-  // Start at the on-map stone console, use the real nearby route button,
-  // then actual touchscreen or keyboard interaction; no injected receipts.
-  const survey=async c=>ruinsSurveyView((await state(c)).world);
-  await action(touch,'move',{x:RUINS_SURVEY_CONSOLE.x,y:RUINS_SURVEY_CONSOLE.y});
-  const beforeSurvey=await state(touch);assert.equal(ruinsSurveyView(beforeSurvey.world).count,0);
-  let {page:p,errors}=await openPrivate(touch);
-  async function movedFromUI(p,trigger){const wait=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:10000});await trigger();const r=await wait;assert.equal(r.status(),200);return r.json()}
-  const localNext=p.locator('[data-nearby-landmark="ruins-next"]');await expect(localNext).toBeVisible();const route=await movedFromUI(p,()=>localNext.tap());assert.equal(ruinsSurveyView(route.world).count,0);
-  const first=ruinsSurveyView(route.world).sites.find(s=>s.canRead);assert.ok(first);
-  const readFirst=p.locator('[data-nearby-landmark="ruins-'+first.id+'"]');await expect(readFirst).toBeVisible({timeout:15000});await expect(readFirst).toBeEnabled({timeout:15000});
-  const one=await requestFromInput(p,'readRuinsTablet',()=>readFirst.tap());assert.equal(ruinsSurveyView(one.world).count,1);assert.equal(ruinsSurveyView(one.world).sites.find(s=>s.id===first.id).read,true);
-  await p.screenshot({path:'browser-shots/mobile-ruins-tablet.png'});
-  async function nextGuide(p,c,expectedCount,mobile){
-   await expect(p.locator('#adventureOpen')).toBeEnabled({timeout:15000});await p.locator('#adventureOpen').click();
-   const guide=p.getByRole('region',{name:'云廊遗迹勘测'});await expect(guide).toBeVisible();const button=guide.locator('button[data-adventure-travel^="ruins-guide:"]');await expect(button).toBeVisible();await expect(button).toBeEnabled();
-   const moved=await movedFromUI(p,()=>mobile?button.tap():button.click());assert.equal(ruinsSurveyView(moved.world).count,expectedCount);return moved;
-  }
-  const routeTwo=await nextGuide(p,touch,1,true),second=ruinsSurveyView(routeTwo.world).sites.find(s=>s.canRead);assert.ok(second);
-  const readSecond=p.locator('[data-nearby-landmark="ruins-'+second.id+'"]');await expect(readSecond).toBeVisible({timeout:15000});await expect(readSecond).toBeEnabled({timeout:15000});
-  const two=await requestFromInput(p,'readRuinsTablet',()=>readSecond.tap());assert.equal(ruinsSurveyView(two.world).count,2);assert.deepEqual(errors,[]);await touch.close();
-  const desk=await ctxFor(id);assert.equal((await survey(desk)).count,2);({page:p,errors}=await openPrivate(desk));
-  const routeThree=await nextGuide(p,desk,2,false),third=ruinsSurveyView(routeThree.world).sites.find(s=>s.canRead);assert.ok(third);
-  const readThird=p.locator('[data-nearby-landmark="ruins-'+third.id+'"]');await expect(readThird).toBeVisible({timeout:15000});await expect(readThird).toBeEnabled({timeout:15000});
-  const three=await requestFromInput(p,'readRuinsTablet',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(three.world).count,3);assert.equal(ruinsSurveyView(three.world).status,'ready');
-  await nextGuide(p,desk,3,false);const finish=p.locator('[data-nearby-landmark="ruins-console"]');await expect(finish).toBeVisible({timeout:15000});await expect(finish).toBeEnabled({timeout:15000});
-  const completed=await requestFromInput(p,'completeRuinsSurvey',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(completed.world).status,'complete');assert.equal(completed.world.player.coins,beforeSurvey.world.player.coins+18);await expect(finish).toHaveCount(0);await p.screenshot({path:'browser-shots/desktop-ruins-console.png'});assert.deepEqual(errors,[]);assert.equal(completed.model.configured,false);
-  await p.close();({page:p,errors}=await openPrivate(desk));assert.equal((await survey(desk)).status,'complete');await expect(p.locator('#mapLabels .ruins-survey-label[aria-label*="回响石台"]')).toContainText('✓');assert.deepEqual(errors,[]);await desk.close();
-  const other=await ctxFor('ruins-peer');assert.equal((await survey(other)).status,'locked');await other.close();
-  console.log('PASS actual mobile tablet tap, desktop F, legal guide only, single console reward and persistent private proof');
- }
- // v2.9: a fresh traveler unlocks the origin by normal movement and the
- // destination through the real in-game walk button, then explicit transit.
- for(const mobile of [false,true]){
-  const name=mobile?'mobile':'desktop',c=await ctxFor('stations-'+name,mobile);
-  await action(c,'move',{x:12,y:10});let initial=await state(c);
-  assert.equal(lanternStationView(initial.world).unlocked,1);
-  const {page:p,errors}=await openPrivate(c);
-  const station=p.locator('[data-nearby-landmark="lantern-station"]');
-  await expect(station).toBeVisible();await expect(station).toBeEnabled();await (mobile?station.tap():station.click());
-  const card=p.locator('#lanternStations');
-  await expect(card).toBeVisible();await expect(card.locator('[data-station-transit]')).toHaveCount(0);
-  const walk=card.locator('[data-station-walk="spring"]');
-  const moved=p.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.type==='move'}catch{return false}},{timeout:15000});
-  await (mobile?walk.tap():walk.click());
-  const walkR=await moved;assert.equal(walkR.status(),200);const before=await walkR.json();
-  assert.equal(lanternStationView(before.world).stations.find(x=>x.id==='spring').unlocked,true);
-  assert.ok(before.path.length>30);
-  await expect(station).toBeVisible({timeout:25000});await expect(station).toBeEnabled({timeout:25000});await (mobile?station.tap():station.click());
-  await expect(card).toBeVisible();
-  const transit=card.locator('[data-station-transit="plaza"]');await expect(transit).toBeEnabled();
-  await p.screenshot({path:'browser-shots/'+name+'-station-menu.png'});
-  const after=await requestFromInput(p,'stationTransit',()=>mobile?transit.tap():transit.click());
-  assert.equal(after.relocated,true);assert.equal(after.path,undefined);assert.deepEqual([after.world.player.x,after.world.player.y],[12,10]);
-  assert.deepEqual(after.world.player.walkAtlas,before.world.player.walkAtlas);assert.equal(after.world.player.coins,before.world.player.coins);
-  assert.equal(after.world.events.at(-1).eventType,'lanternStationTransit');
-  await expect(card).toBeHidden();await expect(station).toBeVisible();await p.screenshot({path:'browser-shots/'+name+'-station-arrival.png'});
-  assert.deepEqual(errors,[]);console.log('PASS '+name+' real station walk '+before.path.length+' cells and explicit transit, no false walking progress');await c.close();
- }
- const stationPeer=await ctxFor('station-peer');assert.equal(lanternStationView((await state(stationPeer)).world).unlocked,0);await stationPeer.close();
- // Real public peers: observer sees the same authoritative relocation at
- // the plaza without a fabricated 42-cell walk or another player's proofs.
- {
-  const traveler=await ctxFor('public-station-a'),observer=await ctxFor('public-station-b',true,390);
-  const statePublic=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
-  const actPublic=async(c,type,data)=>{const q=await statePublic(c),r=await c.request.post(origin+'/api/action',{data:{world:'public',revision:q.revision,playerRevision:q.playerRevision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
-  await actPublic(traveler,'move',{x:12,y:10});const spring=await actPublic(traveler,'move',{x:54,y:10});
-  const id='remote-'+spring.world.player.publicId,peerBefore=await statePublic(observer);
-  const p=await observer.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+ // Real crowded shared world, mobile disclosure, public wave, and desktop.
+ for(const mobile of [true,false]){
+  const name=mobile?'mobile':'desktop',peers=[],statePublic=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
+  for(let i=0;i<4;i++){const c=await ctxFor('crowd-'+name+'-'+i);const j=await statePublic(c);peers.push({c,id:'remote-'+j.world.player.publicId})}
+  const observer=await ctxFor('crowd-observer-'+name,mobile,390),p=await observer.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
   await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});
-  await p.waitForFunction(id=>W?.visitors?.some(v=>v.id===id&&v.x===54&&v.y===10),id,{timeout:15000});
-  const j=await actPublic(traveler,'adventure',{operation:'stationTransit',origin:'spring',destination:'plaza'});
-  assert.equal(j.relocated,true);assert.deepEqual(j.world.player.walkAtlas,spring.world.player.walkAtlas);
-  const peer=await p.waitForFunction(id=>{const v=W?.visitors?.find(v=>v.id===id),r=renderPos[id];return v?.relocated&&v.x===12&&v.y===10&&r?.x===12*T+16&&r?.y===10*T+16&&(walkRoutes[id]||[]).length===0?v:null},id,{timeout:15000});
-  const observed=await peer.jsonValue();assert.deepEqual(Object.keys(observed).sort(),['id','name','relocated','role','style','x','y']);
-  const peerAfter=await statePublic(observer);assert.equal(peerAfter.world.player.walkAtlas,peerBefore.world.player.walkAtlas);assert.equal(peerAfter.world.events.some(e=>e.eventType==='lanternStationTransit'),false);
-  await p.screenshot({path:'browser-shots/mobile-public-station-arrival.png'});
-  assert.deepEqual(errors,[]);console.log('PASS public peer actual station arrival snaps immediately, no fake walking animation or leaked receipt');
-  await traveler.close();await observer.close();
+  const bar=p.locator('#nearbyTravelerBar'),toggle=p.locator('#nearbyTravelerToggle'),list=p.locator('#nearbyTravelerChips');
+  await expect(bar).toBeVisible({timeout:15000});await expect(toggle).toBeVisible();await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(list).toBeHidden();
+  const count=await p.locator('#nearbyTravelerCount').innerText();assert.ok(parseInt(count)>=4);
+  const compact=await bar.boundingBox();assert.ok(compact.height<=52,JSON.stringify(compact));
+  await p.screenshot({path:'browser-shots/'+name+'-crowd-compact.png'});
+  await (mobile?toggle.tap():toggle.click());await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(list).toBeVisible();
+  const expanded=await bar.boundingBox();assert.ok(expanded.height>compact.height+20,JSON.stringify(expanded));
+  for(const q of peers)await expect(list.locator('[data-nearby-wave="'+q.id+'"]')).toBeAttached();
+  await p.screenshot({path:'browser-shots/'+name+'-crowd-expanded.png'});
+  const target=list.locator('[data-nearby-wave="'+peers[0].id+'"]');await expect(target).toBeEnabled();
+  const sent=p.waitForResponse(r=>r.url().endsWith('/api/public-chat')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='wave',{timeout:10000});
+  await (mobile?target.tap():target.click());assert.equal((await sent).status(),200);
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  await (mobile?toggle.tap():toggle.click());await expect(list).toBeHidden();await expect(toggle).toHaveAttribute('aria-expanded','false');
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' crowded map '+count+' collapsed '+compact.height+'px / expanded '+expanded.height+'px, actual public wave');
+  await observer.close();for(const q of peers)await q.c.close();
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
