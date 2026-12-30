@@ -651,7 +651,7 @@ function adventureMarkEscaped(v,t,enemy){
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const now=adventureControlNow(),shell=gameShellActive(),v=W?adventureView(W,now):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null,now);
- if(!shell||!v){header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active");return}
+ if(!shell||!v){header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active","game-field-meal-active");return}
  header.hidden=false;const risk=adventureHealthRisk(v,now);header.dataset.healthRisk=risk.severity;const certified=v.expeditionView?.complete>=3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
@@ -684,12 +684,13 @@ function updateAdventureHUD(){
  const stride=heldKeys.size>0||!!keyPosition,body=$("combatBody");
  if(!$("combatPrimary")){
   body.innerHTML='<div id="combatStats"></div><div id="combatFocusRow"><div class="combat-focus" id="combatFocus"></div><button type="button" id="combatIntelToggle" aria-expanded="false" aria-controls="combatIntel combatMeal" hidden>详情</button></div><button type="button" class="combat-retreat" id="combatApproach" hidden></button><button type="button" class="combat-retreat" id="combatRetreat" hidden></button><button type="button" class="combat-retreat combat-next" id="combatNext" hidden></button><button type="button" class="combat-retreat" id="combatRest" hidden></button><button type="button" class="combat-retreat" id="combatMeal" hidden></button>';
-  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));$("combatIntelToggle").onclick=()=>setAdventureIntelExpanded(hud.dataset.intelExpanded!=="true");setAdventureIntelExpanded(false);
+  controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="secondary" id="combatFieldMeal" hidden></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));$("combatIntelToggle").onclick=()=>setAdventureIntelExpanded(hud.dataset.intelExpanded!=="true");setAdventureIntelExpanded(false);
  }
  controls.hidden=!visible;if(!visible){adventureHeldAttack=null;cancelAdventureKeyboard()}controls.classList.toggle("free-swing-only",!m);
  for(const id of ["combatPower","combatGuard"])$(id).hidden=!m;
  const potion=$("combatPotion"),potionReady=v.hp<v.maxHP&&v.potions>0;
- potion.hidden=!m&&!potionReady;controls.classList.toggle("quick-supply",!m&&potionReady);
+ const quickMeal=adventureQuickMeal(v),fieldMeal=$("combatFieldMeal"),quickMealReady=!m&&!!quickMeal;
+ potion.hidden=!m&&!potionReady;fieldMeal.hidden=!quickMealReady;controls.classList.toggle("quick-supply",!m&&(potionReady||quickMealReady));controls.classList.toggle("double-supply",!m&&potionReady&&quickMealReady);document.body.classList.toggle("game-field-meal-active",visible&&quickMealReady);
  potion.title=potionReady?"消耗1瓶 · 恢复 "+Math.min(18,v.maxHP-v.hp)+" HP · P"+(v.zone?"":"（镇内可免费休整）"):v.hp>=v.maxHP?"生命已满":"没有恢复药";
  const dodge=$("combatDodge");dodge.hidden=!visible||!v.zone;dodge.title="按 H 即时请求闪避，或方向+Shift 后松开 Shift；无方向时远离当前威胁（Shift+Tab 保留系统导航）";document.body.classList.toggle("game-dodge-active",!dodge.hidden&&!!m);
  const buttonState=(id,label,disabled,action)=>{const b=$(id);if(b.textContent!==label)b.textContent=label;const unavailable=disabled?"true":"false";if(b.getAttribute("aria-disabled")!==unavailable)b.setAttribute("aria-disabled",unavailable);b.onclick=e=>{if(b.getAttribute("aria-disabled")!=="true")action(e)}};
@@ -701,6 +702,9 @@ function updateAdventureHUD(){
  updateAdventureRecoveryMeter(primary,attackMeter);
  buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS,e=>{if(e.detail===0)adventureButtonAttackTap()});
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
+ fieldMeal.title=quickMeal?"食用1份 "+quickMeal.name+"，恢复 "+quickMeal.gain+" HP · R（不消耗药水）":"只在野区脱战、生命未满时食用";
+ fieldMeal.setAttribute("aria-label",fieldMeal.title);
+ buttonState("combatFieldMeal",quickMeal?quickMeal.icon+" 餐 +"+quickMeal.gain+" · R":"旅行餐 · R",locked||!quickMealReady,()=>adventureRequestMeal(c,quickMeal?.id));
  const dodgeCanBuffer=adventureCanBufferDodge(v);
  const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
  updateAdventureRecoveryMeter(dodge,dodgeMeter);
@@ -744,7 +748,7 @@ function updateAdventureHUD(){
  const rest=(!m.alive||v.hp*2<=v.maxHP)?adventureRestTarget(W,v):null,restButton=$("combatRest");restButton.hidden=!rest?.distance;
  buttonState("combatRest",rest?"回镇休整："+rest.name+" · "+rest.distance+"格":"回镇休整",locked||!rest?.distance,()=>adventureTravel(c,"rest:"+rest?.id));
  const meal=v.meals.preferred,mealButton=$("combatMeal");mealButton.hidden=!meal;mealButton.dataset.optional=String(v.hp*2>v.maxHP);$("combatIntelToggle").hidden=!(estimate&&!estimate.unsafe||reward&&!reward.blocked||meal&&v.hp*2>v.maxHP);
- buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP":"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
+ buttonState("combatMeal",meal?meal.icon+" 食用"+meal.name+" · +"+meal.gain+" HP"+(quickMeal?.id===meal.id?" · R":""):"野外旅行餐",locked||!meal,()=>runAdventureAction(c,"eatMeal",meal?.id));
 
 
 }
@@ -869,6 +873,14 @@ async function executeAdventureDodge(c,v,direction){
  const pending={...c};adventurePending=pending;updateAdventureHUD();
  try{return await act("adventure",{operation:"dodge",direction})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
+}
+// One explicit serving; the same authoritative preference is rechecked
+// when the button/key is handled. Never queue food through a battle pulse.
+function adventureQuickMeal(v){return v?.meals?.preferred&&!v.wildThreat?v.meals.preferred:null}
+async function adventureRequestMeal(c,expectedId=null){
+ if(!adventureContextCurrent(c)||adventurePanelOpen||adventureUILocked()||adventureKeyboardHeld.size||adventureHeldAttack||adventureQueuedStrike||adventureStrideAttack)return false;
+ const meal=adventureQuickMeal(adventureView(W,adventureControlNow()));if(!meal||expectedId!==null&&meal.id!==expectedId)return false;
+ return runAdventureAction(c,"eatMeal",meal.id);
 }
 async function adventureRequestPotion(){
  if(!W)return false;
@@ -1068,6 +1080,9 @@ function handleAdventureKey(key,e){
  }
  if(key==="p"&&!adventurePanelOpen&&!gameDrawer&&W&&(!adventureNativeFocus(e)||e.target?.closest?.("#gameCombatControls,#gameCombatHUD"))&&!adventureUILocked({allowPulse:true,allowStride:true})){
   e.preventDefault();if(!e.repeat)adventureRequestPotion();return true;
+ }
+ if(key==="r"&&adventureKeyboardContext(e,"r")&&adventureQuickMeal(adventureView(W,adventureControlNow()))&&!adventureUILocked()){
+  e.preventDefault();if(!e.repeat)adventureRequestMeal({epoch:worldEpoch,mode:worldMode});return true;
  }
  // A right-hand non-modifier key next to J/K/L can initiate the same
  // dodge on keydown. Shift release remains available for native chords.
