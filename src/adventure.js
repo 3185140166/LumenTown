@@ -771,7 +771,7 @@ function lanternStationView(w){
  const blocked=dangerous?"战斗中不能搭乘驿站":eastRunActive(w)?"定向漫跑中不能搭乘驿站":p.fishing?"请先收起鱼线":null;
  return {origin,stations,unlocked:stations.filter(s=>s.unlocked).length,blocked,canTravel:!!origin?.unlocked&&!blocked};
 }
-function lanternStationAction(w,data){
+function lanternStationAction(w,data,now=Date.now()){
  const v=lanternStationView(w),to=v?.stations.find(s=>s.id===data.destination);
  if(!v?.origin?.unlocked||data.origin!==v.origin.id)throw Error("请先实际步行到已点亮的驿站。");
  if(v.blocked)throw Error(v.blocked);
@@ -779,7 +779,7 @@ function lanternStationAction(w,data){
  // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
  // fabricated. The real personal relocation is atomic in the existing CAS.
  const p=w.player;delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
- p.x=to.x;p.y=to.y;
+ p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
  const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
  Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
  return {receipt:"已搭乘星灯驿车抵达"+to.name+" · 不计步行里程",relocated:true,stationTransit:{origin:v.origin.id,destination:to.id}};
@@ -788,7 +788,7 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
- if(op==="stationTransit")return lanternStationAction(w,data);
+ if(op==="stationTransit")return lanternStationAction(w,data,now);
  if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="dodge")return adventureDodge(w,s,v,data,now);

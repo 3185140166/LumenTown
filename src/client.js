@@ -107,6 +107,11 @@ function drawActorEmote(n,x,y){
 }
 $("publicEmoteBar").querySelectorAll("[data-map-emote]").forEach(b=>b.onclick=()=>{if(W&&worldMode==="public"&&!socialBusy&&Date.now()>=emoteCooldownUntil)social("emote",{emote:b.dataset.mapEmote})});
 function remoteRoute(old,n){
+ // An authoritative station arrival interrupts pending remote walk animation.
+ // Repeated presence polls for the same arrival do not move it again.
+ if(n.relocated===true&&(!old||old.relocated!==true||old.x!==n.x||old.y!==n.y)){
+  renderPos[n.id]={x:n.x*T+16,y:n.y*T+16};walkRoutes[n.id]=[];return;
+ }
  if(!old||old.x===n.x&&old.y===n.y)return;
  const remaining=walkRoutes[n.id]||[];
  if(!renderPos[n.id])renderPos[n.id]={x:old.x*T+16,y:old.y*T+16};
