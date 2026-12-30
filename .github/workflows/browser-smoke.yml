@@ -23,3 +23,10 @@ jobs:
         env:
           PREVIEW_MOCK_AI: '0'
           PREVIEW_ROLE: visitor
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: synthetic-browser-shots
+          path: browser-shots/*.png
+          retention-days: 3
+          if-no-files-found: warn
