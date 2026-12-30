@@ -36,6 +36,8 @@ try{
   const c=await ctxFor('desktop');await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
   const j=await requestFromInput(p,'strike',()=>p.keyboard.press('j'));assert.ok(j.adventureEffect?.damage>0);assert.equal(j.adventureEffect.power,false);await hud(p,j);
   await expect(p.locator('#combatLockText')).toContainText('无需锁定');
+  await expect(p.locator('#combatIntelToggle')).toBeHidden();await expect(p.locator('#combatIntel')).toBeVisible();await expect(p.locator('#combatIntel .adventure-reward')).toBeVisible();
+
   const meter=p.locator('.adventure-map-label[data-monster-health="wounded"],.adventure-map-label[data-monster-health="critical"]');await expect(meter.first()).toBeAttached();
   await p.screenshot({path:'browser-shots/desktop-combat.png'});await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.keyboard.down('h'));await p.keyboard.up('h');assert.ok(d.dodge&&d.path.length>=1&&d.path.length<=2);assert.notDeepEqual(d.dodge.from,d.dodge.to);await hud(p,d);
   assert.deepEqual(errors,[]);console.log('PASS desktop J unlocked actual hit:',j.adventureEffect.damage,'H dodge:',d.path.length,'HUD',view(d).hp);await c.close();
@@ -55,6 +57,16 @@ try{
   const c=await ctxFor('mobile-'+width,true,width);await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
   const j=await requestFromInput(p,'strike',()=>p.locator('#combatPrimary').tap());assert.ok(j.adventureEffect?.damage>0);await hud(p,j);
   await expect(p.locator('#combatQuestSummary')).toBeHidden();
+  const toggle=p.locator('#combatIntelToggle'),intel=p.locator('#combatIntel'),stats=p.locator('#combatStats');
+  await expect(toggle).toBeVisible();await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(intel).toBeHidden();
+  await expect(p.locator('#combatLockText')).toBeVisible();await expect(p.locator('#gamePlayerHUD')).toBeVisible();await expect(p.locator('#combatRetreat')).toBeVisible();
+  const compact=await stats.boundingBox();await p.screenshot({path:'browser-shots/mobile-'+width+'-intel-compact.png'});
+  await toggle.tap();await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(intel).toBeVisible();await expect(intel.locator('.adventure-reward')).toBeVisible();
+  const expanded=await stats.boundingBox();assert.ok(expanded.height>compact.height+10,JSON.stringify({compact,expanded}));
+  await p.screenshot({path:'browser-shots/mobile-'+width+'-intel-expanded.png'});
+  await toggle.tap();await expect(intel).toBeHidden();await expect(toggle).toHaveAttribute('aria-expanded','false');
+  console.log('PASS '+width+'px real compact combat disclosure: '+compact.height+'→'+expanded.height+'px, visible HP/lock/retreat');
+
   // Measure actual DOM rectangles after the camera's normal easing. No
   // movement/state injection: the player label must clear the real HUD.
   const clearance=await p.waitForFunction(()=>{const l=[...document.querySelectorAll('#mapLabels .actor-name')].find(e=>e.textContent.startsWith('你 ·'));const h=document.querySelector('#gameCombatHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&a.left>=b.right+2&&a.right<=innerWidth?{left:a.left,hudRight:b.right,gap:a.left-b.right,right:a.right}:null},null,{timeout:5000});
@@ -134,6 +146,8 @@ await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forg
   async function actualWideDodge(context,mobile,label){
    const before=await widePosition(context),hp=view(before).hp;const {page:p,errors}=await openPrivate(context);
    await expect(p.locator('#combatThreatStatus')).toContainText('2格范围',{timeout:15000});
+   await expect(p.locator('#combatThreatStatus .combat-threat-timer')).toBeVisible();if(mobile){await expect(p.locator('#combatIntelToggle')).toHaveAttribute('aria-expanded','false');await expect(p.locator('#combatIntel')).toBeHidden();await expect(p.locator('#combatThreatStatus')).toBeVisible();}
+
    await expect(p.locator('#combatLockText')).toContainText('靠近后攻击');
    // The live warning's DOM is synchronized to a real pulse; this may be a
    // subsequent warning after opening settings, so record current HP from UI.
