@@ -1917,3 +1917,22 @@ test("ruins visual paving connects only real legal sites, console beacon is proo
  assert.equal(c.ruinsSurveyBeaconRects(false,1000).length,0);assert.notEqual(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100)));assert.equal(JSON.stringify(c.ruinsSurveyBeaconRects(true,1000,true)),JSON.stringify(c.ruinsSurveyBeaconRects(true,1100,true)));
  const tablet=RUINS_SURVEY_SITES[0],cam={x:tablet.x*32-150,ox:0,scale:1};const normal=c.ruinsSurveyLabelPoint(tablet,{x:68,y:12},cam,390),above=c.ruinsSurveyLabelPoint(tablet,{x:69,y:11},cam,390);assert.equal(above.x-normal.x,32);assert.equal(above.y,normal.y);
 });
+
+test("lantern transit requires real walking on both safe station cells and preserves walking evidence",async()=>{
+ const {LANTERN_STATIONS,lanternStationView}=await import("../worker/index.js");
+ const w=initialWorld(),go=id=>movePlayer(w,LANTERN_STATIONS.find(s=>s.id===id));
+ assert.equal(lanternStationView(w).unlocked,0);
+ go("plaza");assert.equal(lanternStationView(w).unlocked,1);
+ assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"plaza",destination:"spring"},1000),/尚未/);
+ go("spring");assert.equal(lanternStationView(w).stations.find(s=>s.id==="spring").unlocked,true);
+ const before=structuredClone(w.player.walkAtlas),coins=w.player.coins,adventure=structuredClone(w.player.adventure);
+ assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"plaza",destination:"spring"},1000),/实际步行/);
+ w.player.fishing={spot:"pond"};assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"spring",destination:"plaza"},1000),/鱼线/);delete w.player.fishing;
+ w.player.eastRun={steps:0,checks:[],startedAt:w.minute,startId:1};assert.throws(()=>adventureAction(w,{operation:"stationTransit",origin:"spring",destination:"plaza"},1000),/漫跑/);delete w.player.eastRun;
+ const r=adventureAction(w,{operation:"stationTransit",origin:"spring",destination:"plaza"},1000);
+ assert.equal(r.relocated,true);assert.equal(r.path,undefined);assert.deepEqual([w.player.x,w.player.y],[12,10]);
+ assert.deepEqual(w.player.walkAtlas,before);assert.deepEqual(w.player.adventure,adventure);assert.equal(w.player.coins,coins);
+ assert.equal(w.events.at(-1).eventType,"lanternStationTransit");
+ assert.equal(lanternStationView(initialWorld()).unlocked,0);
+ for(const s of LANTERN_STATIONS){const peer=initialWorld();assert.ok(pathTo(peer.player,s)?.length>0)}
+});
