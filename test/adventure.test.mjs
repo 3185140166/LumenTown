@@ -3,17 +3,17 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
+import {adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
 const strike=(w,id,now)=>adventureAction(w,{operation:"strike",target:id,damage:999,level:99,xp:99999,coins:99999},now);
 const defeat=(w,id,now)=>{go(w,id);let result;for(let i=0;i<30;i++){result=strike(w,id,now+=600);if(result.adventureEffect.victory)return now;if(result.relocated)throw Error("defeated in fixture")}throw Error("combat never finished")};
 
-test("legacy saves get a read-only starter profile; all eleven monsters are on reachable wild tiles",()=>{
+test("legacy saves get a read-only starter profile; all fourteen monsters are on reachable wild tiles",()=>{
  const w=initialWorld(),before=structuredClone(w),v=adventureView(w,100000);
  assert.equal(v.level,1);assert.equal(v.hp,36);assert.equal(v.attack,6);assert.equal(v.defense,1);assert.equal(v.potions,1);assert.deepEqual(w,before);
- assert.equal(v.monsters.length,11);assert.equal(new Set(v.monsters.map(m=>m.id)).size,11);
+ assert.equal(v.monsters.length,14);assert.equal(new Set(v.monsters.map(m=>m.id)).size,14);
  for(const m of v.monsters){assert.ok(pathTo(w.player,m)?.length>0);const z=ADVENTURE_ZONES[m.zone];assert.ok(m.x>=z.minX&&m.x<=z.maxX&&m.y>=z.minY&&m.y<=z.maxY);assert.equal(m.near,false);assert.equal(m.eligible,false)}
  assert.throws(()=>strike(w,"moss1",100000),/相邻/);assert.throws(()=>strike(w,"bai",100000),/相邻/);assert.deepEqual(w,before);
  assert.equal(adventureLevel(23),1);assert.equal(adventureLevel(24),2);assert.equal(adventureLevel(72),3);
@@ -190,7 +190,7 @@ test("all territories are disjoint and connected; return plans use actual adjace
     assert.deepEqual(adventureReturning(m,record,minute)?.position,p);assert.equal(adventureReturning(m,record,plan.end),null);
    }
   }
- }assert.equal(Object.keys(count).length,11);assert.ok(Object.values(count).every(n=>n>=4));
+ }assert.equal(Object.keys(count).length,14);assert.ok(Object.values(count).every(n=>n>=4));
  const w=initialWorld();assert.equal(adventureRetreatPath(w.player),null);
 });
 
@@ -222,10 +222,10 @@ test("client animation consumes only actual contiguous chase receipt ending at a
 test("adventure minimap uses actual living monster coordinates and status, omits defeated targets and keeps player save isolation",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({adventureControlNow:()=>Date.now(),ADVENTURE_ZONES,adventureView});
  vm.runInContext(source.slice(source.indexOf("function adventureMiniMapModel("),source.indexOf("function currentAdventureMiniMap(")),ctx);
- let w=initialWorld();w.minute=510;const initial=ctx.adventureMiniMapModel(w);assert.equal(initial.markers.length,11);assert.equal(initial.active,0);assert.deepEqual([initial.markers[0].x,initial.markers[0].y],[54,26]);
+ let w=initialWorld();w.minute=510;const initial=ctx.adventureMiniMapModel(w);assert.equal(initial.markers.length,14);assert.equal(initial.active,0);assert.deepEqual([initial.markers[0].x,initial.markers[0].y],[54,26]);
  go(w,"moss1");strike(w,"moss1",100000);const later=ctx.adventureMiniMapModel(w);assert.equal(later.active,1);assert.equal(later.markers[0].state,"active");assert.equal(ctx.adventureMiniMapModel(initialWorld()).active,0);
  movePlayer(w,{x:53,y:23});const retreat=ctx.adventureMiniMapModel(w);assert.equal(retreat.active,0);assert.equal(retreat.returning,1);assert.equal(retreat.markers[0].state,"returning");
- w.minute+=120;go(w,"moss1");strike(w,"moss1",100600);strike(w,"moss1",101200);const won=ctx.adventureMiniMapModel(w);assert.equal(won.markers.length,10);assert.ok(won.markers.every(m=>m.id!=="moss1"));assert.equal(won.zones[0].count,2);assert.match(won.description,/风铃林外缘 Lv.1 2只/);assert.equal(ctx.adventureMiniMapModel(null),null);
+ w.minute+=120;go(w,"moss1");strike(w,"moss1",100600);strike(w,"moss1",101200);const won=ctx.adventureMiniMapModel(w);assert.equal(won.markers.length,13);assert.ok(won.markers.every(m=>m.id!=="moss1"));assert.equal(won.zones[0].count,2);assert.match(won.description,/风铃林外缘 Lv.1 2只/);assert.equal(ctx.adventureMiniMapModel(null),null);
 });
 
 test("adventure minimap draws scaled zone boxes and state-specific diamonds at actual world tile centers",()=>{
@@ -403,7 +403,7 @@ test("wild terrain artwork is deterministic and distinct, only within legal cell
    const art=ctx.adventureTerrainRects(x,y,"spring");assert.equal(art.length>0,ctx.pass(x,y));for(const r of art)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32);
   }
  }
- assert.equal(signatures.size,4);assert.equal(ctx.adventureTerrainRects(12,10,"spring").length,0);assert.equal(ctx.adventureTerrainRects(62,40,"spring").length,0);
+ assert.equal(signatures.size,5);assert.equal(ctx.adventureTerrainRects(12,10,"spring").length,0);assert.equal(ctx.adventureTerrainRects(62,40,"spring").length,0);
  const client=readFileSync("src/client.js","utf8");assert.match(client,/adventureTerrainRects\(x,y,mapArtSeason,p\)/);assert.match(client,/mapPassable\(x,y\)&&adventureZoneAt\(\{x,y\}\)/);
 });
 
@@ -945,8 +945,8 @@ test("keyboard movement pauses prediction, flushes actual queued steps and resum
  c.pending=false;c.keyboardTick();assert.deepEqual(JSON.parse(JSON.stringify(c.keyPosition)),{x:11,y:10});assert.equal(c.heldKeys.size,1);
 });
 
-test("six enemy species have distinct actual windup and recovery rhythms without damage or reward changes",()=>{
- const types=[["moss1",0,1100,1500],["bat1",24,900,1250],["crab1",72,1500,1850],["guardian",144,2050,2550],["fox1",240,1200,1450],["skyWarden",360,2400,2300]];
+test("eight enemy species have distinct actual windup and recovery rhythms without damage or reward changes",()=>{
+ const types=[["moss1",0,1100,1500],["bat1",24,900,1250],["crab1",72,1500,1850],["guardian",144,2050,2550],["fox1",240,1200,1450],["skyWarden",360,2400,2300],["wisp1",504,1250,1450],["ruinSentinel",672,2600,2600]];
  for(const [id,xp,windup,recover] of types){
   const w=initialWorld();w.player.adventure={xp};go(w,id);
   const pulse=now=>adventureAction(w,{operation:"pulse",windup:1,damage:999},now),v=()=>adventureView(w,100000);
@@ -960,7 +960,7 @@ test("six enemy species have distinct actual windup and recovery rhythms without
   assert.equal(v().xp,xp);assert.equal(w.player.coins,coins);
   pulse(200000);assert.equal(v().hp,hp-target.retaliation);assert.equal(v().wildThreat.nextAt,200000+windup);
  }
- assert.equal(new Set(Object.values(ADVENTURE_RHYTHMS).map(r=>r.approach)).size,6);
+ assert.equal(new Set(Object.values(ADVENTURE_RHYTHMS).map(r=>r.approach)).size,8);
 });
 
 test("legacy active threat timing survives a save migration; future warning uses species-specific duration",()=>{
@@ -1222,10 +1222,10 @@ test("real combat impact frames distinguish a confirmed hit, victory, hostile da
  const enemy={target:"moss1",x:53,y:26,damage:1,guarded:true,blocked:2,epoch:3,mode:"private",start:1080};assert.equal(c.adventurePlayerImpactFrame(hit,enemy,w,1200,3,"private").counter,1);assert.equal(c.adventurePlayerImpactFrame(hit,enemy,w,1200,3,"private").blocked,2);assert.equal(c.adventurePlayerImpactFrame(hit,enemy,w,1200,3,"public"),null);assert.equal(c.adventurePlayerImpactFrame(hit,{...enemy,damage:0,blocked:1},w,1200,3,"private").blocked,1);assert.equal(c.adventurePlayerImpactFrame(hit,{...enemy,damage:0,blocked:0},w,1200,3,"private"),null);
 });
 
-test("all six actual wild threat windups draw distinct bounded postures and countdown; the deadline cannot invent damage",()=>{
+test("all eight actual wild threat windups draw distinct bounded postures and countdown; the deadline cannot invent damage",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress});
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
- const kinds=[["moss1",0,"压身蓄跳"],["bat1",24,"展翼俯冲"],["crab1",72,"张钳蓄力"],["guardian",144,"晶核聚能"],["fox1",240,"岚尾蓄势"],["skyWarden",360,"岚核凝聚"]];
+ const kinds=[["moss1",0,"压身蓄跳"],["bat1",24,"展翼俯冲"],["crab1",72,"张钳蓄力"],["guardian",144,"晶核聚能"],["fox1",240,"岚尾蓄势"],["skyWarden",360,"岚核凝聚"],["wisp1",504,"聚雾生火"],["ruinSentinel",672,"共鸣环蓄能"]];
  for(const [id,xp,name] of kinds){
   const w=initialWorld();w.player.adventure={xp};go(w,id);adventureAction(w,{operation:"pulse"},100000);
   const view=adventureView(w,100000),m=view.monsters.find(a=>a.id===id),t=view.wildThreat;
@@ -1367,7 +1367,7 @@ test("highland midgame is optional, old terrain stays reachable, actual fox drop
  now=defeat(w,"skyWarden",now+600);assert.equal(adventureState(w).loot.windCore,3);assert.equal(adventureBestiaryView(w).rows.find(x=>x.kind==="skyWarden").unlocked,true);
  movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"skyArmor"},now+=600);adventureAction(w,{operation:"equip",item:"skyArmor"},now+=600);const v=adventureView(w);
  assert.equal(v.gear.armor,"skyArmor");assert.equal(v.loot.windCore,0);assert.equal(v.loot.shard,0);assert.equal(v.kills,3);assert.equal(adventureState(JSON.parse(JSON.stringify(w))).gear.armor,"skyArmor");assert.equal(adventureExpeditionView(w).total,4);
- assert.equal(adventureState(old).owned.includes("stormBlade"),false);assert.equal(adventureBestiaryView(old).total,6);
+ assert.equal(adventureState(old).owned.includes("stormBlade"),false);assert.equal(adventureBestiaryView(old).total,8);
 });
 
 test("ordinary landmark routes never enter the new highland arena; old residents and free life remain unaffected",()=>{
@@ -1725,7 +1725,7 @@ test("free K uses facing while L uses the real threat; neither changes manual lo
 });
 
 test("persistent HP danger uses actual adjacent enemy windup and genuine guard mitigation, without inventing or settling a hit",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900});vm.runInContext(source.slice(source.indexOf("function adventureHealthRisk("),source.indexOf("function adventurePlayerHUD(")),c);
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureThreatRadius,ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900});vm.runInContext(source.slice(source.indexOf("function adventureHealthRisk("),source.indexOf("function adventurePlayerHUD(")),c);
  const w=initialWorld();w.player.adventure={xp:24,hp:3,focus:1,potions:1};go(w,"moss1");adventureAction(w,{operation:"pulse"},100000);let v=adventureView(w,100000);const before=structuredClone(w),danger=c.adventureHealthRisk(v,100000);
  assert.equal(danger.severity,"lethal");assert.equal(danger.label,"致命风险");assert.match(danger.detail,/若实际命中将击倒.*3 HP/);assert.match(danger.detail,/恢复药/);assert.deepEqual(w,before);
  // Neither a stale server clock nor an out-of-range enemy is said to be lethal.
@@ -1737,7 +1737,7 @@ test("persistent HP danger uses actual adjacent enemy windup and genuine guard m
 });
 
 test("HP HUD retains numeric life and XP while presenting textual severity, accessibility label and resetting after recovery or world close",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),nodes={},ctx=vm.createContext({ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900,$:id=>nodes[id]||(nodes[id]={hidden:true,dataset:{},textContent:"",title:"",innerHTML:"",setAttribute(k,v){this[k]=v}}),esc:x=>String(x)});const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));vm.runInContext(piece("function adventureProgress(","function closeAdventurePanel(")+piece("function adventureHealthRisk(","function updateAdventureHUD("),ctx);
+ const source=readFileSync("src/adventure-client.js","utf8"),nodes={},ctx=vm.createContext({adventureThreatRadius,ADVENTURE_PULSE_GAP_MS:5000,ADVENTURE_GUARD_WINDOW_MS:900,$:id=>nodes[id]||(nodes[id]={hidden:true,dataset:{},textContent:"",title:"",innerHTML:"",setAttribute(k,v){this[k]=v}}),esc:x=>String(x)});const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));vm.runInContext(piece("function adventureProgress(","function closeAdventurePanel(")+piece("function adventureHealthRisk(","function updateAdventureHUD("),ctx);
  const w=initialWorld(),v=adventureView(w,100000);ctx.adventurePlayerHUD(v,100000);assert.equal(nodes.hudHealthText.textContent,"生命 36/36");assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"normal");assert.match(nodes.hudHealthBar.innerHTML,/aria-valuenow="36"/);const xp=nodes.hudExperienceText.textContent;
  ctx.adventurePlayerHUD({...v,hp:18},100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"low");assert.equal(nodes.hudHealthText.textContent,"生命 18/36 · 低血量");assert.match(nodes.hudHealthText["aria-label"],/低血量/);assert.equal(nodes.hudExperienceText.textContent,xp);
  ctx.adventurePlayerHUD({...v,hp:9,potions:0},100000);assert.equal(nodes.gamePlayerHUD.dataset.healthRisk,"critical");assert.match(nodes.hudHealthText.title,/免费休整/);assert.equal(nodes.hudHealthText.textContent,"生命 9/36 · 生命危急");
@@ -1760,7 +1760,7 @@ test("actual K/L skill receipts draw distinct bounded sword trails at authoritat
 
 test("on-map combat guidance follows actual free range, level, and confirmed victory without locking",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({});
- vm.runInContext(source.slice(source.indexOf("function adventureCombatInstruction("),source.indexOf("function updateAdventureHUD(")),c);
+ c.adventureThreatRadius=adventureThreatRadius;vm.runInContext(source.slice(source.indexOf("function adventureCombatInstruction("),source.indexOf("function updateAdventureHUD(")),c);
  const w=initialWorld(),cue=(id,selected=null,confirmed=false,now=100000)=>{const v=adventureView(w,now);return c.adventureCombatInstruction(v,v.monsters.find(m=>m.id===id),selected,confirmed)};
  assert.match(cue("moss1").text,/无需锁定.*靠近/);assert.match(cue("moss1").detail,/不自动攻击/);
  go(w,"moss1");const before=structuredClone(w);assert.match(cue("moss1").text,/无需锁定.*长按 J\/攻击/);assert.match(cue("moss1").detail,/松开停止/);assert.match(cue("moss1","moss1").text,/已锁定.*长按/);assert.match(cue("moss1","moss1").detail,/X.*解锁/);assert.deepEqual(w,before);
@@ -1795,4 +1795,31 @@ test("H requests one immediate real dodge without stealing modifiers, menus or S
  c.adventureRequestDodge=()=>{adventureAction(w,{operation:"dodge",direction:"east"},at+100);};
  c.handleAdventureKey("h",event("h"));assert.notDeepEqual([w.player.x,w.player.y],[before.x,before.y]);assert.equal(adventureView(w,at+100).dodgeCooldown,1800);
  const after=structuredClone(w);c.handleAdventureKey("h",event("h",{repeat:true}));c.adventureKeyboardRelease(event("h"));assert.deepEqual(w,after);
+});
+
+test("ruins sentinel's two-tile legal telegraph holds its position, never hits early, and dodge succeeds only outside its footprint",()=>{
+ const setup=(x,y)=>{const w=initialWorld();w.player.adventure={xp:672,focus:3};movePlayer(w,{x,y});const v=adventureView(w,100000);assert.equal(adventureThreatCandidate(w,v).id,"ruinSentinel");return w};
+ const pulse=(w,now)=>adventureAction(w,{operation:"pulse"},now),m=(w)=>find(w,"ruinSentinel",100000);
+ const outside=setup(72,5),hp=adventureView(outside).hp;assert.equal(m(outside).near,false);assert.equal(m(outside).dangerNear,true);
+ const tiles=adventureThreatTiles(m(outside));assert.equal(adventureThreatRadius(m(outside)),2);assert.equal(tiles.length,12);assert.ok(tiles.some(p=>p.x===72&&p.y===5));assert.ok(tiles.every(p=>p.y>=2&&p.y<=8&&p.x>=68&&p.x<=74));
+ pulse(outside,100000);assert.equal(adventureView(outside,100000).wildThreat.nextAt,102600);assert.throws(()=>strike(outside,"ruinSentinel",100300),/相邻/);
+ const before=structuredClone(m(outside)),dodge=adventureAction(outside,{operation:"dodge",direction:"south"},101000);assert.equal(dodge.dodge.escaped,true);assert.deepEqual(dodge.dodge.to,{x:72,y:7});
+ assert.equal(m(outside).dangerNear,false);assert.deepEqual([m(outside).x,m(outside).y],[before.x,before.y]);assert.equal(adventureView(outside,101000).wildThreat.phase,"windup");assert.equal(pulse(outside,102599).adventureThreatEffect,undefined);
+ const miss=pulse(outside,102600);assert.match(miss.receipt,/未受到伤害/);assert.equal(adventureView(outside,102600).hp,hp);assert.equal(adventureView(outside,102600).wildThreat.phase,"recover");
+ const inside=setup(72,3);pulse(inside,100000);const still=adventureAction(inside,{operation:"dodge",direction:"east"},101000);assert.equal(still.dodge.escaped,false);assert.deepEqual(still.dodge.to,{x:74,y:3});assert.equal(m(inside).near,false);assert.equal(m(inside).dangerNear,true);assert.equal(pulse(inside,102599).adventureThreatEffect,undefined);
+ const hit=pulse(inside,102600);assert.equal(hit.adventureThreatEffect.damage,m(inside).retaliation);assert.equal(adventureView(inside,102600).hp,hp-hit.adventureThreatEffect.damage);
+ const walk=setup(72,5);pulse(walk,100000);movePlayerPath(walk,{steps:[{x:72,y:6},{x:72,y:7}]});assert.equal(m(walk).dangerNear,false);assert.deepEqual([m(walk).x,m(walk).y],[72,3]);assert.match(pulse(walk,102600).receipt,/未受到伤害/);
+});
+
+test("new ruins loot supports actual level-seven/eight forge progression without touching existing workshop reserves or other saves",()=>{
+ const w=initialWorld(),peer=initialWorld();go(w,"wisp1");assert.equal(adventureView(w).zone.id,"ruins");assert.throws(()=>strike(w,"wisp1",100000),/Lv.7/);
+ w.player.adventure={xp:504,owned:["stormBlade","skyArmor"],gear:{weapon:"stormBlade",armor:"skyArmor"},potions:9};
+ const old=workshopMaterialView(w).entries.map(e=>[e.item,e.reserve]),before=adventureState(w);let now=100000;
+ now=defeat(w,"wisp1",now);now=defeat(w,"wisp2",now);
+ assert.ok(adventureView(w).level>=8);assert.equal(adventureState(w).loot.echoShard,2);assert.ok(adventureBestiaryView(w).rows.find(e=>e.kind==="wisp").unlocked);
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"echoBlade"},now+=600);adventureAction(w,{operation:"equip",item:"echoBlade"},now+=600);assert.equal(adventureView(w).gear.weapon,"echoBlade");assert.equal(adventureState(w).loot.echoShard,0);
+ movePlayer(w,{x:12,y:10});if(adventureView(w).hp<adventureView(w).maxHP)adventureAction(w,{operation:"rest"},now+=600);
+ now=defeat(w,"ruinSentinel",now);assert.equal(adventureState(w).loot.echoShard,3);assert.ok(adventureBestiaryView(w).rows.find(e=>e.kind==="ruinSentinel").unlocked);
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"echoArmor"},now+=600);adventureAction(w,{operation:"equip",item:"echoArmor"},now+=600);
+ const loaded=JSON.parse(JSON.stringify(w));assert.equal(adventureView(loaded).gear.armor,"echoArmor");assert.equal(adventureState(loaded).loot.echoShard,0);assert.deepEqual(workshopMaterialView(loaded).entries.map(e=>[e.item,e.reserve]),old);assert.equal(adventureState(loaded).kills,before.kills+3);assert.equal(adventureState(peer).loot.echoShard,0);assert.equal(adventureBestiaryView(peer).rows.find(e=>e.kind==="ruinSentinel").unlocked,false);
 });
