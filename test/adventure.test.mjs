@@ -1965,3 +1965,16 @@ test("combat stances require proven training and safe workshop; actual attack an
  set("balance");assert.equal(adventureView(w,now).attack,base.attack);assert.equal(adventureView(w,now).defense,base.defense);
  assert.throws(()=>set("invalid"),/请选择/);
 });
+
+test("mobile combat intel excludes dangerous forecasts and blocked rewards from optional disclosure",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),nodes={},c=vm.createContext({esc:x=>String(x),$:id=>nodes[id]??=( {dataset:{},textContent:"",setAttribute(k,v){this[k]=v}} )});
+ vm.runInContext(source.slice(source.indexOf("function adventureCombatIntelHTML("),source.indexOf("function updateAdventureHUD(")),c);
+ const f=c.adventureCombatIntelHTML;
+ assert.match(f({unsafe:false,text:"safe"},{text:"reward"}),/<div id="combatIntel">.*safe.*reward.*<\/div>$/);
+ const urgent=f({unsafe:true,text:"lethal"},{blocked:true,text:"wallet full"});
+ assert.ok(urgent.indexOf("lethal")<urgent.indexOf('id="combatIntel"'));assert.ok(urgent.indexOf("wallet full")<urgent.indexOf('id="combatIntel"'));assert.match(urgent,/<div id="combatIntel" hidden><\/div>$/);
+ const mixed=f({unsafe:true,text:"lethal"},{text:"loot"});
+ assert.ok(mixed.indexOf("lethal")<mixed.indexOf('id="combatIntel"')&&mixed.indexOf("loot")>mixed.indexOf('id="combatIntel"'));
+ c.setAdventureIntelExpanded(true);assert.equal(nodes.gameCombatHUD.dataset.intelExpanded,"true");assert.equal(nodes.combatIntelToggle["aria-expanded"],"true");
+ c.setAdventureIntelExpanded(false);assert.equal(nodes.gameCombatHUD.dataset.intelExpanded,"false");assert.equal(nodes.combatIntelToggle["aria-expanded"],"false");
+});
