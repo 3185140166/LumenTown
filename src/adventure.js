@@ -517,72 +517,6 @@ function adventureBestiaryView(w,record=adventureDefeatLedger(w)){
  });
  return {count:rows.filter(r=>r.unlocked).length,total:rows.length,rows};
 }
-// Separate optional exploration after a genuine sentinel defeat. All
-// evidence, rewards, and visible changes are scoped to the current traveler.
-const RUINS_SURVEY_SITES=Object.freeze([
- Object.freeze({id:"wind",name:"风纹碑",glyph:"风",x:69,y:12,clue:"风穿过石廊，纹路指向云间。"}),
- Object.freeze({id:"moon",name:"月纹碑",glyph:"月",x:73,y:15,clue:"月光落入石槽，映出一圈缺口。"}),
- Object.freeze({id:"star",name:"星纹碑",glyph:"星",x:70,y:18,clue:"星纹在古老云石的中心汇合。"})
-]);
-const RUINS_SURVEY_CONSOLE=Object.freeze({id:"echo-console",name:"回响石台",x:72,y:10,reward:18});
-function ruinsSurveyRecord(w){
- const p=w?.player,boss=adventureDefeatLedger(w).ruinSentinel||null,raw=p?.ruinsSurvey;
- if(raw===undefined)return {boss,record:null,invalid:false};
- const validId=id=>adventurePersonalProofId(w,id),validAt=at=>Number.isSafeInteger(at)&&at>=0&&at<=w.minute;
- const invalid=()=>({boss,record:null,invalid:true});
- if(!boss||!raw||typeof raw!=="object"||Array.isArray(raw)||raw.bossEventId!==boss.eventId||!Array.isArray(raw.reads)||raw.reads.length<1||raw.reads.length>RUINS_SURVEY_SITES.length)return invalid();
- const reads=[],seen=new Set();let previous={eventId:boss.eventId,at:boss.at};
- for(const r of raw.reads){
-  const site=RUINS_SURVEY_SITES.find(x=>x.id===r?.id),e=w.events?.find(e=>e.id===r?.eventId);
-  if(!site||seen.has(site.id)||!validId(r.eventId)||r.eventId<=previous.eventId||!validAt(r.at)||r.at<previous.at||
-     (e&&(e.kind!=="adventure"||e.eventType!=="ruinsTabletRead"||e.siteId!==site.id||e.at!==r.at||e.bossEventId!==boss.eventId||e.x!==site.x||e.y!==site.y)))return invalid();
-  const proof={id:site.id,eventId:r.eventId,at:r.at};reads.push(proof);seen.add(site.id);previous=proof;
- }
- const record={bossEventId:boss.eventId,reads};
- if(raw.completedId!==undefined||raw.completedAt!==undefined){
-  const e=w.events?.find(e=>e.id===raw.completedId),ids=[boss.eventId,...reads.map(r=>r.eventId)];
-  if(reads.length!==RUINS_SURVEY_SITES.length||!validId(raw.completedId)||raw.completedId<=previous.eventId||!validAt(raw.completedAt)||raw.completedAt<previous.at||
-     (e&&(e.kind!=="adventure"||e.eventType!=="ruinsSurveyComplete"||e.at!==raw.completedAt||e.coins!==RUINS_SURVEY_CONSOLE.reward||e.evidenceIds?.length!==ids.length||!ids.every((id,i)=>e.evidenceIds[i]===id))))return invalid();
-  Object.assign(record,{completedId:raw.completedId,completedAt:raw.completedAt});
- }
- return {boss,record,invalid:false};
-}
-function ruinsSurveyView(w){
- if(!w?.player)return null;
- const {boss,record,invalid}=ruinsSurveyRecord(w),count=record?.reads.length||0,complete=!!record?.completedId;
- const status=invalid?"blocked":!boss?"locked":complete?"complete":count===RUINS_SURVEY_SITES.length?"ready":count?"collecting":"available";
- const sites=RUINS_SURVEY_SITES.map(site=>{const read=record?.reads.find(r=>r.id===site.id),near=adventureNear(w.player,site);return {...site,near,read:!!read,proof:read||null,canRead:!!boss&&!complete&&!invalid&&!read&&near}});
- const nearConsole=adventureNear(w.player,RUINS_SURVEY_CONSOLE),canClaim=status==="ready"&&nearConsole&&Number.isSafeInteger(w.player.coins)&&w.player.coins>=0&&w.player.coins<=Number.MAX_SAFE_INTEGER-RUINS_SURVEY_CONSOLE.reward;
- return {status,count,total:sites.length,sites,console:RUINS_SURVEY_CONSOLE,nearConsole,canClaim,boss,record};
-}
-function ruinsSurveyIntent(q){return /遗迹勘测|回响石台|风纹碑|月纹碑|星纹碑|遗迹.{0,8}纹路/.test(String(q??""))}
-function ruinsSurveyReply(w,n){
- const v=ruinsSurveyView(w);
- if(n?.id!=="ye")return {reply:"云廊的古碑记录属于夜铃研究的星象范围，具体如何勘测请向她咨询。",evidenceIds:[]};
- if(!v||v.status==="blocked")return {reply:"遗迹勘测凭证目前无法核验，先不要重复领取奖励。",evidenceIds:[]};
- if(v.status==="locked")return {reply:"先亲自击败云廊遗迹的回响守卫，才可记录风、月、星三枚古碑。守卫的紫色范围预警要实际避开。",evidenceIds:[]};
- if(v.status==="complete")return {reply:"你的个人勘测记录显示三枚古碑都已经记录，并且回响石台已经点亮，18星币奖励已领取。这是根据你的记录核实的，并非我亲眼看到的过程。",evidenceIds:[v.record.completedId]};
- const remaining=v.sites.filter(s=>!s.read);
- return remaining.length?{reply:"你的个人勘测记录为 "+v.count+"/3。还需实地走到"+remaining.map(s=>s.name).join("、")+"相邻的合法格，按 F 记录纹路；仅仅经过不算。",evidenceIds:v.record?.reads.map(r=>r.eventId).slice(-3)||[]}:{reply:"你的记录显示三枚纹路已齐全。亲自回到回响石台相邻格，按 F 点亮并领取一次性18星币奖励。",evidenceIds:v.record.reads.map(r=>r.eventId)};
-}
-function ruinsSurveyAction(w,data){
- const v=ruinsSurveyView(w),p=w.player;
- if(data.operation==="readRuinsTablet"){
-  const site=v.sites.find(s=>s.id===data.site);if(!site?.canRead)throw Error("请先实际击败回响守卫，再到未记录石碑的相邻合法格内明确勘测。");
-  const e=event(w,"adventure","你实地勘测"+site.name+"，记录了"+site.glyph+"纹。");
-  Object.assign(e,{eventType:"ruinsTabletRead",siteId:site.id,x:site.x,y:site.y,bossEventId:v.boss.eventId});
-  p.ruinsSurvey={bossEventId:v.boss.eventId,reads:[...(v.record?.reads||[]),{id:site.id,eventId:e.id,at:e.at}]};
-  return {receipt:e.text+" "+p.ruinsSurvey.reads.length+"/"+v.total+" · "+site.clue};
- }
- if(data.operation==="completeRuinsSurvey"){
-  if(!v.canClaim)throw Error("请先实际记录三枚石碑，再亲自到回响石台完成勘测；奖励只领取一次。");
-  const e=event(w,"adventure","你将三枚真实纹路记录带回回响石台，点亮个人遗迹勘测徽记，获得 "+RUINS_SURVEY_CONSOLE.reward+" 星币。");
-  Object.assign(e,{eventType:"ruinsSurveyComplete",coins:RUINS_SURVEY_CONSOLE.reward,evidenceIds:[v.boss.eventId,...v.record.reads.map(r=>r.eventId)]});
-  p.coins+=RUINS_SURVEY_CONSOLE.reward;p.ruinsSurvey={...v.record,completedId:e.id,completedAt:e.at};
-  return {receipt:e.text};
- }
- throw Error("未知遗迹勘测操作。");
-}
 function adventureTrainingIntent(q){return /初次冒险训练|冒险训练|训练认证|砾石.{0,6}(?:冒险|训练)|星苔史莱姆.{0,7}(?:委托|任务)/.test(String(q??""))}
 function adventureTrainingReply(w,n){
  const v=adventureTrainingView(w);if(n.id!==ADVENTURE_TRAINING.npc)return {reply:"冒险训练由砾石负责，我没有参与认证，请去找他核实。",evidenceIds:[]};
@@ -760,44 +694,10 @@ function adventureDodge(w,s,v,data,now){
  const greeting=travelerArrivalGreeting(w,from,path);
  return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围"),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
 }
-// Lantern waystations shortcut repeated long walks only after the traveler has
-// truly walked over both station tiles. Transit does not create walking proofs.
-const LANTERN_STATIONS=Object.freeze([
- {id:"plaza",name:"广场星灯驿站",x:12,y:10},
- {id:"harbor",name:"月湾星灯驿站",x:17,y:25},
- {id:"spring",name:"松语星灯驿站",x:54,y:10},
- {id:"waveDeck",name:"望涛星灯驿站",x:64,y:29},
- {id:"ruins",name:"云廊星灯驿站",x:70,y:10}
-].map(Object.freeze));
-function lanternStationView(w){
- const p=w?.player;if(!p)return null;
- const a=walkAtlasRead(w),stations=LANTERN_STATIONS.map(s=>{
-  const i=s.y*MAP_CONFIG.width+s.x,unlocked=Boolean(a.bytes[i>>3]&(1<<(i&7)));
-  return {...s,unlocked,here:p.x===s.x&&p.y===s.y};
- }),origin=stations.find(s=>s.here)||null,state=adventureState(w);
- const dangerous=!!adventureZoneAt(p)||!!state.wildThreat||Object.entries(state.enemies).some(([id,e])=>e.hp>0&&!e.returnMinute&&(e.alert||e.hp<ADVENTURE_MONSTERS[id].hp));
- const blocked=dangerous?"战斗中不能搭乘驿站":eastRunActive(w)?"定向漫跑中不能搭乘驿站":p.fishing?"请先收起鱼线":null;
- return {origin,stations,unlocked:stations.filter(s=>s.unlocked).length,blocked,canTravel:!!origin?.unlocked&&!blocked};
-}
-function lanternStationAction(w,data,now=Date.now()){
- const v=lanternStationView(w),to=v?.stations.find(s=>s.id===data.destination);
- if(!v?.origin?.unlocked||data.origin!==v.origin.id)throw Error("请先实际步行到已点亮的驿站。");
- if(v.blocked)throw Error(v.blocked);
- if(!to?.unlocked||to.here||!mapPassable(to.x,to.y)||adventureZoneAt(to))throw Error("目的驿站尚未实地点亮或不可搭乘。");
- // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
- // fabricated. The real personal relocation is atomic in the existing CAS.
- const p=w.player;delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
- p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
- const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
- Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
- return {receipt:"已搭乘星灯驿车抵达"+to.name+" · 不计步行里程",relocated:true,stationTransit:{origin:v.origin.id,destination:to.id}};
-}
 function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
- if(op==="stationTransit")return lanternStationAction(w,data,now);
- if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="dodge")return adventureDodge(w,s,v,data,now);
  if(op==="acceptTraining"||op==="claimTraining"){

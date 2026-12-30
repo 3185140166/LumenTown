@@ -107,11 +107,6 @@ function drawActorEmote(n,x,y){
 }
 $("publicEmoteBar").querySelectorAll("[data-map-emote]").forEach(b=>b.onclick=()=>{if(W&&worldMode==="public"&&!socialBusy&&Date.now()>=emoteCooldownUntil)social("emote",{emote:b.dataset.mapEmote})});
 function remoteRoute(old,n){
- // An authoritative station arrival interrupts pending remote walk animation.
- // Repeated presence polls for the same arrival do not move it again.
- if(n.relocated===true&&(!old||old.relocated!==true||old.x!==n.x||old.y!==n.y)){
-  renderPos[n.id]={x:n.x*T+16,y:n.y*T+16};walkRoutes[n.id]=[];return;
- }
  if(!old||old.x===n.x&&old.y===n.y)return;
  const remaining=walkRoutes[n.id]||[];
  if(!renderPos[n.id])renderPos[n.id]={x:old.x*T+16,y:old.y*T+16};
@@ -843,7 +838,7 @@ function withPantrySceneStatus(w,rows){
  if(!rows.some(row=>row.entry==="cook:cafe"))return rows;
  const v=cafePantrySceneView(w);return v?.status?rows.map(row=>row.entry==="cook:cafe"?{...row,status:row.status+" · "+v.status}:row):rows;
 }
-function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof ruinsSurveyRows==="function")rows=ruinsSurveyRows(W,rows);if(typeof lanternStationRows==="function")rows=lanternStationRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
+function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=withPantrySceneStatus(W,nearbyGameInteractionView(W));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);return typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows}
 // In-world farming uses the same validated plot-specific server actions as
 // the full farm handbook. This view contains no automatic action or spend.
 function gameFarmModel(w,id){
@@ -1029,7 +1024,7 @@ function updateGameCookHUD(){
 function openNearbyLandmark(id,kind="landmark"){
  const row=(typeof currentNearbyInteraction==="function"?currentNearbyInteraction():nearbyInteractionView(W)).find(r=>r.id===id&&r.kind===kind);
  if(nearbyLocked()||$("newDialog").open||$("quickDialog").open||!row)return false;
- if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:station")return openLanternStation();if(gameShellActive()&&row.entry?.startsWith("adventure:ruins-next:"))return typeof runRuinsSurveyGuide==="function"&&runRuinsSurveyGuide(row.entry.slice("adventure:ruins-next:".length));if(gameShellActive()&&row.entry?.startsWith("adventure:ruins:"))return typeof runNearbyRuinsSurvey==="function"&&runNearbyRuinsSurvey(row.entry.slice("adventure:ruins:".length));if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:samples")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true,sample:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
+ if(kind==="service"){if(gameShellActive()&&row.entry==="adventure:buy-bread")return typeof runNearbyAdventureBread==="function"&&runNearbyAdventureBread();if(gameShellActive()&&row.entry?.startsWith("adventure:meal:"))return typeof runNearbyAdventureMeal==="function"&&runNearbyAdventureMeal(row.entry.slice("adventure:meal:".length));if(gameShellActive()&&row.entry==="adventure:rest")return typeof runNearbyAdventureRest==="function"&&runNearbyAdventureRest();if(gameShellActive()&&row.entry==="adventure:workshop")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true});if(gameShellActive()&&row.entry==="adventure:samples")return typeof openAdventurePanel==="function"&&openAdventurePanel({workshop:true,sample:true});if(gameShellActive()&&row.entry==="adventure:market")return typeof openAdventurePanel==="function"&&openAdventurePanel({market:true});if(gameShellActive()&&row.entry?.startsWith("farm:")&&openGameFarm(row.entry.slice(5)))return true;return openJourneyEntry(row)}
  if(kind==="landmark")openPlaceGuide(id);
  else if(kind==="gather"){setTab("house");$("gatherNode-"+id)?.scrollIntoView({block:"nearest"})}
  else if(kind==="bench"){setTab("explore");$("restBench-"+id)?.scrollIntoView({block:"nearest"})}
@@ -2657,7 +2652,7 @@ html=fairHTML();
 }else if(tab==="nature"){
 html=natureHTML();
 }else if(tab==="place"){
-html=lanternStationHTML(W)+travelBookmarksHTML()+placeGuideHTML();
+html=travelBookmarksHTML()+placeGuideHTML();
 }else if(tab==="mail"){
 html=mailboxHTML();
 }else if(tab==="house"){
@@ -2732,8 +2727,6 @@ document.querySelectorAll("[data-bench-pair-sync]").forEach(b=>b.onclick=()=>{if
 document.querySelectorAll("[data-bench-pair-op]").forEach(b=>b.onclick=()=>{const v=W?.benchPair;if(!v||busy||playerTraveling()||heldKeys.size)return;act("benchPair",{operation:b.dataset.benchPairOp,day:v.day,token:v.token})});
 document.querySelectorAll("[data-tour-stop]").forEach(b=>b.onclick=()=>act("tour",{place:b.dataset.tourStop}));
 if($("bookmarkName"))$("bookmarkName").oninput=e=>{bookmarkDraft=e.target.value};
-document.querySelectorAll("[data-station-transit]").forEach(b=>b.onclick=()=>runLanternStation(b.dataset.stationTransit,true));
-document.querySelectorAll("[data-station-walk]").forEach(b=>b.onclick=()=>runLanternStation(b.dataset.stationWalk));
 document.querySelectorAll("[data-bookmark-save]").forEach(b=>b.onclick=async()=>{if(!W||busy||playerTraveling())return;if(await act("travelBookmark",{operation:"save",name:bookmarkDraft})){bookmarkDraft="";renderPanel()}});
 document.querySelectorAll("[data-bookmark-remove]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling())act("travelBookmark",{operation:"remove",id:b.dataset.bookmarkRemove})});
 document.querySelectorAll("[data-bookmark-go]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling())return;const mark=travelBookmarkHistory(W).find(r=>r.id===b.dataset.bookmarkGo);if(mark){setView("follow");act("move",{x:mark.x,y:mark.y})}});
@@ -3611,7 +3604,6 @@ for(let y=1;y<=39;y++){if(y===21||y===22)continue;const xx=67*T,yy=y*T;
 }
 for(let y=9;y<=10;y++)for(const x of [70,71]){const xx=x*T,yy=y*T;rect(ctx,xx+2,yy+2,28,28,"#96a8b3");rect(ctx,xx+2,yy+14,28,2,"#6c839a");rect(ctx,xx+14,yy+2,2,28,"#778fa1");rect(ctx,xx+6,yy+6,5,2,"#b6d7db")}
 for(let y=11;y<=19;y++)for(let x=68;x<=74;x++){if(pathTile(x,y))continue;const xx=x*T,yy=y*T;if(rnd(x,y)<.35){rect(ctx,xx+5,yy+18,19,9,"#718692");rect(ctx,xx+7,yy+17,15,3,"#a3b6c0");rect(ctx,xx+17,yy+20,2,5,"#506579")}}
-if(typeof ruinsSurveyPavingRects==="function")for(let x=68;x<=74;x++)for(let y=10;y<=18;y++)for(const p of ruinsSurveyPavingRects(x,y,mapArtSeason))rect(ctx,x*T+p.x,y*T+p.y,p.w,p.h,p.color);
 // Southern coast: saved map dimensions and collision share the original
 // shoreline and wetland coordinates. Older regions keep their artwork.
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){

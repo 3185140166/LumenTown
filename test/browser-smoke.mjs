@@ -1,0 +1,161 @@
+// Actual Chromium only against the local in-memory fixture, never production.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {chromium,expect} from '@playwright/test';
+import {adventureView,workshopMaterialView,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate} from '../worker/index.js';
+import {mkdirSync} from 'node:fs';
+mkdirSync('browser-shots',{recursive:true});
+const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
+for(const k of Object.keys(env))if(k.startsWith('LLM_'))delete env[k];
+const child=spawn(process.execPath,['scripts/dev.mjs','--port','0'],{env,stdio:['ignore','pipe','inherit']});
+let browser;
+try{
+ const origin=await new Promise((resolve,reject)=>{let out='';const timer=setTimeout(()=>reject(Error('preview startup timeout')),10000);child.once('error',reject);child.once('exit',code=>reject(Error('preview exit '+code)));child.stdout.on('data',b=>{out+=String(b);const m=out.match(/http:\/\/127\.0\.0\.1:(\d+)\//);if(m){clearTimeout(timer);resolve('http://127.0.0.1:'+m[1])}})});
+ browser=await chromium.launch({headless:true});console.log('Chromium:',browser.version());
+ const ctxFor=async(id,mobile=false,width=390)=>{
+  const context=await browser.newContext({extraHTTPHeaders:{'x-lumen-preview-user':'preview-'+id},viewport:mobile?{width,height:844}:{width:1363,height:936},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1});
+  await context.addInitScript(()=>{sessionStorage.setItem('lumen-free-paused','1');sessionStorage.setItem('lumen-track-private','off');sessionStorage.setItem('lumen-track-public','off')});
+  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  return context;
+ };
+ const state=async c=>{const r=await c.request.get(origin+'/api/state?world=private');assert.equal(r.status(),200);const j=await r.json();assert.equal(j.model.configured,false);return j};
+ const action=async(c,type,data)=>{const a=await state(c),r=await c.request.post(origin+'/api/action',{data:{world:'private',revision:a.revision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
+ const view=j=>adventureView(j.world,Date.now());
+ async function position(c,id){const a=await state(c),m=view(a).monsters.find(m=>m.id===id);assert.ok(m.alive);const p=await action(c,'move',{x:m.x,y:m.y});assert.ok(view(p).monsters.find(m=>m.id===id).near,'real setup within range');return p}
+ async function train(c){for(const id of ['moss1','moss2']){await position(c,id);for(let n=0;n<3;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)break;if(n===2)throw Error('setup did not defeat '+id)}}const s=await state(c);assert.equal(view(s).level,2);assert.equal(view(s).focus,3)}
+ async function openPrivate(c){const page=await c.newPage(),errors=[];page.on('pageerror',err=>errors.push(err.message));await page.goto(origin+'/');await expect(page.locator('#gamePlayerHUD')).toBeVisible({timeout:20000});await page.locator('#gameSettingsOpen').click();await page.locator('#worldPrivate').click();await expect(page.locator('#gameWorldLabel')).toHaveText('个人',{timeout:15000});await expect(page.locator('#gamePlayerHUD')).toBeVisible();await page.locator('#gameFollow').click();await expect(page.locator('#gameCombatControls')).toBeVisible();return {page,errors}}
+ async function requestFromInput(page,operation,trigger){
+  const result=page.waitForResponse(r=>{const req=r.request();if(!r.url().endsWith('/api/action')||req.method()!=='POST')return false;try{return req.postDataJSON()?.operation===operation}catch{return false}},{timeout:8000});
+  await trigger();const r=await result;const j=await r.json();assert.equal(r.status(),200,JSON.stringify(j.error||j.receipt));return j;
+ }
+ const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
+ const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Desktop: actual unselected J hit, visible target HP meter, H keydown dodge.
+ {
+  const c=await ctxFor('desktop');await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+  const j=await requestFromInput(p,'strike',()=>p.keyboard.press('j'));assert.ok(j.adventureEffect?.damage>0);assert.equal(j.adventureEffect.power,false);await hud(p,j);
+  await expect(p.locator('#combatLockText')).toContainText('无需锁定');
+  const meter=p.locator('.adventure-map-label[data-monster-health="wounded"],.adventure-map-label[data-monster-health="critical"]');await expect(meter.first()).toBeAttached();
+  await p.screenshot({path:'browser-shots/desktop-combat.png'});await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.keyboard.down('h'));await p.keyboard.up('h');assert.ok(d.dodge&&d.path.length>=1&&d.path.length<=2);assert.notDeepEqual(d.dodge.from,d.dodge.to);await hud(p,d);
+  assert.deepEqual(errors,[]);console.log('PASS desktop J unlocked actual hit:',j.adventureEffect.damage,'H dodge:',d.path.length,'HUD',view(d).hp);await c.close();
+ }
+ // Actual level unlock and K from a separately trained private synthetic save.
+ {
+  const c=await ctxFor('power');await train(c);await position(c,'bat1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPower');
+  const j=await requestFromInput(p,'powerStrike',()=>p.keyboard.press('k'));assert.equal(j.adventureEffect?.power,true);assert.ok(j.adventureEffect.damage>0);assert.equal(view(j).focus,0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop K actual charge:',j.adventureEffect.damage);await c.close();
+ }
+ // Guard timing: real level 2 + naturally scheduled enemy windup. No injected state.
+ {
+  const c=await ctxFor('guard');await train(c);await position(c,'bat1');const {page:p,errors}=await openPrivate(c);await expect(p.locator('#combatGuard')).toHaveAttribute('data-guard','ready',{timeout:10000});
+  const j=await requestFromInput(p,'guardStrike',()=>p.keyboard.press('l'));assert.equal(j.adventureEffect?.guard,true);assert.ok(j.adventureEffect.damage>0);await hud(p,j);assert.deepEqual(errors,[]);console.log('PASS desktop L actual guard strike:',j.adventureEffect.damage);await c.close();
+ }
+ // Mobile Chromium emulation: real pointer/touch input, not JS click or direct API.
+ for(const width of [320,390]){
+  const c=await ctxFor('mobile-'+width,true,width);await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
+  const j=await requestFromInput(p,'strike',()=>p.locator('#combatPrimary').tap());assert.ok(j.adventureEffect?.damage>0);await hud(p,j);
+  await expect(p.locator('#combatQuestSummary')).toBeHidden();
+  // Measure actual DOM rectangles after the camera's normal easing. No
+  // movement/state injection: the player label must clear the real HUD.
+  const clearance=await p.waitForFunction(()=>{const l=[...document.querySelectorAll('#mapLabels .actor-name')].find(e=>e.textContent.startsWith('你 ·'));const h=document.querySelector('#gameCombatHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&a.left>=b.right+2&&a.right<=innerWidth?{left:a.left,hudRight:b.right,gap:a.left-b.right,right:a.right}:null},null,{timeout:5000});
+  const gap=await clearance.jsonValue();assert.ok(gap.gap>=2);console.log('PASS '+width+'px clear player label',JSON.stringify(gap));
+  await p.screenshot({path:'browser-shots/mobile-'+width+'-combat.png'});
+  await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>p.locator('#combatDodge').tap());assert.ok(d.dodge&&d.path.length>=1);await hud(p,d);assert.deepEqual(errors,[]);console.log('PASS '+width+'x844 touch J and dodge:',j.adventureEffect.damage,d.path.length);await c.close();
+ }
+ // v2.6: real earned loot, existing map chips, explicit donation, and
+ // subsequent actual NPC occupation completion. Run separately on desktop/mobile.
+ async function kill(c,id){await position(c,id);for(let n=0;n<5;n++){await sleep(600);const j=await action(c,'adventure',{operation:'strike',target:id});if(j.adventureEffect?.victory)return j;}throw Error('expected actual victory '+id)}
+ for(const mobile of [false,true]){
+  const size=mobile?'mobile':'desktop',c=await ctxFor('workshop-'+size,mobile);await train(c);await kill(c,'moss3');await action(c,'move',{x:36,y:8});
+  const reserved=await state(c);assert.equal(workshopMaterialView(reserved.world).entries.find(e=>e.item==='mossGel').surplus,0);
+  let {page:p,errors}=await openPrivate(c);
+  const sample=()=>p.locator('[data-nearby-landmark="workshop-samples"]');
+  await expect(sample()).toBeVisible();await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 0\/4/})).toBeVisible();
+  await expect(p.locator('[data-workshop-material="mossGel"]')).toBeDisabled();await expect(p.getByText(/取得安全余量还需 1 份/).first()).toBeVisible();
+  assert.deepEqual(errors,[]);await p.close();
+  await action(c,'ruleStep',{});await action(c,'ruleStep',{});await kill(c,'moss1');await action(c,'move',{x:36,y:8});
+  let before=await state(c);const row=workshopMaterialView(before.world).entries.find(e=>e.item==='mossGel');assert.equal(row.held,4);assert.equal(row.surplus,1);assert.equal(row.canDeposit,true);
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await sample().click();const deposit=p.locator('[data-workshop-material="mossGel"]');await expect(deposit).toBeEnabled();
+  const j=await requestFromInput(p,'deposit',()=>mobile?deposit.tap():deposit.click());const pending=workshopMaterialView(j.world);assert.equal(pending.pending,'mossGel');assert.equal(pending.complete,0);assert.equal(j.world.player.coins,before.world.player.coins+4);assert.equal(pending.entries.find(e=>e.item==='mossGel').held,3);
+  await expect(p.getByText(/已交付，等待砾石完成下一次完整1小时实际工作/)).toBeVisible();assert.equal(await deposit.count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-waiting.png'});assert.deepEqual(errors,[]);await p.close();
+  assert.equal(pending.nextWorkDay,false);
+  let after=await action(c,'ruleStep',{});const late=workshopMaterialView(after.world);assert.equal(late.pending,'mossGel');assert.equal(late.complete,0);assert.equal(late.nextWorkDay,true);
+  assert.ok(after.world.events.some(e=>e.eventType==='professionComplete'&&e.npcId==='shi'&&e.placeId==='workshop'&&e.minutes===60&&Math.floor(e.at/1440)===Math.floor(after.world.minute/1440)));
+  ({page:p,errors}=await openPrivate(c));await expect(sample()).toBeVisible();await (mobile?sample().tap():sample().click());await expect(p.getByText(/今日完整工坊工作已完成；需等待下个游戏日的完整工作/)).toBeVisible();await p.screenshot({path:'browser-shots/'+size+'-workshop-next-day.png'});assert.deepEqual(errors,[]);await p.close();
+  const day=Math.floor(after.world.minute/1440);while(Math.floor(after.world.minute/1440)===day)after=await action(c,'ruleStep',{});
+  assert.equal(workshopMaterialView(after.world).nextWorkDay,false);assert.equal(workshopMaterialView(after.world).pending,'mossGel');
+  for(let i=0;i<7*48&&workshopMaterialView(after.world).pending;i++)after=await action(c,'ruleStep',{});
+  console.log('PASS '+size+' actual missed full workshop shift, day boundary cue cleared, no fabricated completion');
+  const done=workshopMaterialView(after.world),result=done.entries.find(e=>e.item==='mossGel');assert.equal(done.complete,1);assert.equal(result.contributed,true);assert.ok(result.record.completedAt-60>=result.record.at);assert.ok(after.world.events.some(e=>e.id===result.record.completedId&&e.eventType==='workshopMaterialSampled'));assert.equal(after.world.player.coins,before.world.player.coins+4);assert.equal(after.model.configured,false);
+  ({page:p,errors}=await openPrivate(c));await sample().click();await expect(p.getByRole('heading',{name:/工坊试片 · 1\/4/})).toBeVisible();await expect(p.getByText(/已完成真实试片 · 你的贡献/)).toBeVisible();assert.equal(await p.locator('[data-workshop-material="mossGel"]').count(),0,"deposit control absent after actual state change");await p.screenshot({path:'browser-shots/'+size+'-workshop-complete.png'});assert.deepEqual(errors,[]);console.log('PASS '+size+' actual workshop GUI, reserve3, pay4, later real work, proof',result.record.completedId);await c.close();
+ }
+ // v2.7: genuine progression through the public gameplay API, then real
+ // desktop/mobile wide-telegraph input. The late-game save is synthetic
+ // but exclusively earned through legal actions, never injected.
+ {
+  const id='ruins-progression',c=await ctxFor(id);
+  const recover=async(c)=>{let j=await action(c,'move',{x:12,y:10});if(view(j).hp<view(j).maxHP)j=await action(c,'adventure',{operation:'rest'});return j};
+  const gear=async(c,id,operation)=>{await action(c,'move',{x:36,y:8});await action(c,'adventure',{operation,item:id});return action(c,'adventure',{operation:'equip',item:id})};
+  const defeat=async(c,id)=>{await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id===id);
+   for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id===id)}
+   assert.ok(m.alive&&m.behavior!=='returning',id+' ready');await position(c,id);
+   for(let n=0;n<20;n++){await sleep(620);j=await action(c,'adventure',{operation:'strike',target:id});assert.notEqual(j.relocated,true);if(j.adventureEffect?.victory)return j}
+   throw Error('real progression did not defeat '+id);
+  };
+  await gear(c,'ironSword','buy');await gear(c,'leather','buy');
+  for(const id of ['moss1','moss2','moss3','bat1','bat2'])await defeat(c,id);
+  await gear(c,'forestBlade','forge');await defeat(c,'crab1');await defeat(c,'crab2');await gear(c,'crystalArmor','forge');
+  for(const id of ['crab1','guardian','crab2','bat1','fox1','fox2'])await defeat(c,id);
+  await gear(c,'stormBlade','forge');await defeat(c,'skyWarden');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
+  let j=await state(c);assert.equal(view(j).level,7);await defeat(c,'wisp1');await defeat(c,'wisp2');j=await gear(c,'echoBlade','forge');assert.equal(view(j).level,8);assert.equal(view(j).gear.weapon,'echoBlade');
+  console.log('PASS genuine level 1–8 setup, first echo gear, XP',view(j).xp);
+  async function widePosition(c){await recover(c);let j=await state(c),m=view(j).monsters.find(m=>m.id==='ruinSentinel');for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){j=await action(c,'ruleStep',{});m=view(j).monsters.find(m=>m.id==='ruinSentinel')}assert.equal(m.available,true,'sentinel has actually returned');if(view(j).dodgeCooldown>0)await sleep(view(j).dodgeCooldown+100);const point=adventureThreatTiles(m).find(p=>p.x===m.x&&p.y===m.y+2);assert.ok(point);const moved=await action(c,'move',point),v=view(moved),e=v.monsters.find(m=>m.id==='ruinSentinel');assert.equal(e.near,false);assert.equal(e.dangerNear,true);assert.equal(adventureThreatCandidate(moved.world,v).id,'ruinSentinel');return moved}
+  async function actualWideDodge(context,mobile,label){
+   const before=await widePosition(context),hp=view(before).hp;const {page:p,errors}=await openPrivate(context);
+   await expect(p.locator('#combatThreatStatus')).toContainText('2格范围',{timeout:15000});
+   await expect(p.locator('#combatLockText')).toContainText('靠近后攻击');
+   // The live warning's DOM is synchronized to a real pulse; this may be a
+   // subsequent warning after opening settings, so record current HP from UI.
+   const warning=await p.waitForFunction(()=>{const e=document.querySelector('#combatThreatStatus b');if(!e)return null;const n=parseFloat(e.textContent);return n>=1.5?n:null},null,{timeout:15000});
+   assert.ok(await warning.jsonValue()>=1.5);
+   if(mobile){const gap=await p.waitForFunction(()=>{const l=document.querySelector('#mapLabels .adventure-map-label[aria-label*="ruinSentinel"]'),h=document.querySelector('#gamePlayerHUD');if(!l||!h||l.hidden||l.classList.contains('collision-hidden'))return null;const a=l.getBoundingClientRect(),b=h.getBoundingClientRect();return a.width>0&&(a.left>=b.right+2||a.top>=b.bottom+2)&&a.right<=innerWidth?{left:a.left,hudRight:b.right,top:a.top,hudBottom:b.bottom}:null},null,{timeout:2500});console.log('PASS mobile sentinel nameplate clear of HP HUD',JSON.stringify(await gap.jsonValue()))}
+   await p.screenshot({path:'browser-shots/'+label+'-ruins-warning.png'});
+   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));
+   assert.equal(d.dodge.escaped,true);assert.ok(d.path.length>=1&&d.path.length<=2);const after=view(d),m=after.monsters.find(m=>m.id==='ruinSentinel');assert.equal(m.dangerNear,false);assert.ok(after.hp<=hp);await hud(p,d);
+   assert.equal(after.wildThreat?.phase,'windup');await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true',{timeout:1200});await expect(p.locator('#combatThreatStatus')).toContainText('已离开标记，勿返回');await expect(p.locator('#combatThreatStatus .combat-threat-timer')).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-safe-mark.png'});console.log('PASS '+label+' live escaped mark stays visible without red danger');
+   assert.deepEqual(errors,[]);console.log('PASS '+label+' real two-grid warning, H/touch escaped:',d.path.length,'HP',after.hp);await p.close();
+  }
+  await actualWideDodge(c,false,'desktop');await c.close();
+  const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');
+  const win=await defeat(touch,'ruinSentinel');assert.ok(win.adventureEffect.victory);assert.equal(view(win).loot.echoShard,3);
+  const done=await gear(touch,'echoArmor','forge');assert.equal(view(done).gear.armor,'echoArmor');assert.equal(view(done).loot.echoShard,0);assert.equal(done.model.configured,false);console.log('PASS genuine sentinel victory and echo armor, zero model');await touch.close();
+ }
+ // Real crowded shared world, mobile disclosure, public wave, and desktop.
+ for(const mobile of [true,false]){
+  const name=mobile?'mobile':'desktop',peers=[],statePublic=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()};
+  for(let i=0;i<4;i++){const c=await ctxFor('crowd-'+name+'-'+i);const j=await statePublic(c);peers.push({c,id:'remote-'+j.world.player.publicId})}
+  const observer=await ctxFor('crowd-observer-'+name,mobile,390),p=await observer.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');
+  await expect(p.locator('#gameWorldLabel')).toHaveText('共享',{timeout:15000});
+  const bar=p.locator('#nearbyTravelerBar'),toggle=p.locator('#nearbyTravelerToggle'),list=p.locator('#nearbyTravelerChips');
+  await expect(bar).toBeVisible({timeout:15000});await expect(toggle).toBeVisible();await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(list).toBeHidden();
+  const count=await p.locator('#nearbyTravelerCount').innerText();assert.ok(parseInt(count)>=4);
+  const compact=await bar.boundingBox();assert.ok(compact.height<=52,JSON.stringify(compact));
+  // Actual canvas actors remain bounded around the same authoritative tile.
+  const formation=await p.waitForFunction(()=>{const own=renderPos.player,hit=hitPos.player;if(!W||!own||!hit||hit.x!==own.x||hit.y!==own.y)return null;const rem=(W.visitors||[]).filter(v=>v.x===W.player.x&&v.y===W.player.y);if(rem.length<4||rem.some(v=>!hitPos[v.id]))return null;const pts=rem.map(v=>hitPos[v.id]);const xs=pts.map(q=>(q.x-own.x)*camera.scale),ys=pts.map(q=>(q.y-own.y)*camera.scale);const spreadX=Math.max(...xs)-Math.min(...xs),spreadY=Math.max(...ys)-Math.min(...ys);return spreadX<=162&&spreadY<=118&&new Set(ys.map(y=>Math.round(y))).size>=3?{count:rem.length,spreadX,spreadY,own:[hit.x,hit.y],logical:[W.player.x,W.player.y]}:null},null,{timeout:15000});
+  console.log('PASS '+name+' bounded same-tile actors and centered local traveler '+JSON.stringify(await formation.jsonValue()));
+
+  await p.screenshot({path:'browser-shots/'+name+'-crowd-compact.png'});
+  await (mobile?toggle.tap():toggle.click());await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(list).toBeVisible();
+  const expanded=await bar.boundingBox();assert.ok(expanded.height>compact.height+20,JSON.stringify(expanded));
+  for(const q of peers)await expect(list.locator('[data-nearby-wave="'+q.id+'"]')).toBeAttached();
+  await p.screenshot({path:'browser-shots/'+name+'-crowd-expanded.png'});
+  const target=list.locator('[data-nearby-wave="'+peers[0].id+'"]');await expect(target).toBeEnabled();
+  const sent=p.waitForResponse(r=>r.url().endsWith('/api/public-chat')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='wave',{timeout:10000});
+  await (mobile?target.tap():target.click());assert.equal((await sent).status(),200);
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  await (mobile?toggle.tap():toggle.click());await expect(list).toBeHidden();await expect(toggle).toHaveAttribute('aria-expanded','false');
+  assert.deepEqual(errors,[]);console.log('PASS '+name+' crowded map '+count+' collapsed '+compact.height+'px / expanded '+expanded.height+'px, actual public wave');
+  await observer.close();for(const q of peers)await q.c.close();
+ }
+ console.log('All isolated Chromium checks completed; no production identities or model configured.');
+}finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
