@@ -927,6 +927,22 @@ test("mobile follow camera keeps the southern-edge traveler clear of touch contr
  assert.match(client,/if\(px<0\|\|py<0\|\|px>=ground.width\|\|py>=ground.height\)return/);
 });
 
+test("desktop follow camera exposes actual southeast boss and legal warning area above combat controls",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function gameFollowCamera(","function relocateGameNode("),c);
+ const worldWidth=2432,worldHeight=1344,w=1363,h=823,hero={x:71*32+16,y:37*32+16},target={x:71*32+16,y:38*32+16,extent:80};
+ for(const zoom of [1.2,1.5,2.1]){
+  const base=c.gameFollowCamera(hero,w,h,worldWidth,worldHeight,zoom),safe=c.gameCombatDesktopSafeCamera(base,hero,target,w,h,w,true,0);
+  assert.ok(safe.pad>0&&safe.pad<=h*.43);assert.equal(safe.camera.x,base.x);assert.equal(safe.camera.scale,base.scale);
+  assert.ok((target.y-safe.camera.y)*safe.camera.scale+target.extent*safe.camera.scale<=h-174+1e-6);
+  const screen=(target.y-safe.camera.y)*safe.camera.scale;assert.equal(Math.round(safe.camera.y+screen/safe.camera.scale),target.y);
+  assert.ok(safe.camera.y+h/safe.camera.scale>worldHeight);
+  const eased=c.gameCombatDesktopSafeCamera(base,hero,null,w,h,w,false,safe.pad);assert.ok(eased.pad<safe.pad);
+  assert.equal(c.gameCombatDesktopSafeCamera(base,hero,null,w,h,w,false,safe.pad,true).pad,0);
+ }
+ const middle={x:1100,y:650},base=c.gameFollowCamera(middle,w,h,worldWidth,worldHeight);assert.equal(c.gameCombatDesktopSafeCamera(base,middle,{...middle,extent:80},w,h,w,true,0).pad,0);
+ assert.equal(c.gameCombatDesktopSafeCamera(base,hero,target,w,h,390,true,100).pad,0);
+});
+
 test("a remote station arrival clears the old walking animation without fabricating a new path",()=>{
  const c=vm.createContext({T:32,renderPos:{peer:{x:680,y:336}},walkRoutes:{peer:[{x:710,y:336}]},routes:0,routeTiles(){c.routes++;return [{x:13,y:10}]}});
  vm.runInContext(piece("function remoteRoute(","function updateCoopSignalHUD("),c);

@@ -1498,6 +1498,15 @@ function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){
  adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches,adventureCommittedThreat({id:adventureRenderedTarget}));
  return {...p,x:p.x-adventureMobileBias*width/Math.max(1,cssWidth)/zoom};
 }
+// Actual committed enemy coordinate, not a forecast or an invented camera target.
+let adventureDesktopTargetWorld=null,adventureDesktopTargetValue=null;
+function adventureDesktopCameraTarget(w){
+ if(adventureDesktopTargetWorld===w)return adventureDesktopTargetValue;
+ adventureDesktopTargetWorld=w;adventureDesktopTargetValue=null;
+ const r=w?.player?.adventure,t=r?.wildThreat,base=t&&ADVENTURE_MONSTERS[t.id],saved=base&&r.enemies?.[base.id];if(!base||!saved||!Number.isSafeInteger(saved.hp)||saved.hp<=0)return null;
+ const p=adventureMapWorld===w?adventureMapView?.monsters.find(m=>m.id===base.id):null,point=p||adventureSavedPosition(base,saved);
+ return adventureDesktopTargetValue={x:point.x*T+T/2,y:point.y*T+T/2,extent:t.phase==="windup"?Math.max(24,adventureThreatRadius(base)*T+T/2):26};
+}
 function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
  const none={player:0,monsterId:null,monster:0};
  if(!follow||!player||!visual)return none;

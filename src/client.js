@@ -4139,7 +4139,8 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
   const zoom=gameZoomScale(canvas.width,gameZoomIndex),point=mapView==="follow"&&typeof adventureCombatCameraAnchor==="function"?adventureCombatCameraAnchor(p,zoom,canvas.width,canvas.clientWidth,!$("gameCombatHUD").hidden):p;
   camera=gameFollowCamera(point,canvas.width,canvas.height,ground.width,ground.height,zoom);
   if(mapView==="follow"){
-   const adjusted=gameFollowBottomSafeCamera(camera,p,canvas.width,canvas.height,canvas.clientWidth,!$("touchControls").hidden||!$("gameCombatHUD").hidden,gameFollowBottomPad,reducedMotion.matches);
+   const controls=$("gameCombatControls"),desktop=canvas.clientWidth>680,active=!!controls&&!controls.hidden&&!$("gameCombatHUD").hidden;
+   const adjusted=desktop?gameCombatDesktopSafeCamera(camera,p,active&&typeof adventureDesktopCameraTarget==="function"?adventureDesktopCameraTarget(W):null,canvas.width,canvas.height,canvas.clientWidth,active,gameFollowBottomPad,reducedMotion.matches):gameFollowBottomSafeCamera(camera,p,canvas.width,canvas.height,canvas.clientWidth,!$("touchControls").hidden||!$("gameCombatHUD").hidden,gameFollowBottomPad,reducedMotion.matches);
    camera=adjusted.camera;gameFollowBottomPad=adjusted.pad;
   }else gameFollowBottomPad=0;
  }
@@ -5006,6 +5007,17 @@ function gameFollowBottomSafeCamera(base,point,width,height,cssWidth,active,prev
  const maxPad=height*.43,needed=active?Math.max(0,Math.min(maxPad,projected-safeY)):0,prior=Math.max(0,Math.min(maxPad,Number.isFinite(previous)?previous:0));
  // Enter the safe band on the first frame; ease back when exiting so the
  // camera does not jump when the target leaves the HUD or region.
+ const pad=reduced||needed>=prior||Math.abs(needed-prior)<.5?needed:prior+(needed-prior)*.24;
+ return {camera:pad?{...base,y:base.y+pad/base.scale}:base,pad};
+}
+// Large screens can also hide a southeast-edge boss below the fixed
+// right-hand controls. Move only the camera when the actual actor or its
+// marked area intersects that corner, leaving the center map unchanged.
+function gameCombatDesktopSafeCamera(base,hero,target,width,height,cssWidth,active,previous=0,reduced=false){
+ if(!base||!hero||![base.scale,base.x,base.y,width,height,cssWidth].every(Number.isFinite)||base.scale<=0||cssWidth<=680||width<=0||height<300)return {camera:base,pad:0};
+ const ratio=width/cssWidth,left=width-265*ratio,top=height-174*ratio,maxPad=height*.43;
+ const project=(p,extent)=>{if(!p||![p.x,p.y,extent].every(Number.isFinite))return 0;const x=base.ox+(p.x-base.x)*base.scale,y=base.oy+(p.y-base.y)*base.scale,e=extent*base.scale;if(x+e<left)return 0;return Math.max(0,y+e+12*ratio-top)};
+ const needed=active&&target?Math.min(maxPad,Math.max(project(hero,25),project(target,target.extent||26))):0,prior=Math.max(0,Math.min(maxPad,Number.isFinite(previous)?previous:0));
  const pad=reduced||needed>=prior||Math.abs(needed-prior)<.5?needed:prior+(needed-prior)*.24;
  return {camera:pad?{...base,y:base.y+pad/base.scale}:base,pad};
 }
