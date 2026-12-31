@@ -3,6 +3,11 @@
 const STATE_SECTIONS=Object.freeze(["npcs","events","npcLedger","residentSocialArchive","relationshipTimeline"]);
 const STATE_SECTION_MIN=1024;
 const STATE_DIGEST=/^[a-f0-9]{64}$/;
+const STATE_SECTIONS_HEADER="x-lumen-state-sections";
+function parseStateSectionsHeader(raw){
+ if(typeof raw!=="string"||raw.length>1024)return null;
+ try{const parsed=JSON.parse(raw);return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null}catch{return null}
+}
 async function stateSectionDigest(text){
  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");

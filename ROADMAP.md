@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.5.2 联机空闲同步**：延续 [RFC 9110 条件读取](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-none-match) 与 [RFC 9111 缓存限制](https://www.rfc-editor.org/rfc/rfc9111.html)，游戏每3.5秒原完整 GET 也可按当次真实内容 SHA-256 摘要协商5个大字段。首屏/旧客户端/恢复仍完整，无共享缓存、请求头有界且无真实文本；异常时一次无摘要 GET，无法确认则保留上一画面。真实七日 API GET 个人422837→5067 B（gzip46864→2049），公共436519→17437 B（gzip48943→5162）；当前额度50仍正确、玩家世隔离、共享时钟更新、未授权请求401，无真实模型。
+
 **v4.5.1 隐藏界面渲染**：参考 [Godot CanvasItem 按可见性绘制](https://docs.godotengine.org/en/stable/classes/class_canvasitem.html) 与 [Chrome 团队 DOM 大小和交互性能](https://web.dev/articles/dom-size-and-interactivity)。原游戏地图行走中 renderUI() 仍构造隐藏的居民/旅人面板、绑定事件和头像渲染。依据实际抽屉可见性跳过隐藏面板的 DOM 更新；再次打开或切换旧工作台时立即重新从当前状态生成，地图与任务 HUD/个人存档及在线状态不变。浏览器同一真实存档强制原旧渲染路径和新可见性路径比较，真实移动后检查面板重开与旧布局。
 
 **v4.5 高频存档同步**：参考 [Godot MultiplayerSynchronizer 的按变化复制](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html) 与 [RFC 9110 内容验证器](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-none-match)，原创无状态内容寻址：移动/攻击/闪避/防守/怪物节拍中只协商5个大字段，当前授权完整投影逐字段核验 SHA-256，匹配才省略。客户端以本次请求的不可变序列化快照恢复，非法应答只读同步、绝不重放；服务端仍检查角色/世界 revision、资源、预算和身份。7日真实隔离 API 移动：个人 423818→5979 B（gzip 47042→2133），公共 437380→18230 B（gzip 49490→5165）；均为实际 JSON 响应字节和离线 gzip 对比，不是生产网络时延。另验证共享世界推进时不使用旧 NPC、跨账户私聊摘要不匹配、旧客户端仍获完整状态。

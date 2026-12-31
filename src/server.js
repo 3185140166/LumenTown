@@ -268,7 +268,7 @@ async function route(request,env){
   const raw=await request.text();if(raw.length>2000)return json({error:"请求太大"},413);
   return json(await inspectResidentMemory(env.DB,uid,JSON.parse(raw)));
  }
- if(path==="/api/state"&&request.method==="GET"){if(u.searchParams.get("world")==="public")return json(await publicResponse(env,uid));let {world,revision}=await getWorld(env.DB,uid);return json({world,revision,worldMode:"private",model:await modelDetails(env,uid,"private")})}
+ if(path==="/api/state"&&request.method==="GET"){const have=parseStateSectionsHeader(request.headers.get(STATE_SECTIONS_HEADER));if(u.searchParams.get("world")==="public")return json(await compactStateResponse(await publicResponse(env,uid),have));let {world,revision}=await getWorld(env.DB,uid);return json(await compactStateResponse({world,revision,worldMode:"private",model:await modelDetails(env,uid,"private")},have))}
  if(path==="/api/action"&&request.method==="POST"){if(request.headers.get("origin")&&request.headers.get("origin")!==u.origin)return json({error:"请求来源无效"},403);if(Number(request.headers.get("content-length")||0)>16000)return json({error:"请求太大"},413);const raw=await request.text();if(raw.length>16000)return json({error:"请求太大"},413);const body=JSON.parse(raw);const result=body?.world==="public"?await publicAction(env,uid,body):await perform(env,uid,body);return json(await compactStateResponse(result,body?.stateSections))}
  return json({error:"路径不存在"},404)
  }catch(e){return json({error:sText(e.message,180)||"请求失败"},e.status||400)}

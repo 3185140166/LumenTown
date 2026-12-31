@@ -325,11 +325,16 @@ function apply(j){const old=W;if(old&&(old.player.x!==j.world.player.x||old.play
 async function getState(){
  if(busy||keyPosition)return false;
  if(!W)return loadPendingWorld({manual:true});
- const previous={world:W,revision:rev,playerRevision:playerRev,model};let installing=false;
+ const previous={world:W,revision:rev,playerRevision:playerRev,model},epoch=worldEpoch,target=worldMode,path="/api/state?world="+target;let installing=false;
  busy=true;setControls();
  try{
-  const r=await fetch("/api/state?world="+worldMode,{cache:"no-store",signal:AbortSignal.timeout(10000)}),j=await r.json();
-  if(!r.ok||!validWorldResponse(j,worldMode))throw Error("同步失败，请检查连接后重试。");
+  const base=await prepareStateSections(previous.world),options={cache:"no-store",signal:AbortSignal.timeout(10000)};
+  const r=await fetch(path,{...options,...(base?{headers:{[STATE_SECTIONS_HEADER]:JSON.stringify(base.have)}}:{})});let j=await r.json();
+  if(epoch!==worldEpoch||target!==worldMode)return false;
+  const valid=v=>validWorldResponse(v,target)&&v.revision>=previous.revision&&(target!=="public"||v.playerRevision>=previous.playerRevision);
+  if(!r.ok)throw Error("同步失败，请检查连接后重试。");
+  if(Object.hasOwn(j||{},"stateOmitted")){try{j=expandStateResponse(j,base,target);if(!valid(j))throw Error("存档增量响应无效")}catch{const full=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(10000)});j=await full.json();if(epoch!==worldEpoch||target!==worldMode)return false;if(!full.ok||Object.hasOwn(j||{},"stateOmitted"))throw Error("同步失败，请检查连接后重试。")}}
+  if(!valid(j))throw Error("同步失败，请检查连接后重试。");
   installing=true;apply(j);$("save").textContent="云端存档已同步";return true;
  }catch(e){if(installing){W=previous.world;rev=previous.revision;playerRev=previous.playerRevision;model=previous.model;renderPos={};walkRoutes={}}show(e.message,true);$("save").textContent="同步失败 · 保留上次画面";return false}
  finally{busy=false;setControls();if(W)renderUI();resumeVisibleFree()}

@@ -8,7 +8,7 @@ import {readFileSync} from "node:fs";
 // Requests remain observable (method, revision, world, automatic flag).
 const client=readFileSync("src/client.js","utf8");
 const piece=(start,end)=>client.slice(client.indexOf(start),client.indexOf(end,client.indexOf(start)));
-const controller=piece("const VISITOR_FRESH_MS","function remoteRoute(")+
+const controller=readFileSync("src/state-sync.js","utf8")+"\n"+piece("const VISITOR_FRESH_MS","function remoteRoute(")+
  piece("let freePaused=false","function apply(j)")+
  piece("async function getState()","async function act(")+
  piece("function canAutoLife()",'$("sync").onclick=getState;')+
@@ -21,14 +21,14 @@ function harness({storedPause=false,initialMode="rule",world="public",initialLoa
  const reply=(data,status=200)=>({status,ok:status>=200&&status<300,json:async()=>data});
  const c=vm.createContext({
   W:initialLoaded?state(0).world:null,rev:0,playerRev:0,worldMode:world,worldEpoch:0,mode:initialMode,socialBusy:false,busy:false,auto:null,model:state(0).model,keyPosition:null,heldKeys:new Map(),mapView:"overview",draft:"",presenceData:null,publicMessages:[],selectedVisitor:null,chatFetchTime:0,journalResident:"all",trackedQuest:"book",navKey:"",navCache:null,wasWalking:false,renderPos:{},walkRoutes:{},
-  Date:{now:()=>clock},AbortSignal,
+  Date:{now:()=>clock},AbortSignal,crypto:globalThis.crypto,TextEncoder,
   setInterval:(f,ms)=>{const id=++timerId;timers.set(id,{f,ms});return id},clearInterval:id=>timers.delete(id),
   setTimeout:(f,ms)=>{const id=++timerId;timeouts.set(id,{f,due:clock+ms});return id},clearTimeout:id=>timeouts.delete(id),sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   document:{hidden:false,body:{classList:{toggle:(name,enabled)=>enabled?bodyClasses.add(name):bodyClasses.delete(name)}},addEventListener:(n,f)=>{listeners[n]=f}},window:{addEventListener:(n,f)=>{listeners[n]=f}},
   $:node,editing:()=>false,updateNearbyHUD(){},updateFishingHUD(){},updateFarmHUD(){},updateCoopSignalHUD(){},updateNeedMapLegend(){},renderUI(){},clearLifeEvent(){},clearDestinationFinder(){},sameRouteClears:0,clearSameRoute(){c.sameRouteClears++},houseMoveClears:0,clearHouseMove(){c.houseMoveClears++},farmRainClears:0,clearFarmRainMode(){c.farmRainClears++},clearQuickDrafts(){},gameFarmFX:null,gameFarmCloses:0,closeGameFarm(){c.gameFarmCloses++},releaseKeys(){},updateNavigation(){},loadQuestTracking:()=>"book",setView(){},pollPresence(){},pollPublicChat(){},esc:x=>x,
   show:(s)=>messages.push(s),apply(j){c.W=j.world;c.rev=j.revision;c.playerRev=j.playerRevision;c.model=j.model},
   fetch:async(path,options={})=>{
-   requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null});
+   requests.push({path,method:options.method||"GET",body:options.body?JSON.parse(options.body):null,headers:options.headers||{}});
    const next=responses.shift();if(!next)throw Error("unexpected request");
    if(typeof next==="function")return await next();
    if(next instanceof Error)throw next;return next;
@@ -991,4 +991,12 @@ test("game-only hidden resident panel skips heavy HTML and hidden player polling
  const c=vm.createContext({gameMounted:true,gameDrawer:null});vm.runInContext(piece("function residentPanelVisible()","function renderPlayerPanel()"),c);
  const visible=()=>vm.runInContext("residentPanelVisible()",c);assert.equal(visible(),false);for(const kind of ["news","settings",null]){c.gameDrawer=kind;assert.equal(visible(),false)}c.gameDrawer="menu";assert.equal(visible(),true);c.gameMounted=false;c.gameDrawer=null;assert.equal(visible(),true);
  assert.match(client,/function renderPanel\(\)\{if\(!W\|\|!residentPanelVisible\(\)\)return/);assert.match(client,/function renderPlayerPanel\(\)\{\s*if\(!W\|\|!residentPanelVisible\(\)\)return/);
+});
+
+
+test("ordinary sync negotiates immutable sections; malformed compact response reads full once without changing prior view on error",async()=>{
+ const h=harness({storedPause:true});h.c.W.npcs[0].memory="真".repeat(2000);const saved=JSON.stringify(h.c.W.npcs),base=h.state(1,510);delete base.world.npcs;base.stateOmitted=["npcs"];
+ h.responses.push(h.reply(base));assert.equal(await h.run("getState()"),true);assert.equal(JSON.stringify(h.c.W.npcs),saved);assert.equal(h.c.W.minute,510);assert.match(JSON.parse(h.requests[0].headers["x-lumen-state-sections"]).npcs,/^[a-f0-9]{64}$/);
+ const bad={...h.state(2,540),stateOmitted:["player"]};h.responses.push(h.reply(bad),h.reply(h.state(2,540)));assert.equal(await h.run("getState()"),true);assert.equal(h.c.W.minute,540);assert.equal(h.requests.length,3);assert.deepEqual(h.requests[2].headers,{});
+ h.responses.push(h.reply({...h.state(3,570),stateOmitted:["player"]}),h.reply({},503));assert.equal(await h.run("getState()"),false);assert.equal(h.c.W.minute,540);assert.equal(h.requests.length,5);assert.ok(h.requests.every(r=>r.method==="GET"));
 });
