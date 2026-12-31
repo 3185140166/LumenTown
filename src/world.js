@@ -34,7 +34,7 @@ function event(w,kind,text){if(typeof adventurePreserveDefeats==="function")adve
 function changeRelationship(n,target,delta){n.relationships[target]=bound((n.relationships[target]||0)+delta,-100,100)}
 function publicWorld(w){return w}
 function distance(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
-function near(w,n){return distance(w.player,n)<=3}
+function near(w,n){return mapResidentDistance(w?.player,n)!==null}
 const passable=mapPassable;
 function pathTo(from,to){return mapRoute(from,to)}
 function residentLampOpenAction(w,data,shared=w){

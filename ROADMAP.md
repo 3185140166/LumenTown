@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v4.2.0 真实通行距离互动**：参考 [AI Town 对话邀请到真实靠近的阶段](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 计划及实际位置执行分离](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)。自然运行17个生活节拍复现蓝团与旅人曼哈顿3格但池岸实际合法5格；过去可以隔障碍交谈/送礼/交付。统一服务端、地图交互、人物详情和任务导航为有限3步可通行邻域；真实绕行才可交互，不改变位置、原任务和奖励，拒绝不消耗模型额度。
+
 **v4.1.1 当前目标与日程提示**：参考 Generative Agents [长期时段计划](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/scratch.py) 与 [实际执行分离](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)。针对 v4.1 新档问安排仍只有泛化初始目标的实玩问题，复用原居民真实日程函数给出下一通常时段、地点与活动，明确可能随需求调整，不虚构已完成活动或强行改变当前路线；模型得到同一可核实预计时段，定位问题不堆叠日程。
 
 **v4.1.0 对话记忆与当前生活**：参考 [Generative Agents 的观察、检索与反思分离](https://arxiv.org/abs/2304.03442) 和 [AI Town 的会话与语义记忆层](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。真实 Chromium 试玩发现反复问今日安排时旧回答递归膨胀。原创实现当前行动/位置/目的地/目标直接回答，明确区分今日已完成经历；玩家历史发言与事实证据分离，不再把助手的旧回忆当成新观察。旧私聊原始记录不重写，仅检索和模型上下文投影时去掉递归回复。当前计划仅使用真实活动状态，自然回忆引用实际发言，规则和模型模式均不增加自动调用。

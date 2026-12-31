@@ -232,12 +232,12 @@ function questTarget(w,track){
   const q=w.quest;if(!q||!["available","accepted"].includes(q.status))return null;
   const n=w.npcs.find(n=>n.id===(q.status==="available"?q.from:q.to));
   if(!n||!mapPassable(n.x,n.y))return null;
-  return {kind:"book",id:n.id,x:n.x,y:n.y,label:q.status==="available"?"找"+n.name+"接取任务":"找"+n.name+"交付故事集",name:n.name,radius:3};
+  return {kind:"book",id:n.id,x:n.x,y:n.y,label:q.status==="available"?"找"+n.name+"接取任务":"找"+n.name+"交付故事集",name:n.name,radius:3,legal:true};
  }
  if(track==="daily"){
   const d=dailyView(w);if(!d||d.status!=="accepted")return null;
   const n=w.npcs.find(n=>n.id===d.npc);if(!n||!mapPassable(n.x,n.y))return null;
-  return {kind:"daily",id:n.id,x:n.x,y:n.y,label:"找"+n.name+"交付"+ITEMS[d.item].name,name:n.name,radius:3};
+  return {kind:"daily",id:n.id,x:n.x,y:n.y,label:"找"+n.name+"交付"+ITEMS[d.item].name,name:n.name,radius:3,legal:true};
  }
  if(track==="story"){
   const s=storyView(w);if(!s||s.status==="complete")return null;
@@ -246,7 +246,7 @@ function questTarget(w,track){
    return {kind:"story",id:s.held?s.place:"farm",x:p.x,y:p.y,label:s.held?"去观星台制作标本":"去农田准备月光花",name:s.held?p.name:"我的田地",radius:3};
   }
   const n=w.npcs.find(n=>n.id===s.npc);if(!n||!mapPassable(n.x,n.y))return null;
-  return {kind:"story",id:n.id,x:n.x,y:n.y,label:s.status==="available"?"找"+n.name+"接取故事":"找"+n.name+"完成故事",name:n.name,radius:3};
+  return {kind:"story",id:n.id,x:n.x,y:n.y,label:s.status==="available"?"找"+n.name+"接取故事":"找"+n.name+"完成故事",name:n.name,radius:3,legal:true};
  }
  if(track==="fruit"){
   const stage=w.player.fruitErrand||"available";

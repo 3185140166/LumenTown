@@ -5,6 +5,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
 import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
+import {mapResidentDistance,mapLegalRadiusRoute,pathTo} from '../worker/index.js';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
 for(const k of Object.keys(env))if(k.startsWith('LLM_'))delete env[k];
@@ -480,6 +481,22 @@ try{
   const label=mobile?'mobile':'desktop',c=await ctxFor('quick-compact-'+label,mobile,390),start=await state(c),bai=start.world.npcs.find(n=>n.id==='bai');await action(c,'move',{x:bai.x,y:bai.y});const {page:p,errors}=await openPrivate(c),chip=p.locator('[data-quick-npc="bai"]').first();await expect(chip).toBeVisible();await(mobile?chip.tap():chip.click());const log=p.locator('#quickLog'),dialog=p.locator('#quickDialog');await expect(log).toHaveAttribute('data-empty','true');const fresh=await p.evaluate(()=>({height:$('quickLog').getBoundingClientRect().height,focus:document.activeElement.id,book:$('quickBook').getBoundingClientRect().bottom,viewport:innerHeight}));assert.ok(fresh.height<=65&&fresh.height>10,JSON.stringify(fresh));assert.equal(fresh.focus,mobile?'quickClose':'quickInput');await expect(p.locator('#quickBook')).toBeVisible();assert.ok(fresh.book<fresh.viewport,JSON.stringify(fresh));await p.screenshot({path:'browser-shots/'+label+'-quick-compact-empty.png'});
   for(let i=0;i<5;i++){const input=p.locator('#quickInput');if(mobile)await input.tap();await input.fill('你好，今天的安排有什么？');const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='chat',{timeout:15000});await p.locator('#quickSend').click();const r=await done,j=await r.json();assert.equal(r.status(),200,j.error);assert.match(j.reply,/我现在.*接下来的安排.*按通常日程.*09:00.*月影图书馆阅读.*可能随生活需求调整/);assert.doesNotMatch(j.reply,/之前聊过|旅行者问我|我回答/);await expect(log).toHaveAttribute('data-empty','false');await expect(log.locator('.bubble')).toHaveCount(2*(i+1));}
   const filled=await log.evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight,top:el.scrollTop,count:el.querySelectorAll('.bubble').length}));assert.ok(filled.height>fresh.height&&filled.height<=235&&filled.scroll>filled.height&&filled.top>0,JSON.stringify(filled));await p.screenshot({path:'browser-shots/'+label+'-quick-compact-history.png'});await p.locator('#quickClose').click();await expect(dialog).toBeHidden();await(mobile?chip.tap():chip.click());await expect(log.locator('.bubble')).toHaveCount(10);assert.equal(await p.evaluate(()=>document.activeElement.id),mobile?'quickClose':'quickInput');assert.deepEqual(errors,[]);console.log('PASS responsive quick dialogue',label,JSON.stringify({fresh,filled}));await c.close();
+ }
+ // The resident actually walks to the pond bank, and a diagonal Manhattan
+ // radius of three does not permit speaking across blocked shore tiles.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('legal-resident-'+label,mobile,390);let s=await state(c);
+  for(let i=0;i<17;i++)s=await action(c,'ruleStep',{});
+  const lan=s.world.npcs.find(n=>n.id==='lan');assert.deepEqual([lan.x,lan.y],[14,16]);
+  s=await action(c,'move',{x:13,y:14});assert.equal(pathTo(s.world.player,lan).length,5);assert.equal(mapResidentDistance(s.world.player,lan),null);
+  const denied=await c.request.post(origin+'/api/action',{data:{world:'private',revision:s.revision,type:'chat',mode:'rule',npc:'lan',message:'隔岸问候'}});assert.equal(denied.status(),400);assert.equal((await state(c)).revision,s.revision);
+  let {page:p,errors}=await openPrivate(c);await expect(p.locator('[data-quick-npc="lan"]')).toHaveCount(0);assert.deepEqual(errors,[]);await p.screenshot({path:'browser-shots/'+label+'-resident-across-pond.png'});await p.close();
+  const legal=mapLegalRadiusRoute(s.world.player,lan,3);assert.equal(legal.length,2);
+  s=await action(c,'move',legal.at(-1));assert.equal(mapResidentDistance(s.world.player,lan),3);
+  ({page:p,errors}=await openPrivate(c));const chip=p.locator('[data-quick-npc="lan"]').first();await expect(chip).toBeVisible();await(mobile?chip.tap():chip.click());
+  await expect(p.locator('#quickMode')).toContainText('实际距离 3 个可通行格');
+  const input=p.locator('#quickInput');if(mobile)await input.tap();await input.fill('你好，你现在在做什么？');
+  const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await p.locator('#quickSend').click();const res=await done;const j=await res.json();assert.equal(res.status(),200,j.error);assert.match(j.reply,/我现在/);await expect(p.locator('#quickLog')).toContainText('我现在');await p.screenshot({path:'browser-shots/'+label+'-resident-legal-chat.png'});assert.deepEqual(errors,[]);console.log('PASS actual pond detour resident chat',label,JSON.stringify({directManhattan:3,legalBefore:5,actualDetour:legal.length,legalAfter:3,modelConfigured:j.model.configured}));await c.close();
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}

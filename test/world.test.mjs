@@ -1,3 +1,4 @@
+import {mapResidentDistance} from "../worker/index.js";
 import {bayShelterOpen,bayShelterOpenAction} from "../worker/index.js";
 import assert from "node:assert/strict";
 import {test} from "node:test";
@@ -10326,4 +10327,45 @@ test("v4.1.1 current resident plan distinguishes actual position, current goal, 
  assert.ok(Number.isInteger(wetDay));w.minute=wetDay*1440+360;const wet=chatMemorySelection(w,n,q).routineForecast;
  assert.equal(wet.next.sheltered,true);assert.equal(wet.next.place,"library");assert.equal(wet.next.action,"read");assert.match(ruleReply(w,n,q).reply,/07:00.*月影图书馆阅读.*可能随生活需求调整/);
 
+});
+
+
+test("v4.2 resident chat, gift and quest proximity use a legal three-step neighborhood, not distance across obstacles",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="bai"),nav=navigationFixture(),from={x:13,y:14},across={x:14,y:16};
+ Object.assign(w.player,from);Object.assign(n,across);w.player.inventory.windflower=1;
+ assert.equal(Math.abs(from.x-across.x)+Math.abs(from.y-across.y),3);assert.equal(pathTo(from,across).length,5);
+ const before=structuredClone(w);
+ assert.equal(mapResidentDistance(w.player,n),null);assert.ok(!nearbyResidentView(w).some(x=>x.id===n.id));
+ assert.throws(()=>questAction(w,n.id),/居民身边/);assert.throws(()=>economyAction(w,{operation:"gift",npc:n.id,item:"windflower"}),/居民附近/);
+ assert.deepEqual(w,before);
+ const route=nav.questRoute(w,"book");assert.equal(route.path.length,2);assert.equal(route.target.legal,true);
+ movePlayer(w,route.destination);assert.equal(mapResidentDistance(w.player,n),3);assert.equal(nearbyResidentView(w).find(x=>x.id===n.id).distance,3);
+ questAction(w,n.id);assert.equal(w.quest.status,"accepted");economyAction(w,{operation:"gift",npc:n.id,item:"windflower"});assert.equal(w.player.inventory.windflower,undefined);
+ assert.equal(mapResidentDistance({x:14,y:16},{x:14,y:16}),0);assert.equal(mapResidentDistance({x:14,y:16},{x:"14",y:16}),null);
+});
+
+test("v4.2 actual resident across pond cannot be chatted with in either world or spend model quota; walking around enables private chat",async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;throw Error("No provider request expected")};
+ try{
+  for(const world of ["private","public"]){
+   let s=(await call("/api/state?world="+world,"owner")).j;
+   if(world==="private"){for(let i=0;i<17;i++){const r=await call("/api/action","owner",{type:"ruleStep",world,revision:s.revision});assert.equal(r.status,200,JSON.stringify(r.j));s=r.j;}}
+   else{
+    for(let i=0;i<17;i++){await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();const r=await call("/api/action","owner",{type:"ruleStep",world,revision:s.revision,playerRevision:s.playerRevision});assert.equal(r.status,200,JSON.stringify(r.j));s=r.j;}
+   }
+   const n=s.world.npcs.find(n=>n.id==="lan");assert.deepEqual([n.x,n.y],[14,16]);
+   const act=async(type,extra)=>call("/api/action","owner",{type,world,revision:s.revision,playerRevision:s.playerRevision,...extra});
+   let r=await act("move",{x:13,y:14});assert.equal(r.status,200);s=r.j;
+   assert.equal(mapResidentDistance(s.world.player,s.world.npcs.find(n=>n.id==="lan")),null);
+   const before=structuredClone(s.world.npcs.find(n=>n.id==="lan").chat);
+   for(const mode of ["ai","rule"]){r=await act("chat",{npc:"lan",message:"你好，今天的安排有什么？",mode});assert.equal(r.status,400,JSON.stringify(r.j));assert.match(r.j.error,/居民附近/)}
+   assert.equal(calls,0);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+   s=(await call("/api/state?world="+world,"owner")).j;assert.deepEqual(s.world.npcs.find(n=>n.id==="lan").chat,before);
+   r=await act("move",{x:15,y:14});assert.equal(r.status,200);s=r.j;
+   assert.equal(mapResidentDistance(s.world.player,s.world.npcs.find(n=>n.id==="lan")),3);
+   r=await act("chat",{npc:"lan",message:"你好，今天的安排有什么？",mode:"rule"});assert.equal(r.status,200,JSON.stringify(r.j));assert.match(r.j.reply,/我现在/);
+   const b=(await call("/api/state?world="+world,"guest")).j;assert.doesNotMatch(JSON.stringify(b.world.npcs.find(n=>n.id==="lan").chat),/今天的安排/);
+  }
+  assert.equal(calls,0);
+ }finally{globalThis.fetch=original}
 });

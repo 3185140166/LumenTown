@@ -231,7 +231,7 @@ const T=32,C=MAP_CONFIG.width,R=MAP_CONFIG.height;let tick=0;const esc=s=>String
 const dt=t=>"第"+(Math.floor(t/1440)+1)+"天 "+String(Math.floor(t%1440/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
 const actionNames={walk:"移动",read:"读书",work:"工作",rest:"休息",socialize:"社交",wander:"散步"};
 const npcLocation=n=>n.destination?"前往 "+sites[n.destination].name:sites[n.location]?.name||"街道";
-const isNear=n=>W&&Math.abs(W.player.x-n.x)+Math.abs(W.player.y-n.y)<=3;
+const isNear=n=>!!W&&mapResidentDistance(W.player,n)!==null;
 function show(msg,keep=false){clearTimeout(noticeTimer);$("notice").className="notice show";$("notice").textContent=msg;if(!keep)noticeTimer=setTimeout(()=>$("notice").className="notice",7000)}
 let freePaused=false,planTimer=null,planPending=false,lastPlanAttempt=0,autoGeneration=0,autoRecovery=null,autoBlocked=false,resumeFreeWhenIdle=false;
 try{freePaused=sessionStorage.getItem("lumen-free-paused")==="1"}catch{}
@@ -1081,7 +1081,7 @@ function updateNearbyHUD(){
  const greetingMarkup=greetings.map(g=>{const name=W.npcs.find(n=>n.id===g.npcId).name,labels={answered:"✓ 已回应",expired:"问候已过时",unknown:"原问候记录不可核验",far:"走近2格可回应",busy:"居民正在忙"};
   return '<span class="pill" role="status">👋 '+esc(name)+'：'+esc(g.line)+'</span>'+(g.eligible?'<button type="button" data-greeting-answer="'+esc(g.npcId)+'" data-greeting-event="'+g.eventId+'">👋 回应 '+esc(name)+'</button>':'<span class="pill">'+esc(labels[g.status]||"")+'</span>');
  }).join("");
- const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3格内暂无居民，走近后即可交谈。":candidates.map((n,i)=>{const training=gameShellActive()&&typeof adventureTrainerCue==="function"?adventureTrainerCue(W,n.id):null,food=!locked&&gameShellActive()&&gameMealCue(W,W.npcs.find(a=>a.id===n.id)),h=!locked&&!food?.ready&&quickHobbyOpportunity(W,n.id),cue=training?.near?training.detail:food?.ready?food.detail:h?(h.kind==="exchange"?"✧ 可聊爱好":"✧ 可建议休闲"):"";return '<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'"'+(cue?' aria-description="'+esc(cue)+'" title="'+esc(cue)+'"':'')+'>'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span>'+(cue?' <span class="pill">'+esc(cue)+'</span>':"")+'</button>'}).join("")+greetingMarkup;
+ const markup=!W?"正在同步…":mapView==="resident"?"观察模式 · 切换跟随或全图后交互":!candidates.length?"3个可通行格内暂无居民，沿道路走近后即可交谈。":candidates.map((n,i)=>{const training=gameShellActive()&&typeof adventureTrainerCue==="function"?adventureTrainerCue(W,n.id):null,food=!locked&&gameShellActive()&&gameMealCue(W,W.npcs.find(a=>a.id===n.id)),h=!locked&&!food?.ready&&quickHobbyOpportunity(W,n.id),cue=training?.near?training.detail:food?.ready?food.detail:h?(h.kind==="exchange"?"✧ 可聊爱好":"✧ 可建议休闲"):"";return '<button type="button" data-quick-npc="'+esc(n.id)+'" '+(locked?"disabled":"")+' aria-label="快捷交谈 '+esc(n.name)+'"'+(cue?' aria-description="'+esc(cue)+'" title="'+esc(cue)+'"':'')+'>'+esc(n.name)+' <span>'+n.distance+'格'+(i===0?" · E":"")+'</span>'+(cue?' <span class="pill">'+esc(cue)+'</span>':"")+'</button>'}).join("")+greetingMarkup;
  if(host.renderedHTML!==markup){host.renderedHTML=markup;host.innerHTML=markup;host.querySelectorAll("[data-quick-npc]").forEach(b=>b.onclick=()=>openQuickResident(b.dataset.quickNpc));host.querySelectorAll("[data-greeting-answer]").forEach(b=>b.onclick=()=>{const npc=b.dataset.greetingAnswer,eventId=Number(b.dataset.greetingEvent);if(!nearbyLocked()&&mapView!=="resident"&&travelerGreetingAnswerView(W,npc)?.eligible)act("travelerGreetingAnswer",{npc,eventId})})}
  if($("quickDialog").open)renderQuickResident();
 }
@@ -1120,7 +1120,7 @@ function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
  const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 发送会消耗一次额度":"真实大模型暂不可用 · 请关闭后切换免费模式"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 格":" · 已离开3格范围，关闭后再靠近；未发送草稿暂存");
+ $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 发送会消耗一次额度":"真实大模型暂不可用 · 请关闭后切换免费模式"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
  $("quickSend").disabled=!can||mode==="ai"&&!configured;
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';

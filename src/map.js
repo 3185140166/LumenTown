@@ -78,15 +78,31 @@ function mapRoute(from,to,radius=0){
  }return null;
 }
 
-// Contextual interaction uses the same authoritative Manhattan radius as
-// chat/quest actions. A visual or predicted position never unlocks interaction.
+// The server and player HUD share a bounded walkable neighborhood. At
+// most 25 cells are visited at radius three, even beside buildings or rivers.
+function mapNearbyDistances(from,radius=3){
+ const dist=new Map();if(!mapPassable(from?.x,from?.y)||!Number.isInteger(radius)||radius<0||radius>3)return dist;
+ const cells=[{x:from.x,y:from.y,d:0}];dist.set(from.x+","+from.y,0);
+ for(let i=0;i<cells.length;i++){
+  const p=cells[i];if(p.d===radius)continue;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const x=p.x+dx,y=p.y+dy,key=x+","+y;
+   if(mapPassable(x,y)&&!dist.has(key)){dist.set(key,p.d+1);cells.push({x,y,d:p.d+1})}
+  }
+ }
+ return dist;
+}
+function mapResidentDistance(player,n){
+ if(!mapPassable(n?.x,n?.y))return null;
+ return mapNearbyDistances(player).get(n.x+","+n.y)??null;
+}
 function nearbyResidentView(w){
  if(!w?.player||!mapPassable(w.player.x,w.player.y))return [];
- const q=w.quest;
- return (w.npcs||[]).filter(n=>mapPassable(n.x,n.y)).map(n=>({
-  id:n.id,name:n.name,role:n.role,distance:Math.abs(w.player.x-n.x)+Math.abs(w.player.y-n.y),
+ const q=w.quest,dist=mapNearbyDistances(w.player);
+ return (w.npcs||[]).filter(n=>mapPassable(n.x,n.y)&&dist.has(n.x+","+n.y)).map(n=>({
+  id:n.id,name:n.name,role:n.role,distance:dist.get(n.x+","+n.y),
   book:q?.status==="available"&&q.from===n.id?"accept":q?.status==="accepted"&&q.to===n.id?"deliver":null
- })).filter(n=>n.distance<=3).sort((a,b)=>a.distance-b.distance||String(a.id).localeCompare(String(b.id)));
+ })).sort((a,b)=>a.distance-b.distance||String(a.id).localeCompare(String(b.id)));
 }
 
 // Shortest path to a cell connected to a target by at most radius legal steps.
@@ -103,8 +119,7 @@ function mapLegalRadiusRoute(from,to,radius=3){
 // river or building. Only ordinary public position fields are projected.
 function nearbyVisitorView(player,visitors){
  if(!mapPassable(player?.x,player?.y)||!Array.isArray(visitors))return [];
- const start={x:player.x,y:player.y,d:0},cells=[start],dist=new Map([[start.x+","+start.y,0]]);
- for(let i=0;i<cells.length;i++){const p=cells[i];if(p.d===3)continue;for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=p.x+dx,y=p.y+dy,key=x+","+y;if(mapPassable(x,y)&&!dist.has(key)){dist.set(key,p.d+1);cells.push({x,y,d:p.d+1})}}}
+ const dist=mapNearbyDistances(player);
  const seen=new Set(),out=[];
  for(const v of visitors){if(typeof v?.id!=="string"||!v.id.startsWith("remote-")||v.id==="remote-"+player.publicId||seen.has(v.id)||!mapPassable(v.x,v.y))continue;const distance=dist.get(v.x+","+v.y);if(distance===undefined)continue;seen.add(v.id);out.push({id:v.id,name:String(v.name??"旅人"),distance,x:v.x,y:v.y});}
  return out.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id));
