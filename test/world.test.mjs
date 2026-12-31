@@ -1864,7 +1864,7 @@ test("economic ledger records actual day deltas and verifies conservation indepe
  const w=initialWorld();assert.deepEqual(npcLedgerView(w),{now:{coins:0,berries:0,bread:0},days:[],currentDay:0});
  for(let i=0;i<16;i++)advanceLife(w,1000+i*7000);
  const view=npcLedgerView(w),d=view.days[0];assert.equal(d.from,480);assert.ok(d.partial);assert.ok(d.balanced);
- assert.deepEqual(d.stats,{wages:28,travelerMealPurchases:0,travelerMealPaid:0,berriesHarvested:4,berriesDonated:0,berriesProcured:0,bakeryProcurementPaid:0,berriesDelivered:2,berriesUsed:2,berriesRetailSold:0,orchardRetailRevenue:0,berriesEaten:0,fruitSnackRevenue:0,breadRetailSold:0,bakeryRetailRevenue:0,breadBaked:5,breadDonated:0,breadEaten:3,pantryCookedDonated:0,pantryCookedEaten:0,pantryMealCount:0,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0});
+ assert.deepEqual(d.stats,{wages:28,travelerMealPurchases:0,travelerMealPaid:0,berriesHarvested:4,berriesDonated:0,berriesProcured:0,bakeryProcurementPaid:0,berriesDelivered:2,berriesUsed:2,berriesRetailSold:0,orchardRetailRevenue:0,berriesEaten:0,fruitSnackRevenue:0,breadRetailSold:0,bakeryRetailRevenue:0,breadBaked:5,breadDonated:0,breadEaten:3,pantryCookedDonated:0,pantryCookedEaten:0,pantryMealCount:0,supplyPaid:2,breadRevenue:9,supplyCount:1,saleCount:3,batchCount:1,selfMealCount:0,communityMealCount:0,cafeDispatchCount:0,cafeDeliveryCount:0,cafeReturnCount:0,cafeSaleCount:0,marketMealStockedCount:0,marketMealLoadedCount:0,marketMealArrivedCount:0,marketMealReturnedCount:0,marketMealEatenCount:0});
  assert.deepEqual(view.now,{coins:28,berries:2,bread:2});assert.ok(d.records.some(r=>r.type==="npcBatch"&&r.id===75));assert.equal(d.records.length,12);
  w.events=[];const restored=JSON.parse(JSON.stringify(w));assert.deepEqual(npcLedgerView(restored),view);restored.player.coins=999;restored.player.inventory={starberry:20,honeyBread:20};assert.deepEqual(npcLedgerView(restored),view);
 });
@@ -10463,7 +10463,7 @@ test('evening charity delivery uses a real donated item, real postal route, one 
   }
   assert.ok(npcLedgerView(w).days.every(d=>d.balanced||d.partial));
  }
- assert.ok(ate&&moves.includes('marketMealLoaded')&&moves.includes('marketMealArrived'));assert.equal(marketMealRecord(w).mealId,ate.id);assert.equal(marketMealView(w).parcel.phase,'eaten');assert.equal(marketMealRecord(JSON.parse(JSON.stringify(w))).mealId,ate.id);
+ assert.ok(ate&&moves.includes('marketMealLoaded')&&moves.includes('marketMealArrived'));assert.ok(npcLedgerView(w).days.some(d=>d.stats.marketMealEatenCount===1));assert.equal(marketMealRecord(w).mealId,ate.id);assert.equal(marketMealView(w).parcel.phase,'eaten');assert.equal(marketMealRecord(JSON.parse(JSON.stringify(w))).mealId,ate.id);
  const stale=structuredClone(w);stale.marketMealParcel={phase:'shelf',stockId:receipt.stockId,stockedAt:receipt.stockedAt,stockDay:receipt.stockDay};assert.equal(marketMealRecord(stale),null);
 });
 test('public evening donation commits exactly one inventory decrement and anonymous world parcel, private world remains separate',async()=>{
