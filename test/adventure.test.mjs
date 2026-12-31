@@ -1695,9 +1695,9 @@ test("workshop shelf art draws distinct pending and complete phases, no fake sam
 test("local harbor break entry preserves fishing priority, is read only and refuses distant locations",()=>{
  const w=initialWorld(),src=readFileSync("src/client.js","utf8");const c=vm.createContext({harborBreakView,mapRoute:pathTo,sites:{harbor:{x:17,y:25}},matchMedia:()=>({matches:true})});
  vm.runInContext(src.slice(src.indexOf("function harborBreakRows("),src.indexOf("function openHarborBreak(")),c);
- const fish={id:"fish-bay",entry:"fish:bay"},landmark={id:"harbor",kind:"landmark"};
+ const fish={kind:"service",id:"fish-bay",entry:"fish:bay"},station={kind:"service",id:"station",entry:"adventure:station"},landmark={id:"harbor",kind:"landmark"};
  assert.deepEqual(Array.from(c.harborBreakRows(w,[landmark]),r=>r.id),["harbor"]);
- movePlayer(w,{x:17,y:25});const before=JSON.stringify(w);assert.deepEqual(Array.from(c.harborBreakRows(w,[fish,landmark]),r=>r.id),["fish-bay","harbor-break","harbor"]);assert.equal(c.harborBreakRows(w,[fish,landmark])[1].status,"可开放");assert.equal(JSON.stringify(w),before);
+ movePlayer(w,{x:17,y:25});const before=JSON.stringify(w);assert.deepEqual(Array.from(c.harborBreakRows(w,[fish,landmark]),r=>r.id),["fish-bay","harbor-break","harbor"]);assert.equal(c.harborBreakRows(w,[fish,landmark])[1].status,"可开放");assert.equal(JSON.stringify(w),before);assert.deepEqual(Array.from(c.harborBreakRows(w,[station,fish,landmark]),r=>r.id),["station","harbor-break","fish-bay"]);
  harborBreakOpenAction(w,{operation:"open"});assert.equal(c.harborBreakRows(w,[landmark])[0].status,"已开放");
  movePlayer(w,{x:12,y:10});assert.deepEqual(Array.from(c.harborBreakRows(w,[landmark]),r=>r.id),["harbor"]);
 });
