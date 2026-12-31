@@ -542,14 +542,14 @@ test("immersive shell moves original controls once, restores their anchors for p
  const sub=add("tab-place");sub.dataset={tab:"place",group:"discover"};
  const original=[...pane.children],originalHeader=[...header.children];
  const ctx=vm.createContext({W:{},worldMode:"public",gamePreferred:true,gameMounted:false,gameDrawer:null,gameDrawerTab:null,gameAnchors:[],tab:"people",mapView:"overview",canvas,ctx:{imageSmoothingEnabled:true},sessionStorage:{setItem:(k,v)=>storage.set(k,v)},document:{body,createComment:()=>new Node("anchor"),querySelector:()=>foot,querySelectorAll:s=>s==="[data-game-tab]"?tabs:s==="[data-tab]"?[sub]:[]},$:id=>nodes.get(id),
-  setView:view=>{ctx.mapView=view;changes.push(view)},updateCamera:()=>changes.push("camera"),releaseKeys:()=>changes.push("release"),cancelAdventureKeyboard:()=>changes.push("cancelAttack"),adventureHeldAttack:{pointerId:1}});
+  setView:view=>{ctx.mapView=view;changes.push(view)},updateCamera:()=>changes.push("camera"),releaseKeys:()=>changes.push("release"),cancelAdventureKeyboard:()=>changes.push("cancelAttack"),adventureHeldAttack:{pointerId:1},renderPanel:()=>changes.push("renderPanel")});
  vm.runInContext(piece("function cancelPhysicalInput()",'window.addEventListener("blur",cancelPhysicalInput)') + piece("function gameShellActive()","function wireGameShell()"),ctx);const run=x=>vm.runInContext(x,ctx);
  run("syncGameShell()");assert.ok(classes.has("game-shell"));assert.equal(ctx.mapView,"follow");assert.equal(canvas.width,1363);assert.equal(canvas.height,823);assert.equal(ctx.ctx.imageSmoothingEnabled,false);
  assert.equal(world.parentNode.id,"gameSettingWorldRows");assert.equal(head.parentNode.id,"gameSettingCameraRows");assert.equal(quest.parentNode.id,"gameSettingTravelRows");assert.equal(nav.parentNode,main);assert.equal(main.parentNode.id,"gameQuestHUD");assert.equal(near.parentNode.id,"gameInteraction");assert.equal(conversation.parentNode.id,"gameInteraction");assert.equal(nodes.get("gameInteraction").children[0],conversation);
  const count=ctx.gameAnchors.length;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,count);
  run('openGameDrawer("menu","place")');assert.ok(changes.includes("cancelAttack"));assert.ok(changes.includes("release"));assert.equal(ctx.adventureHeldAttack,null);assert.equal(attrs.get("dock-explore.aria-expanded"),"true");assert.ok(classes.has("game-menu-open"));run('openGameDrawer("settings")');assert.equal(attrs.get("dock-explore.aria-expanded"),"false");assert.ok(classes.has("game-settings-open"));run("closeGameDrawer({focus:true})");assert.equal(ctx.gameDrawer,null);assert.ok(!classes.has("game-settings-open"));assert.equal(changes.at(-1),"focus:map");
  ctx.W=null;run("syncGameShell()");assert.equal(ctx.gameAnchors.length,0);assert.deepEqual(pane.children,original);assert.deepEqual(header.children,originalHeader);assert.equal(main.parentNode,quest);assert.equal(conversation.parentNode,world);assert.equal(foot.parentNode,body);assert.equal(canvas.width,768);assert.equal(canvas.height,608);assert.ok(!classes.has("game-shell"));
- ctx.W={};ctx.worldMode="private";run("syncGameShell()");assert.equal(nodes.get("gameWorldLabel").textContent,"个人");run("setGamePreference(false)");assert.equal(storage.get("lumen-game-shell"),"0");assert.equal(nodes.get("gameReturn").hidden,false);assert.deepEqual(pane.children,original);run("setGamePreference(true)");assert.equal(storage.get("lumen-game-shell"),"1");assert.ok(classes.has("game-shell"));assert.equal(nodes.get("gameReturn").hidden,true);
+ ctx.W={};ctx.worldMode="private";run("syncGameShell()");assert.equal(nodes.get("gameWorldLabel").textContent,"个人");run("setGamePreference(false)");assert.equal(storage.get("lumen-game-shell"),"0");assert.equal(nodes.get("gameReturn").hidden,false);assert.deepEqual(pane.children,original);assert.equal(changes.filter(x=>x==="renderPanel").length,1);run("setGamePreference(true)");assert.equal(storage.get("lumen-game-shell"),"1");assert.ok(classes.has("game-shell"));assert.equal(nodes.get("gameReturn").hidden,true);
 });
 test("game shell HTML has single authoritative gameplay controls and responsive scene and dock",()=>{
  const html=readFileSync("src/index.html","utf8");
@@ -984,4 +984,11 @@ test("actor picking selects the nearest rendered sprite, not the first world-arr
  }
  assert.equal(vm.runInContext('nearestMapActor(actors,110,94,{},positions).id',c),"cheng");
  assert.equal(vm.runInContext('nearestMapActor([],110,94,positions,{} )',c),null);
+});
+
+
+test("game-only hidden resident panel skips heavy HTML and hidden player polling but renders whenever its menu is visible",()=>{
+ const c=vm.createContext({gameMounted:true,gameDrawer:null});vm.runInContext(piece("function residentPanelVisible()","function renderPlayerPanel()"),c);
+ const visible=()=>vm.runInContext("residentPanelVisible()",c);assert.equal(visible(),false);for(const kind of ["news","settings",null]){c.gameDrawer=kind;assert.equal(visible(),false)}c.gameDrawer="menu";assert.equal(visible(),true);c.gameMounted=false;c.gameDrawer=null;assert.equal(visible(),true);
+ assert.match(client,/function renderPanel\(\)\{if\(!W\|\|!residentPanelVisible\(\)\)return/);assert.match(client,/function renderPlayerPanel\(\)\{\s*if\(!W\|\|!residentPanelVisible\(\)\)return/);
 });
