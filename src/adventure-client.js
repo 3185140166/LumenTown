@@ -130,7 +130,7 @@ function adventureWorkshopRows(w,rows){
  const v=adventureView(w),ready=v.gearChoices.filter(g=>g.canAcquire),forge=ready.filter(g=>g.materials.length).length,variants=ready.filter(g=>g.variantFrom).length;
  const sample=workshopMaterialView(w,v),distance=mapRoute(w.player,place).length;
  const moon=adventureMirrorWorkshopChoice(v),status=moon?.owned&&moon.canEquip?"可装备 "+moon.name:moon?.canAcquire?"可打造 "+moon.name:variants?"可解锁 "+variants+" 种装备":forge?"可打造 "+forge+" 件":ready.length?"可购买 "+ready.length+" 件":"查看装备与恢复药";
- return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance,status,entry:"adventure:workshop"},{kind:"service",id:"workshop-samples",name:"工坊试片",icon:"🔧",distance,status:sample.complete+"/4"+(sample.pending?" · 待制作":sample.entries.some(e=>e.canDeposit)?" · 可交付":""),entry:"adventure:samples"},...rows];
+ return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance,status,entry:"adventure:workshop"},{kind:"service",id:"workshop-samples",name:"工坊试片",icon:"🔧",distance,status:sample.complete+"/"+sample.total+(sample.pending?" · 待制作":sample.entries.some(e=>e.canDeposit)?" · 可交付":""),entry:"adventure:samples"},...rows];
 }
 // Actual on-map readings are explicit local actions (F or click), not
 // remotely completed quest-list entries. Merely reaching a tablet is free.
@@ -538,11 +538,11 @@ function workshopMaterialShelfRects(model){
  const out=[],add=(x,y,w,h,color,kind="shelf")=>out.push({x,y,w,h,color,kind});
  if(!model||!Array.isArray(model.slots))return out;
  add(0,0,54,26,"#33454b");add(2,2,50,22,"#9b805b");add(3,3,48,20,"#414d4b");add(3,22,48,2,"#e0ba83");
- const colors={mossGel:"#80d4a6",wing:"#d7b8ec",shard:"#8ce1e7",windCore:"#e9ce7a"};
- for(let i=0;i<4;i++){
-  const q=model.slots[i],x=5+i*11;add(x,5,10,15,"#25383b","slot");
-  if(q?.phase==="complete"&&Object.hasOwn(colors,q.item)){add(x+2,8,6,8,colors[q.item],"sample");add(x+3,9,2,3,"#f8f0c5","sample");add(x+1,17,8,1,"#bad0b4","sample")}
-  else if(q?.phase==="waiting"){add(x+1,12,8,7,"#b98f58","pending");add(x+2,12,6,2,"#f5d597","pending")}
+ const colors={mossGel:"#80d4a6",wing:"#d7b8ec",shard:"#8ce1e7",windCore:"#e9ce7a",mirrorPearl:"#e9f9ef"};
+ const slots=Math.min(5,model.slots.length),step=slots>4?9:11;for(let i=0;i<slots;i++){
+  const q=model.slots[i],x=5+i*step;add(x,5,step-1,15,"#25383b","slot");
+  if(q?.phase==="complete"&&Object.hasOwn(colors,q.item)){add(x+1,8,step-3,8,colors[q.item],"sample");add(x+3,9,2,3,"#f8f0c5","sample");add(x+1,17,step-3,1,"#bad0b4","sample")}
+  else if(q?.phase==="waiting"){add(x+1,12,step-3,7,"#b98f58","pending");add(x+2,12,step-5,2,"#f5d597","pending")}
  }
  return out;
 }

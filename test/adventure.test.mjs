@@ -1672,17 +1672,17 @@ test("public workshop deposits are a real two-row transaction, two competing tra
   assert.notEqual((await act(loser,"workshopMaterial",input)).status,200);
   for(let i=0;i<7*48&&workshopMaterialView(state[winner].world).pending;i++){now+=8000;await step(winner,"ruleStep",{})}
   for(const uid of owners){const r=await refresh(uid),v=workshopMaterialView(r.world).entries.find(e=>e.item==="mossGel");assert.equal(v.status,"complete");assert.equal(v.contributed,uid===winner);assert.deepEqual(Object.keys(r.world.workshopMaterialRecords.mossGel).sort(),["at","completedAt","completedId","depositId","item","workId"]);assert.equal(r.world.events.filter(e=>e.eventType==="workshopMaterialSampled").length,1);assert.equal(r.model.used,0)}
-  const r=await refresh(loser),shi=r.world.npcs.find(n=>n.id==="shi");await step(loser,"move",{x:shi.x,y:shi.y});const response=await step(loser,"chat",{npc:"shi",mode:"ai",message:"工坊试片进度？"});assert.match(response.reply,/已制作 1\/4/);assert.doesNotMatch(response.reply,/你提供了材料/);assert.equal(response.model.used,0);
+  const r=await refresh(loser),shi=r.world.npcs.find(n=>n.id==="shi");await step(loser,"move",{x:shi.x,y:shi.y});const response=await step(loser,"chat",{npc:"shi",mode:"ai",message:"工坊试片进度？"});assert.match(response.reply,/已制作 1\/5/);assert.doesNotMatch(response.reply,/你提供了材料/);assert.equal(response.model.used,0);
   const isolated=await call(winner,"private");assert.equal(workshopMaterialView(isolated.j.world).complete,0);assert.equal(isolated.j.world.player.coins,30);
  }finally{Date.now=origNow}
 });
 
 test("workshop shelf art draws distinct pending and complete phases, no fake sample, and local dispatch checks exact current context",async()=>{
  const w=initialWorld(),source=readFileSync("src/adventure-client.js","utf8"),calls=[];movePlayer(w,{x:36,y:8});w.player.adventure=adventureState(w);w.player.adventure.loot.mossGel=4;
- const ctx=vm.createContext({W:w,WORKSHOP_MATERIAL_SAMPLES:{mossGel:1,wing:1,shard:1,windCore:1},ADVENTURE_ZONES,mapLegalRadiusRoute,workshopMaterialRecords,workshopMaterialView,adventureUILocked:()=>false,adventurePanelOpen:true,adventurePending:null,adventureContextCurrent:c=>c.epoch===1&&c.mode==="public",adventurePanelContext:null,esc:x=>String(x),act:async(type,data)=>{calls.push([type,data]);return true},updateAdventureHUD(){}});
+ const ctx=vm.createContext({W:w,WORKSHOP_MATERIAL_SAMPLES:{mossGel:1,wing:1,shard:1,windCore:1,mirrorPearl:1},ADVENTURE_ZONES,mapLegalRadiusRoute,workshopMaterialRecords,workshopMaterialView,adventureUILocked:()=>false,adventurePanelOpen:true,adventurePending:null,adventureContextCurrent:c=>c.epoch===1&&c.mode==="public",adventurePanelContext:null,esc:x=>String(x),act:async(type,data)=>{calls.push([type,data]);return true},updateAdventureHUD(){}});
  const c={epoch:1,mode:"public",workshop:true,sample:true};ctx.adventurePanelContext=c;vm.runInContext(source.slice(source.indexOf("function workshopMaterialShelfModel("),source.indexOf("function adventurePanelHTML(")),ctx);
  const empty=ctx.workshopMaterialShelfModel(w);assert.equal(empty.complete,0);assert.equal(ctx.workshopMaterialShelfRects(empty).filter(x=>x.kind==="sample").length,0);
- const html=ctx.workshopMaterialHTML(w,adventureView(w),false);assert.match(html,/工坊试片 · 0\/4/);assert.match(html,/data-workshop-material="mossGel"  aria-label="交付 星苔凝胶 一份，获得 4 星币"/);
+ const html=ctx.workshopMaterialHTML(w,adventureView(w),false);assert.match(html,/工坊试片 · 0\/5/);assert.match(html,/data-workshop-material="mossGel"  aria-label="交付 星苔凝胶 一份，获得 4 星币"/);
  assert.equal(await ctx.runWorkshopMaterial({...c,mode:"private"},"mossGel"),false);assert.equal(await ctx.runWorkshopMaterial(c,"wing"),false);assert.equal(calls.length,0);assert.equal(await ctx.runWorkshopMaterial(c,"mossGel"),true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["workshopMaterial",{operation:"deposit",item:"mossGel",quantity:1}]]);
  workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});const waiting=ctx.workshopMaterialShelfModel(w),rects=ctx.workshopMaterialShelfRects(waiting);assert.equal(waiting.pending,true);assert.equal(rects.filter(x=>x.kind==="sample").length,0);assert.equal(rects.filter(x=>x.kind==="pending").length,2);assert.equal(await ctx.runWorkshopMaterial(c,"mossGel"),false);assert.equal(calls.length,1);
  assert.ok(rects.every(r=>r.x>=0&&r.y>=0&&r.x+r.w<=54&&r.y+r.h<=26));assert.match(ctx.workshopMaterialHTML(w,adventureView(w),false),/等待砾石完成下一次完整1小时实际工作/);
@@ -1716,7 +1716,7 @@ test("four workshop samples can be completed by a real beginning-to-highland tra
  for(const id of ["bat1","bat2","bat1"])defeatOne(id);submit("wing");buyEquip("forge","forestBlade");assert.ok(adventureView(w).level>=3);
  for(const id of ["crab1","crab2"])defeatOne(id);buyEquip("forge","crystalArmor");for(const id of ["crab1","crab2","crab1","crab2","crab1"])defeatOne(id);submit("shard");assert.ok(adventureView(w).level>=5);
  for(const id of ["fox1","fox2","fox1","fox2","fox1","fox2"])defeatOne(id);submit("windCore");assert.ok(adventureView(w).level>=6);
- const v=workshopMaterialView(w);assert.equal(v.complete,4);assert.equal(v.pending,null);assert.ok(v.entries.every(e=>e.contributed&&!e.canDeposit));assert.equal(new Set(v.entries.map(e=>e.record.workId)).size,4);assert.equal(new Set(v.entries.map(e=>e.record.completedId)).size,4);assert.equal(w.npcs.find(n=>n.id==="shi").memory.filter(m=>m.type==="workshopMaterial").length,4);assert.match(ruleReply(w,w.npcs.find(n=>n.id==="shi"),"工坊试片进度").reply,/四种试片已经全部陈列/);assert.equal(adventureState(w).gear.weapon,"forestBlade");assert.equal(adventureState(w).gear.armor,"crystalArmor");
+ const v=workshopMaterialView(w);assert.equal(v.complete,4);assert.equal(v.pending,null);assert.equal(v.total,5);const finished=v.entries.filter(e=>e.status==="complete");assert.ok(finished.every(e=>e.contributed&&!e.canDeposit));assert.equal(new Set(finished.map(e=>e.record.workId)).size,4);assert.equal(new Set(finished.map(e=>e.record.completedId)).size,4);assert.equal(v.entries.find(e=>e.item==="mirrorPearl").status,"available");assert.equal(w.npcs.find(n=>n.id==="shi").memory.filter(m=>m.type==="workshopMaterial").length,4);assert.match(ruleReply(w,w.npcs.find(n=>n.id==="shi"),"工坊试片进度").reply,/已制作 4\/5/);assert.equal(adventureState(w).gear.weapon,"forestBlade");assert.equal(adventureState(w).gear.armor,"crystalArmor");
  const saved=JSON.parse(JSON.stringify(w));saved.events=[];assert.equal(workshopMaterialView(saved).complete,4);
 });
 
@@ -2400,6 +2400,12 @@ test("moon mirror coast extends earned level-eight progress without repetitive o
  now=defeat(w,"moonKeeper",now);assert.equal(v().loot.mirrorPearl,5);assert.ok(adventureDefeatLedger(w).moonKeeper);assert.equal(v().xp,1273);assert.match(adventureMirrorGuide(w).target.label,/打造月潮护甲/);assert.equal(adventureMirrorGuide(w).progress,4);
  movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"mirrorArmor"},now+=600);adventureAction(w,{operation:"equip",item:"mirrorArmor"},now+=600);assert.equal(v().loot.mirrorPearl,2);assert.equal(v().gear.armor,"mirrorArmor");
  const loaded=JSON.parse(JSON.stringify(w));assert.equal(adventureView(loaded,now).gear.armor,"mirrorArmor");assert.equal(adventureBestiaryView(loaded).count,3);assert.equal(adventureMirrorGuide(loaded).status,"complete");assert.equal(adventureMirrorGuide(loaded).progress,5);assert.equal(adventureMirrorGuide(prev).status,"locked");assert.equal(adventureView(prev,now).loot.mirrorPearl,0);assert.equal(adventureView(prev,now).gear.weapon,"woodSword");
+ const research=workshopMaterialView(w).entries.find(e=>e.item==="mirrorPearl");assert.equal(research.reserve,0);assert.equal(research.held,2);assert.equal(research.canDeposit,true);const coins=w.player.coins;
+ workshopMaterialAction(w,{operation:"deposit",item:"mirrorPearl",quantity:1});assert.equal(w.player.coins,coins+12);assert.equal(v().loot.mirrorPearl,1);assert.equal(workshopMaterialView(w).pending,"mirrorPearl");assert.equal(workshopMaterialView(w).complete,0);
+ for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);
+ const sample=workshopMaterialView(w).entries.find(e=>e.item==="mirrorPearl");assert.equal(sample.status,"complete");assert.ok(sample.record.completedAt>=sample.record.at+60);assert.equal(sample.contributed,true);assert.match(ruleReply(w,w.npcs.find(n=>n.id==="shi"),"月镜折光试片").reply,/月镜折光试片/);assert.equal(w.player.coins,coins+12);
+ let relay;for(let i=0;i<21*48&&!relay;i++){advanceLife(w);relay=workshopMaterialRelays(w).find(r=>r.item==="mirrorPearl")}assert.ok(relay);assert.match(ruleReply(w,w.npcs.find(n=>n.id===relay.receiverId),"月镜折光试片").reply,/没有参与制作或亲眼看见/);
+
 });
 
 test("moon mirror guide is a read-only optional legal route, with low-health rest and proof gate",()=>{
@@ -2415,4 +2421,17 @@ test("moon gear workshop shortcut uses actual crafting requirements and explicit
  const html=()=>ctx.adventureMirrorWorkshopHTML(w,adventureView(w),false);
  assert.equal(html(),"");movePlayer(w,{x:36,y:8});const before=structuredClone(w);assert.match(html(),/月镜珍珠 2\/2 · 星币 18\/18/);assert.match(html(),/data-adventure-op="forge" data-adventure-item="mirrorBlade"/);assert.match(html(),/换装攻击 34 → 37/);assert.deepEqual(w,before);
  adventureAction(w,{operation:"forge",item:"mirrorBlade"},100000);assert.match(html(),/data-adventure-op="equip" data-adventure-item="mirrorBlade"/);assert.match(html(),/已拥有 · 装备不花费/);assert.equal(adventureView(w).gear.weapon,"echoBlade");assert.equal(w.player.coins,0);adventureAction(w,{operation:"equip",item:"mirrorBlade"},100600);assert.equal(adventureView(w).gear.weapon,"mirrorBlade");assert.equal(html(),"");assert.equal(w.player.coins,0);
+});
+
+test("five real artisan samples retain every receipt and anonymous rumor after the fifth addition",()=>{
+ const w=initialWorld();w.player.adventure={xp:1080,loot:{mossGel:8,wing:8,shard:12,windCore:10,mirrorPearl:8}};movePlayer(w,{x:36,y:8});const ids=["mossGel","wing","shard","windCore","mirrorPearl"];
+ for(const item of ids){
+  const entry=workshopMaterialView(w).entries.find(e=>e.item===item);assert.equal(entry.canDeposit,true);workshopMaterialAction(w,{operation:"deposit",item,quantity:1});
+  for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);
+  assert.equal(workshopMaterialView(w).entries.find(e=>e.item===item).status,"complete");
+ }
+ let v=workshopMaterialView(w);assert.equal(v.complete,5);assert.equal(v.total,5);assert.ok(v.entries.every(e=>e.contributed&&!e.canDeposit));assert.equal(w.player.workshopMaterialReceipts.length,5);assert.equal(w.npcs.find(n=>n.id==="shi").memory.filter(m=>m.type==="workshopMaterial").length,5);assert.match(ruleReply(w,w.npcs.find(n=>n.id==="shi"),"工坊试片进度").reply,/已制作 5\/5/);
+ for(let i=0;i<28*48&&workshopMaterialRelays(w).length<5;i++)advanceLife(w);
+ assert.equal(workshopMaterialShares(w).length,5);assert.equal(workshopMaterialRelays(w).length,5);
+ const restored=JSON.parse(JSON.stringify(w));restored.events=[];v=workshopMaterialView(restored);assert.equal(v.complete,5);assert.ok(v.entries.every(e=>e.contributed));assert.equal(workshopMaterialShares(restored).length,5);assert.equal(workshopMaterialRelays(restored).length,5);
 });

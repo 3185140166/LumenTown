@@ -47,7 +47,7 @@ const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",sal
 // Each sample is a finite community project, backed by a real deposited
 // adventure material and a later, actual full work session by the artisan.
 const WORKSHOP_MATERIAL_SAMPLES=Object.freeze({
- mossGel:Object.freeze({name:"星苔润滑试片",reward:4}),wing:Object.freeze({name:"薄翼韧性试片",reward:5}),shard:Object.freeze({name:"潮晶研磨试片",reward:6}),windCore:Object.freeze({name:"岚息共鸣试片",reward:8})
+ mossGel:Object.freeze({name:"星苔润滑试片",reward:4}),wing:Object.freeze({name:"薄翼韧性试片",reward:5}),shard:Object.freeze({name:"潮晶研磨试片",reward:6}),windCore:Object.freeze({name:"岚息共鸣试片",reward:8}),mirrorPearl:Object.freeze({name:"月镜折光试片",reward:12})
 });
 function workshopMaterialRecords(w){
  const source=w?.workshopMaterialRecords,rows=[],validId=v=>Number.isSafeInteger(v)&&v>0&&v<1000000000&&(!Number.isSafeInteger(w.seq)||v<=w.seq),validAt=v=>Number.isSafeInteger(v)&&v>=0&&v<=w.minute;
@@ -103,7 +103,7 @@ function workshopMaterialShares(w){
   if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||e.workshopMaterialShare?.item!==r.item||e.workshopMaterialShare?.sampleId!==r.sampleId||e.workshopMaterialShare?.listenerId!==r.listenerId))continue;
   seen.add(r.item);out.push({item:r.item,sampleId:r.sampleId,listenerId:r.listenerId,eventId:r.eventId,at:r.at});
  }
- return out.slice(0,4);
+ return out.slice(0,Object.keys(WORKSHOP_MATERIAL_SAMPLES).length);
 }
 // One secondary retelling per actual completed sample. The first
 // listener may tell a third resident, never inventing a new witness.
@@ -116,7 +116,7 @@ function workshopMaterialRelays(w){
   if(e&&(e.kind!=="social"||e.source!=="rule"||e.at!==r.at||!f||f.item!==r.item||f.sampleId!==r.sampleId||f.shareId!==r.shareId||f.senderId!==r.senderId||f.receiverId!==r.receiverId||e.dialogue?.[0]?.id!==r.senderId||e.dialogue?.[1]?.id!==r.receiverId||e.evidenceIds?.slice(0,2).join("|")!==[r.shareId,r.sampleId].join("|")))continue;
   seen.add(r.item);out.push({item:r.item,sampleId:r.sampleId,shareId:r.shareId,senderId:r.senderId,receiverId:r.receiverId,eventId:r.eventId,at:r.at});
  }
- return out.slice(0,4);
+ return out.slice(0,Object.keys(WORKSHOP_MATERIAL_SAMPLES).length);
 }
 function workshopMaterialWordOfMouth(w,item){
  const share=workshopMaterialShares(w).find(r=>r.item===item),relay=workshopMaterialRelays(w).find(r=>r.item===item);
@@ -124,7 +124,7 @@ function workshopMaterialWordOfMouth(w,item){
  const names=[w.npcs.find(n=>n.id==="shi")?.name,w.npcs.find(n=>n.id===share.listenerId)?.name,relay&&w.npcs.find(n=>n.id===relay.receiverId)?.name];
  return names.filter(Boolean);
 }
-function workshopMaterialIntent(q){return /工坊试片|材料试片|试片(?:架|展示|进度|委托)|星苔润滑试片|薄翼韧性试片|潮晶研磨试片|岚息共鸣试片/.test(String(q??""))}
+function workshopMaterialIntent(q){return /工坊试片|材料试片|试片(?:架|展示|进度|委托)|星苔润滑试片|薄翼韧性试片|潮晶研磨试片|岚息共鸣试片|月镜折光试片/.test(String(q??""))}
 function workshopMaterialReply(w,n){
  if(n?.id!=="shi"){
   const heard=workshopMaterialShares(w).filter(r=>r.listenerId===n?.id&&n.memory?.some(m=>m.eventId===r.eventId&&m.sourceSnapshot?.eventId===r.eventId));
@@ -135,8 +135,8 @@ function workshopMaterialReply(w,n){
   return details.length?{reply:details.join("")+"其余进度请向砾石核实。",evidenceIds:[...heard,...relayed].sort((a,b)=>a.eventId-b.eventId).map(r=>r.eventId).slice(-3)}:{reply:"工坊试片由齿轮工坊的砾石负责，请向他核实制作记录。",evidenceIds:[]};
  }
  const v=workshopMaterialView(w),finished=v.entries.filter(e=>e.status==="complete"),pending=v.entries.find(e=>e.status==="waiting");
- const done=finished.length?"已制作 "+finished.length+"/4："+finished.map(e=>"《"+e.name+"》"+(e.contributed?"（你提供了材料）":"")).join("、")+"。":"目前还没有实际完成的工坊试片。";
- const next=v.invalid?"材料记录需要核实，暂不收购。":pending?"材料架有"+pending.material+" ×1"+(pending.contributed?"（你交付的）":"")+"，等待我在工坊完成后续连续1小时的实际工作，尚未制作。":v.complete===v.total?"四种试片已经全部陈列。":"你可以到工坊用超出打造需求的材料交付一份。";
+ const done=finished.length?"已制作 "+finished.length+"/"+v.total+"："+finished.map(e=>"《"+e.name+"》"+(e.contributed?"（你提供了材料）":"")).join("、")+"。":"目前还没有实际完成的工坊试片。";
+ const next=v.invalid?"材料记录需要核实，暂不收购。":pending?"材料架有"+pending.material+" ×1"+(pending.contributed?"（你交付的）":"")+"，等待我在工坊完成后续连续1小时的实际工作，尚未制作。":v.complete===v.total?"全部 "+v.total+" 种试片已经陈列。":"你可以到工坊用超出打造需求的材料交付一份。";
  return {reply:done+next,evidenceIds:finished.map(e=>e.record.completedId).filter(id=>n.memory.some(m=>m.eventId===id)).slice(-3)};
 }
 function workshopMaterialAction(w,data,shared=w){
@@ -149,7 +149,7 @@ function workshopMaterialAction(w,data,shared=w){
  shared.workshopMaterialRecords={...(shared.workshopMaterialRecords||{}),[id]:{item:id,depositId:e.id,at:shared.minute}};
  const own=event(w,"adventure","你向齿轮工坊交付多余的"+entry.material+" ×1，获 "+entry.reward+" 星币；保留打造材料。");
  Object.assign(own,{eventType:"workshopMaterialReceipt",itemId:id,quantity:1,placeId:"workshop",coins:entry.reward,evidenceIds:[e.id]});
- const prior=Array.isArray(p.workshopMaterialReceipts)?p.workshopMaterialReceipts.filter(r=>r&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,r.item)&&r.item!==id).slice(0,3):[];
+ const prior=Array.isArray(p.workshopMaterialReceipts)?p.workshopMaterialReceipts.filter(r=>r&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,r.item)&&r.item!==id).slice(0,Object.keys(WORKSHOP_MATERIAL_SAMPLES).length-1):[];
  p.workshopMaterialReceipts=[...prior,{item:id,depositId:e.id,at:shared.minute,eventId:own.id}];
  return own.text+" 等待砾石下一次完整的1小时实际工坊工作。";
 }

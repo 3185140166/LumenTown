@@ -3925,7 +3925,7 @@ function updateMapLabels(){
   const x=camera.ox+(item.x-camera.x)*camera.scale,y=camera.oy+(item.y-camera.y)*camera.scale;
   const visible=x>=12&&x<=canvas.width-12&&y>=9&&y<=canvas.height-9;
   if(item.el.hidden===visible)item.el.hidden=!visible;
-  if(item.id==="workshop"&&typeof currentWorkshopSampleModel==="function"){const v=currentWorkshopSampleModel(W),text=item.name+(W&&(v.complete||v.pending)?" · 试片 "+v.complete+"/4":"");if(item.el.textContent!==text)item.el.textContent=text}
+  if(item.id==="workshop"&&typeof currentWorkshopSampleModel==="function"){const v=currentWorkshopSampleModel(W),text=item.name+(W&&(v.complete||v.pending)?" · 试片 "+v.complete+"/"+v.slots.length:"");if(item.el.textContent!==text)item.el.textContent=text}
   if(visible){
    const left=(x/canvas.width*100).toFixed(2)+"%",top=(y/canvas.height*100).toFixed(2)+"%";
    if(item.el.style.left!==left)item.el.style.left=left;
