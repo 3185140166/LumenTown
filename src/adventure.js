@@ -614,6 +614,26 @@ function adventureRuinsGuide(w){
  if(options.some(a=>a.m.id==="ruinSentinel"&&a.risk.unsafe))return recover();
  return wait("等待回响守卫","当前守卫尚未复生、正在归位或无法抵达。");
 }
+// Optional map-first expedition: real bestiary proofs and owned crafted
+// equipment are the only milestones, no new rewards or persistent quest state.
+function adventureMirrorGuide(w,v=adventureView(w)){
+ const ids=["mirrorScuttler","tidePhantom","moonKeeper"],gears=["mirrorBlade","mirrorArmor"],proof=id=>!!v?.bestiary?.[id],owned=id=>!!v?.owned?.includes(id);
+ const progress=ids.filter(proof).length+gears.filter(owned).length,common={status:"active",progress,total:5,target:null};
+ const wait=(label,detail,status="waiting")=>({...common,status,wait:{label,detail}});
+ if(!v||!w?.player)return wait("月镜海窟暂不可用","请等待存档同步。","locked");
+ if(v.level<8)return wait("月镜海窟 · 需 Lv.8","可自由探索旧野区；达到等级后开启可选导航。","locked");
+ if(progress===5)return wait("月镜远征 5/5","三种真实图鉴与两件装备已完成，继续自由生活。","complete");
+ const rest=()=>{if(v.engaged.length||v.wildThreat)return wait("先退出交战","当前生命不足以承受来击，请明确撤退或使用药水。");const r=adventureSafeRestTarget(w,v);if(!r)return wait("等待安全目标","稍后复生、归位或自行准备装备。");const p=MAP_CONFIG.places[r.id];return {...common,target:{kind:"adventureRest",id:r.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"明确免费休整后再探索。",radius:3,legal:true}}};
+ const active=v.monsters.find(m=>m.id===v.wildThreat?.id),risk=active&&adventureNormalRisk(v,active);if(risk?.unsafe)return rest();
+ const workshop=id=>{const g=v.gearChoices.find(g=>g.id===id);if(!g||g.owned||v.level<g.level||g.materials.some(m=>m.held<m.count))return null;if(w.player.coins<g.price)return wait("准备"+g.name+"星币 "+w.player.coins+"/"+g.price,"材料已齐；通过小镇生活或自选冒险赚取星币。");if(v.engaged.length||v.wildThreat)return wait("安全脱战后打造"+g.name,"材料和星币已齐，先明确撤退再回工坊。");const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"打造"+g.name,detail:"到达工坊后明确打造、装备；不会自动扣资源。",radius:3,legal:true}}};
+ const options=v.monsters.filter(m=>m.zone==="mirrorCoast"&&m.available&&m.behavior!=="returning").map(m=>({m,risk:adventureNormalRisk(v,m),path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.risk&&a.path!==null),safe=options.filter(a=>!a.risk.unsafe);
+ const choose=id=>safe.find(a=>a.m.id===id),show=(a,label)=>({...common,target:{kind:"adventureMonster",id:a.m.id,x:a.m.x,y:a.m.y,name:a.m.name,label,detail:"实际相邻格主动攻击 · 单次来击 "+a.risk.loss+" HP"+(adventureThreatRadius(a.m)>1?" · 2格预警":"")+"；不会自动攻击。",radius:1,legal:true}});
+ const gearBefore=proof("mirrorScuttler")&&!owned("mirrorBlade")?workshop("mirrorBlade"):null;if(gearBefore)return gearBefore;
+ const next=ids.find(id=>!proof(id));
+ if(next){const m=v.monsters.find(m=>m.id===next),a=choose(next);if(a)return show(a,"挑战"+a.m.name+"（Lv."+a.m.level+"）");if(options.some(a=>a.m.id===next&&a.risk.unsafe))return rest();if(m&&m.level>v.level){const train=safe.slice().sort((a,b)=>b.m.level-a.m.level||a.path.length-b.path.length)[0];return train?show(train,"提升至 Lv."+m.level+" · 当前 "+v.level):wait("提升至 Lv."+m.level,"等待可挑战野怪复生或自由练级。")}return wait("等待"+m.name,"真实复生、归位或通行后再挑战。")}
+ for(const id of gears){if(owned(id))continue;const goal=workshop(id);if(goal)return goal;const a=safe.slice().sort((a,b)=>a.path.length-b.path.length)[0];if(a)return show(a,"收集月镜珍珠 · "+v.loot.mirrorPearl+"/"+ADVENTURE_GEAR[id].materials.mirrorPearl)}
+ return options.length&&!safe.length?rest():wait("准备月镜装备","材料、等级或星币不足，等真实目标恢复后再行动。");
+}
 // Explicit recurring patrol language must not be conflated with one-time expeditions.
 function adventureDailyPatrolIntent(q){return /每日巡护|每天巡护|日常巡护|今日巡护|今天(?:的)?巡护|日巡(?:委托|任务|进度|奖励|完成)|^日巡[？?！!。\s]*$|林缘安全巡护|暮影采集护路|潮滩步道巡护|星象观测护路/.test(String(q??""))}
 function adventureDailyPatrolReply(w,n){
