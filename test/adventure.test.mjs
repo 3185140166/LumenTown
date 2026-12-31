@@ -1692,6 +1692,21 @@ test("workshop shelf art draws distinct pending and complete phases, no fake sam
  const invalid=structuredClone(w);invalid.workshopMaterialRecords.mossGel.completedId=invalid.seq+1;assert.equal(workshopMaterialRecords(invalid).invalid,true);assert.equal(workshopMaterialView(invalid).entries.some(e=>e.canDeposit),false);
 });
 
+test("moon keeper commits old round warning then a real second-phase cross with legal diagonal escape and hit",()=>{
+ const w=initialWorld();w.player.adventure={...adventureState(w),xp:1093,hp:90,owned:["woodSword","cloth","mirrorBlade","mirrorArmor"],gear:{weapon:"mirrorBlade",armor:"mirrorArmor"}};
+ const id="moonKeeper",boss=()=>find(w,id,now);let now=100000;const goNorth=()=>movePlayer(w,{x:boss().x,y:boss().y-1});goNorth();
+ let a=strike(w,id,now);assert.ok(a.adventureEffect.damage>0);let first=structuredClone(adventureState(w).wildThreat);assert.equal(first.cross,undefined);assert.equal(first.nextAt-first.lastAt,2800);
+ while(boss().currentHP*2>boss().hp){now+=600;a=strike(w,id,now);assert.ok(!a.adventureEffect.victory)}
+ assert.deepEqual(adventureState(w).wildThreat,first);assert.equal(adventureThreatTiles(boss(),first).some(c=>c.x===boss().x+1&&c.y===boss().y-1),true);
+ now=first.nextAt;const firstHit=adventureAction(w,{operation:"pulse"},now);assert.ok(firstHit.adventureThreatEffect.damage>0);
+ now=adventureState(w).wildThreat.nextAt;adventureAction(w,{operation:"pulse"},now);const cross=structuredClone(adventureState(w).wildThreat);assert.equal(cross.cross,true);assert.equal(cross.nextAt-cross.lastAt,2400);
+ const m=boss(),diagonal={x:m.x+1,y:m.y-1};assert.equal(adventureThreatTiles(m,cross).some(c=>c.x===diagonal.x&&c.y===diagonal.y),false);assert.equal(adventureThreatHits(w.player,m,m,cross),true);
+ assert.ok(adventureThreatTiles(m,cross).every(c=>c.x===m.x||c.y===m.y));const old=structuredClone(w);old.player.adventure.wildThreat.cross=false;assert.equal(adventureState(old).wildThreat,undefined);assert.deepEqual(adventureState(JSON.parse(JSON.stringify(w))).wildThreat,cross);
+ movePlayer(w,diagonal);assert.deepEqual(adventureState(w).wildThreat,cross);assert.equal(boss().dangerNear,false);const hp=adventureState(w).hp;
+ now=cross.nextAt;const miss=adventureAction(w,{operation:"pulse"},now);assert.match(miss.receipt,/月潮十字浪.*未受到伤害/);assert.equal(adventureState(w).hp,hp);assert.equal(miss.adventureThreatEffect,undefined);
+ now=adventureState(w).wildThreat.nextAt;goNorth();adventureAction(w,{operation:"pulse"},now);const next=adventureState(w).wildThreat;assert.equal(next.cross,true);assert.equal(adventureThreatHits(w.player,boss(),boss(),next),true);now=next.nextAt;const hit=adventureAction(w,{operation:"pulse"},now);assert.ok(hit.adventureThreatEffect.damage>0);assert.ok(adventureState(w).hp<hp);
+});
+
 test("local harbor break entry preserves fishing priority, is read only and refuses distant locations",()=>{
  const w=initialWorld(),src=readFileSync("src/client.js","utf8");const c=vm.createContext({harborBreakView,mapRoute:pathTo,sites:{harbor:{x:17,y:25}},matchMedia:()=>({matches:true})});
  vm.runInContext(src.slice(src.indexOf("function harborBreakRows("),src.indexOf("function openHarborBreak(")),c);
