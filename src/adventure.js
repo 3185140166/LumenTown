@@ -360,6 +360,34 @@ const ADVENTURE_EXPEDITIONS=Object.freeze([
 function adventurePersonalProofId(w,id){
  return Number.isSafeInteger(id)&&id>0&&id<=w.seq&&(w.player.publicId?id>=1000000000:id<1000000000);
 }
+// One optional personal apprenticeship: credit actual resolved skills, not
+// merely pressed keys. No additional XP, loot, coins or model requests.
+const ADVENTURE_TACTICS=Object.freeze({id:"tactical-apprenticeship",npc:"shi",title:"砾石的实战技巧课",badge:"星灯战术学徒",steps:Object.freeze([
+ Object.freeze({id:"power",name:"蓄力命中",key:"K",hint:"普攻积满3点战意后，蓄力斩实际命中野怪。"}),
+ Object.freeze({id:"guard",name:"实际格挡",key:"L",hint:"敌人预警最后0.9秒守势斩，等实际攻击结算并减伤。"}),
+ Object.freeze({id:"dodge",name:"脱离预警",key:"H / Shift",hint:"在真实预警范围内，用闪避离开攻击区域。"})
+])});
+function adventureTacticsRecord(w,r=w?.player?.adventure?.tactics,training=adventureTrainingRecord(w)){
+ if(!w?.player||!training?.completionEventId||r?.id!==ADVENTURE_TACTICS.id||!adventurePersonalProofId(w,training.completionEventId)||!adventurePersonalProofId(w,r.acceptedEventId)||r.acceptedEventId<=training.completionEventId||!Number.isSafeInteger(r.acceptedAt)||r.acceptedAt<training.completedAt||r.acceptedAt>w.minute||!Number.isSafeInteger(r.acceptedLevel)||r.acceptedLevel<2||r.acceptedLevel>ADVENTURE_LEVEL_MAX)return null;
+ const accepted=w.events?.find(e=>e.id===r.acceptedEventId);if(accepted&&(accepted.eventType!=="adventureTacticsAccepted"||accepted.tacticsId!==r.id||accepted.npcId!=="shi"||accepted.at!==r.acceptedAt||accepted.level!==r.acceptedLevel))return null;
+ const proofs={},ids=new Set();for(const step of ADVENTURE_TACTICS.steps){const p=r.proofs?.[step.id],m=typeof p?.monsterId==="string"&&Object.hasOwn(ADVENTURE_MONSTERS,p.monsterId)?ADVENTURE_MONSTERS[p.monsterId]:null;if(!p||!m||!adventurePersonalProofId(w,p.eventId)||p.eventId<=r.acceptedEventId||ids.has(p.eventId)||!Number.isSafeInteger(p.at)||p.at<r.acceptedAt||p.at>w.minute||!Number.isSafeInteger(p.value)||p.value<1||p.value>(step.id==="dodge"?2:1000))continue;
+  const e=w.events?.find(e=>e.id===p.eventId);if(e&&(e.eventType!=="adventureTacticsProof"||e.tacticsId!==r.id||e.tactic!==step.id||e.monsterId!==m.id||e.at!==p.at||e.value!==p.value))continue;
+  ids.add(p.eventId);proofs[step.id]={monsterId:m.id,eventId:p.eventId,at:p.at,value:p.value};
+ }
+ const out={id:r.id,acceptedAt:r.acceptedAt,acceptedEventId:r.acceptedEventId,acceptedLevel:r.acceptedLevel,proofs};const valid=Object.values(proofs);
+ if(valid.length===3&&adventurePersonalProofId(w,r.completionEventId)&&r.completionEventId>Math.max(...valid.map(p=>p.eventId))&&Number.isSafeInteger(r.completedAt)&&r.completedAt>=Math.max(...valid.map(p=>p.at))&&r.completedAt<=w.minute){const e=w.events?.find(e=>e.id===r.completionEventId);if(!e||e.eventType==="adventureTacticsCompleted"&&e.tacticsId===r.id&&e.npcId==="shi"&&e.at===r.completedAt&&e.evidenceIds?.join("|")===[r.acceptedEventId,...ADVENTURE_TACTICS.steps.map(x=>proofs[x.id].eventId)].join("|"))Object.assign(out,{completionEventId:r.completionEventId,completedAt:r.completedAt});}
+ return out;
+}
+function adventureTacticsView(w,s=adventureState(w)){
+ if(!w?.player||!s?.training?.completionEventId||adventureLevel(s.xp)<2)return null;
+ const record=s.tactics||null,progress=Object.keys(record?.proofs||{}).length,status=record?.completionEventId?"complete":progress===3?"ready":record?"active":"available",trainer=w.npcs?.find(n=>n.id===ADVENTURE_TACTICS.npc),near=!!trainer&&adventureNear(w.player,trainer,3),safe=!adventureZoneAt(w.player)&&!s.wildThreat&&!Object.values(s.enemies||{}).some(e=>e.hp>0&&e.alert&&!e.returnMinute);
+ return {...ADVENTURE_TACTICS,record,progress,status,near,canAccept:near&&safe&&status==="available",canClaim:near&&safe&&status==="ready",steps:ADVENTURE_TACTICS.steps.map(x=>({...x,done:!!record?.proofs?.[x.id]})),trainer:trainer?{x:trainer.x,y:trainer.y,name:trainer.name}:null};
+}
+function adventureTacticsProof(w,s,kind,m,value){
+ const r=s.tactics,step=ADVENTURE_TACTICS.steps.find(x=>x.id===kind);if(!r||r.completionEventId||!step||r.proofs?.[kind]||!Object.hasOwn(ADVENTURE_MONSTERS,m?.id)||!Number.isSafeInteger(value)||value<1||value>(kind==="dodge"?2:1000))return false;
+ const e=event(w,"adventure","旅人完成实战技巧练习："+step.name+" · "+m.name+"。");Object.assign(e,{eventType:"adventureTacticsProof",tacticsId:r.id,tactic:kind,monsterId:m.id,value});
+ s.tactics={...r,proofs:{...r.proofs,[kind]:{monsterId:m.id,eventId:e.id,at:e.at,value}}};return true;
+}
 // Recurring resident patrols are distinct from permanent story credentials.
 // Only one personal request can be active; it stays fixed across day and level
 // changes, then the completion day governs the next offer.
@@ -703,14 +731,14 @@ function adventureState(w){
  const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
  // Missing old-save data starts at level one, with the initial potion.
  const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
- const training=adventureTrainingRecord(w,r.training),stance=adventureStanceKey({xp,training,stance:r.stance});
+ const training=adventureTrainingRecord(w,r.training),stance=adventureStanceKey({xp,training,stance:r.stance}),tactics=adventureTacticsRecord(w,r.tactics,training);
  const enemies={},threat=adventureThreatRecord(r.wildThreat,r.enemies?.[r.wildThreat?.id]);for(const m of Object.values(ADVENTURE_MONSTERS)){
   const a=r.enemies?.[m.id];if(!a)continue;
   if(a.hp===0&&Number.isSafeInteger(a.respawnAt)&&a.respawnAt>w.minute&&a.respawnAt<=w.minute+ADVENTURE_RESPAWN_MIN)enemies[m.id]={hp:0,respawnAt:a.respawnAt,...adventureSavedPosition(m,a)};
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
@@ -773,7 +801,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -818,7 +846,7 @@ function adventurePulse(w,s,v,now){
   const receipt=m.name+"主动攻击将你击倒，已安全返回星灯广场，保留经验和物品。",e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
   return commit(receipt,{adventureThreatEffect:effect,relocated:true});
  }
- set("recover");return commit(m.name+"主动攻击 · 生命 −"+damage+" HP"+(guarded?" · 守势格挡 "+blocked+" HP":""),{adventureThreatEffect:effect});
+ const proof=guarded&&blocked>0&&adventureTacticsProof(w,s,"guard",m,blocked);set("recover");return commit(m.name+"主动攻击 · 生命 −"+damage+" HP"+(guarded?" · 守势格挡 "+blocked+" HP":"")+(proof?" · 技巧练习：实际格挡 ✓":""),{adventureThreatEffect:effect});
 }
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){
@@ -860,7 +888,7 @@ function adventureDodge(w,s,v,data,now){
  if(!v.zone)throw Error("请在野区使用闪避。");
  if(v.dodgeCooldown>0)throw Error("闪避冷却中，请稍候。");
  const plan=adventureDodgePlan(w,v,data.direction);if(!plan)throw Error("这个方向没有可闪避的通行格。");
- const from={x:w.player.x,y:w.player.y},oldThreat=s.wildThreat?.id;
+ const from={x:w.player.x,y:w.player.y},oldThreat=s.wildThreat?.id,active=s.wildThreat,oldMonster=active&&v.monsters.find(m=>m.id===active.id),inDanger=!!oldMonster&&active.phase==="windup"&&now>=active.lastAt&&now<active.nextAt&&adventureThreatHits(from,oldMonster,oldMonster,active);
  w.player.adventure={...s,lastDodgeAt:now};
  const path=movePlayerPath(w,{steps:plan.path},{quick:true}),after=adventureState(w);
  let escaped=!!oldThreat&&!after.wildThreat;
@@ -868,9 +896,10 @@ function adventureDodge(w,s,v,data,now){
   const m=adventureView(w,now).monsters.find(a=>a.id===oldThreat);
   if(m&&!(m.dangerNear??m.near)){if(!adventureCommittedThreat(m)){after.wildThreat=adventureCreateThreat(m,"approach",now);after.enemies[m.id].chasing=true}else{after.enemies[m.id].chasing=false}escaped=true}
  }
+ const proof=inDanger&&path.length>0&&!adventureThreatHits(path.at(-1),oldMonster,oldMonster,active)&&adventureTacticsProof(w,after,"dodge",oldMonster,path.length);
  w.player.adventure=after;
  const greeting=travelerArrivalGreeting(w,from,path);
- return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围"),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
+ return {receipt:"闪避 "+path.length+" 格"+(escaped?" · 已离开攻击范围":" · 仍须注意敌方范围")+(proof?" · 技巧练习：脱离预警 ✓":""),path,dodge:{from,to:path.at(-1),direction:plan.face,escaped},...(greeting?{greeting}:{})};
 }
 // Lantern waystations shortcut repeated long walks only after the traveler has
 // truly walked over both station tiles. Transit does not create walking proofs.
@@ -920,6 +949,16 @@ function adventureAction(w,data,now=Date.now()){
  if(op==="readRuinsTablet"||op==="completeRuinsSurvey")return ruinsSurveyAction(w,data);
  if(op==="pulse")return adventurePulse(w,s,v,now);
  if(op==="dodge")return adventureDodge(w,s,v,data,now);
+ if(op==="acceptTactics"||op==="claimTactics"){
+  const t=v.tacticsView,n=w.npcs.find(n=>n.id===ADVENTURE_TACTICS.npc);
+  if(!t||!n||!(op==="acceptTactics"?t.canAccept:t.canClaim))throw Error("完成初次训练并达到 Lv.2 后，在安全状态实际走到砾石3格内，按实战技巧进度接取或认证。");
+  if(op==="acceptTactics"){
+   const e=event(w,"adventure","砾石请旅行者进行三项真正的实战技巧练习：蓄力命中、实际格挡、脱离预警。");Object.assign(e,{eventType:"adventureTacticsAccepted",tacticsId:t.id,npcId:n.id,level:v.level});
+   s.tactics={id:t.id,acceptedEventId:e.id,acceptedAt:e.at,acceptedLevel:v.level,proofs:{}};remember(n,e);return commit("已接取实战技巧课：在真实战斗中自由完成三项练习，再回访砾石。");
+  }
+  const e=event(w,"adventure","旅行者亲自返回砾石处认证三项实际战术技巧，获得星灯战术学徒徽记。");Object.assign(e,{eventType:"adventureTacticsCompleted",tacticsId:t.id,npcId:n.id,evidenceIds:[s.tactics.acceptedEventId,...ADVENTURE_TACTICS.steps.map(x=>s.tactics.proofs[x.id].eventId)]});
+  s.tactics={...s.tactics,completionEventId:e.id,completedAt:e.at};remember(n,e);return commit("获得星灯战术学徒徽记！三项实际战斗技巧已认证。");
+ }
  if(op==="acceptTraining"||op==="claimTraining"){
   const t=v.trainingView,n=w.npcs.find(n=>n.id===ADVENTURE_TRAINING.npc);
   if(!n||!t.near)throw Error("请实际沿合法路线到砾石身边3格内。");
@@ -1006,6 +1045,7 @@ function adventureAction(w,data,now=Date.now()){
   const counterText=recoveryBonus?" · 时机反击 +"+recoveryBonus+" HP":"";
   s.focus=power?0:guard?s.focus-1:Math.min(ADVENTURE_FOCUS_MAX,s.focus+1);
   s.lastAttackAt=now;
+  const skillProof=power&&damage>0&&adventureTacticsProof(w,s,"power",m,damage);if(skillProof)prefix+="技巧练习：蓄力命中 ✓ · ";
   if(hp===0){
    const reward=adventureVictoryReward(v,m,p.coins);if(!reward?.canSettle)throw Error("钱包已满，无法结算。");
    s.enemies[m.id]={hp:0,respawnAt:w.minute+ADVENTURE_RESPAWN_MIN,x:m.x,y:m.y};if(s.wildThreat?.id===m.id)delete s.wildThreat;s.xp+=reward.xp;s.kills=Math.min(999999,s.kills+1);
