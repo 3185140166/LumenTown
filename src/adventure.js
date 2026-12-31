@@ -709,19 +709,28 @@ function echoTrialRecord(w){
  const r={surveyId:raw.surveyId,acceptedId:raw.acceptedId,acceptedAt:raw.acceptedAt,proofs};
  if(raw.completedId!==undefined||raw.completedAt!==undefined){const done=w.events?.find(e=>e.id===raw.completedId),ids=[raw.acceptedId,...proofs.map(q=>q.eventId)];if(proofs.length!==ECHO_TRIAL_SEALS||!validId(raw.completedId)||raw.completedId<=prev.eventId||!validAt(raw.completedAt)||raw.completedAt<prev.at||done&&(done.eventType!=="echoTrialComplete"||done.at!==raw.completedAt||done.attemptId!==raw.acceptedId||done.evidenceIds?.join("|")!==ids.join("|")))return null;Object.assign(r,{completedId:raw.completedId,completedAt:raw.completedAt});}
  else if(proofs.length===ECHO_TRIAL_SEALS)return null;
+ if(raw.pausedId!==undefined||raw.pausedAt!==undefined){const e=w.events?.find(e=>e.id===raw.pausedId);if(r.completedId||!validId(raw.pausedId)||raw.pausedId<=prev.eventId||!validAt(raw.pausedAt)||raw.pausedAt<prev.at||e&&(e.eventType!=="echoTrialPaused"||e.at!==raw.pausedAt||e.attemptId!==raw.acceptedId||e.progress!==proofs.length))return null;Object.assign(r,{pausedId:raw.pausedId,pausedAt:raw.pausedAt});}
  return r;
 }
 function echoTrialView(w,record,v){
  if(!w?.player?.ruinsSurvey&&!w?.player?.echoTrial)return null;
  const survey=ruinsSurveyRecord(w).record,invalid=w.player.echoTrial!==undefined&&!record,unlocked=!!survey?.completedId,near=adventureNear(w.player,RUINS_SURVEY_CONSOLE),safe=!v.zone&&!v.engaged.length&&!v.wildThreat,m=v.monsters.find(m=>m.id==="ruinSentinel");
- const status=invalid?"blocked":!unlocked?"locked":record?.completedId?"complete":record?"active":"available";
- return {status,record,progress:record?.proofs.length||0,total:ECHO_TRIAL_SEALS,near,canStart:status==="available"&&near&&safe&&!!m?.available&&m.currentHP===m.hp,canCancel:status==="active"&&near&&safe,waiting:status==="available"&&(!m?.available||m.currentHP!==m.hp)};
+ const status=invalid?"blocked":!unlocked?"locked":record?.completedId?"complete":record?.pausedId?"paused":record?"active":"available",ready=near&&safe&&!!m?.available&&m.currentHP===m.hp;
+ return {status,record,progress:record?.proofs.length||0,total:ECHO_TRIAL_SEALS,near,canStart:status==="available"&&ready,canPause:status==="active"&&near&&safe,canResume:status==="paused"&&ready,canCancel:status==="active"&&near&&safe,waiting:["available","paused"].includes(status)&&(!m?.available||m.currentHP!==m.hp)};
 }
 function echoTrialAction(w,s,v,operation){
  const q=v.echoTrial;if(operation==="startEchoTrial"){
   if(!q?.canStart)throw Error("请完成遗迹勘测，安全抵达回响石台，等待完好的回响守卫。");
   const surveyId=ruinsSurveyRecord(w).record.completedId,e=event(w,"adventure","你在回响石台开启回响试炼，守卫的三重封印仅能由真实反击打破。");Object.assign(e,{eventType:"echoTrialAccepted",surveyId});
   w.player.echoTrial={surveyId,acceptedId:e.id,acceptedAt:e.at,proofs:[]};w.player.adventure=s;return {receipt:e.text};
+ }
+ if(operation==="pauseEchoTrial"){
+  if(!q?.canPause)throw Error("请安全回到回响石台，才可暂歇试炼。");
+  const e=event(w,"adventure","你暂歇回响试炼，已破封印 "+q.progress+"/3 保留；普通守卫恢复。");Object.assign(e,{eventType:"echoTrialPaused",attemptId:q.record.acceptedId,progress:q.progress});w.player.echoTrial={...q.record,pausedId:e.id,pausedAt:e.at};w.player.adventure=s;return {receipt:e.text};
+ }
+ if(operation==="resumeEchoTrial"){
+  if(!q?.canResume)throw Error("请在回响石台安全等守卫恢复完好，再继续试炼。");
+  const e=event(w,"adventure","你在回响石台继续试炼，已破封印 "+q.progress+"/3 保持不变。");Object.assign(e,{eventType:"echoTrialResumed",attemptId:q.record.acceptedId,pauseId:q.record.pausedId,progress:q.progress});const r={...q.record};delete r.pausedId;delete r.pausedAt;w.player.echoTrial=r;w.player.adventure=s;return {receipt:e.text};
  }
  if(!q?.canCancel)throw Error("请先安全脱离战斗并回到回响石台，才能结束试炼。");
  const e=event(w,"adventure","你在回响石台结束本次回响试炼，普通守卫恢复。");Object.assign(e,{eventType:"echoTrialCancelled",attemptId:q.record.acceptedId});delete w.player.echoTrial;w.player.adventure=s;return {receipt:e.text};
@@ -832,7 +841,7 @@ function adventureMealView(w,v){
 }
 function adventureView(w,now=Date.now()){
  const s=adventureState(w);if(!s)return null;
- const trial=echoTrialRecord(w),trialActive=!!trial&&!trial.completedId;
+ const trial=echoTrialRecord(w),trialActive=!!trial&&!trial.completedId&&!trial.pausedId;
  const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearMarket=adventureNear(w.player,MAP_CONFIG.places.market,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
  const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now)),dodgeCooldown=s.lastDodgeAt===undefined?0:Math.max(0,Math.min(ADVENTURE_DODGE_MS,s.lastDodgeAt+ADVENTURE_DODGE_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
@@ -985,7 +994,7 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
- if(op==="startEchoTrial"||op==="cancelEchoTrial")return echoTrialAction(w,s,v,op);
+ if(["startEchoTrial","pauseEchoTrial","resumeEchoTrial","cancelEchoTrial"].includes(op))return echoTrialAction(w,s,v,op);
  if(op==="setStance"){
   const vStance=v.stanceView,choice=vStance.choices.find(t=>t.id===data.stance);
   if(!choice?.canSelect)throw Error(vStance.unlocked?vStance.canChange?"请选择其他战斗流派。":"请在安全状态下实际回到齿轮工坊3格内。":"完成初次训练并达到 Lv.3 后解锁。");

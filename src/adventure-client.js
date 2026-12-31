@@ -139,7 +139,7 @@ function ruinsSurveyNext(w,adventure=null){
  const pathTo=point=>mapLegalRadiusRoute(w.player,point,1);
  if(v.status==="complete"){
   const a=adventure||adventureView(w),trial=a?.echoTrial;
-  if(trial?.status==="available"&&!trial.near){const path=pathTo(v.console);return path?{id:"console",name:v.console.name,path,monster:false}:null;}
+  if(["available","paused"].includes(trial?.status)&&!trial.near){const path=pathTo(v.console);return path?{id:"console",name:v.console.name,path,monster:false}:null;}
   if(trial?.status==="active"){const m=a.monsters.find(m=>m.id==="ruinSentinel"&&m.available);const path=m&&pathTo(m);return path?{id:m.id,name:"回响试炼守卫",path,monster:true}:null;}
   return null;
  }
@@ -154,7 +154,7 @@ function ruinsSurveyGuideHTML(w,a,locked){
  const v=ruinsSurveyView(w);if(!v)return "";
  const next=ruinsSurveyNext(w,a),detail=v.status==="locked"?"先亲自击败 Lv.8 回响守卫解锁。":v.status==="blocked"?"个人勘测凭证需要核验。":v.status==="complete"?"✓ 回响石台已点亮 · 18星币已领取。":v.status==="ready"?"三枚纹路齐全，回到回响石台按 F 点亮。":"按 F 或点击碑名，实地记录风、月、星三枚纹路。";
  const action=next?'<button type="button" data-adventure-travel="ruins-guide:'+esc(next.id)+'" '+(locked?"disabled":"")+'>'+esc(next.path.length?"前往"+next.name+" · "+next.path.length+"格":"返回现场 · "+next.name)+'</button>':"";
- const t=a?.echoTrial,trialText=v.status!=="complete"||!t?"":t.status==="complete"?"✦ 回响试炼徽记 · 三重封印已解除":t.status==="active"?"回响试炼 "+t.progress+"/3 · 避开真实震荡后返回金色窗口反击。想结束可安全回石台取消。":t.status==="blocked"?"回响试炼凭证待核验":t.waiting?"等守卫完全恢复，再在石台开启可选试炼。":"回响试炼 · 在石台按 F 开启，连破三重封印；仅获个人徽记。";
+ const t=a?.echoTrial,trialText=v.status!=="complete"||!t?"":t.status==="complete"?"✦ 回响试炼徽记 · 三重封印已解除":t.status==="active"?"回响试炼 "+t.progress+"/3 · 避开真实震荡后返回金色窗口反击。想休息可安全回石台暂歇，保留进度。":t.status==="paused"?"试炼暂歇 · "+t.progress+"/3 已保存；"+(t.waiting?"等待普通守卫恢复。":"回石台继续试炼。") :t.status==="blocked"?"回响试炼凭证待核验":t.waiting?"等守卫完全恢复，再在石台开启可选试炼。":"回响试炼 · 在石台按 F 开启，连破三重封印；仅获个人徽记。";
  return '<section class="adventure-section" aria-label="云廊遗迹勘测"><h3>◇ 遗迹勘测 · '+v.count+'/'+v.total+'</h3><small>'+esc(detail)+'</small>'+(trialText?'<small id="echoTrialGuide">'+esc(trialText)+'</small>':'')+action+'</section>';
 }
 function lanternStationRows(w,rows){
@@ -204,15 +204,16 @@ function ruinsSurveyRows(w,rows){
   const next=ruinsSurveyNext(w);if(next?.path.length)available.push({kind:"service",id:"ruins-next",name:"前往"+next.name,icon:"◇",distance:mapRoute(w.player,v.console).length,status:"遗迹勘测 · "+next.path.length+"格 · 只步行",entry:"adventure:ruins-next:"+next.id});
  }
  if(v.nearConsole&&trial?.canStart)available.push({kind:"service",id:"echo-trial-start",name:"开启回响试炼",icon:"✦",distance:mapRoute(w.player,v.console).length,status:"3次真实反击 · 无额外资源",entry:"adventure:ruins:trial-start"});
- else if(v.nearConsole&&trial?.canCancel)available.push({kind:"service",id:"echo-trial-cancel",name:"结束回响试炼",icon:"◇",distance:mapRoute(w.player,v.console).length,status:"保留普通勘测 · 放弃本次进度",entry:"adventure:ruins:trial-cancel"});
+ else if(v.nearConsole&&trial?.canPause)available.push({kind:"service",id:"echo-trial-pause",name:"暂歇回响试炼",icon:"◇",distance:mapRoute(w.player,v.console).length,status:"保留 "+trial.progress+"/3 · 恢复普通守卫",entry:"adventure:ruins:trial-pause"});
+ else if(v.nearConsole&&trial?.canResume)available.push({kind:"service",id:"echo-trial-resume",name:"继续回响试炼",icon:"✦",distance:mapRoute(w.player,v.console).length,status:"已保留 "+trial.progress+"/3",entry:"adventure:ruins:trial-resume"});
  return available.length?[...available,...rows]:rows;
 }
 async function runNearbyRuinsSurvey(id){
  if(adventurePanelOpen||adventureUILocked())return false;
  const v=ruinsSurveyView(W),site=v?.sites.find(s=>s.id===id),trial=id.startsWith("trial-")?adventureView(W).echoTrial:null;
- if(id==="trial-start"?!trial?.canStart:id==="trial-cancel"?!trial?.canCancel:id==="console"?!v?.canClaim:!site?.canRead)return false;
+ if(id==="trial-start"?!trial?.canStart:id==="trial-pause"?!trial?.canPause:id==="trial-resume"?!trial?.canResume:id==="console"?!v?.canClaim:!site?.canRead)return false;
  const pending={epoch:worldEpoch,mode:worldMode};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",id==="trial-start"?{operation:"startEchoTrial"}:id==="trial-cancel"?{operation:"cancelEchoTrial"}:id==="console"?{operation:"completeRuinsSurvey"}:{operation:"readRuinsTablet",site:id})}
+ try{return await act("adventure",id==="trial-start"?{operation:"startEchoTrial"}:id==="trial-pause"?{operation:"pauseEchoTrial"}:id==="trial-resume"?{operation:"resumeEchoTrial"}:id==="console"?{operation:"completeRuinsSurvey"}:{operation:"readRuinsTablet",site:id})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runRuinsSurveyGuide(id,c=null){
@@ -227,7 +228,7 @@ async function travelRuinsSurvey(id){
  if(adventureUILocked()||adventurePanelOpen)return false;
  const v=ruinsSurveyView(W),site=id==="console"?v?.console:v?.sites.find(s=>s.id===id);if(!site)return false;
  const path=mapLegalRadiusRoute(W.player,site,1);if(path===null)return false;
- if(!path.length){const t=id==="console"&&v.status==="complete"?adventureView(W).echoTrial:null;return runNearbyRuinsSurvey(t?.canStart?"trial-start":t?.canCancel?"trial-cancel":id);}
+ if(!path.length){const t=id==="console"&&v.status==="complete"?adventureView(W).echoTrial:null;return runNearbyRuinsSurvey(t?.canStart?"trial-start":t?.canPause?"trial-pause":t?.canResume?"trial-resume":id);}
  const {x,y}=path.at(-1);adventureSelected=null;return act("move",{x,y});
 }
 function adventureMarketRows(w,rows){
@@ -1305,7 +1306,7 @@ function drawRuinsSurveyMap(g,w,now=0){
   if(s.id==="console")for(const p of ruinsSurveyBeaconRects(s.read,now,reducedMotion.matches))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
   if(s.canRead){g.save();g.strokeStyle="#f1d68c";g.lineWidth=2;g.strokeRect(xx+3,yy+2,T-6,T-4);g.restore()}
   let el=ruinsSurveyLabels.get(s.id);if(!el){el=document.createElement("button");el.type="button";el.className="actor-name ruins-survey-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))travelRuinsSurvey(s.id)};$("mapLabels").append(el);ruinsSurveyLabels.set(s.id,el)}
-  const console=s.id==="console",trial=console&&ruinsSurveyMapTrial,detail=trial?.status==="complete"?"试炼徽记 ✓":trial?.status==="active"?(trial.near&&trial.canCancel?"结束试炼":"试炼 "+trial.progress+"/3"):trial?.status==="available"?(trial.waiting?"等待守卫恢复":trial.near&&trial.canStart?"开启试炼":"可选试炼"):s.read?(console?"已点亮":"已记录"):v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
+  const console=s.id==="console",trial=console&&ruinsSurveyMapTrial,detail=trial?.status==="complete"?"试炼徽记 ✓":trial?.status==="active"?(trial.near&&trial.canPause?"暂歇试炼":"试炼 "+trial.progress+"/3"):trial?.status==="paused"?(trial.waiting?"暂歇 "+trial.progress+"/3 · 等守卫恢复":trial.near&&trial.canResume?"继续试炼":"暂歇 "+trial.progress+"/3"):trial?.status==="available"?(trial.waiting?"等待守卫恢复":trial.near&&trial.canStart?"开启试炼":"可选试炼"):s.read?(console?"已点亮":"已记录"):v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
   if(el.textContent!==label)el.textContent=label;
   el.title=s.name+" · "+detail+(s.canRead?"，就地点击或 F":s.near?"，当前位置已抵达":"，点击只前往相邻格");el.setAttribute("aria-label",el.title);el.classList.toggle("selected",s.canRead);const anchor=ruinsSurveyLabelPoint(s,w.player,camera,canvas.width,T);adventureMapPosition(el,anchor.x,anchor.y,12);
   if(mapView!=="follow")el.hidden=true;
