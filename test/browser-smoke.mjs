@@ -520,6 +520,16 @@ try{
    await p.waitForFunction(expected=>['cheng','post'].every(id=>actorLabels.get(id)?.classList.contains('talking')===expected),talking,{timeout:10000});
    if(!talking)await expect(p.locator('#mapConversation')).toBeHidden();
    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   if(talking){
+    await p.waitForFunction(()=>{const el=$('mapConversation'),button=$('viewConversation');if(el.hidden)return button.getAttribute('data-dialogue-preview')==='true';const b=el.getBoundingClientRect(),box=$('mapLabels').getBoundingClientRect(),r={left:b.left-box.left,top:b.top-box.top,right:b.right-box.left,bottom:b.bottom-box.top};return !mapConversationHUDRects(box).some(h=>r.left<h.right+3&&r.right>h.left-3&&r.top<h.bottom+3&&r.bottom>h.top-3);},undefined,{timeout:10000});
+    const shown=await p.evaluate(()=>({bubble:!$('mapConversation').hidden,preview:$('viewConversation').getAttribute('data-dialogue-preview'),text:$('viewConversation').textContent,pos:[W.player.x,W.player.y]}));
+    if(mobile){assert.equal(shown.preview,'true');assert.equal(shown.bubble,false);assert.match(shown.text,/观察 · 小邮：原来你去了萤火花园/)}else assert.equal(shown.bubble,true);
+    await p.screenshot({path:'browser-shots/'+label+'-dialogue-hud-safe.png'});
+    const observe=p.locator('#viewConversation');let actions=0;const count=r=>{if(r.method()==='POST'&&r.url().endsWith('/api/action'))actions++};p.on('request',count);
+    await(mobile?observe.tap():observe.click());await expect(observe).toHaveAttribute('aria-pressed','true');
+    await(mobile?observe.tap():observe.click());await expect(observe).toHaveAttribute('aria-pressed','false');assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);p.off('request',count);
+    console.log('PASS collision-safe dialogue HUD',label,JSON.stringify(shown));
+   }else await expect(p.locator('#viewConversation')).toBeHidden();
    await p.screenshot({path:'browser-shots/'+label+'-npc-reach-'+(talking?'before':'after')+'.png'});
   }
   assert.deepEqual(errors,[]);console.log('PASS actual simulated NPC path snapshots rendered',label,'legitimate encounter before; real separation4 after; no talking icons');await c.close();

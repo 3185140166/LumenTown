@@ -765,6 +765,9 @@ test("map conversation cue uses validated actual pair, keeps the original contro
  const c=vm.createContext({gameDrawer:null,document:{activeElement:null},canvas:{focus(){c.focused++}},focused:0,gameShellActive:()=>true,$:id=>id==="viewConversation"?button:{open:false}});
  vm.runInContext(piece("function updateMapConversationCue(","function updateObserverHUD("),c);
  c.updateMapConversationCue(null,null);assert.equal(button.hidden,true);assert.equal(c.focused,0);
+ c.updateMapConversationCue({id:"session",names},{id:"session",names},{id:"session",speaker:"白曦",text:"我们去看书吧。"});assert.match(button.textContent,/返回 · 白曦：我们去看书吧/);assert.match(attrs.get("aria-label"),/结束对话观察/);
+ c.updateMapConversationCue({id:"session",names},null,{id:"session",speaker:"橙璃",text:"我正在看书。"});assert.equal(attrs.get("data-dialogue-preview"),"true");assert.match(button.textContent,/观察 · 橙璃：我正在看书/);assert.match(attrs.get("aria-label"),/观察对话： 白曦 ↔ 橙璃/);
+ c.updateMapConversationCue({id:"session",names},null,{id:"old",speaker:"旧",text:"旧消息"});assert.equal(attrs.get("data-dialogue-preview"),"false");assert.doesNotMatch(button.textContent,/旧消息/);
  c.updateMapConversationCue({id:"session",names},null);assert.equal(button.hidden,false);assert.match(button.textContent,/白曦 ↔ 橙璃 · 观察对话/);assert.equal(attrs.get("aria-pressed"),"false");assert.match(attrs.get("aria-label"),/观察对话/);
  c.document.activeElement=button;c.updateMapConversationCue({id:"session",names},{id:"session",names});assert.match(button.textContent,/返回旅人/);assert.equal(attrs.get("aria-pressed"),"true");assert.ok(classes.has("active"));assert.equal(c.focused,0);
  c.updateMapConversationCue(null,null);assert.equal(button.hidden,true);assert.equal(c.focused,1);assert.equal(attrs.get("aria-pressed"),"false");

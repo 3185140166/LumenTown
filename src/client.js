@@ -3117,7 +3117,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";mapConversationPreview=null;W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -3934,19 +3934,22 @@ function observedRoute(){
  const key=[n.id,n.x,n.y,n.destination,n.location,n.action,n.goal].join("|");
  if(key!==observerKey){observerKey=key;observerCache=residentObservation(W,n.id)}return observerCache;
 }
-function updateMapConversationCue(current,pair){
+let mapConversationPreview=null;
+function updateMapConversationCue(current,pair,preview=null){
  const button=$("viewConversation"),focused=document.activeElement===button;
  button.hidden=!current;button.setAttribute("aria-pressed",String(!!pair));button.classList.toggle("active",!!pair);
  const names=current?.names?.join(" ↔ ")||"";
  const game=gameShellActive(),label=pair?"结束对话观察":"观察对话";
- const text=game&&current?(pair?"↩ 返回旅人 · "+names:"💬 "+names+" · 观察对话"):label;
+ const fallback=game&&current&&preview?.id===current.id?preview:null;
+ const text=game&&current?(fallback?(pair?"↩ 返回 · ":"💬 观察 · ")+fallback.speaker+"："+fallback.text:pair?"↩ 返回旅人 · "+names:"💬 "+names+" · 观察对话"):label;
  if(button.textContent!==text)button.textContent=text;
  button.setAttribute("aria-label",current?label+"： "+names:label);
+ button.setAttribute("title",fallback?label+"："+names+" · "+fallback.speaker+"："+fallback.text:"观察两位正在实际交谈的居民，不移动旅人");button.setAttribute("data-dialogue-preview",String(!!fallback));
  if(!current&&focused&&game&&!gameDrawer&&!$("quickDialog").open&&!$("newDialog").open)canvas.focus({preventScroll:true});
 }
 function updateObserverHUD(){
  const status=$("observerStatus"),hint=$("placeHint"),pair=observedConversation&&conversationObservation(W,renderPos,observedConversation,T),ob=observedRoute(),active=!!(ob||pair);
- status.hidden=!active;$("observerReturn").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W);updateMapConversationCue(current,pair);
+ status.hidden=!active;$("observerReturn").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W),last=W?.conversation?.dialogue?.at(-1),preview=mapConversationPreview&&current&&mapConversationPreview.id===current.id&&typeof last?.text==="string"&&Array.from(last.text.trim()).slice(0,44).join("")+(Array.from(last.text.trim()).length>44?"…":"")===mapConversationPreview.text?mapConversationPreview:null;updateMapConversationCue(current,pair,preview);
  const tip=pair?"观察真实对话 · 不移动旅人 · 方向键返回":active?"观察模式 · 点击居民或名字牌切换 · 方向键返回旅行者":mapView==="survey"?"自由视野 · 点击名字牌查看档案 · 地图寻路":"点名字牌查看 · 点角色走近 · 按住方向键移动";
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;
@@ -4130,15 +4133,28 @@ function actorLabel(n,x,y,activity=null,gear=null,cargo=null,postal=null,nightRe
  el.classList.toggle("highlight",n.id===selected||n.id==="player");el.classList.toggle("remote",n.id.startsWith("remote-"));el.classList.toggle("meetup-selected",n.id===selectedVisitor);
  if(!el.hidden){const left=(sx/canvas.width*100).toFixed(2)+"%",top=(sy/canvas.height*100).toFixed(2)+"%";if(el.style.left!==left)el.style.left=left;if(el.style.top!==top)el.style.top=top}
 }
+// Keep the existing observe action; only substitute a short real utterance
+// when the visible pair cannot fit a readable floating bubble around HUDs.
+function setMapConversationPreview(view){
+ const old=mapConversationPreview,next=view?{id:view.id,speaker:view.speaker,text:view.text}:null;
+ if(old?.id===next?.id&&old?.speaker===next?.speaker&&old?.text===next?.text)return;
+ mapConversationPreview=next;const current=conversationObservation(W),pair=observedConversation&&conversationObservation(W,renderPos,observedConversation,T);updateMapConversationCue(current,pair,next);
+}
+function mapConversationHUDRects(box){
+ if(!gameShellActive())return [];
+ const elements=[$("gameInteraction"),$("gamePlayerHUD"),$("gameCombatHUD"),$("gameCombatControls"),$("touchControls"),$("gameFarmPanel"),$("gameFishPanel"),$("gameCookPanel"),$("gameAdventurePanel"),$("destinationRouteHUD"),$("fishingHUD"),$("miniPanel"),$("sameRouteReplay"),$("gameHint"),...document.querySelectorAll(".map-hud .hud,.map-hud button")];
+ return elements.filter(el=>el&&!el.hidden&&el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return {left:Math.max(0,r.left-box.left),top:Math.max(0,r.top-box.top),right:Math.min(box.width,r.right-box.left),bottom:Math.min(box.height,r.bottom-box.top)}}).filter(r=>r.right>r.left&&r.bottom>r.top);
+}
 function updateMapConversationBubble(box,reserved){
  const el=$("mapConversation"),view=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T);
- if(!view||!box.width||!box.height){el.hidden=true;return null}
+ if(!view||!box.width||!box.height){el.hidden=true;setMapConversationPreview(null);return null}
  const speaker=el.firstElementChild,body=el.lastElementChild,label="💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");
  if(speaker.textContent!==label)speaker.textContent=label;
  if(body.textContent!==view.text)body.textContent=view.text;
  el.hidden=false;
- const a={x:view.x/canvas.width*box.width,y:view.y/canvas.height*box.height},r=el.getBoundingClientRect(),place=speechBubblePlacement(a,box.width,box.height,r.width,r.height,reserved);
- if(!place){el.hidden=true;return null}
+ const a={x:view.x/canvas.width*box.width,y:view.y/canvas.height*box.height},r=el.getBoundingClientRect(),place=speechBubblePlacement(a,box.width,box.height,r.width,r.height,[...reserved,...mapConversationHUDRects(box)]);
+ if(!place){el.hidden=true;setMapConversationPreview(view);return null}
+ setMapConversationPreview(null);
  el.style.left=place.left+"px";el.style.top=place.top+"px";el.style.setProperty("--tail",Math.max(8,Math.min(r.width-13,a.x-place.left))+"px");el.classList.toggle("below",place.below);
  return place;
 }
