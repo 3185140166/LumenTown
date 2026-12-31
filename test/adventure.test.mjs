@@ -1692,6 +1692,16 @@ test("workshop shelf art draws distinct pending and complete phases, no fake sam
  const invalid=structuredClone(w);invalid.workshopMaterialRecords.mossGel.completedId=invalid.seq+1;assert.equal(workshopMaterialRecords(invalid).invalid,true);assert.equal(workshopMaterialView(invalid).entries.some(e=>e.canDeposit),false);
 });
 
+test("workshop tab navigation is local, resets scroll and rejects stale or distant contexts",async()=>{
+ const src=readFileSync("src/adventure-client.js","utf8"),panel={scrollTop:700},close={focus(){this.focused=true}},ctx=vm.createContext({W:{},worldEpoch:1,worldMode:"private",adventurePanelOpen:true,adventurePanelContext:null,near:true,busy:false,heldKeys:new Set(),keyPosition:null,mapView:"follow",adventureContextCurrent:c=>c?.epoch===1&&c.mode==="private",adventureUILocked:()=>false,adventureView:()=>({nearWorkshop:ctx.near}),adventureControlNow:()=>100,playerTraveling:()=>false,gameShellActive:()=>true,closeGameFarm(){},closeGameFish(){},closeGameCook(){},closeGameDrawer(){},updateAdventureHUD(){},$:id=>id==="gameAdventurePanel"?panel:id==="adventureClose"?close:{open:false}});
+ vm.runInContext(src.slice(src.indexOf("function openAdventurePanel("),src.indexOf("function focusAdventureMonster("))+src.slice(src.indexOf("async function adventureTravel("),src.indexOf(" const v=adventureView(W,adventureControlNow()),monsters=",src.indexOf("async function adventureTravel(")))+"}",ctx);
+ const c={epoch:1,mode:"private",workshop:true,sample:true};ctx.adventurePanelContext=c;
+ assert.equal(await ctx.adventureTravel(c,"workshop-gear"),true);assert.equal(panel.scrollTop,0);assert.equal(close.focused,true);assert.equal(ctx.adventurePanelContext.sample,false);
+ panel.scrollTop=300;assert.equal(await ctx.adventureTravel(c,"workshop-samples"),false);assert.equal(panel.scrollTop,300);
+ assert.equal(await ctx.adventureTravel(ctx.adventurePanelContext,"workshop-samples"),true);assert.equal(panel.scrollTop,0);assert.equal(ctx.adventurePanelContext.sample,true);
+ ctx.near=false;assert.equal(await ctx.adventureTravel(ctx.adventurePanelContext,"workshop-gear"),false);assert.equal(ctx.adventurePanelContext.sample,true);
+});
+
 test("workshop samples prioritize real actionable surplus, pending work and own completion without mutating state",()=>{
  const w=initialWorld(),src=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({workshopMaterialView,workshopMaterialSourceHTML:()=>"",esc:String});
  vm.runInContext(src.slice(src.indexOf("function workshopMaterialHTML("),src.indexOf("async function runWorkshopMaterial(")),c);

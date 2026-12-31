@@ -245,7 +245,7 @@ function openAdventurePanel({workshop=false,market=false,sample=false}={}){
  if(!W||workshop&&market||workshop&&!adventureView(W,adventureControlNow()).nearWorkshop||market&&!adventureView(W,adventureControlNow()).nearMarket||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
  closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();
  if(mapView!=="follow")setView("follow");
- adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market,sample,gearFilter:"all",loadoutExpanded:false};updateAdventureHUD();$("adventureClose").focus({preventScroll:true});return true;
+ adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market,sample,gearFilter:"all",loadoutExpanded:false};updateAdventureHUD();$("gameAdventurePanel").scrollTop=0;$("adventureClose").focus({preventScroll:true});return true;
 }
 function focusAdventureMonster(id){
  if(!W||!Object.hasOwn(ADVENTURE_MONSTERS,id)||busy||heldKeys.size||keyPosition||playerTraveling()||!gameShellActive()||$("quickDialog").open||$("newDialog").open)return false;
@@ -715,6 +715,7 @@ function updateAdventureHUD(){
  if(adventurePanelOpen){
   panel.hidden=false;header.setAttribute("aria-expanded","true");document.body.classList.add("game-adventure-open");
   const workshop=!!adventurePanelContext.workshop,market=!!adventurePanelContext.market,sample=!!adventurePanelContext.sample;panel.setAttribute("aria-label",sample?"齿轮工坊材料试片":market?"晨曦集市战利品收购":workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=market?"💎 晨曦集市":workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=sample?"材料研究 · 试片展示":market?"战利品收购":workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
+  const workshopTab=$("adventureWorkshopTab");if(workshopTab){const context=adventurePanelContext;workshopTab.hidden=!workshop;workshopTab.disabled=locked;workshopTab.textContent=sample?"装备":"试片";workshopTab.setAttribute("aria-label",sample?"返回装备工坊":"查看工坊试片");workshopTab.onclick=workshop?()=>adventureTravel(context,sample?"workshop-gear":"workshop-samples"):null}
   const body=$("adventurePanelBody"),markup=adventurePanelHTML(v,locked,workshop,market,sample,adventurePanelContext.gearFilter,adventurePanelContext.loadoutExpanded);
   if(body.renderedHTML!==markup){const prior=document.activeElement?.dataset,priorOp=prior?.adventureOp,priorItem=prior?.adventureItem,priorTravel=prior?.adventureTravel,priorSource=prior?.adventureSource,priorLoot=prior?.adventureLoot,priorFilter=prior?.adventureGearFilter,priorLoadout=prior&&Object.hasOwn(prior,"adventureLoadouts");const context=adventurePanelContext;body.renderedHTML=markup;body.innerHTML=markup;
    const openLoadouts=body.querySelector("[data-adventure-loadouts]");if(openLoadouts)openLoadouts.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context)return;context.loadoutExpanded=!context.loadoutExpanded;updateAdventureHUD();body.querySelector("[data-adventure-loadouts]")?.focus({preventScroll:true})};
