@@ -872,8 +872,10 @@ function bakerySurplusRows(w,rows){
 function openBakerySurplus(){if(!W)return false;openPlaceGuide("bakery");const card=$("bakerySurplus");if(card){card.setAttribute("tabindex","-1");card.scrollIntoView({block:"start"});card.focus({preventScroll:true})}return true;}
 function marketMealRows(w,rows){
  if(!w?.player)return rows;const v=marketMealView(w),place=v.near?"bakery":v.nearMarket?"market":null;if(!place)return rows;
+ if(!v.parcel&&(place!=="bakery"||v.held<1))return rows;
  const r=v.parcel,status=r?.phase==="shelf"?"等待小邮领取":r?.phase==="transit"?(r.arrivalId?"已到集市 · 待领取":"正在运送"):r?.phase==="eaten"?"已实际用餐":v.eligible?"可捐赠1份":"可了解";
- return [...rows,{kind:"service",id:"market-meal-"+place,name:"夕市爱心面包",icon:"🍞",distance:mapRoute(w.player,sites[place])?.length??0,status,entry:"market-meal:"+place}];
+ const row={kind:"service",id:"market-meal-"+place,name:"夕市爱心面包",icon:"🍞",distance:mapRoute(w.player,sites[place])?.length??0,status,entry:"market-meal:"+place},limit=matchMedia("(max-width: 600px)").matches?2:3;
+ return rows.length?[rows[0],row,...rows.slice(1,limit-1)]:[row];
 }
 function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=bakerySurplusRows(W,bakeryProcurementRows(W,withPantrySceneStatus(W,nearbyGameInteractionView(W))));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof ruinsSurveyRows==="function")rows=ruinsSurveyRows(W,rows);if(typeof lanternStationRows==="function")rows=lanternStationRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);rows=marketMealRows(W,rows);return patrolReportRows(W,typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows)}
 // In-world farming uses the same validated plot-specific server actions as

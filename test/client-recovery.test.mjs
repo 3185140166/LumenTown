@@ -1000,3 +1000,14 @@ test("ordinary sync negotiates immutable sections; malformed compact response re
  const bad={...h.state(2,540),stateOmitted:["player"]};h.responses.push(h.reply(bad),h.reply(h.state(2,540)));assert.equal(await h.run("getState()"),true);assert.equal(h.c.W.minute,540);assert.equal(h.requests.length,3);assert.deepEqual(h.requests[2].headers,{});
  h.responses.push(h.reply({...h.state(3,570),stateOmitted:["player"]}),h.reply({},503));assert.equal(await h.run("getState()"),false);assert.equal(h.c.W.minute,540);assert.equal(h.requests.length,5);assert.ok(h.requests.every(r=>r.method==="GET"));
 });
+
+test('evening charity shortcut is relevant only to actual bread/parcel and preserves primary mobile action plus two-chip cap',()=>{
+ let visible={near:true,held:0,nearMarket:false,parcel:null},mobile=true;
+ const c=vm.createContext({marketMealView:()=>visible,mapRoute:()=>[],sites:{bakery:{},market:{}},matchMedia:()=>({matches:mobile})});vm.runInContext(piece('function marketMealRows(','function currentNearbyInteraction('),c);
+ const w={player:{}},rows=[{id:'needed-supply'},{id:'bakery-place'},{id:'other'}];
+ assert.equal(c.marketMealRows(w,rows),rows);
+ visible={...visible,held:1,eligible:true};let next=c.marketMealRows(w,rows);assert.equal(next.length,2);assert.equal(next[0],rows[0]);assert.equal(next[1].id,'market-meal-bakery');assert.equal(next[1].status,'可捐赠1份');
+ mobile=false;assert.equal(c.marketMealRows(w,rows).length,3);
+ visible={near:false,nearMarket:true,held:0,parcel:null};assert.equal(c.marketMealRows(w,rows),rows);
+ visible={...visible,parcel:{phase:'eaten'}};mobile=true;next=c.marketMealRows(w,rows);assert.equal(next.length,2);assert.equal(next[0],rows[0]);assert.equal(next[1].id,'market-meal-market');assert.equal(next[1].status,'已实际用餐');
+});
