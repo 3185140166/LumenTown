@@ -2315,3 +2315,8 @@ test("earned equipment variants preserve the original item and stat budget, requ
  const saved=JSON.parse(JSON.stringify(w)),loaded=adventureView(saved,now);assert.deepEqual(loaded.gear,modified.gear);assert.equal(loaded.attack,modified.attack);assert.equal(loaded.defense,modified.defense);act("equip","crystalArmor");assert.equal(v().attack,prior.attack);assert.equal(v().defense,prior.defense);
  const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR});vm.runInContext(source.slice(source.indexOf("function adventureGearComparison("),source.indexOf("function adventureCombatForecast(")),ctx);assert.match(ctx.adventureGearComparison(v(),g("windVest")),/攻击 .* → .* · 防御 .* →/);
 });
+
+
+test("equipment filters show only authoritative owned or currently obtainable choices without mutating the state",()=>{
+ const w=initialWorld();movePlayer(w,{x:36,y:8});const v=adventureView(w),before=structuredClone(v.gearChoices),source=readFileSync("src/adventure-client.js","utf8");const ctx=vm.createContext({ADVENTURE_GEAR,esc:String});vm.runInContext(source.slice(source.indexOf("const ADVENTURE_GEAR_FILTERS="),source.indexOf("function adventurePanelHTML(")),ctx);const rows=key=>Array.from(ctx.adventureGearList(v,key).rows,g=>g.id);assert.deepEqual(rows("owned"),["woodSword","cloth"]);assert.deepEqual(rows("ready"),["ironSword","leather"]);assert.equal(rows("unknown").length,before.length);assert.deepEqual(v.gearChoices,before);assert.match(ctx.adventureGearQuick(v),/木剑 · 旅行布衣/);assert.match(ctx.adventureGearQuick(v),/当前攻击 6 · 防御 1/);movePlayer(w,{x:12,y:10});assert.equal(ctx.adventureGearList(adventureView(w),"ready").rows.length,0);
+});
