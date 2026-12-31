@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.4.2 历史邻里交流**：参考 [AI Town 会话结束后记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 事件主客体记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)。相同7日规则仿真55个有交流居民日，最多三条可取回129条，旧91、新127，空白居民日6→0，误归属0。新增有限问候凭证，复用现有会话归档，不增模型调用或复制素材。
+
 **v4.4.1 真实用餐记忆**：参考 [Generative Agents 事件关联记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py) 和 [AI Town 分类记忆](https://github.com/a16z-infra/ai-town/blob/main/convex/agent/memory.ts)。相同7日规则仿真60个有用餐居民日，旧取回5/83真实餐次，新取回83/83、无误归属。仅在实际食用事件与该居民权威餐食凭证一致时记录；不会泄露贡献旅人身份，不改变代币或经济。
 
 **v4.4 居民过往日记与自然回顾**：参考 [AI Town 按会话主题检索记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 相关性、重要性与最近性检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py)。现有今日回顾无法精确回答昨天；改为明确游戏日、最多三条真实记录、过期记忆从本人封存日记补充。快捷提问仅填入草稿，日期/事件证据规则与真实模型共享，不新增模型调用或公共个人数据。

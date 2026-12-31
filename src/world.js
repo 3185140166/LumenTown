@@ -4158,6 +4158,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  const actual=new Set(n.memory.map(m=>m.eventId));
  const archive=friendshipArchiveChatContext(w,n,question);if(archive)for(const r of archive.records)actual.add(r.eventId);
  const past=pastRecallContext(w,n,question);if(past)for(const r of past.records)actual.add(r.eventId);
+ const today=todayRecallContext(w,n,question);if(today)for(const r of today.records)actual.add(r.eventId);
  const ids=source==="rule"&&Array.isArray(result.evidenceIds)?[...new Set(result.evidenceIds.filter(id=>actual.has(id)))].slice(0,3):[];
  const retrieved=source==="ai"?[...new Set(candidates.map(m=>m.eventId).filter(id=>actual.has(id)))].slice(0,8):[];
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
