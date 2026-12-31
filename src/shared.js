@@ -53,6 +53,36 @@ async function lightLantern(env,uid,body){
  }
  throw Object.assign(Error("小镇正在同步，请再试一次。"),{status:409});
 }
+// Public patrol board: only an actually completed personal patrol can count.
+// The bounded contributor list stays server-side; other travelers see only
+// aggregate progress. Reporting is optional and awards no extra resources.
+const PATROL_REPORT_GOAL=2;
+function patrolReportIds(shared){
+ const day=Math.floor(shared.minute/1440),r=shared.patrolReportRecord;
+ return r?.day===day&&Array.isArray(r.ids)?[...new Set(r.ids.filter(id=>typeof id==="string"&&id.trim()))].slice(0,PATROL_REPORT_GOAL):[];
+}
+function patrolReportView(shared,w){
+ const day=Math.floor(shared.minute/1440),ids=patrolReportIds(shared),q=w.player?.adventure?.dailyPatrol?.completionEventId?adventureDailyPatrolView(w):null,joined=ids.includes(w.player.publicId);
+ const qualified=q?.status==="complete"&&q.day===day&&Math.floor(q.record.completedAt/1440)===day;
+ return {day,count:ids.length,goal:PATROL_REPORT_GOAL,complete:ids.length===PATROL_REPORT_GOAL,joined,qualified:!!qualified,near:landmarkNear(w.player,"plaza")};
+}
+function patrolReportAction(w,body,shared){
+ if(shared===w||!w.player?.publicId||body.operation!=="report")throw Error("仅公共小镇可以提交巡护。");
+ const v=patrolReportView(shared,w);
+ if(body.day!==v.day)throw Object.assign(Error("今日巡护公告已刷新，请重新同步。"),{status:409});
+ if(v.joined||v.complete)throw Error("今日已提交或共同目标已完成。");
+ if(!v.qualified)throw Error("请先完成今日个人巡护，并向负责居民交付。");
+ if(!v.near)throw Error("请实际走到星灯广场3个合法格内。");
+ const ids=[...patrolReportIds(shared),w.player.publicId];
+ shared.patrolReportRecord={day:v.day,ids};
+ const own=event(w,"adventure","我将今日已完成的野外巡护匿名登记到星灯广场公告。");
+ Object.assign(own,{eventType:"patrolReportReceipt",day:v.day,placeId:"plaza"});
+ if(ids.length===PATROL_REPORT_GOAL){
+  const e=event(shared,"festival","两位旅人分别完成了今日野外巡护，星灯广场的共同巡护公告已集齐！");
+  Object.assign(e,{eventType:"publicPatrolReportCompleted",day:v.day,placeId:"plaza",participantsCount:PATROL_REPORT_GOAL});
+ }
+ return ids.length===PATROL_REPORT_GOAL?"巡护登记完成，共同目标已集齐！":"巡护已匿名登记，等待另一位旅人的真实巡护。";
+}
 // Unlike the asynchronous plaza lamps, this daily outing requires two
 // distinct live travelers to consent while actually standing together.
 const SCENIC_PAIR_PLACES=Object.freeze(["pond","park","forest"]),SCENIC_PAIR_TTL=60000;
@@ -698,6 +728,7 @@ function playerView(shared,p,includeSharedEvents=true){
  w.parcels=parcelView(shared,p.player);delete w.parcelRecords;
  w.npcs=shared.npcs.map(n=>{const d=p.npcDetails[n.id]||{};return {...n,relationships:{...n.relationships,player:d.relationship||0},chat:(d.chat||[]).slice(),memory:retainMemory([...n.memory,...(d.memory||[])])}});
  w.events=includeSharedEvents?[...shared.events,...p.events].sort((a,b)=>a.at-b.at||a.id-b.id).slice(-100):p.events.slice();
+ w.patrolReport=patrolReportView(shared,w);delete w.patrolReportRecord;
  return w;
 }
 function extractPersonal(w){
@@ -842,7 +873,7 @@ async function sharePublicSupport(env,uid,body,row,p){
  if(body.revision!==row.revision||body.playerRevision!==p.revision)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
  const db=env.DB,w=playerView(row.world,p.personal,false);
  const target=body.type==="travelerParcel"&&body.operation==="send"?(await otherVisitors(db,uid)).find(v=>v.id===body.target):null;
- const receipt=body.type==="starAtlas"?starAtlasAction(w,body,row.world):body.type==="readerShelf"?readerShelfAction(w,body,row.world):body.type==="communitySoup"?communitySoupAction(w,body,row.world):body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="bakeryRetail"?bakeryRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="workshopMaterial"?workshopMaterialAction(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):body.type==="flowerStand"?flowerStandAction(w,body,row.world):aquariumDonate(w,body,row.world);
+ const receipt=body.type==="patrolReport"?patrolReportAction(w,body,row.world):body.type==="starAtlas"?starAtlasAction(w,body,row.world):body.type==="readerShelf"?readerShelfAction(w,body,row.world):body.type==="communitySoup"?communitySoupAction(w,body,row.world):body.type==="travelerParcel"?parcelAction(w,body,row.world,target):body.type==="shareMeal"?shareMealAction(w,body,row.world):body.type==="travelerCompany"?travelerCompanyAction(w,body,row.world):body.type==="trailInstall"?trailInstall(w,body,row.world):body.type==="bakeryDonate"?bakeryDonate(w,body,row.world):body.type==="orchardRetail"?orchardRetailAction(w,body,row.world):body.type==="bakeryRetail"?bakeryRetailAction(w,body,row.world):body.type==="cafePantryDonate"?cafePantryDonate(w,body,row.world):body.type==="workshopMaterial"?workshopMaterialAction(w,body,row.world):body.type==="travelerBasket"?travelerBasketAction(w,body,row.world):body.type==="communityGarden"?communityGardenAction(w,body,row.world):body.type==="coastMosaic"?coastMosaicAction(w,body,row.world):body.type==="flowerStand"?flowerStandAction(w,body,row.world):aquariumDonate(w,body,row.world);
  const personal={...extractPersonal(w),supportCommit:crypto.randomUUID()};
  const now=Date.now();
  const writes=await db.batch([
@@ -872,7 +903,7 @@ async function publicAction(env,uid,body){
   if(result.meta.changes!==1)throw Object.assign(Error("小镇状态已变化，请重新同步。"),{status:409});
   return publicResponse(env,uid,{receipt});
  }
- if(type==="starAtlas"||type==="readerShelf"||type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="workshopMaterial"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="flowerStand"||type==="travelerParcel"||type==="communitySoup")return sharePublicSupport(env,uid,body,row,p);
+ if(type==="patrolReport"||type==="starAtlas"||type==="readerShelf"||type==="shareMeal"||type==="travelerCompany"||type==="aquariumDonate"||type==="trailInstall"||type==="bakeryDonate"||type==="orchardRetail"||type==="bakeryRetail"||type==="cafePantryDonate"||type==="workshopMaterial"||type==="travelerBasket"||type==="communityGarden"||type==="coastMosaic"||type==="flowerStand"||type==="travelerParcel"||type==="communitySoup")return sharePublicSupport(env,uid,body,row,p);
  // Cheap movement ticks never wait for a provider. Public clock remains a single CAS.
  if(type==="ruleStep"||type==="aiStep"||type==="aiPlan"||type==="create"){
   if(type!=="aiPlan"&&body.revision!==row.revision){

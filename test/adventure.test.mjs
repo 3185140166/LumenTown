@@ -2104,6 +2104,43 @@ test("optional ruins route is explicitly opt-in from the completed handbook and 
  assert.equal(n.questTarget(w,"ruinsAdventure").id,"echoBlade");assert.equal(n.questRoute(w,"ruinsAdventure").path.length,0);
 });
 
+test("public patrol board requires two different real daily completions, a legal plaza visit, and explicit anonymous reporting",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const request=(uid,s,type,data,world="public")=>call(uid,world,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ const state=async uid=>(await call(uid)).j;
+ const report=(uid,s,extra={})=>request(uid,s,"patrolReport",{operation:"report",day:s.world.patrolReport.day,...extra});
+ async function finish(uid){
+  let a=await state(uid);
+  const act=async(type,data)=>{const r=await request(uid,a,type,data);assert.equal(r.status,200,r.j.error);a=r.j;return a};
+  const adv=(operation,data={})=>act("adventure",{operation,...data}),go=p=>act("move",{x:p.x,y:p.y}),near=()=>go(a.world.npcs.find(n=>n.id==="shi"));
+  const win=async id=>{await go(find(a.world,id,now));for(let i=0;i<12;i++){now+=600;await adv("strike",{target:id});if(a.adventureEffect?.victory)return}throw Error("fixture did not win")};
+  await near();await adv("acceptTraining");await win("moss1");await near();await adv("claimTraining");
+  await adv("acceptDailyPatrol",{patrol:"grove-watch"});await win("moss2");await win("moss3");await near();await adv("claimDailyPatrol",{patrol:"grove-watch"});
+  assert.equal(a.world.patrolReport.qualified,true);assert.equal(a.world.patrolReport.count,0);
+  assert.equal((await report(uid,a)).status,400); // workshop is not the plaza
+  await go({x:12,y:10});assert.equal(a.world.patrolReport.near,true);return a;
+ }
+ try{
+  let c=await state("report-observer");assert.equal(c.world.patrolReport.qualified,false);
+  assert.equal((await report("report-observer",c,{proof:999999,publicId:"fake"})).status,400);
+  let a=await finish("report-a"),b=await finish("report-b");
+  a=await state("report-a");b=await state("report-b");const coinsA=a.world.player.coins,coinsB=b.world.player.coins;
+  const concurrent=await Promise.all([report("report-a",a),report("report-a",a)]);
+  assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409]);
+  a=await state("report-a");b=await state("report-b");c=await state("report-observer");
+  assert.equal(a.world.patrolReport.joined,true);assert.equal(a.world.patrolReport.count,1);assert.equal(b.world.patrolReport.joined,false);
+  assert.equal((await report("report-a",a)).status,400);assert.equal(c.world.patrolReport.count,1);
+  assert.equal((await report("report-b",b)).status,200);a=await state("report-a");b=await state("report-b");c=await state("report-observer");
+  for(const v of [a,b,c]){assert.equal(v.world.patrolReport.count,2);assert.equal(v.world.patrolReport.complete,true);assert.equal(v.world.events.filter(e=>e.eventType==="publicPatrolReportCompleted").length,1);assert.ok(!("patrolReportRecord" in v.world));assert.equal(v.model.canUseAI,false);assert.ok(!JSON.stringify(v.world.patrolReport).includes(a.world.player.publicId));}
+  assert.equal(a.world.player.coins,coinsA);assert.equal(b.world.player.coins,coinsB);
+  assert.equal(a.world.events.filter(e=>e.eventType==="patrolReportReceipt").length,1);assert.equal(b.world.events.filter(e=>e.eventType==="patrolReportReceipt").length,1);assert.equal(c.world.events.filter(e=>e.eventType==="patrolReportReceipt").length,0);
+  const personal=(await call("report-a","private")).j;assert.equal(personal.world.patrolReport,undefined);assert.equal((await request("report-a",personal,"patrolReport",{operation:"report",day:0},"private")).status,400);
+  await env.DB.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1440) WHERE id=1").bind().run();
+  a=await state("report-a");assert.equal(a.world.patrolReport.day,1);assert.equal(a.world.patrolReport.count,0);assert.equal(a.world.patrolReport.qualified,false);assert.equal((await report("report-a",a,{day:0})).status,409);
+ }finally{Date.now=origNow}
+});
+
 
 test("accepted deferred normal attack updates the existing buffer button before movement or pulse resolves",async()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),b={dataset:{input:"idle"},textContent:"⚔ 普攻 · J"},calls=[],c=vm.createContext({$:()=>b,W:{player:{}},worldEpoch:1,worldMode:"public",adventurePanelOpen:false,adventurePulseInFlight:false,adventureQueuedStrike:null,adventureStrideAttack:null,adventureStrideCommit:false,adventureSelected:null,adventureFreeSwing:null,heldKeys:new Map([["d",[1,0]]]),keyPosition:{x:53,y:26},keyboardSending:true,performance:{now:()=>1000},adventureControlNow:()=>100000,adventureContextCurrent:x=>x?.epoch===1&&x?.mode==="public",adventureUILocked:()=>false,adventureView:()=>({zone:{id:"grove"},cooldown:0,monsters:[]}),adventureSwingCooldown:()=>false,keyboardTick:()=>calls.push(b.dataset.input),runAdventureAction:()=>calls.push("hit")});
