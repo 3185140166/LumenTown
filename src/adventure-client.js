@@ -716,7 +716,10 @@ function updateAdventureHUD(){
  const visible=!adventurePanelOpen&&!gameDrawer&&mapView==="follow"&&!$("quickDialog").open&&!$("newDialog").open&&!gameFarmContext&&!gameFishContext&&!gameCookContext;
  // A completed encounter must not cover the next tracked story step.
  // An explicit target or ongoing encounter always keeps its combat controls.
- const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?(ready||adventureTargetModel(W,v,adventureSelected)):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
+ // A genuinely earned counter window exposes its actual approach button even
+ // when a different foe is nearer. Free swings retain directional hit assist;
+ // clicking the approach button explicitly selects the counter foe.
+ const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?((!adventureSelected&&v.monsters?.find(m=>m.id===v.wildThreat?.id&&m.available&&m.counterBonus>0))||ready||adventureTargetModel(W,v,adventureSelected)):null,tracked=trackedQuest==="adventure"&&!adventureSelected&&!v.engaged.length?currentQuestGuide("adventure"):null;
  const m=target&&(!tracked||tracked.target?.kind==="adventureMonster"&&tracked.target.id===target.id)?target:null;
  hud.hidden=!m;if(!m&&hud.dataset.intelExpanded==="true")setAdventureIntelExpanded(false);adventureRenderedTarget=m?.id||null;document.body.classList.toggle("game-combat-active",!!m);
  const stride=heldKeys.size>0||!!keyPosition,body=$("combatBody");

@@ -716,6 +716,8 @@ test("tracked story after a victory prioritizes the next legal quest step over u
  c.guide.target={kind:"adventureMonster",id:"guardian"};assert.equal(plan.runInContext(c),null);c.candidate={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
  c.candidate={id:"crab2"};c.adventureSelected="crab2";assert.equal(plan.runInContext(c).id,"crab2");c.adventureSelected=null;c.v.engaged=["crab2"];assert.equal(plan.runInContext(c).id,"crab2");
  c.v.engaged=[];c.trackedQuest="journey";assert.equal(plan.runInContext(c).id,"crab2");c.ready={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
+ // A nearby curse-spirit cannot hide the real Sentinel counter opportunity.
+ c.v.monsters=[{id:"ruinSentinel",available:true,counterBonus:5},{id:"guardian",available:true}];c.v.wildThreat={id:"ruinSentinel",phase:"recover"};assert.equal(plan.runInContext(c).id,"ruinSentinel");c.v.monsters[0].counterBonus=0;assert.equal(plan.runInContext(c).id,"guardian");c.v.monsters[0].counterBonus=5;c.adventureSelected="guardian";assert.equal(plan.runInContext(c).id,"guardian");
 });
 
 test("main story distinguishes acquiring missing gear at the shop from equipping owned gear anywhere",()=>{
