@@ -4158,7 +4158,15 @@ function recordChat(w,n,result,question,source,candidates=[]){
  const ids=source==="rule"&&Array.isArray(result.evidenceIds)?[...new Set(result.evidenceIds.filter(id=>actual.has(id)))].slice(0,3):[];
  const retrieved=source==="ai"?[...new Set(candidates.map(m=>m.eventId).filter(id=>actual.has(id)))].slice(0,8):[];
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
- remember(n,e,"旅行者问我："+question+"；我回答："+answer);
+ // Do not turn questions about the current plan or memory recalls into
+ // another semantic memory. Real messages and evidence IDs remain in chat.
+ if(!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)){
+  const utterance=sText(question,160);
+  if(utterance&&!/^(?:你好|您好|嗨|谢谢|早上好|晚上好)[！!。？?\s]*$/u.test(utterance)&&!n.memory.some(m=>m.type==="playerChat"&&dialogueQueryText(playerChatUtterance(m))===dialogueQueryText(utterance))){
+   remember(n,e,(playerChatIsQuestion(utterance)?"旅行者曾问：":"旅行者曾说：")+utterance);
+   const recorded=n.memory.find(m=>m.eventId===e.id);if(recorded)recorded.chatUtterance=utterance;
+  }
+ }
  n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source,...(ids.length?{evidenceIds:ids}:{}),...(retrieved.length?{retrievedIds:retrieved}:{})});
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
@@ -4449,8 +4457,8 @@ function ruleReply(w,n,q){
   if(!history.length)return {reply:"我还没有这部分月湾灯道的亲眼见闻记录，不能把建成的灯说成自己亲历。"};
   return {reply:history.slice(0,3).map(r=>clockDisplay(r.at)+(r.step?"经过":"在附近活动时")+"，我看见了"+TRAIL_SLOTS[r.slot].name+"的"+(r.phase==="night"?"拾光灯蓝色光晕":"拾光灯")+"。").join(" "),evidenceIds:history.slice(0,3).map(r=>r.eventId)};
  }
- const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name)+"，接下来的安排是："+n.goal+"。"});
- if(/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
+ const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name+"，"+({read:"正在阅读",work:"正在工作",rest:"正在休息",socialize:"正在交流",wander:"正在散步",walk:"正在走动"}[n.action]||"暂时停留"))+"，接下来的安排是："+n.goal+"。"});
+ if(residentCurrentPlanQuery(q)||/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
  if(/^(?:你)?(?:现在|目前|今天)?(?:的)?(?:心情(?:怎么样|如何|多少|好吗|不好吗)|开心吗|心情不好|为什么(?:心情不好|低落)|心情变化)[？?。!！]*$/.test(q)){
   const v=residentMoodView(w,n),r=v.last;
   return {reply:"我现在的小镇心情是 "+v.mood+"/100（"+v.label+"）。"+(v.factors.length?"目前"+v.factors.join("、")+"。":"目前体力、饱腹和社交需求比较平稳。")+(r?" 最近一次实际结算在"+clockDisplay(r.at)+"，心情 "+r.before+"→"+r.after+"，当时体力 "+r.energy+"、饱腹 "+r.satiety+"、社交 "+r.social+"。":" 还没有新的半小时心情结算记录。")+" 心情会在实际生活节拍中随需求逐渐改变。"};
@@ -4572,7 +4580,8 @@ function ruleReply(w,n,q){
  }
  if(relevant.length){
   const m=/交付|完成|送给|给过/.test(q)&&/委托/.test(q)?relevant.find(m=>m.type==="daily")||relevant[0]:relevant[0];
-  return {reply:(m.type==="playerChat"?"我们之前聊过：":"我记得这条记录：")+sText(m.text,120),evidenceIds:[m.eventId]};
+  if(m.type==="playerChat")return {reply:(playerChatIsQuestion(playerChatUtterance(m))?"你之前问过我：":"你之前告诉我：")+sText(playerChatUtterance(m),120)+"。这是之前的聊天，不代表事情已经发生。",evidenceIds:[m.eventId]};
+  return {reply:"我记得这条记录："+sText(m.text,120),evidenceIds:[m.eventId]};
  }
  if(/记得|之前|上次|什么时候|什么|哪里|谁|怎么|有没有|发生/.test(q))return {reply:"我没有找到与你这个问题相关的记忆，暂时不能确定。"};
  return current();

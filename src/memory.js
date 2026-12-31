@@ -256,8 +256,49 @@ function trailQueryMatches(slot,phase,q){
  const day=/白天|日间|白昼/.test(q),night=/夜晚|夜里|晚上|夜间/.test(q)||!day&&/光晕|灯光/.test(q);
  return (!named.length||named.includes(slot))&&(night===day||night&&phase==="night"||day&&phase==="day");
 }
+// Player dialogue is an utterance, never a new world observation. Raw chat
+// remains in the private log; old concatenated recollections are read without
+// their assistant-generated suffix, so recalling a memory cannot amplify it.
+function dialogueQueryText(q){return String(q??"").trim().replace(/^(?:你好|您好|嗨|早上好|晚上好)[，,。！!\s]+/u,"").replace(/[？?。!！\s]+$/u,"").replace(/\s+/gu,"")}
+function residentCurrentPlanQuery(q){
+ const t=dialogueQueryText(q);
+ return /^(?:请问)?(?:你(?:今天|今日|现在|目前|接下来)?(?:的)?|(?:今天|今日|现在|目前|接下来)(?:你)?(?:的)?)(?:在(?:做|干|忙)什么|在哪(?:里|儿)?|在哪里|准备做什么|打算做什么|要做什么|有什么安排|有(?:什么|哪些)计划|安排(?:有什么|是什么|是什么样的|如何|怎么样)|计划(?:是什么|有什么|如何|怎么样))$/u.test(t)
+   ||/^(?:请问)?(?:你)?(?:有什么安排|有什么计划|接下来做什么)$/u.test(t);
+}
+function generalConversationRecall(q){
+ return /^(?:(?:你)?(?:还)?记得)?(?:我们(?:之前|上次|以前|曾经)?(?:聊过|聊了|谈过)(?:什么|些什么)|我(?:之前|上次|以前|曾经)?(?:说过|说了|问过|告诉过你)(?:什么|些什么))(?:吗)?$/u.test(dialogueQueryText(q));
+}
+function priorConversationQuery(q){
+ if(generalConversationRecall(q))return true;
+ return /(?:记得|记不记得|回忆|之前|上次|曾经|以前).{0,15}(?:我(?:说|提|告诉|问|喜欢|想|叫|是)|我们(?:聊|谈))|(?:我(?:之前|上次|以前)(?:说|提|告诉|问)|我们(?:之前|上次|以前)(?:聊|谈))/u.test(String(q??""));
+}
+function playerChatUtterance(m){
+ if(m?.type!=="playerChat")return null;
+ if(typeof m.chatUtterance==="string"&&m.chatUtterance.trim())return sText(m.chatUtterance,160);
+ const raw=String(m.text??"");
+ const prefix=/^旅行者(?:问我|曾说|曾问)：/u.exec(raw);
+ if(!prefix)return null;
+ return sText(raw.slice(prefix[0].length).split(/；我回答：/u,1)[0],160)||null;
+}
+function playerChatIsQuestion(q){return /[？?]|(?:吗|么|如何|怎么样|是什么|为什么|哪里|哪儿|谁|什么|多久|多少)[。！!\s]*$/u.test(q)}
+function dialogueMemoryEligible(m){
+ if(m?.type!=="playerChat")return true;
+ const q=playerChatUtterance(m);
+ return !!q&&!residentCurrentPlanQuery(q)&&!priorConversationQuery(q);
+}
+function dialogueMemoryText(m){
+ if(m?.type!=="playerChat")return m?.text||"";
+ const q=playerChatUtterance(m);
+ return q?(playerChatIsQuestion(q)?"旅行者曾问：":"旅行者曾说：")+q:"历史私聊内容，缺少可识别的原始发言";
+}
+function previousDialogueContext(n,q){
+ if(residentCurrentPlanQuery(q))return [];
+ // Retain original player messages and fresh dialogue; drop synthesized
+ // recall answers from model context (the original log is not rewritten).
+ return n.chat.slice(-6).filter(line=>line.from==="player"||!/^(?:我们之前聊过：|我记得这条记录：|你(?:曾经|之前)问过我：|你(?:曾经|之前)告诉我：)/u.test(line.text));
+}
 function memorySearchText(m){
- return [m.text,m.sourceSnapshot?.text,...(m.evidenceSnapshots||[]).map(e=>e.text),PLACES[m.placeId]?.name].filter(Boolean).join(" ");
+ return [dialogueMemoryText(m),m.sourceSnapshot?.text,...(m.evidenceSnapshots||[]).map(e=>e.text),PLACES[m.placeId]?.name].filter(Boolean).join(" ");
 }
 // Relevance gate first; importance and recency can only rank matching items.
 // A quest alias matches a server-authored accepted/completed record, never chat text.
@@ -288,8 +329,10 @@ function retrieve(n,query,limit=8){
  if(isCoastExperienceQuery(q))return coastExperienceMemories(n,q).slice(0,bound(limit,0,8));
  if(isForestExperienceQuery(q))return memories.filter(m=>m.type==="forestVisit"&&m.sourceSnapshot?.eventId===m.eventId&&forestQueryMatches(m.placeId,q)).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(trail)return memories.filter(m=>m.type==="trailSight"&&m.sourceSnapshot?.eventId===m.eventId&&trailQueryMatches(m.slotId,m.phase,q)).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
+ if(residentCurrentPlanQuery(q))return [];
+ if(generalConversationRecall(q))return memories.filter(m=>m.type==="playerChat"&&dialogueMemoryEligible(m)).sort(memoryOrder).reverse().slice(0,bound(limit,0,8));
  if(!terms.size&&!book&&!story&&!postcard&&!home)return [];
- const corpus=memories.map(m=>({m,terms:memoryTokens(memorySearchText(m)),status:bookStatus(m)}));
+ const corpus=memories.filter(m=>dialogueMemoryEligible(m)&&(m.type!=="playerChat"||priorConversationQuery(q)||!playerChatIsQuestion(playerChatUtterance(m)))).map(m=>({m,terms:memoryTokens(memorySearchText(m)),status:bookStatus(m)}));
  const df=new Map();for(const term of terms)df.set(term,corpus.filter(x=>x.terms.has(term)).length);
  const deliveryIntent=/交给了|送给了|交给谁|送给谁|完成|归还|上次|上一次|记得/.test(q);
  const acceptIntent=/接取|接受|委托|怎么领|借书/.test(q);
@@ -307,10 +350,10 @@ function retrieve(n,query,limit=8){
  }
  return result.sort((a,b)=>b.aliasPriority-a.aliasPriority||b.score-a.score||memoryOrder(b.m,a.m)).slice(0,bound(limit,0,8)).map(x=>x.m);
 }
-function recentMemory(n,limit=3){return retainMemory(n.memory||[]).slice().sort(memoryOrder).reverse().slice(0,bound(limit,0,8))}
+function recentMemory(n,limit=3){return retainMemory(n.memory||[]).filter(dialogueMemoryEligible).sort(memoryOrder).reverse().slice(0,bound(limit,0,8))}
 function memoryProjection(m){
  const status=bookStatus(m);
- return {eventId:m.eventId,at:m.at,text:m.text,type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="friendshipMoment"?{placeId:m.placeId,choice:m.choice}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(["forestVisit","coastVisit"].includes(m.type)?{placeId:m.placeId,weather:m.weather}:{}),...(["orchardRetail","bakeryRetail"].includes(m.type)?{placeId:m.placeId,itemId:m.itemId,quantity:m.quantity,price:m.price}:{}),...(m.type==="gardenSight"?{phase:m.phase,placeId:m.placeId,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
+ return {eventId:m.eventId,at:m.at,text:dialogueMemoryText(m),type:status?"quest":m.type||"observation",...(status?{questStatus:status}:{}),...(m.type==="story"?{storyId:m.storyId,storyStatus:m.storyStatus}:{}),...(m.type==="friendshipMoment"?{placeId:m.placeId,choice:m.choice}:{}),...(m.type==="gift"?{itemId:m.itemId,quantity:m.quantity,affinityGained:m.affinityGained}:{}),...(["forestVisit","coastVisit"].includes(m.type)?{placeId:m.placeId,weather:m.weather}:{}),...(["orchardRetail","bakeryRetail"].includes(m.type)?{placeId:m.placeId,itemId:m.itemId,quantity:m.quantity,price:m.price}:{}),...(m.type==="gardenSight"?{phase:m.phase,placeId:m.placeId,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.type==="trailSight"?{slotId:m.slotId,phase:m.phase,observedX:m.observedX,observedY:m.observedY,traceStep:m.traceStep}:{}),...(m.evidenceIds?.length?{evidenceIds:m.evidenceIds.slice(0,3)}:{})};
 }
 
 
@@ -421,6 +464,7 @@ function friendshipArchiveReply(ctx){
  return {reply:ctx.records.map(desc).join(" ")+(ctx.matchedCount>ctx.records.length?" 其余匹配可在友情纪事查看。":"")+delta(r),evidenceIds:ctx.records.map(r=>r.eventId)};
 }
 function chatMemorySelection(w,n,q){
+ if(residentCurrentPlanQuery(q))return {candidates:[],relevantMemories:[],todayActivity:null,currentPlan:true};
  const flowerStudy=flowerStudyRecalls(w,n,q);
  if(flowerStudy)return {candidates:flowerStudy,relevantMemories:flowerStudy,todayActivity:null};
 

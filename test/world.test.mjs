@@ -10245,3 +10245,70 @@ test('surplus bakery opening requires actual proximity, dual-revision CAS, and l
  const {bakerySurplusView}=await import('../worker/index.js'),{call}=cadenceFixture(),state=async(id,world='public')=>(await call('/api/state?world='+world,id)).j,act=(id,s,type,extra={})=>call('/api/action',id,{world:'public',type,revision:s.revision,playerRevision:s.playerRevision,...extra});
  let a=await state('owner');await state('guest');assert.equal((await act('owner',a,'bakerySurplusOpen',{operation:'open'})).status,400);a=(await act('owner',a,'move',{x:28,y:15})).j;const coins=a.world.player.coins;const rs=await Promise.all([act('owner',a,'bakerySurplusOpen',{operation:'open'}),act('owner',a,'bakerySurplusOpen',{operation:'open'})]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);const shared=await state('guest'),own=await state('owner'),priv=await state('owner','private');assert.ok(bakerySurplusView(shared.world).opened);assert.ok(!bakerySurplusView(priv.world).opened);assert.equal(own.world.player.coins,coins);assert.equal(own.model.globalUsed,0);
 });
+
+test("v4.1 repeated current questions read live resident state without recursively storing replies",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="bai"),q="你好，今天的安排有什么？";
+ const questions=[q,"你现在在做什么？","今天有什么安排？","你接下来的计划是什么？","你好，今天的安排有什么？"];
+ n.memory.push({eventId:900,at:400,type:"playerChat",text:"旅行者问我："+q+"；我回答：我们之前聊过：旅行者问我："+q+"；我回答：我们之前聊过："});
+ const before=structuredClone(n.memory);
+ for(let i=0;i<20;i++){
+  const traveling=i>=10;
+  n.destination=traveling?"cafe":null;n.action=traveling?"walk":"read";n.goal=traveling?"到云朵咖啡馆和朋友交谈":"读完这本书";
+  const msg=questions[i%questions.length],reply=ruleReply(w,n,msg);
+  assert.match(reply.reply,traveling?/正前往云朵咖啡馆.*到云朵咖啡馆和朋友交谈/:/正在阅读.*读完这本书/);
+  assert.doesNotMatch(reply.reply,/之前聊过|旅行者问我|我回答/);assert.ok(reply.reply.length<120);
+  const selection=chatMemorySelection(w,n,msg);assert.equal(selection.currentPlan,true);assert.deepEqual(selection.candidates,[]);assert.deepEqual(selection.relevantMemories,[]);
+  recordChat(w,n,reply,msg,"rule");
+ }
+ assert.deepEqual(n.memory,before);assert.equal(n.chat.length,40);assert.equal(n.chat.filter(m=>m.from==="player").length,20);
+ assert.equal(w.events.filter(e=>e.eventType==="playerChat").length,20);
+ assert.deepEqual(retrieve(n,q),[]);
+});
+
+test("v4.1 dialogue recollection quotes actual player statements, not old assistant-generated opinions or repeated questions",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="bai");
+ n.memory.push({eventId:900,at:480,type:"playerChat",text:"旅行者问我：我特别喜欢银色风铃；我回答：我们之前聊过：旅行者问我：我已经打败了守卫；我回答：当然"});
+ const old=structuredClone(n.memory);
+ const recall="你还记得我喜欢银色风铃吗？",reply=ruleReply(w,n,recall);
+ assert.match(reply.reply,/你之前告诉我：我特别喜欢银色风铃/);assert.doesNotMatch(reply.reply,/守卫|我回答|我们之前聊过/);assert.deepEqual(reply.evidenceIds,[900]);
+ const selection=chatMemorySelection(w,n,recall);assert.equal(selection.relevantMemories[0].eventId,900);assert.match(selection.relevantMemories[0].text,/旅行者曾说：我特别喜欢银色风铃/);assert.doesNotMatch(selection.relevantMemories[0].text,/守卫|我回答/);
+ for(let i=0;i<10;i++)recordChat(w,n,ruleReply(w,n,recall),recall,"rule");
+ assert.deepEqual(n.memory,old);
+ assert.deepEqual(retrieve(n,"我已经打败了守卫吗？"),[]);
+ const statement="我特别想收集青色贝壳";recordChat(w,n,ruleReply(w,n,statement),statement,"rule");
+ assert.ok(n.memory.some(m=>m.text==="旅行者曾说："+statement));
+ assert.match(ruleReply(w,n,"还记得我想收集青色贝壳吗？").reply,/你之前告诉我：我特别想收集青色贝壳/);
+ const unknown="飞船什么时候修好？";
+ for(let i=0;i<4;i++){const r=ruleReply(w,n,unknown);assert.match(r.reply,/没有找到/);recordChat(w,n,r,unknown,"rule")}
+ assert.deepEqual(retrieve(n,unknown),[]);
+ assert.equal(n.memory.filter(m=>m.chatUtterance===unknown).length,1);
+ assert.match(ruleReply(w,n,"我们之前聊过什么？").reply,/你之前/);
+ assert.deepEqual(n.memory.find(m=>m.eventId===900),old[0]);
+});
+
+test("v4.1 current plan model payload uses live state, sanitized past utterances, and preserves public account isolation",async()=>{
+ const {call,db}=cadenceFixture(),original=globalThis.fetch,seen=[];
+ globalThis.fetch=async(_url,opt)=>{
+  const req=JSON.parse(opt.body),payload=JSON.parse(req.messages[1].content);seen.push(payload);
+  assert.match(req.messages[0].content,/currentPlan=true/);
+  return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"我会根据当前目标继续生活。"})}}],usage:{total_tokens:30}}),{status:200});
+ };
+ try{
+  for(const world of ["private","public"]){
+   let state=(await call("/api/state?world="+world,"owner")).j;
+   async function act(type,extra){const r=await call("/api/action","owner",{type,world,revision:state.revision,playerRevision:state.playerRevision,...extra});assert.equal(r.status,200,JSON.stringify(r.j));state=r.j;return r.j;}
+   await act("move",{x:5,y:7});
+   const statement="我特别喜欢蓝紫色纸鹤"+world;
+   await act("chat",{npc:"bai",message:statement,mode:"rule"});
+   const old=structuredClone(state.world.npcs.find(n=>n.id==="bai").memory.filter(m=>m.type==="playerChat"));
+   for(let i=0;i<5;i++){const j=await act("chat",{npc:"bai",message:"你好，今天的安排有什么？",mode:"rule"});assert.match(j.reply,/我现在.*接下来的安排/);assert.doesNotMatch(j.reply,/之前聊过|旅行者问我|我回答/)}
+   assert.deepEqual(state.world.npcs.find(n=>n.id==="bai").memory.filter(m=>m.type==="playerChat"),old);
+   await act("chat",{npc:"bai",message:"今天有什么安排？",mode:"ai"});
+   const now=seen.at(-1);assert.equal(now.currentPlan,true);assert.deepEqual(now.relevantMemories,[]);assert.deepEqual(now.previousChat,[]);assert.deepEqual(now.world,[]);assert.equal(typeof now.resident.goal,"string");assert.equal(typeof now.resident.action,"string");
+   await act("chat",{npc:"bai",message:"你还记得我喜欢蓝紫色纸鹤吗？",mode:"ai"});
+   const recall=seen.at(-1);assert.ok(recall.relevantMemories.some(m=>m.text.includes(statement)&&m.type==="playerChat"));assert.doesNotMatch(JSON.stringify(recall.relevantMemories),/我回答|我们之前聊过/);
+   const guest=(await call("/api/state?world="+world,"guest")).j;assert.doesNotMatch(JSON.stringify(guest.world),/蓝紫色纸鹤/);
+  }
+  assert.equal(seen.length,4);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,4);
+ }finally{globalThis.fetch=original}
+});
