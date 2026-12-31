@@ -10369,3 +10369,25 @@ test("v4.2 actual resident across pond cannot be chatted with in either world or
   assert.equal(calls,0);
  }finally{globalThis.fetch=original}
 });
+
+test("model-plan residents stop continuing a conversation when actual positions become separated by the pond",()=>{
+ const w=initialWorld();for(let i=0;i<3;i++)createNPC(w,{name:'测试邻居'+i,personality:'爱好散步与社交的测试居民'});
+ const places=['plaza','pond','garden','library','bakery','cafe','orchard','workshop','harbor','observatory','cottage','park'];
+ let rng=1;const rand=()=>((rng=Math.imul(rng,1664525)+1013904223|0)>>>0)/4294967296;
+ for(let i=0;i<=265;i++){
+  if(i%3===0){const decisions=rulesDecisions(w).map(d=>rand()<0.45&&d.action!=='rest'?{...d,destination:places[Math.floor(rand()*places.length)],action:'wander',goal:'测试计划散步',say:''}:d);installLifePlan(w,{decisions},'mock',100000+i*1000)}
+  advanceLife(w,100000+i*1000);
+  for(const p of socialPairs(w))assert.ok(pathTo(p.a,p.b)?.length<=2);
+  if(w.conversation){const [a,b]=w.conversation.participants.map(p=>w.npcs.find(n=>n.id===p.id));assert.ok(pathTo(a,b)?.length<=2,'active exchange across an obstacle')}
+  if(i===262)assert.deepEqual(w.conversation?.participants.map(p=>p.id),['cheng','post']);
+  if(i===263){const a=w.npcs.find(n=>n.id==='cheng'),b=w.npcs.find(n=>n.id==='post');assert.deepEqual([a.x,a.y,b.x,b.y],[14,14,14,16]);assert.equal(pathTo(a,b).length,4);assert.equal(w.conversation,undefined);assert.ok(!socialPairs(w).some(p=>p.key==='cheng|post'))}
+  if(i===265)assert.deepEqual(w.conversation?.participants.map(p=>p.id),['hui','post']);
+ }
+});
+test("stationary residents cannot greet or start a conversation through a blocked pond cell; legal approach restores eligibility",()=>{
+ const w=initialWorld(),[a,b]=w.npcs;w.npcs=[a,b];Object.assign(a,{x:14,y:14,action:'wander',energy:90,socialLevel:10});Object.assign(b,{x:14,y:16,action:'wander',energy:90,socialLevel:10});
+ assert.equal(pathTo(a,b).length,4);assert.equal(socialPairs(w).length,0);
+ neighborGreeting(w,new Map());assert.equal(w.events.filter(e=>e.eventType==='neighborGreeting').length,0);
+ Object.assign(a,{x:15,y:15});assert.equal(pathTo(a,b).length,2);
+ assert.equal(socialPairs(w).length,1);neighborGreeting(w,new Map());assert.equal(w.events.filter(e=>e.eventType==='neighborGreeting').length,1);
+});

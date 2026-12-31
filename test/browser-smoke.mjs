@@ -6,6 +6,7 @@ import {chromium,expect} from '@playwright/test';
 import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 import {mapResidentDistance,mapLegalRadiusRoute,pathTo} from '../worker/index.js';
+import {initialWorld,createNPC,rulesDecisions,installLifePlan,advanceLife,movePlayer} from '../worker/index.js';
 mkdirSync('browser-shots',{recursive:true});
 const env={...process.env,PREVIEW_MOCK_AI:'0',PREVIEW_ROLE:'visitor'};
 for(const k of Object.keys(env))if(k.startsWith('LLM_'))delete env[k];
@@ -498,6 +499,28 @@ try{
   await expect(p.locator('#quickMode')).toContainText('实际距离 3 个可通行格');
   const input=p.locator('#quickInput');if(mobile)await input.tap();await input.fill('你好，你现在在做什么？');
   const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await p.locator('#quickSend').click();const res=await done;const j=await res.json();assert.equal(res.status(),200,j.error);assert.match(j.reply,/我现在/);await expect(p.locator('#quickLog')).toContainText('我现在');await p.screenshot({path:'browser-shots/'+label+'-resident-legal-chat.png'});assert.deepEqual(errors,[]);console.log('PASS actual pond detour resident chat',label,JSON.stringify({directManhattan:3,legalBefore:5,actualDetour:legal.length,legalAfter:3,modelConfigured:j.model.configured}));await c.close();
+ }
+ // Render actual engine snapshots from the deterministic mock-plan route.
+ // No mock response is sent to the model or the production deployment.
+ const npcSocial=initialWorld();for(let i=0;i<3;i++)createNPC(npcSocial,{name:'测试邻居'+i,personality:'爱好散步与社交的测试居民'});
+ const destinations=['plaza','pond','garden','library','bakery','cafe','orchard','workshop','harbor','observatory','cottage','park'];
+ let reachSeed=1,reachBefore,reachAfter;const reachRand=()=>((reachSeed=Math.imul(reachSeed,1664525)+1013904223|0)>>>0)/4294967296;
+ for(let i=0;i<=263;i++){
+  if(i%3===0){const decisions=rulesDecisions(npcSocial).map(d=>reachRand()<0.45&&d.action!=='rest'?{...d,destination:destinations[Math.floor(reachRand()*destinations.length)],action:'wander',goal:'测试计划散步',say:''}:d);installLifePlan(npcSocial,{decisions},'mock',100000+i*1000)}
+  advanceLife(npcSocial,100000+i*1000);
+  if(i===262)reachBefore=structuredClone(npcSocial);if(i===263)reachAfter=structuredClone(npcSocial);
+ }
+ assert.deepEqual(reachBefore.conversation?.participants.map(n=>n.id),['cheng','post']);assert.equal(reachAfter.conversation,undefined);
+ const reachPair=reachAfter.npcs.filter(n=>['cheng','post'].includes(n.id));assert.equal(pathTo(...reachPair).length,4);
+ movePlayer(reachBefore,{x:18,y:14});movePlayer(reachAfter,{x:14,y:14});
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('npc-reach-render-'+label,mobile,390),{page:p,errors}=await openPrivate(c);
+  for(const [snapshot,talking] of [[reachBefore,true],[reachAfter,false]]){
+   await p.evaluate(w=>{W=null;apply({world:w,revision:0,model:{configured:false}});setView('follow')},snapshot);
+   await p.waitForFunction(expected=>['cheng','post'].every(id=>actorLabels.get(id)?.classList.contains('talking')===expected),talking,{timeout:10000});
+   await p.screenshot({path:'browser-shots/'+label+'-npc-reach-'+(talking?'before':'after')+'.png'});
+  }
+  assert.deepEqual(errors,[]);console.log('PASS actual simulated NPC path snapshots rendered',label,'legitimate encounter before; real separation4 after; no talking icons');await c.close();
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
