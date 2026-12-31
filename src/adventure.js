@@ -415,15 +415,22 @@ function adventureDailyPatrolRecord(w,r=w?.player?.adventure?.dailyPatrol,traini
  if(out.defeats.length===q.count&&adventurePersonalProofId(w,r.completionEventId)&&r.completionEventId>previous.eventId&&validAt(r.completedAt)&&r.completedAt>=previous.at)Object.assign(out,{completionEventId:r.completionEventId,completedAt:r.completedAt});
  return out;
 }
+// One explicit return of an unstarted patrol per game day, with a
+// personal server-authored receipt. Expired or malformed receipts grant no
+// reward, and an old save without one keeps its original behavior.
+function adventureDailyPatrolReturn(w,r=w?.player?.adventure?.dailyPatrolReturn){
+ if(!r||!ADVENTURE_DAILY_PATROLS.some(q=>q.id===r.id)||!adventurePersonalProofId(w,r.acceptedEventId)||!adventurePersonalProofId(w,r.eventId)||r.eventId<=r.acceptedEventId||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute)return null;
+ return {id:r.id,acceptedEventId:r.acceptedEventId,eventId:r.eventId,at:r.at};
+}
 // Offer choice is a read-only projection. There is still one active patrol
 // per traveler, and one reward per completion day; rotation is only a suggestion.
 function adventureDailyPatrolView(w,s=adventureState(w),preferred=null){
  if(!w?.player||!s?.training?.completionEventId||!adventurePersonalProofId(w,s.training.completionEventId))return null;
- const day=Math.floor(w.minute/1440),record=s.dailyPatrol,level=adventureLevel(s.xp);
+ const day=Math.floor(w.minute/1440),record=s.dailyPatrol,level=adventureLevel(s.xp),returnedToday=s.dailyPatrolReturn&&Math.floor(s.dailyPatrolReturn.at/1440)===day;
  const active=record&&(!record.completionEventId||Math.floor(record.completedAt/1440)===day);
  const offers=ADVENTURE_DAILY_PATROLS.filter(q=>level>=q.level&&(!q.prerequisite||s.expeditions[q.prerequisite]?.completionEventId));
  const row=(q,r)=>{const status=r?r.completionEventId?"complete":r.defeats.length>=q.count?"ready":"accepted":"available",progress=r?r.defeats.length:0,npc=w.npcs?.find(n=>n.id===q.npc),near=adventureNear(w.player,npc,3);
-  return {...q,status,progress,day,near,record:r,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-q.reward,position:npc?{x:npc.x,y:npc.y}:null};
+  return {...q,status,progress,day,near,record:r,returnedToday:!!returnedToday,canReturn:status==="accepted"&&progress===0&&!returnedToday&&near,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-q.reward,position:npc?{x:npc.x,y:npc.y}:null};
  };
  if(active){const q=ADVENTURE_DAILY_PATROLS.find(q=>q.id===record.id);return q?row(q,record):null}
  if(!offers.length)return null;
@@ -816,7 +823,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,...(Object.keys(loadouts).length?{loadouts}:{}),loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,...(Object.keys(loadouts).length?{loadouts}:{}),loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),...(adventureDailyPatrolReturn(w,r.dailyPatrolReturn)?{dailyPatrolReturn:adventureDailyPatrolReturn(w,r.dailyPatrolReturn)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
@@ -1074,7 +1081,7 @@ function adventureAction(w,data,now=Date.now()){
   s.expeditions[q.id]={...q.record,completionEventId:e.id,completedAt:e.at};remember(n,e,"旅行者亲自返回提交"+q.title+"的实际战斗证明，我已核验并发放认证奖励。");
   return commit(q.title+"认证完成！"+q.reward+" 星币、"+n.name+"好感 +"+(n.relationships.player-before)+(q.chapter===4?" · 获得岚石守望者称号。":q.chapter===3?" · 获得星灯巡护者称号，开启高地进阶冒险。":" · 开启下一幕冒险准备。"));
  }
- if(op==="acceptDailyPatrol"||op==="claimDailyPatrol"){
+ if(op==="acceptDailyPatrol"||op==="claimDailyPatrol"||op==="returnDailyPatrol"){
   const base=v.dailyPatrolView,q=op==="acceptDailyPatrol"&&base?.status==="available"?base.options.find(x=>x.id===data.patrol):base,n=q&&w.npcs.find(n=>n.id===q.npc);
   if(!q||data.patrol!==q.id||!n||!q.near)throw Error("请实际到今日巡护委托居民身边3个合法格内。");
   if(op==="acceptDailyPatrol"){
@@ -1082,6 +1089,13 @@ function adventureAction(w,data,now=Date.now()){
    const e=event(w,"adventure",n.name+"请旅行者进行"+q.title+"，实际击败"+q.count+"只"+q.monsterName+"后再回访。");
    Object.assign(e,{eventType:"adventureDailyPatrolAccepted",patrolId:q.id,npcId:n.id});s.dailyPatrol={id:q.id,acceptedAt:e.at,acceptedEventId:e.id,acceptedLevel:v.level,defeats:[]};remember(n,e,"我请旅行者进行"+q.title+"，等待当次实际战斗证明及回访。");
    return commit("已接取"+q.title+" · 0/"+q.count+"，完成后回访"+n.name+"。");
+  }
+  if(op==="returnDailyPatrol"){
+   if(!q.canReturn)throw Error("仅可每天一次退回尚未取得战斗证明的巡护；已完成或有进度的委托保留。");
+   const e=event(w,"adventure","旅行者亲自向"+n.name+"退回尚未开始战斗的"+q.title+"，未获得奖励。");
+   Object.assign(e,{eventType:"adventureDailyPatrolReturned",patrolId:q.id,npcId:n.id,evidenceIds:[q.record.acceptedEventId]});
+   s.dailyPatrolReturn={id:q.id,acceptedEventId:q.record.acceptedEventId,eventId:e.id,at:e.at};delete s.dailyPatrol;remember(n,e,"旅行者亲自退回了尚未开始战斗的"+q.title+"；没有发放奖励。");
+   return commit("已退回未开战的巡护，可重新选择；今日不能再次退回。");
   }
   if(!q.canClaim)throw Error("请实际完成当次巡护；每天至多领取一次奖励。");
   const before=n.relationships.player||0;p.coins+=q.reward;changeRelationship(n,"player",q.relation);

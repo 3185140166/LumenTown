@@ -441,16 +441,16 @@ function quickAdventureDailyPatrolMarkup(w,id,can){
  if(!ADVENTURE_DAILY_PATROLS.some(q=>q.npc===id))return "";
  const q=adventureDailyPatrolForNPC(w,id);if(!q)return "";
  const op=q.status==="available"?"acceptDailyPatrol":q.status==="ready"?"claimDailyPatrol":null;
- return '<section class="quick-context-card" aria-label="每日巡护"><b>⚔ 每日巡护 · '+esc(q.title)+'</b><p>'+esc(adventureDailyPatrolDetail(q))+'</p>'+(op?'<button type="button" class="primary" data-quick-daily-patrol="'+op+'" data-patrol-id="'+q.id+'" '+(!can||!(op==="acceptDailyPatrol"?q.canAccept:q.canClaim)?"disabled":"")+'>'+(op==="acceptDailyPatrol"?"接取巡护":"交付巡护证明 · +"+q.reward+" 星币")+'</button>':'')+(["accepted","ready"].includes(q.status)?'<button type="button" data-quick-patrol-track="'+q.id+'" '+(!can?"disabled":"")+'>地图追踪每日巡护</button>':'')+'</section>';
+ return '<section class="quick-context-card" aria-label="每日巡护"><b>⚔ 每日巡护 · '+esc(q.title)+'</b><p>'+esc(adventureDailyPatrolDetail(q))+'</p>'+(op?'<button type="button" class="primary" data-quick-daily-patrol="'+op+'" data-patrol-id="'+q.id+'" '+(!can||!(op==="acceptDailyPatrol"?q.canAccept:q.canClaim)?"disabled":"")+'>'+(op==="acceptDailyPatrol"?"接取巡护":"交付巡护证明 · +"+q.reward+" 星币")+'</button>':'')+(["accepted","ready"].includes(q.status)?'<button type="button" data-quick-patrol-track="'+q.id+'" '+(!can?"disabled":"")+'>地图追踪每日巡护</button>':'')+(q.status==="accepted"&&q.progress===0?'<button type="button" data-quick-daily-patrol="returnDailyPatrol" data-patrol-id="'+q.id+'" '+(!can||!q.canReturn?"disabled":"")+'>'+(q.returnedToday?"今日已退回过一次":"退回未开战委托 · 不扣资源")+'</button>':'')+'</section>';
 }
 async function runQuickAdventureDailyPatrol(s,op,id){
  if(!quickSessionCurrent(s)||quickSession!==s||s.pending||nearbyLocked()||!$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
  const q=adventureDailyPatrolForNPC(W,s.npc);
- if(!q||q.id!==id||q.npc!==s.npc||(op==="acceptDailyPatrol"?!q.canAccept:op==="claimDailyPatrol"?!q.canClaim:true))return false;
+ if(!q||q.id!==id||q.npc!==s.npc||(op==="acceptDailyPatrol"?!q.canAccept:op==="claimDailyPatrol"?!q.canClaim:op==="returnDailyPatrol"?!q.canReturn:true))return false;
  s.pending=true;renderQuickResident();
  try{
   const ok=await act("adventure",{operation:op,patrol:id});
-  if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="acceptDailyPatrol"?q.title+"已接取，可地图追踪。":q.title+"已完成，奖励到账。"):"巡护状态已变化，请重新查看。";
+  if($("quickDialog").open&&quickSession===s&&quickSessionCurrent(s))$("quickStatus").textContent=ok?(op==="acceptDailyPatrol"?q.title+"已接取，可地图追踪。":op==="returnDailyPatrol"?"已退回，可重新选择；今日不可再次退回。":q.title+"已完成，奖励到账。"):"巡护状态已变化，请重新查看。";
   return ok;
  }finally{if(quickSession===s&&quickSessionCurrent(s)){s.pending=false;if($("quickDialog").open)renderQuickResident()}}
 }
