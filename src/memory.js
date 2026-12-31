@@ -291,7 +291,7 @@ function playerChatIsQuestion(q){return /[？?]|(?:吗|么|如何|怎么样|是�
 function dialogueMemoryEligible(m){
  if(m?.type!=="playerChat")return true;
  const q=playerChatUtterance(m);
- return !!q&&!residentCurrentPlanQuery(q)&&!priorConversationQuery(q);
+ return !!q&&!residentCurrentPlanQuery(q)&&!priorConversationQuery(q)&&!pastRecallRequest(q);
 }
 function dialogueMemoryText(m){
  if(m?.type!=="playerChat")return m?.text||"";
@@ -374,15 +374,15 @@ function todayRecallIntent(q){
  if(/^(?:请问)?(?:你)?(?:今天|今日)(?:的)?(?:做了(?:些|哪些)?什么(?:事)?|做了哪些事|经历了什么|有什么经历|生活实况|日记|过得怎么样)$/.test(t))return "activity";
  return null;
 }
-function todayRecallContext(w,n,q){
+function todayRecallContext(w,n,q,dayOverride){
  const intent=todayRecallIntent(q);if(!intent)return null;
- const day=Math.floor(w.minute/1440),names=new Map(w.npcs.map(p=>[p.id,p.name])),places=MAP_CONFIG.places,meal=residentNeedView(n).lastMeal,social=residentSocialView(n).lastSocial,rows=[];
+ const day=dayOverride??Math.floor(w.minute/1440),names=new Map(w.npcs.map(p=>[p.id,p.name])),places=MAP_CONFIG.places,meal=residentNeedView(n).lastMeal,social=residentSocialView(n).lastSocial,rows=[];
  for(const m of retainMemory(n.memory||[])){
   if(!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||!Number.isSafeInteger(m.at)||m.at>w.minute||Math.floor(m.at/1440)!==day)continue;
   const place=Object.hasOwn(places,m.placeId)?places[m.placeId].name:null,snapshot=m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at;
   let kind="",text="";
   if(m.type==="arrival"&&place){kind="places";text="实际抵达"+place}
-  if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成今日职业活动"}
+  if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成当日职业活动"}
   if(m.type==="bakeryRetail"&&n.id==="mi"&&place&&snapshot&&m.quantity===1&&m.price===NPC_BREAD_PRICE){kind="trade";text="在面包坊实际出售一份蜜果面包给旅人，收入 "+m.price+" 星币"}
   if(m.type==="orchardRetail"&&n.id==="qing"&&place&&snapshot&&m.quantity===1&&m.price===NPC_ORCHARD_RETAIL_PRICE){kind="trade";text="在果园实际出售一份星莓给旅人，收入 "+m.price+" 星币"}
   if(m.type==="artistStudy"&&n.id==="hui"&&place&&snapshot){kind="leisure";text="在"+place+"实际写生半小时"}
@@ -408,6 +408,36 @@ function todayRecallContext(w,n,q){
  for(const r of rows){if(selected.length>=3)break;if(!selected.some(x=>x.eventId===r.eventId))selected.push(r)}
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
+// Resolve explicit past dates relative to the world's calendar, not the
+// host clock. The sealed daily journal is a bounded fallback after rotation.
+function pastRecallRequest(q){
+ const t=dialogueQueryText(q),m=/^(?:请问)?(?:你)?(昨天|昨日|前天|前日|第([1-9]\d{0,5})天)(.+)$/u.exec(t);
+ if(!m)return null;
+ const intent=todayRecallIntent("今天"+m[3]);if(!intent)return null;
+ return {intent,offset:/^(?:前天|前日)$/.test(m[1])?-2:-1,absolute:m[2]?Number(m[2])-1:null,label:m[1],normalized:"今天"+m[3]};
+}
+function pastRecallContext(w,n,q){
+ const request=pastRecallRequest(q);if(!request)return null;
+ const current=Math.floor(w.minute/1440),day=request.absolute??current+request.offset;
+ const context={day,intent:request.intent,label:request.label,records:[],unavailable:day<0||day>current};
+ if(context.unavailable)return context;
+ const live=todayRecallContext(w,n,request.normalized,day).records;
+ const used=new Set(live.map(r=>r.eventId)),types=new Set(live.map(r=>r.type));
+ // Only journal facts from this resident's actual closed day can supplement
+ // retained memories. A journal is a digest, not an exhaustive event list.
+ const journal=day<current?diaryHistory(n).find(d=>d.day===day&&d.archivedAt>=(day+1)*1440&&d.archivedAt<=w.minute):null;
+ const kindMap={profession:"work",chat:"social",npcTrade:"trade",recovery:"rest",arrival:"places"};
+ const archived=(journal?.facts||[]).flatMap(f=>{
+  if(f.eventId>=MEMORY_PERSONAL_EVENT_BASE||used.has(f.eventId)||!kindMap[f.kind])return [];
+  const type=kindMap[f.kind];if(request.intent!=="activity"&&type!==request.intent)return [];
+  return [{eventId:f.eventId,at:f.at,type,text:f.text,archived:true}];
+ });
+ const records=live.slice();
+ if(request.intent==="activity")for(const r of archived)if(records.length<3&&!types.has(r.type)){records.push(r);used.add(r.eventId);types.add(r.type)}
+ for(const r of archived)if(records.length<3&&!used.has(r.eventId)){records.push(r);used.add(r.eventId)}
+ context.records=records.sort((a,b)=>a.at-b.at||a.eventId-b.eventId);return context;
+}
+
 function isValleySketchQuery(q){return /晴岚花坡|远东溪谷|溪谷写生/.test(q)&&/去过|到过|见过|写生|见闻|记得|游览|观察/.test(q)}
 // The explicit season or page title narrows this notebook query. An absent
 // page is an authoritative absence, not a reason to substitute another season.
@@ -472,6 +502,7 @@ function friendshipArchiveReply(ctx){
 }
 function chatMemorySelection(w,n,q){
  if(residentCurrentPlanQuery(q))return {candidates:[],relevantMemories:[],todayActivity:null,currentPlan:true,routineForecast:routineForecastContext(w,n,q)};
+ const past=pastRecallContext(w,n,q);if(past)return {candidates:past.records,relevantMemories:past.records,todayActivity:{day:past.day+1,kind:past.intent,retainedOnly:true,historical:true,dateLabel:past.label,unavailable:past.unavailable},pastRecall:true};
  const flowerStudy=flowerStudyRecalls(w,n,q);
  if(flowerStudy)return {candidates:flowerStudy,relevantMemories:flowerStudy,todayActivity:null};
 

@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.4 居民过往日记与自然回顾**：参考 [AI Town 按会话主题检索记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 相关性、重要性与最近性检索](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/cognitive_modules/retrieve.py)。现有今日回顾无法精确回答昨天；改为明确游戏日、最多三条真实记录、过期记忆从本人封存日记补充。快捷提问仅填入草稿，日期/事件证据规则与真实模型共享，不新增模型调用或公共个人数据。
+
 **v4.3.2 可暂歇试炼**：多阶段自选挑战应允许返回安全点休息而非强制放弃。沿用石台真实本地交互，保留已有封印证据、暂歇时恢复普通守卫、守卫完好后继续；服务端核验与玩家档隔离不变。
 
 **v4.3.1 大型野怪接触可辨识性**：真实回响试炼手机截图中，纵向相邻的高大守卫和旅人轮廓重叠；将已有仅同格接触的有界视觉错开扩展至同列纵向相邻重型野怪，真实移动、点击投影、攻击与预警范围不变。

@@ -4157,12 +4157,13 @@ function recordChat(w,n,result,question,source,candidates=[]){
  const answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");
  const actual=new Set(n.memory.map(m=>m.eventId));
  const archive=friendshipArchiveChatContext(w,n,question);if(archive)for(const r of archive.records)actual.add(r.eventId);
+ const past=pastRecallContext(w,n,question);if(past)for(const r of past.records)actual.add(r.eventId);
  const ids=source==="rule"&&Array.isArray(result.evidenceIds)?[...new Set(result.evidenceIds.filter(id=>actual.has(id)))].slice(0,3):[];
  const retrieved=source==="ai"?[...new Set(candidates.map(m=>m.eventId).filter(id=>actual.has(id)))].slice(0,8):[];
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
  // Do not turn questions about the current plan or memory recalls into
  // another semantic memory. Real messages and evidence IDs remain in chat.
- if(!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)){
+ if(!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)){
   const utterance=sText(question,160);
   if(utterance&&!/^(?:你好|您好|嗨|谢谢|早上好|晚上好)[！!。？?\s]*$/u.test(utterance)&&!n.memory.some(m=>m.type==="playerChat"&&dialogueQueryText(playerChatUtterance(m))===dialogueQueryText(utterance))){
    remember(n,e,(playerChatIsQuestion(utterance)?"旅行者曾问：":"旅行者曾说：")+utterance);
@@ -4396,6 +4397,14 @@ function ruleReply(w,n,q){
  if(/星灯连线|三子棋/.test(q)&&/记得|上次|谁赢|结果|赢了/.test(q)){
   const m=n.memory.filter(m=>m.type==="starLink"&&m.sourceSnapshot?.eventId===m.eventId).sort((a,b)=>b.eventId-a.eventId)[0];
   return m?{reply:"我记得！"+clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有和你完成星灯连线的可核实记录。"};
+ }
+ const past=pastRecallContext(w,n,q);
+ if(past){
+  const scope={activity:"生活活动",places:"实际到达地点",social:"与其他居民实际交流",meal:"实际用餐"}[past.intent];
+  if(past.unavailable)return {reply:"小镇没有这个游戏日的已发生生活记录。",evidenceIds:[]};
+  const prefix=past.label.startsWith("第")?past.label:past.label+"（第"+(past.day+1)+"天）";
+  if(!past.records.length)return {reply:prefix+"没有保留可核实的"+scope+"记录，不能把今天的安排或其他日期的经历当成当天事实。",evidenceIds:[]};
+  return {reply:prefix+"我记下的"+scope+"："+past.records.map(r=>clockDisplay(r.at)+"，"+(r.archived?"生活日记："+r.text:"我"+r.text+"。")).join(" ")+" 这些是保留的记录，不代表当天的全部经历。",evidenceIds:past.records.map(r=>r.eventId)};
  }
  const today=todayRecallContext(w,n,q);
  if(today){

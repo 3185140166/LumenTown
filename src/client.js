@@ -1087,7 +1087,8 @@ function updateNearbyHUD(){
 }
 function quickSessionCurrent(s){return !!s&&s.epoch===worldEpoch&&s.mode===worldMode&&s.npc===quickNPC}
 function updateQuickDraftControls(candidate){
- const s=quickSession,h=$("quickDiscard");
+ const s=quickSession,h=$("quickDiscard"),recall=$("quickRecall");
+ if(recall){const n=W?.npcs?.find(a=>a.id===quickNPC),day=Math.floor((W?.minute??0)/1440)-1;recall.hidden=!s||!n||!diaryHistory(n).some(d=>d.day===day);recall.disabled=!candidate||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked()}
  if(!s||!quickSessionCurrent(s)){h.hidden=true;return}
  if(!candidate)s.interrupted=true;
  h.hidden=!s.interrupted||!$("quickInput").value.trim();h.disabled=!!s.pending;
@@ -1209,6 +1210,7 @@ $("quickClose").onclick=closeQuickResident;
 $("quickDialog").addEventListener("cancel",e=>{e.preventDefault();closeQuickResident()});
 $("quickDialog").addEventListener("close",()=>{if(!$("quickDialog").open&&quickSession)finishQuickResident()});
 $("quickInput").addEventListener("input",()=>updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC)));
+$("quickRecall").onclick=()=>{const s=quickSession,b=$("quickRecall"),input=$("quickInput");if(!quickSessionCurrent(s)||b.hidden||b.disabled||input.value.trim())return;input.value="昨天过得怎么样？";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC));if(!matchMedia("(pointer: coarse)").matches)input.focus();};
 $("quickDiscard").onclick=()=>{if(!quickSessionCurrent(quickSession)||quickSession.pending)return;quickDrafts.delete(quickNPC);quickSession.interrupted=false;$("quickInput").value="";$("quickStatus").textContent="草稿已丢弃。";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC))};
 $("quickProfile").onclick=()=>{const id=quickNPC;if(!W?.npcs.some(n=>n.id===id)||!closeQuickResident())return;if(selected!==id)draft="";selected=id;setTab("people")};
 $("quickBook").onclick=async()=>{

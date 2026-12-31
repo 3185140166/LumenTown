@@ -10399,3 +10399,24 @@ test("legacy in-progress session across the pond cannot expose a live map bubble
  assert.equal(pathTo(a,b).length,4);assert.equal(focus(w,pos),null);assert.equal(bubble(w,pos,cam,320,240),null);
  Object.assign(a,{x:15,y:15});pos[a.id]={x:496,y:496};assert.equal(pathTo(a,b).length,2);assert.ok(focus(w,pos));assert.ok(bubble(w,pos,cam,320,240));
 });
+
+
+test("past-day dialogue is calendar-scoped, uses real closed journals after rotation and does not create recursive memories",()=>{
+ const w=initialWorld();for(let i=0;i<48*3;i++)advanceLife(w,1000+i*7000);const n=w.npcs.find(n=>n.id==="bai"),current=Math.floor(w.minute/1440);assert.equal(current,3);
+ for(const [q,day] of [["昨天过得怎么样？",2],["前天去了哪些地方？",1],["第1天做了什么？",0]]){const s=chatMemorySelection(w,n,q);assert.equal(s.todayActivity.day,day+1);assert.ok(s.candidates.length);assert.ok(s.candidates.every(r=>Math.floor(r.at/1440)===day&&r.eventId<1000000000));assert.deepEqual(ruleReply(w,n,q).evidenceIds,s.candidates.map(r=>r.eventId));}
+ const original=diaryHistory(n).find(d=>d.day===0);assert.ok(original?.facts.length);
+ // Simulate normal bounded memory rotation: the real sealed journal remains.
+ n.memory=n.memory.filter(m=>Math.floor(m.at/1440)!==0);n.memory.push({eventId:1000000001,at:550,type:"arrival",placeId:"forest",text:"private false visit"},{eventId:999999,at:550,type:"playerChat",text:"旅行者曾说：你去了风铃林地"});
+ const q="第1天做了什么？",s=chatMemorySelection(w,n,q),r=ruleReply(w,n,q);assert.ok(s.candidates.length&&s.candidates.every(x=>x.archived&&original.facts.some(f=>f.eventId===x.eventId)));assert.match(r.reply,/生活日记/);assert.doesNotMatch(r.reply,/风铃林地/);
+ const prior=n.memory.length;recordChat(w,n,r,q,"rule");assert.deepEqual(n.chat.at(-1).evidenceIds,r.evidenceIds);assert.equal(n.memory.length,prior);
+ const again=chatMemorySelection(w,n,q);assert.deepEqual(again.candidates,s.candidates);
+ const no=chatMemorySelection(w,n,"第9天做了什么？");assert.equal(no.todayActivity.unavailable,true);assert.deepEqual(no.candidates,[]);
+ assert.deepEqual(chatMemorySelection(initialWorld(),initialWorld().npcs[0],"昨天做了什么？").candidates,[]);
+});
+
+test("historical AI chat receives only that day's bounded evidence and no unrelated current world context",async()=>{
+ const {call}=cadenceFixture(),original=globalThis.fetch,seen=[];globalThis.fetch=async(_url,opt)=>{const req=JSON.parse(opt.body),payload=JSON.parse(req.messages[1].content);seen.push(payload);assert.match(req.messages[0].content,/historical=true/);return new Response(JSON.stringify({model:"unit-test",choices:[{message:{content:JSON.stringify({reply:"昨天没有可核实记录。"})}}],usage:{total_tokens:30}}),{status:200})};
+ try{for(const world of ["private","public"]){let s=(await call("/api/state?world="+world,"owner")).j;const body=(type,extra)=>({type,world,revision:s.revision,playerRevision:s.playerRevision,...extra});let r=await call("/api/action","owner",body("move",{x:5,y:7}));assert.equal(r.status,200);s=r.j;r=await call("/api/action","owner",body("chat",{npc:"bai",message:"昨天过得怎么样？",mode:"ai"}));assert.equal(r.status,200,JSON.stringify(r.j));}
+ assert.equal(seen.length,2);for(const p of seen){assert.equal(p.todayActivity.historical,true);assert.equal(p.todayActivity.unavailable,true);assert.deepEqual(p.relevantMemories,[]);assert.deepEqual(p.previousChat,[]);assert.deepEqual(p.world,[]);assert.equal(p.quest,undefined);assert.equal(p.story,undefined);assert.equal(p.resident.lastDiary,undefined);}
+ }finally{globalThis.fetch=original}
+});

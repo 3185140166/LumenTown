@@ -33,6 +33,22 @@ try{
  }
  const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
  const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Actual calendar progression, then natural quick dialogue with a resident.
+ // Run ahead of the longer accumulated combat and social regression cases.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('past-day-'+label,mobile,390);
+  let s=await state(c);for(let i=0;s.world.minute<1920&&i<50;i++)s=await action(c,'ruleStep',{});
+  const bai=s.world.npcs.find(n=>n.id==='bai'),yesterday=Math.floor(s.world.minute/1440)-1;assert.ok(bai.diaries.some(d=>d.day===yesterday));
+  s=await action(c,'move',{x:bai.x,y:bai.y});assert.equal(mapResidentDistance(s.world.player,s.world.npcs.find(n=>n.id==='bai')),0);
+  const {page:p,errors}=await openPrivate(c),chip=p.locator('[data-quick-npc="bai"]').first();await expect(chip).toBeVisible();await(mobile?chip.tap():chip.click());
+  const recall=p.locator('#quickRecall'),input=p.locator('#quickInput');await expect(recall).toBeVisible();
+  let posts=0;p.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/action')&&r.postDataJSON()?.type==='chat')posts++});
+  await input.fill('不覆盖这条草稿');await expect(recall).toBeDisabled();await input.clear();await expect(recall).toBeEnabled();
+  await(mobile?recall.tap():recall.click());await expect(input).toHaveValue('昨天过得怎么样？');assert.equal(posts,0);
+  const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await(mobile?p.locator('#quickSend').tap():p.locator('#quickSend').click());const res=await done,j=await res.json();assert.equal(res.status(),200,j.error);assert.match(j.reply,/昨天（第1天）/);assert.doesNotMatch(j.reply,/第2天/);
+  const saved=j.world.npcs.find(n=>n.id==='bai').chat.at(-1);assert.ok(saved.evidenceIds?.length);assert.equal(saved.source,'rule');await expect(p.locator('#quickLog')).toContainText('昨天（第1天）');await p.screenshot({path:'browser-shots/'+label+'-yesterday-recall.png'});assert.equal(posts,1);assert.deepEqual(errors,[]);
+  console.log('PASS real '+label+' past-day recall',JSON.stringify({day:yesterday+1,proof:saved.evidenceIds,posts,reply:j.reply}));await c.close();
+ }
  // Desktop: actual unselected J hit, visible target HP meter, H keydown dodge.
  {
   const c=await ctxFor('desktop');await position(c,'moss1');const {page:p,errors}=await openPrivate(c);await ready(p,'combatPrimary');
