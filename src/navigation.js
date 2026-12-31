@@ -316,7 +316,7 @@ function conversationObservation(w,positions={},expectedId=null,tile=32){
  const ids=c.participants?.map(p=>p.id)||[];
  if(ids.length!==2||ids[0]===ids[1])return null;
  const residents=ids.map(id=>w.npcs?.find(n=>n.id===id));
- if(residents.some(n=>!n||!mapPassable(n.x,n.y))||Math.abs(residents[0].x-residents[1].x)+Math.abs(residents[0].y-residents[1].y)>2)return null;
+ if(!mapSocialReach(...residents))return null;
  const actual=residents.map(n=>({x:n.x*tile+tile/2,y:n.y*tile+tile/2}));
  const visual=ids.map((id,i)=>{const p=positions[id],a=actual[i];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x-a.x)+Math.abs(p.y-a.y)<=2*tile+4?p:a});
  // A walking interpolation from outside the encounter must not widen the camera.
@@ -330,7 +330,7 @@ function mapConversationBubble(w,positions,camera,width,height,tileSize=32){
  const residents=ids.map(id=>w.npcs.find(n=>n.id===id)),pixels=ids.map(id=>positions[id]);
  if(residents.some(n=>!n)||pixels.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
  const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
- if(distance(...residents)>2||distance(...pixels)>2*tileSize+4)return null;
+ if(!mapSocialReach(...residents)||distance(...pixels)>2*tileSize+4)return null;
  const screen=p=>({x:camera.ox+(p.x-camera.x)*camera.scale,y:camera.oy+(p.y-camera.y)*camera.scale});
  const points=pixels.map(screen);if(points.some(p=>p.x<8||p.x>width-8||p.y<8||p.y>height-8))return null;
  const line=c.dialogue?.at(-1);if(!line||!ids.includes(line.id)||!["ai","rule"].includes(line.source)||typeof line.text!=="string"||!line.text.trim())return null;

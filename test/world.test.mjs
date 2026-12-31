@@ -3663,11 +3663,11 @@ test("display interpolation turns at actual path corners, stops on arrival and n
 
 
 test("map conversation excerpt follows the last actual NPC line, requires visible true proximity and hides closed sessions",()=>{
- const {mapConversationBubble:view}=navigationFixture(),a={id:"a",name:"甲",x:3,y:3},b={id:"b",name:"乙",x:4,y:3},w={turn:3,npcs:[a,b],conversation:{id:"actual",phase:"participating",expiresTurn:5,participants:[{id:"a"},{id:"b"}],dialogue:[{id:"a",text:"你好！",source:"rule"},{id:"b",text:"今天去散步。",source:"ai"}]}},pos={a:{x:112,y:112},b:{x:144,y:112}},cam={x:0,y:0,ox:0,oy:0,scale:1};
+ const {mapConversationBubble:view}=navigationFixture(),a={id:"a",name:"甲",x:10,y:7},b={id:"b",name:"乙",x:11,y:7},w={turn:3,npcs:[a,b],conversation:{id:"actual",phase:"participating",expiresTurn:5,participants:[{id:"a"},{id:"b"}],dialogue:[{id:"a",text:"你好！",source:"rule"},{id:"b",text:"今天去散步。",source:"ai"}]}},pos={a:{x:336,y:240},b:{x:368,y:240}},cam={x:224,y:128,ox:0,oy:0,scale:1};
  const get=()=>view(w,pos,cam,320,240);assert.equal(get().speaker,"乙");assert.equal(get().text,"今天去散步。");assert.equal(get().source,"ai");assert.equal(get().x,144);assert.equal(get().y,112);
  w.conversation.dialogue.push({id:"a",text:"星".repeat(60),source:"rule"});assert.equal(get().speaker,"甲");assert.equal(get().text,"星".repeat(44)+"…");
- pos.b.x=300;assert.equal(get(),null,"interpolation has not reached the true encounter");pos.b.x=144;b.x=8;assert.equal(get(),null);b.x=4;
- cam.scale=.4;assert.equal(get(),null);cam.scale=1;cam.x=140;assert.equal(get(),null);cam.x=0;
+ pos.b.x=524;assert.equal(get(),null,"interpolation has not reached the true encounter");pos.b.x=368;b.x=15;assert.equal(get(),null);b.x=11;
+ cam.scale=.4;assert.equal(get(),null);cam.scale=1;cam.x=364;assert.equal(get(),null);cam.x=224;
  w.conversation.dialogue.push({id:"private-player",text:"not public",source:"rule"});assert.equal(get(),null);w.conversation.dialogue.pop();w.turn=5;assert.equal(get(),null);w.turn=3;delete w.conversation;assert.equal(get(),null);
 });
 test("map conversation placement uses actual box size, avoids important markers and safely falls back below",()=>{
@@ -10390,4 +10390,12 @@ test("stationary residents cannot greet or start a conversation through a blocke
  neighborGreeting(w,new Map());assert.equal(w.events.filter(e=>e.eventType==='neighborGreeting').length,0);
  Object.assign(a,{x:15,y:15});assert.equal(pathTo(a,b).length,2);
  assert.equal(socialPairs(w).length,1);neighborGreeting(w,new Map());assert.equal(w.events.filter(e=>e.eventType==='neighborGreeting').length,1);
+});
+
+test("legacy in-progress session across the pond cannot expose a live map bubble or conversation camera",()=>{
+ const {conversationObservation:focus,mapConversationBubble:bubble}=navigationFixture(),w=initialWorld(),a=w.npcs.find(n=>n.id==='cheng'),b=w.npcs.find(n=>n.id==='post');
+ Object.assign(a,{x:14,y:14});Object.assign(b,{x:14,y:16});w.conversation={id:'legacy-pond',phase:'continuing',expiresTurn:w.turn+2,participants:[a,b].map(n=>({id:n.id})),dialogue:[{id:a.id,text:'你好',source:'rule'},{id:b.id,text:'再见',source:'rule'}]};
+ const pos={[a.id]:{x:464,y:464},[b.id]:{x:464,y:528}},cam={x:320,y:384,ox:0,oy:0,scale:1};
+ assert.equal(pathTo(a,b).length,4);assert.equal(focus(w,pos),null);assert.equal(bubble(w,pos,cam,320,240),null);
+ Object.assign(a,{x:15,y:15});pos[a.id]={x:496,y:496};assert.equal(pathTo(a,b).length,2);assert.ok(focus(w,pos));assert.ok(bubble(w,pos,cam,320,240));
 });

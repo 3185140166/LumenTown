@@ -518,6 +518,8 @@ try{
   for(const [snapshot,talking] of [[reachBefore,true],[reachAfter,false]]){
    await p.evaluate(w=>{W=null;apply({world:w,revision:0,model:{configured:false}});setView('follow')},snapshot);
    await p.waitForFunction(expected=>['cheng','post'].every(id=>actorLabels.get(id)?.classList.contains('talking')===expected),talking,{timeout:10000});
+   if(!talking)await expect(p.locator('#mapConversation')).toBeHidden();
+   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    await p.screenshot({path:'browser-shots/'+label+'-npc-reach-'+(talking?'before':'after')+'.png'});
   }
   assert.deepEqual(errors,[]);console.log('PASS actual simulated NPC path snapshots rendered',label,'legitimate encounter before; real separation4 after; no talking icons');await c.close();

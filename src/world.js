@@ -1801,8 +1801,7 @@ function canTalk(n){return n&&!n.recovery&&!(n.destination&&n.routeOrigin==="fru
 // The same short legal approach is required for new, continuing and
 // passing conversations. A Manhattan shortcut across a pond or wall is
 // not an actual encounter. At radius two the bounded search visits <=13 cells.
-function socialReach(a,b){return distance(a,b)<=2&&mapNearbyDistances(a,2).has(b.x+","+b.y)}
-function eligiblePair(a,b){return canTalk(a)&&canTalk(b)&&socialReach(a,b)}
+function eligiblePair(a,b){return canTalk(a)&&canTalk(b)&&mapSocialReach(a,b)}
 // A working orchard seller does not begin a new long conversation while
 // a validated hungry customer is actually approaching. Existing sessions
 // and urgent schedule/need changes still win during revalidation.
@@ -2536,7 +2535,7 @@ function actualPathEncounter(a,b,traces){
  if(!ap?.length||!bp?.length||(ap.length===1&&bp.length===1))return null;
  for(let i=1;i<=Math.max(ap.length,bp.length)-1;i++){
   const p=ap[Math.min(i,ap.length-1)],q=bp[Math.min(i,bp.length-1)];
-  if(socialReach(p,q))return {step:i,a:{x:p.x,y:p.y},b:{x:q.x,y:q.y}};
+  if(mapSocialReach(p,q))return {step:i,a:{x:p.x,y:p.y},b:{x:q.x,y:q.y}};
  }
  return null;
 }

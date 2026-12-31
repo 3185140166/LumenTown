@@ -92,6 +92,8 @@ function mapNearbyDistances(from,radius=3){
  }
  return dist;
 }
+// A shared two-tile legal neighborhood for NPC social interaction and map rendering.
+function mapSocialReach(a,b){return !!a&&!!b&&Math.abs(a.x-b.x)+Math.abs(a.y-b.y)<=2&&mapNearbyDistances(a,2).has(b.x+","+b.y)}
 function mapResidentDistance(player,n){
  if(!mapPassable(n?.x,n?.y))return null;
  return mapNearbyDistances(player).get(n.x+","+n.y)??null;
