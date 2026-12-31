@@ -8,7 +8,7 @@ const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
 const ruinsSurveyLabels=new Map();let ruinsSurveyMapWorld=null,ruinsSurveyMapView=null,ruinsSurveyMapTrial=null;
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
-let adventureWarningClock=null;
+let adventureWarningClock=null,adventureFastPulseStamp=null;
 // Estimate display time from the server sample when this exact world arrived.
 // Never use a potentially skewed local wall clock for an enemy telegraph.
 function adventureClockSample(j,receivedAt,epoch,mode){
@@ -118,7 +118,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();cancelAdventureKeyboard();adventureWarningClock=null;adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;adventurePotionEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();cancelAdventureKeyboard();adventureWarningClock=null;adventureFastPulseStamp=null;adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;adventurePotionEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}const controls=$("gameCombatControls");if(controls){controls.hidden=true;controls.replaceChildren()}if($("gamePlayerHUD"))$("gamePlayerHUD").hidden=true;
  document.body.classList.remove("game-combat-active","game-dodge-active");clearAdventureMapLabels();
@@ -1023,6 +1023,24 @@ async function adventureKeyboardAction(op){
  if(op==="strike"&&m.available&&!m.near&&!heldKeys.size&&!keyPosition){adventureSelected=m.id;adventureInputFeedback(v,op,m.id);updateAdventureHUD();return false}
  return requestAdventureInput(c,op,m.id);
 }
+// The existing 850ms search stays unchanged while idle. A known active
+// server phase can settle on the 180ms HUD tick once its real deadline
+// arrives. At most one accelerated attempt per phase; a blocked movement
+// or panel retries locally, and network/conflict retries use the old poll.
+function adventureDuePulseStamp(w,now,epoch,mode){
+ const t=w?.player?.adventure?.wildThreat;
+ if(!t||!["approach","windup","recover"].includes(t.phase)||!Number.isSafeInteger(t.lastAt)||!Number.isSafeInteger(t.nextAt)||t.nextAt<=t.lastAt||!Number.isFinite(now)||now<t.nextAt||now-t.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
+ return [epoch,mode,t.id,t.phase,t.lastAt,t.nextAt].join(":");
+}
+function maybeAdventureDeadlinePulse(){
+ if(adventurePulseInFlight||document.hidden)return;
+ const stamp=adventureDuePulseStamp(W,adventureWarningNow(),worldEpoch,worldMode);
+ if(!stamp||stamp===adventureFastPulseStamp)return;
+ const pending=maybeAdventurePulse();
+ // maybeAdventurePulse synchronously sets this only on a real dispatch.
+ if(adventurePulseInFlight)adventureFastPulseStamp=stamp;
+ return pending;
+}
 async function maybeAdventurePulse(){
  if(adventurePulseInFlight||adventurePanelOpen||adventureStridePending()||adventureUILocked())return false;
  const current=adventureControlNow(),v=adventureView(W,current);if(!v?.zone||!v.wildThreat&&!adventureThreatCandidate(W,v))return false;
@@ -1724,5 +1742,5 @@ function adventureHeldAttackTick(){
 function wireAdventure(){
  $("adventureOpen").onclick=()=>adventurePanelOpen?closeAdventurePanel({focus:true}):openAdventurePanel();
  $("adventureClose").onclick=()=>{closeAdventurePanel({focus:true});updateAdventureHUD()};
- $("combatDismiss").onclick=()=>clearAdventureLock();$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&($("combatPrimary")?.getAttribute("aria-disabled")==="true"||$("combatPrimary")?.dataset.recovery==="true"||$("combatPrimary")?.dataset.input==="queued")))updateAdventureHUD()},180);setInterval(adventureHeldAttackTick,60);setInterval(adventureKeyboardAttackTick,60);setInterval(maybeAdventurePulse,850);
+ $("combatDismiss").onclick=()=>clearAdventureLock();$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&($("combatPrimary")?.getAttribute("aria-disabled")==="true"||$("combatPrimary")?.dataset.recovery==="true"||$("combatPrimary")?.dataset.input==="queued")))updateAdventureHUD();maybeAdventureDeadlinePulse()},180);setInterval(adventureHeldAttackTick,60);setInterval(adventureKeyboardAttackTick,60);setInterval(maybeAdventurePulse,850);
 }
