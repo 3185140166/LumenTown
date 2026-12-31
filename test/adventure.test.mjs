@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
-import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureThreatHits,workshopMaterialShares,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureExpeditionReply} from "../worker/index.js";
+import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureThreatHits,workshopMaterialShares,workshopMaterialRelays,workshopMaterialWordOfMouth,workshopMaterialReply,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -2067,6 +2067,29 @@ test("current mark escape HUD stays conditional on actual marked range, keeps a 
  movePlayerPath(w,{steps:[{x:72,y:6},{x:72,y:5}]});assert.equal(read().result,false);assert.equal(adventureState(w).hp,before);
  const hit=adventureAction(w,{operation:"pulse"},102600);assert.ok(hit.adventureThreatEffect.damage>0);assert.equal(read().result,false);
  const css=readFileSync("src/index.html","utf8");assert.match(css,/#combatThreatStatus\[data-safe-mark="true"\]/);assert.match(source,/已离开标记，勿返回/);assert.match(source,/threat\.dataset\.danger=String\(t\?\.phase==="windup"&&!safeMark\)/);
+});
+
+test("real sample news passes from artisan to a listener and then one distinct neighbor, with bounded evidence and no fabricated witness",()=>{
+ const w=initialWorld();let now=100000;for(const id of ["moss1","moss2","moss3"])now=defeat(w,id,now);w.minute+=60;now=defeat(w,"moss1",now);movePlayer(w,{x:36,y:8});workshopMaterialAction(w,{operation:"deposit",item:"mossGel",quantity:1});
+ const coinsAfterDeposit=w.player.coins;assert.deepEqual(workshopMaterialRelays(w),[]);assert.deepEqual(workshopMaterialWordOfMouth(w,"mossGel"),[]);let relay;
+ for(let i=0;i<21*48&&!relay;i++){advanceLife(w);relay=workshopMaterialRelays(w)[0]}
+ assert.ok(relay,"naturally occurring second actual conversation");
+ const sample=workshopMaterialView(w).entries[0].record,share=workshopMaterialShares(w).find(r=>r.item==="mossGel");
+ assert.equal(relay.item,"mossGel");assert.equal(relay.sampleId,sample.completedId);assert.equal(relay.shareId,share.eventId);assert.equal(relay.senderId,share.listenerId);assert.equal(new Set(["shi",relay.senderId,relay.receiverId]).size,3);assert.ok(relay.eventId>share.eventId);assert.ok(relay.at>=share.at);
+ const e=w.events.find(e=>e.id===relay.eventId);assert.equal(e.kind,"social");assert.equal(e.source,"rule");assert.equal(e.dialogue[0].id,relay.senderId);assert.equal(e.dialogue[1].id,relay.receiverId);assert.match(e.dialogue[0].text,/砾石亲口告诉我/);assert.match(e.dialogue[1].text,/没有自己亲眼看见/);assert.deepEqual(e.evidenceIds.slice(0,2),[share.eventId,sample.completedId]);assert.equal(e.evidenceSnapshots[0].eventId,share.eventId);
+ const sender=w.npcs.find(n=>n.id===relay.senderId),receiver=w.npcs.find(n=>n.id===relay.receiverId),other=w.npcs.find(n=>!["shi",relay.senderId,relay.receiverId].includes(n.id));
+ assert.match(ruleReply(w,sender,"工坊试片进度").reply,/砾石曾亲口告诉我/);
+ const answer=ruleReply(w,receiver,"工坊试片进度");assert.ok(answer.reply.includes(sender.name+"向我转述"));assert.match(answer.reply,/没有参与制作或亲眼看见/);assert.deepEqual(answer.evidenceIds,[relay.eventId]);assert.doesNotMatch(ruleReply(w,other,"工坊试片进度").reply,/转述了|亲口告诉我/);
+ assert.deepEqual(workshopMaterialView(w).entries[0].wordOfMouth,["砾石",sender.name,receiver.name]);assert.equal(w.player.coins,coinsAfterDeposit);assert.equal(receiver.memory.some(m=>m.type==="workshopMaterial"&&m.itemId==="mossGel"),false);
+ const restored=JSON.parse(JSON.stringify(w));restored.events=[];assert.deepEqual(workshopMaterialRelays(restored),[relay]);assert.match(ruleReply(restored,restored.npcs.find(n=>n.id===receiver.id),"工坊试片进度").reply,/转述/);
+ for(const bad of [{receiverId:"shi"},{receiverId:relay.senderId},{senderId:"shi"},{shareId:relay.sampleId},{eventId:relay.shareId},{at:share.at-30}]){
+  const malformed=structuredClone(w);Object.assign(malformed.workshopMaterialRelays[0],bad);assert.deepEqual(workshopMaterialRelays(malformed),[]);assert.equal(workshopMaterialWordOfMouth(malformed,"mossGel").length,2);
+ }
+ const missing=structuredClone(w);missing.workshopMaterialShares=[];assert.deepEqual(workshopMaterialRelays(missing),[]);
+ const mismatch=structuredClone(w);mismatch.events.find(e=>e.id===relay.eventId).evidenceIds=[];assert.deepEqual(workshopMaterialRelays(mismatch),[]);
+ const unaware=structuredClone(w);unaware.npcs.find(n=>n.id===receiver.id).memory=[];assert.doesNotMatch(workshopMaterialReply(unaware,unaware.npcs.find(n=>n.id===receiver.id)).reply,/向我转述/);
+ for(let i=0;i<7*48;i++)advanceLife(w);assert.equal(workshopMaterialRelays(w).filter(r=>r.item==="mossGel").length,1);
+ const before=structuredClone(w);delete w.workshopMaterialRelays;assert.deepEqual(workshopMaterialRelays(w),[]);assert.equal(Object.hasOwn(w,"workshopMaterialRelays"),false);assert.equal(before.workshopMaterialRelays.length,1);
 });
 
 test("optional ruins route is explicitly opt-in from the completed handbook and has independent map tracking",()=>{
