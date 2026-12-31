@@ -34,6 +34,16 @@ try{
  }
  const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
  const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Real player buys a bread, explicitly donates it from the in-map bakery,
+ // and the post carrier later transfers that very item at the market.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('evening-charity-'+label,mobile,390);
+  await action(c,'move',{x:28,y:15});const before=await action(c,'economy',{operation:'buy',item:'honeyBread',quantity:1});const {page:p,errors}=await openPrivate(c);
+  const chip=p.locator('[data-nearby-landmark="market-meal-bakery"]');await expect(chip).toBeVisible();await(mobile?chip.tap():chip.click());const card=p.locator('#marketMealPanel');await expect(card).toBeVisible();const btn=card.locator('[data-market-meal-donate]');await expect(btn).toBeEnabled();await btn.scrollIntoViewIfNeeded();await p.screenshot({path:'browser-shots/'+label+'-market-meal-before.png'});
+  const response=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='marketMealDonate');await(mobile?btn.tap():btn.click());const r=await response,j=await r.json();assert.equal(r.status(),200,j.error);const stock=j.world.marketMealParcel.stockId;assert.equal(j.world.player.inventory.honeyBread,undefined);assert.equal(j.world.player.coins,before.world.player.coins);await expect(card).toContainText('你的捐赠');await expect(card).toContainText('等待实际邮路');await p.close();
+  let live=await state(c);for(let i=0;i<48*10&&live.world.marketMealParcel.phase!=='eaten';i++)live=await action(c,'ruleStep',{});const proof=live.world.marketMealParcel;assert.equal(proof.phase,'eaten');assert.equal(proof.stockId,stock);assert.ok(proof.loadId>stock&&proof.arrivalId>proof.loadId&&proof.mealId>proof.arrivalId&&proof.mealAt>=proof.arrivedAt&&proof.gain>0);assert.equal(live.model.used,0);
+  await action(c,'move',{x:29,y:8});const {page:q,errors:afterErrors}=await openPrivate(c);const entry=q.locator('[data-nearby-landmark="market-meal-market"]');await expect(entry).toBeVisible();await(mobile?entry.tap():entry.click());const result=q.locator('#marketMealPanel');await expect(result).toContainText('已实际用餐');await expect(result).toContainText('饱腹 +'+proof.gain);await expect(result).toContainText('#'+proof.loadId);await expect(result).toContainText('#'+proof.arrivalId);await expect(result).toContainText('#'+proof.mealId);await result.scrollIntoViewIfNeeded();await q.screenshot({path:'browser-shots/'+label+'-market-meal-complete.png'});assert.deepEqual(errors,[]);assert.deepEqual(afterErrors,[]);console.log('PASS evening market charity',label,JSON.stringify({stock,load:proof.loadId,arrival:proof.arrivalId,meal:proof.mealId,gain:proof.gain,recipient:proof.recipientId,model:live.model.used}));await c.close();
+ }
  // Real keyboard/touch movement through a grown save, with actual wire bytes.
  // Compare the compact result against the same result expanded from its exact
  // pre-action fields, not against an estimated production connection.

@@ -2811,6 +2811,15 @@ function bakeryDonate(w,data,shared=w){
  p.bakeryDonationReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id,...(paid?{mode,price}:{})};
  return paid?"已交付星莓 ×"+v.quantity+"，蜜芽实际支付 "+price+" 星币，等待烘焙。":"已捐赠星莓 ×"+v.quantity+"，进入居民原料库存；等待蜜芽实际烘焙。";
 }
+function marketMealDonate(w,data,shared=w){
+ const v=marketMealView({...shared,player:w.player});
+ if(data.day!==v.day||data.quantity!==1||data.item!=="honeyBread")throw Error("捐赠日期或数量已变化，请重新查看。");
+ if(!v.eligible)throw Error(v.reason||(!v.near?"请实际走到蜜糖面包坊3个合法格内。":"背包需要实际获得的蜜果面包 ×1。"));
+ const ledger=npcLedgerDay(shared),bag={...w.player.inventory};if(--bag.honeyBread===0)delete bag.honeyBread;
+ const e=event(shared,"npcMarket","一位旅人在蜜糖面包坊留下蜜果面包 ×1，供小邮顺路送到晚间集市，尚未装载。" );Object.assign(e,{eventType:"marketMealStocked",placeId:"bakery",itemId:"honeyBread",quantity:1});
+ shared.marketMealParcel={stockId:e.id,stockedAt:e.at,stockDay:v.day,phase:"shelf"};recordNPCMarket(shared,e);ledger.end=npcMarketTotals(shared);w.player.inventory=bag;
+ const own=event(w,"economy","你在面包坊捐赠一份蜜果面包，等待小邮实际运送到晨曦集市。");Object.assign(own,{eventType:"marketMealReceipt",placeId:"bakery",itemId:"honeyBread",quantity:1,evidenceIds:[e.id]});w.player.marketMealReceipt={at:shared.minute,eventId:own.id,worldEventId:e.id};return own.text;
+}
 function cafePantryDonate(w,data,shared=w){
  const v=cafePantryView({...shared,player:w.player}),id=data.item===undefined?"honeyBread":data.item;
  if(data.day!==v.day||data.quantity!==undefined&&data.quantity!==1)throw Error("捐赠日期或数量已变化，请重新查看。");
@@ -2937,6 +2946,12 @@ function recordNPCMarket(w,e){
   s.berriesDonated=(s.berriesDonated||0)+e.quantity;
  }else if(e.eventType==="bakeryIngredientPurchase"){
   s.berriesProcured=(s.berriesProcured||0)+e.quantity;s.bakeryProcurementPaid=(s.bakeryProcurementPaid||0)+e.price;
+ }else if(e.eventType==="marketMealStocked"){
+  s.breadDonated=(s.breadDonated||0)+1;s.marketMealStockedCount=(s.marketMealStockedCount||0)+1;
+ }else if(["marketMealLoaded","marketMealArrived","marketMealReturned"].includes(e.eventType)){
+  const k=e.eventType+"Count";s[k]=(s[k]||0)+1;
+ }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="marketMeal"){
+  s.breadEaten++;s.marketMealEatenCount=(s.marketMealEatenCount||0)+1;
  }else if(e.eventType==="cafePantryStocked"){
   if(e.itemId==="honeyBread")s.breadDonated=(s.breadDonated||0)+e.quantity;else s.pantryCookedDonated=(s.pantryCookedDonated||0)+e.quantity;
  }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="paidTraveler"){
@@ -3086,6 +3101,32 @@ function bakeryCommunityMeal(w,seller,shop,atBakery){
 
 function depotAt(n,id){
  const p=PLACES[id];return !!n&&!n.destination&&n.location===id&&n.x===p.x&&n.y===p.y;
+}
+// A real donation travels on the existing 19:00 postal route. It never
+// competes with the resident bakery's own food, or changes NPC work plans.
+function marketMealTick(w){
+ let r=marketMealRecord(w);if(!r||r.phase==="eaten")return;
+ const post=w.npcs.find(n=>n.id==="post"),day=Math.floor(w.minute/1440);if(!post)return;
+ if(r.phase==="shelf"){
+  if(w.lastMarketMealDispatchDay===day||w.minute%1440!==1140||w.minute<=r.stockedAt||!depotAt(post,"bakery")||post.recovery||post.energy<35)return;
+  const routine=rulesDecisions(w).find(d=>d.id==="post"),path=pathTo(post,PLACES.market);
+  if(routine?.destination!=="market"||!freePlan(routine)||!path?.length||path.length>15||remainingBlock(w,post)<Math.ceil(path.length/NPC_STEP_TILES)+1)return;
+  const e=event(w,"npcMarket","小邮在面包坊实际领取了旅人捐赠的蜜果面包 ×1，随原有邮路前往晨曦集市（尚未抵达）。");Object.assign(e,{eventType:"marketMealLoaded",npcId:"post",placeId:"bakery",itemId:"honeyBread",quantity:1,evidenceIds:[r.stockId]});
+  w.marketMealParcel={...r,phase:"transit",loadId:e.id,loadedAt:e.at,departed:false};w.lastMarketMealDispatchDay=day;recordNPCMarket(w,e);remember(post,e);return;
+ }
+ if(!depotAt(post,"bakery")&&!r.departed)w.marketMealParcel=r={...r,departed:true};
+ if(depotAt(post,"bakery")&&(r.departed||day>Math.floor(r.loadedAt/1440))){
+  const e=event(w,"npcMarket","小邮实际返回面包坊，将尚未被取用的爱心面包归回原餐架，下次邮路继续运送。");Object.assign(e,{eventType:"marketMealReturned",npcId:"post",placeId:"bakery",itemId:"honeyBread",quantity:1,evidenceIds:[r.stockId,r.loadId,...(r.arrivalId?[r.arrivalId]:[])]});
+  w.marketMealParcel={phase:"shelf",stockId:r.stockId,stockedAt:r.stockedAt,stockDay:r.stockDay};recordNPCMarket(w,e);remember(post,e);return;
+ }
+ if(!depotAt(post,"market")||post.recovery||post.action==="rest")return;
+ if(!r.arrivalId){
+  const e=event(w,"npcMarket","小邮实际抵达晨曦集市，携带一份爱心蜜果面包（尚未有人取用）。");Object.assign(e,{eventType:"marketMealArrived",npcId:"post",placeId:"market",itemId:"honeyBread",quantity:1,evidenceIds:[r.stockId,r.loadId]});w.marketMealParcel=r={...r,departed:true,arrivalId:e.id,arrivedAt:e.at};recordNPCMarket(w,e);remember(post,e);
+ }
+ const buyer=w.npcs.filter(n=>n!==post&&depotAt(n,"market")&&!n.recovery&&["socialize","wander","read"].includes(n.action)&&residentHungry(n)&&n.lastTravelerMealDay!==day&&n.lastMeal?.at!==w.minute).sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];if(!buyer)return;
+ const before=residentSatiety(buyer);buyer.satiety=bound(before+TRAVELER_MEALS.honeyBread,0,100);buyer.lastTravelerMealDay=day;
+ const e=event(w,"meal",buyer.name+" 在晨曦集市从小邮手中自主领取并实际吃下旅人捐赠的蜜果面包 ×1，饱腹 +"+(buyer.satiety-before)+"（免费）。");Object.assign(e,{eventType:"travelerMeal",mealOrigin:"marketMeal",npcId:buyer.id,carrierId:"post",placeId:"market",itemId:"honeyBread",quantity:1,satietyGained:buyer.satiety-before,mealDay:day,evidenceIds:[r.stockId,r.loadId,r.arrivalId]});
+ buyer.lastMeal={source:"travelMeal",itemId:"honeyBread",marketDelivery:true,at:w.minute,eventId:e.id,gained:e.satietyGained};w.marketMealParcel={...r,phase:"eaten",mealId:e.id,mealAt:e.at,recipientId:buyer.id,gain:e.satietyGained};recordNPCMarket(w,e);remember(buyer,e);remember(post,e);
 }
 // One bakery-owned loaf follows Lan's existing noon route; never changes a
 // resident's plans. It remains in transit until an actual depot arrival.
@@ -3974,7 +4015,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  if(benchPlan?.mode==="cancel")residentBenchCancel(w,benchPlan);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,benchPlan?.npcId===n.id&&benchPlan.mode!=="cancel"?residentBenchMove(w,n,benchPlan):moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  trackResidentFootsteps(w,traces,previousMinute);trackResidentWalkDays(w,previousMinute);streetCareTick(w,traces,previousMinute);
- residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
+ residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);marketMealTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);residentPatrolReportTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
@@ -4488,7 +4529,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.paid===true?"向旅人支付8星币购买并吃了":v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.paid===true?"向旅人支付8星币购买并吃了":v.lastMeal.marketDelivery?"在集市吃了小邮送达的旅人捐赠的":v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/月湾午休|午休短谈|问候续谈/.test(q)){
   if(!HARBOR_BREAK_IDS.includes(n.id))return {reply:"月湾午休短谈是汐舟与夜铃的真实交流，请问他们本人。",evidenceIds:[]};
