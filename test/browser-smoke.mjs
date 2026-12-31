@@ -345,7 +345,7 @@ try{
    let j=await recover(c),m=view(j).monsters.find(m=>m.id===id);
    assert.equal(m.available,true);await position(c,id);const start=await state(c),{page:p,errors}=await openPrivate(c);
    await expect(p.locator('#combatStats .combat-name')).toContainText(m.name);await p.screenshot({path:'browser-shots/'+label+'-moon-coast-'+id+'.png'});
-   let result;for(let n=0;n<18;n++){await ready(p,'combatPrimary');result=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(result.relocated,false);assert.equal(result.adventureEffect?.target,id);if(result.adventureEffect?.victory)break;await sleep(620)}
+   let result;for(let n=0;n<18;n++){await ready(p,'combatPrimary');result=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.notEqual(result.relocated,true);assert.equal(result.adventureEffect?.target,id);assert.ok(result.adventureEffect.damage>0);if(result.adventureEffect?.victory)break;await sleep(620)}
    assert.equal(result?.adventureEffect?.victory,true);assert.equal(view(result).loot.mirrorPearl,view(start).loot.mirrorPearl+m.quantity);assert.equal(view(result).xp,view(start).xp+m.xp);assert.equal(result.model.used,0);await p.screenshot({path:'browser-shots/'+label+'-moon-coast-'+id+'-victory.png'});assert.deepEqual(errors,[]);await p.close();return result;
   }
   let coast=await coastFight(trialReload,false,'mirrorScuttler','desktop');assert.equal(view(coast).level,9);assert.equal(view(coast).loot.mirrorPearl,2);coast=await gear(trialReload,'mirrorBlade','forge');assert.equal(view(coast).gear.weapon,'mirrorBlade');await trialReload.close();
