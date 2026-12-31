@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.7 每日巡护自主选择**：参考 [FLARE 的任务与条件](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 与 [AI Town 角色行为及实际寻路](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。完成主线认证后原每日委托只能按游戏日轮换，玩家不能按想挑战的区域或风险选择。每日显示实际已解锁的巡护，原轮换只作推荐，地图依旧走到对应居民身边再明确接取；仅一个个人委托有效，完成日只发一次原奖励、跨日保留原进度。自由选择不增加资源、模型调用或公共个人信息。双端真实取得下一幕认证，自选非推荐委托并实际击败两只、领取奖励。
+
 **v4.6.2 双装备方案**：参考 [FLARE 次要装备方案](https://github.com/flareteam/flare-game/discussions/887) 及 [装备槽与切换按钮定义](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)。有攻防变体后，逐件换装需要多次操作。新个人A/B方案只捕获当前实际拥有且等级允许的武器/护甲；小镇安全位置明确保存/覆盖或原子切换，预览当前等级及流派下两项属性，不允许伪造装备或战斗中切换整套。旧单件装备、进度和额度规则保持。真实双端先获取变体、保存两个方案、互换并刷新；并发旧revision、公共个人档与旧私人档独立。
 
 **v4.6.1 装备筛选与换装**：参考 [Godot ItemList](https://docs.godotengine.org/en/stable/classes/class_itemlist.html) 与 [FLARE 的库存排列和属性说明](https://github.com/flareteam/flare-game/discussions/1020)。真实手机工坊画面显示已打造装备仍带旧材料0/3，且装备栏在长面板底部。增加当前装备与攻防入口，明确按权威已拥有/可获取筛选；获取后切到已拥有并聚焦刚获得物品，但不自动装备。避免误把过往配方当成当前缺材料，保留旧经济、距离、装备门槛及地图动作。

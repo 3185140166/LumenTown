@@ -430,17 +430,18 @@ function adventureDailyPatrolDetail(q){
 }
 function adventureDailyPatrolPanelHTML(q,locked){
  if(!q)return "";
- return '<section class="adventure-section" aria-label="每日巡护"><h3>⚔ 每日巡护 · '+esc(q.title)+'</h3><small>'+esc(adventureDailyPatrolDetail(q))+'</small><small>额外奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'好感 +'+q.relation+'</small>'+(q.status!=="complete"?'<button type="button" data-action-daily-patrol-track aria-pressed="'+(trackedQuest==="dailyPatrol")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="dailyPatrol"?"停止追踪每日巡护":"地图追踪每日巡护")+'</button>':'')+'</section>';
+ const choices=q.status==="available"&&q.options?.length>1?'<small>每日任选一项，接取后锁定至完成。</small>'+q.options.map((o,i)=>'<button type="button" data-patrol-choice="'+esc(o.id)+'" '+(locked?"disabled":"")+'>'+(i===0?"推荐 · ":"")+esc(o.title)+' · Lv.'+o.level+' / +'+o.reward+' 星币<small>前往'+esc(o.npcName)+' · '+esc(o.monsterName)+' ×'+o.count+'</small></button>').join(""):"";
+ return '<section class="adventure-section" aria-label="每日巡护"><h3>⚔ 每日巡护 · '+(choices?'任选一项':esc(q.title))+'</h3>'+(choices?choices:'<small>'+esc(adventureDailyPatrolDetail(q))+'</small><small>额外奖励 '+q.reward+' 星币 · '+esc(q.npcName)+'好感 +'+q.relation+'</small>')+(q.status!=="complete"?'<button type="button" data-action-daily-patrol-track aria-pressed="'+(trackedQuest==="dailyPatrol")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="dailyPatrol"?"停止追踪每日巡护":"地图追踪每日巡护")+'</button>':'')+'</section>';
 }
 function quickAdventureDailyPatrolMarkup(w,id,can){
  if(!ADVENTURE_DAILY_PATROLS.some(q=>q.npc===id))return "";
- const q=adventureDailyPatrolView(w);if(!q||q.npc!==id)return "";
+ const q=adventureDailyPatrolForNPC(w,id);if(!q)return "";
  const op=q.status==="available"?"acceptDailyPatrol":q.status==="ready"?"claimDailyPatrol":null;
  return '<section class="quick-context-card" aria-label="每日巡护"><b>⚔ 每日巡护 · '+esc(q.title)+'</b><p>'+esc(adventureDailyPatrolDetail(q))+'</p>'+(op?'<button type="button" class="primary" data-quick-daily-patrol="'+op+'" data-patrol-id="'+q.id+'" '+(!can||!(op==="acceptDailyPatrol"?q.canAccept:q.canClaim)?"disabled":"")+'>'+(op==="acceptDailyPatrol"?"接取巡护":"交付巡护证明 · +"+q.reward+" 星币")+'</button>':'')+(["accepted","ready"].includes(q.status)?'<button type="button" data-quick-patrol-track="'+q.id+'" '+(!can?"disabled":"")+'>地图追踪每日巡护</button>':'')+'</section>';
 }
 async function runQuickAdventureDailyPatrol(s,op,id){
  if(!quickSessionCurrent(s)||quickSession!==s||s.pending||nearbyLocked()||!$("quickDialog").open||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
- const q=adventureDailyPatrolView(W);
+ const q=adventureDailyPatrolForNPC(W,s.npc);
  if(!q||q.id!==id||q.npc!==s.npc||(op==="acceptDailyPatrol"?!q.canAccept:op==="claimDailyPatrol"?!q.canClaim:true))return false;
  s.pending=true;renderQuickResident();
  try{
@@ -458,7 +459,7 @@ let dailyPatrolCueWorld=null,dailyPatrolCueView=null;
 function adventureDailyPatrolCue(w,id){
  if(!ADVENTURE_DAILY_PATROLS.some(q=>q.npc===id))return null;
  if(w!==dailyPatrolCueWorld){dailyPatrolCueWorld=w;dailyPatrolCueView=adventureDailyPatrolView(w)}
- const q=dailyPatrolCueView;if(q?.npc!==id||!q.position||!mapPassable(q.position.x,q.position.y))return null;
+ const q=dailyPatrolCueView?.status==="available"?dailyPatrolCueView.options.find(o=>o.npc===id):dailyPatrolCueView;if(q?.npc!==id||!q.position||!mapPassable(q.position.x,q.position.y))return null;
  if(q.status==="available")return {status:q.status,mark:"! 日巡",detail:"可接取每日巡护",near:q.canAccept};
  if(q.status==="ready")return {status:q.status,mark:"✓ 日巡",detail:"可交付每日巡护",near:q.canClaim};return null;
 }
@@ -703,6 +704,7 @@ function updateAdventureHUD(){
    body.querySelectorAll("[data-adventure-source]").forEach(b=>b.onclick=()=>runAdventureCraftSource(context,b.dataset.adventureSource,b.dataset.adventureLoot,b.dataset.adventureTarget));
    const track=body.querySelector("[data-adventure-track]");if(track)track.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="adventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"adventure":"off");updateAdventureHUD()};
    const ruinsTrack=body.querySelector("[data-ruins-adventure-track]");if(ruinsTrack)ruinsTrack.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked()||v.expeditionView.complete!==v.expeditionView.total)return;const enabled=trackedQuest!=="ruinsAdventure";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"ruinsAdventure":"off");updateAdventureHUD()};
+   body.querySelectorAll("[data-patrol-choice]").forEach(b=>b.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const offer=adventureDailyPatrolView(W)?.options?.find(o=>o.id===b.dataset.patrolChoice);if(!offer)return;adventureSelected=null;closeAdventurePanel({focus:true});choosePatrolOffer(offer.id);updateAdventureHUD()});
    const patrolTrack=body.querySelector("[data-action-daily-patrol-track]");if(patrolTrack)patrolTrack.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||adventureUILocked())return;const enabled=trackedQuest!=="dailyPatrol";adventureSelected=null;closeAdventurePanel({focus:true});trackQuest(enabled?"dailyPatrol":"off");updateAdventureHUD()};
    if(priorLoadout)body.querySelector("[data-adventure-loadouts]")?.focus({preventScroll:true});else if(priorFilter)body.querySelector('[data-adventure-gear-filter][aria-pressed="true"]')?.focus({preventScroll:true});else if(priorOp||priorTravel||priorSource){const next=[...body.querySelectorAll("button")].find(b=>!b.disabled&&(priorOp?b.dataset.adventureOp===priorOp&&b.dataset.adventureItem===priorItem:priorSource?b.dataset.adventureSource===priorSource&&b.dataset.adventureLoot===priorLoot:b.dataset.adventureTravel===priorTravel));if(next)next.focus({preventScroll:true})}
   }

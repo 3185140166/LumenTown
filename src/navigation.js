@@ -221,10 +221,10 @@ function travelerJourneyGuide(w,track="journey",v=travelerJourneyView(w)){
  return hasSale?place("market","出售物品攒够家具费用",Object.hasOwn(CROPS,hasSale)?"farm":"fish","sell:"+hasSale,"最便宜的月芽盆栽4星币。"):production();
 }
 
-function questTarget(w,track){
+function questTarget(w,track,patrolChoice=null){
  if(!w?.player)return null;
  if(track==="ruinsAdventure")return typeof adventureRuinsGuide==="function"?adventureRuinsGuide(w)?.target||null:null;
- if(track==="dailyPatrol")return typeof adventureDailyPatrolGuide==="function"?adventureDailyPatrolGuide(w)?.target||null:null;
+ if(track==="dailyPatrol")return typeof adventureDailyPatrolGuide==="function"?adventureDailyPatrolGuide(w,patrolChoice)?.target||null:null;
  if(track==="adventure")return typeof adventureJourneyGuide==="function"?adventureJourneyGuide(w)?.target||null:typeof adventureTrainingGuide==="function"?adventureTrainingGuide(w)?.target||null:null;
  if(journeyTrack(track))return travelerJourneyGuide(w,track)?.target||null;
  if(["postcard","home","forest"].includes(track))return advancedStoryGuide(w,track)?.target||null;
@@ -256,8 +256,8 @@ function questTarget(w,track){
  }
  return null;
 }
-function questRoute(w,track){
- const target=questTarget(w,track);if(!target)return null;
+function questRoute(w,track,patrolChoice=null){
+ const target=questTarget(w,track,patrolChoice);if(!target)return null;
  const path=target.legal?mapLegalRadiusRoute(w.player,target,target.radius):mapRoute(w.player,target,target.radius);
  return {target,path,destination:path?.length?path.at(-1):{x:w.player.x,y:w.player.y}};
 }

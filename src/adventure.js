@@ -415,22 +415,31 @@ function adventureDailyPatrolRecord(w,r=w?.player?.adventure?.dailyPatrol,traini
  if(out.defeats.length===q.count&&adventurePersonalProofId(w,r.completionEventId)&&r.completionEventId>previous.eventId&&validAt(r.completedAt)&&r.completedAt>=previous.at)Object.assign(out,{completionEventId:r.completionEventId,completedAt:r.completedAt});
  return out;
 }
-function adventureDailyPatrolView(w,s=adventureState(w)){
+// Offer choice is a read-only projection. There is still one active patrol
+// per traveler, and one reward per completion day; rotation is only a suggestion.
+function adventureDailyPatrolView(w,s=adventureState(w),preferred=null){
  if(!w?.player||!s?.training?.completionEventId||!adventurePersonalProofId(w,s.training.completionEventId))return null;
  const day=Math.floor(w.minute/1440),record=s.dailyPatrol,level=adventureLevel(s.xp);
  const active=record&&(!record.completionEventId||Math.floor(record.completedAt/1440)===day);
  const offers=ADVENTURE_DAILY_PATROLS.filter(q=>level>=q.level&&(!q.prerequisite||s.expeditions[q.prerequisite]?.completionEventId));
- const q=active?ADVENTURE_DAILY_PATROLS.find(q=>q.id===record.id):offers[day%offers.length];if(!q)return null;
- const status=active?record.completionEventId?"complete":record.defeats.length>=q.count?"ready":"accepted":"available",progress=active?record.defeats.length:0;
- const npc=w.npcs?.find(n=>n.id===q.npc),near=adventureNear(w.player,npc,3);
- return {...q,status,progress,day,near,record:active?record:null,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-q.reward,position:npc?{x:npc.x,y:npc.y}:null};
+ const row=(q,r)=>{const status=r?r.completionEventId?"complete":r.defeats.length>=q.count?"ready":"accepted":"available",progress=r?r.defeats.length:0,npc=w.npcs?.find(n=>n.id===q.npc),near=adventureNear(w.player,npc,3);
+  return {...q,status,progress,day,near,record:r,canAccept:status==="available"&&near,canClaim:status==="ready"&&near&&w.player.coins<=Number.MAX_SAFE_INTEGER-q.reward,position:npc?{x:npc.x,y:npc.y}:null};
+ };
+ if(active){const q=ADVENTURE_DAILY_PATROLS.find(q=>q.id===record.id);return q?row(q,record):null}
+ if(!offers.length)return null;
+ const start=day%offers.length,options=[...offers.slice(start),...offers.slice(0,start)].map(q=>row(q,null));
+ const chosen=options.find(q=>q.id===preferred)||options[0];
+ return {...chosen,options};
+}
+function adventureDailyPatrolForNPC(w,id){
+ const q=adventureDailyPatrolView(w);return q?.status==="available"?q.options.find(x=>x.npc===id)||null:q?.npc===id?q:null;
 }
 // A visual cue uses the same actionable species, zone and living state as the patrol guide.
 function adventureDailyPatrolTarget(q,m){
  return !!(q?.status==="accepted"&&q.progress<q.count&&m?.alive&&m.available&&m.zone===q.zone&&m.kind===q.kind&&m.behavior!=="returning");
 }
-function adventureDailyPatrolGuide(w){
- const v=adventureView(w),q=v?.dailyPatrolView;if(!q)return null;
+function adventureDailyPatrolGuide(w,preferred=null){
+ const v=adventureView(w),q=v?.dailyPatrolView?.status==="available"?adventureDailyPatrolView(w,undefined,preferred):v?.dailyPatrolView;if(!q)return null;
  const common={status:q.status,progress:q.progress,total:q.count,target:null};
  if(q.status==="complete")return {...common,wait:{label:"今日巡护已完成",detail:"已领取奖励，明天可再接取。"}};
  if(q.status==="accepted"){
@@ -581,7 +590,7 @@ function adventureRuinsGuide(w){
 // Explicit recurring patrol language must not be conflated with one-time expeditions.
 function adventureDailyPatrolIntent(q){return /每日巡护|每天巡护|日常巡护|今日巡护|今天(?:的)?巡护|日巡(?:委托|任务|进度|奖励|完成)|^日巡[？?！!。\s]*$|林缘安全巡护|暮影采集护路|潮滩步道巡护|星象观测护路/.test(String(q??""))}
 function adventureDailyPatrolReply(w,n){
- const q=adventureDailyPatrolView(w);
+ const base=adventureDailyPatrolView(w),q=adventureDailyPatrolForNPC(w,n.id)||base;
  if(!q)return {reply:"每日巡护需要先完成砾石的初次冒险训练认证。完成后可接取真实的每日委托。",evidenceIds:[]};
  if(n.id!==q.npc)return {reply:"你当前的每日巡护由"+q.npcName+"负责，请向本人询问或交付。我没有参与核验。",evidenceIds:[]};
  if(q.status==="complete")return {reply:"我已核验你亲自交付的"+q.title+"战斗证明，发放了"+q.reward+"星币。今天的巡护奖励已经领取，明日可再接取。",evidenceIds:[q.record.completionEventId]};
@@ -1066,7 +1075,7 @@ function adventureAction(w,data,now=Date.now()){
   return commit(q.title+"认证完成！"+q.reward+" 星币、"+n.name+"好感 +"+(n.relationships.player-before)+(q.chapter===4?" · 获得岚石守望者称号。":q.chapter===3?" · 获得星灯巡护者称号，开启高地进阶冒险。":" · 开启下一幕冒险准备。"));
  }
  if(op==="acceptDailyPatrol"||op==="claimDailyPatrol"){
-  const q=v.dailyPatrolView,n=q&&w.npcs.find(n=>n.id===q.npc);
+  const base=v.dailyPatrolView,q=op==="acceptDailyPatrol"&&base?.status==="available"?base.options.find(x=>x.id===data.patrol):base,n=q&&w.npcs.find(n=>n.id===q.npc);
   if(!q||data.patrol!==q.id||!n||!q.near)throw Error("请实际到今日巡护委托居民身边3个合法格内。");
   if(op==="acceptDailyPatrol"){
    if(!q.canAccept)throw Error("今日巡护已接取或领过奖励。");
