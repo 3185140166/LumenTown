@@ -4457,7 +4457,14 @@ function ruleReply(w,n,q){
   if(!history.length)return {reply:"我还没有这部分月湾灯道的亲眼见闻记录，不能把建成的灯说成自己亲历。"};
   return {reply:history.slice(0,3).map(r=>clockDisplay(r.at)+(r.step?"经过":"在附近活动时")+"，我看见了"+TRAIL_SLOTS[r.slot].name+"的"+(r.phase==="night"?"拾光灯蓝色光晕":"拾光灯")+"。").join(" "),evidenceIds:history.slice(0,3).map(r=>r.eventId)};
  }
- const current=()=>({reply:"你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name+"，"+({read:"正在阅读",work:"正在工作",rest:"正在休息",socialize:"正在交流",wander:"正在散步",walk:"正在走动"}[n.action]||"暂时停留"))+"，接下来的安排是："+n.goal+"。"});
+ const current=()=>{
+  const forecast=routineForecastContext(w,n,q),base="你好，"+w.player.name+"！我现在"+(n.destination?"正前往"+PLACES[n.destination].name:"在"+PLACES[n.location].name+"，"+({read:"正在阅读",work:"正在工作",rest:"正在休息",socialize:"正在交流",wander:"正在散步",walk:"正在走动"}[n.action]||"暂时停留"))+"。";
+  if(!forecast)return {reply:base+"接下来的安排是："+n.goal+"。"};
+  const fmt=r=>clockDisplay(r.from).replace(/^第\d+天 /u,""),next=forecast.next,usualAction=r=>({read:"阅读",work:"工作",rest:"休息",socialize:"与朋友相处",wander:"散步"}[r.action]||"活动");
+  const nextTime=Math.floor(next.from/1440)>Math.floor(w.minute/1440)?"明天 "+fmt(next):fmt(next);
+  const goal=n.goal==="开始一天的新生活"?"接下来的安排还没确定。":"接下来的安排是："+n.goal+"。";
+  return {reply:base+goal+"按通常日程，下一时段 "+nextTime+" 预计在"+next.placeName+usualAction(next)+"，可能随生活需求调整。"};
+ };
  if(residentCurrentPlanQuery(q)||/你(?:现在|目前)?在(?:做|干|忙)什么|你(?:现在|目前)?在哪|你在哪里|你(?:现在|目前)?准备做什么|今天过得怎么样/.test(q))return current();
  if(/^(?:你)?(?:现在|目前|今天)?(?:的)?(?:心情(?:怎么样|如何|多少|好吗|不好吗)|开心吗|心情不好|为什么(?:心情不好|低落)|心情变化)[？?。!！]*$/.test(q)){
   const v=residentMoodView(w,n),r=v.last;

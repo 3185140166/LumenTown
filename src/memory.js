@@ -262,8 +262,15 @@ function trailQueryMatches(slot,phase,q){
 function dialogueQueryText(q){return String(q??"").trim().replace(/^(?:你好|您好|嗨|早上好|晚上好)[，,。！!\s]+/u,"").replace(/[？?。!！\s]+$/u,"").replace(/\s+/gu,"")}
 function residentCurrentPlanQuery(q){
  const t=dialogueQueryText(q);
- return /^(?:请问)?(?:你(?:今天|今日|现在|目前|接下来)?(?:的)?|(?:今天|今日|现在|目前|接下来)(?:你)?(?:的)?)(?:在(?:做|干|忙)什么|在哪(?:里|儿)?|在哪里|准备做什么|打算做什么|要做什么|有什么安排|有(?:什么|哪些)计划|安排(?:有什么|是什么|是什么样的|如何|怎么样)|计划(?:是什么|有什么|如何|怎么样))$/u.test(t)
-   ||/^(?:请问)?(?:你)?(?:有什么安排|有什么计划|接下来做什么)$/u.test(t);
+ return /^(?:请问)?(?:你(?:今天|今日|现在|目前|接下来)?(?:的)?|(?:今天|今日|现在|目前|接下来)(?:你)?(?:的)?)(?:在(?:做|干|忙)什么|在哪(?:里|儿)?|在哪里|准备做什么|打算做什么|要做什么|有什么安排|有什么打算|有(?:什么|哪些)计划|安排(?:有什么|是什么|是什么样的|如何|怎么样)|计划(?:是什么|有什么|如何|怎么样))$/u.test(t)
+   ||/^(?:请问)?(?:你)?(?:有什么安排|有什么计划|有什么打算|接下来做什么)$/u.test(t);
+}
+// An ordinary timetable is a forecast, not an executed or queued action.
+function routineForecastContext(w,n,q){
+ if(!residentCurrentPlanQuery(q)||!/安排|计划|打算|准备做什么|接下来/u.test(dialogueQueryText(q)))return undefined;
+ const current=residentRoutineAt(n,w.minute,w),next=residentRoutineAt(n,current.until,w);
+ const block=r=>({from:r.from,until:r.until,place:r.place,placeName:PLACES[r.place].name,action:r.action,goal:r.goal,sheltered:r.sheltered});
+ return {kind:"routineForecast",current:block(current),next:block(next),mayChange:true};
 }
 function generalConversationRecall(q){
  return /^(?:(?:你)?(?:还)?记得)?(?:我们(?:之前|上次|以前|曾经)?(?:聊过|聊了|谈过)(?:什么|些什么)|我(?:之前|上次|以前|曾经)?(?:说过|说了|问过|告诉过你)(?:什么|些什么))(?:吗)?$/u.test(dialogueQueryText(q));
@@ -464,7 +471,7 @@ function friendshipArchiveReply(ctx){
  return {reply:ctx.records.map(desc).join(" ")+(ctx.matchedCount>ctx.records.length?" 其余匹配可在友情纪事查看。":"")+delta(r),evidenceIds:ctx.records.map(r=>r.eventId)};
 }
 function chatMemorySelection(w,n,q){
- if(residentCurrentPlanQuery(q))return {candidates:[],relevantMemories:[],todayActivity:null,currentPlan:true};
+ if(residentCurrentPlanQuery(q))return {candidates:[],relevantMemories:[],todayActivity:null,currentPlan:true,routineForecast:routineForecastContext(w,n,q)};
  const flowerStudy=flowerStudyRecalls(w,n,q);
  if(flowerStudy)return {candidates:flowerStudy,relevantMemories:flowerStudy,todayActivity:null};
 

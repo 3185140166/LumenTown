@@ -10256,7 +10256,7 @@ test("v4.1 repeated current questions read live resident state without recursive
   n.destination=traveling?"cafe":null;n.action=traveling?"walk":"read";n.goal=traveling?"到云朵咖啡馆和朋友交谈":"读完这本书";
   const msg=questions[i%questions.length],reply=ruleReply(w,n,msg);
   assert.match(reply.reply,traveling?/正前往云朵咖啡馆.*到云朵咖啡馆和朋友交谈/:/正在阅读.*读完这本书/);
-  assert.doesNotMatch(reply.reply,/之前聊过|旅行者问我|我回答/);assert.ok(reply.reply.length<120);
+  assert.doesNotMatch(reply.reply,/之前聊过|旅行者问我|我回答/);assert.ok(reply.reply.length<160);
   const selection=chatMemorySelection(w,n,msg);assert.equal(selection.currentPlan,true);assert.deepEqual(selection.candidates,[]);assert.deepEqual(selection.relevantMemories,[]);
   recordChat(w,n,reply,msg,"rule");
  }
@@ -10304,11 +10304,26 @@ test("v4.1 current plan model payload uses live state, sanitized past utterances
    for(let i=0;i<5;i++){const j=await act("chat",{npc:"bai",message:"你好，今天的安排有什么？",mode:"rule"});assert.match(j.reply,/我现在.*接下来的安排/);assert.doesNotMatch(j.reply,/之前聊过|旅行者问我|我回答/)}
    assert.deepEqual(state.world.npcs.find(n=>n.id==="bai").memory.filter(m=>m.type==="playerChat"),old);
    await act("chat",{npc:"bai",message:"今天有什么安排？",mode:"ai"});
-   const now=seen.at(-1);assert.equal(now.currentPlan,true);assert.deepEqual(now.relevantMemories,[]);assert.deepEqual(now.previousChat,[]);assert.deepEqual(now.world,[]);assert.equal(typeof now.resident.goal,"string");assert.equal(typeof now.resident.action,"string");
+   const now=seen.at(-1);assert.equal(now.currentPlan,true);assert.equal(now.routineForecast.kind,"routineForecast");assert.equal(now.routineForecast.mayChange,true);assert.equal(now.routineForecast.next.place,"library");assert.deepEqual(now.relevantMemories,[]);assert.deepEqual(now.previousChat,[]);assert.deepEqual(now.world,[]);assert.equal(typeof now.resident.goal,"string");assert.equal(typeof now.resident.action,"string");
    await act("chat",{npc:"bai",message:"你还记得我喜欢蓝紫色纸鹤吗？",mode:"ai"});
    const recall=seen.at(-1);assert.ok(recall.relevantMemories.some(m=>m.text.includes(statement)&&m.type==="playerChat"));assert.doesNotMatch(JSON.stringify(recall.relevantMemories),/我回答|我们之前聊过/);
    const guest=(await call("/api/state?world="+world,"guest")).j;assert.doesNotMatch(JSON.stringify(guest.world),/蓝紫色纸鹤/);
   }
   assert.equal(seen.length,4);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,4);
  }finally{globalThis.fetch=original}
+});
+
+test("v4.1.1 current resident plan distinguishes actual position, current goal, and usual next timetable",()=>{
+ const w=initialWorld(),n=w.npcs.find(n=>n.id==="bai"),q="你好，今天的安排有什么？",before=structuredClone(w);
+ const r=ruleReply(w,n,q);assert.match(r.reply,/我现在在月影图书馆.*正在休息.*接下来的安排还没确定.*按通常日程.*09:00.*月影图书馆阅读.*可能随生活需求调整/);
+ assert.deepEqual(w,before);assert.deepEqual(chatMemorySelection(w,n,q).routineForecast,{kind:"routineForecast",current:{from:420,until:540,place:"plaza",placeName:"星灯广场",action:"wander",goal:"星灯广场 · 散步",sheltered:false},next:{from:540,until:720,place:"library",placeName:"月影图书馆",action:"read",goal:"月影图书馆 · 阅读",sheltered:false},mayChange:true});
+ const where="你现在在哪里？";assert.doesNotMatch(ruleReply(w,n,where).reply,/按通常日程/);assert.equal(chatMemorySelection(w,n,where).routineForecast,undefined);
+ Object.assign(n,{destination:"cafe",action:"walk",goal:"恢复体力至60"});w.minute=21*60;const late=ruleReply(w,n,q);
+ assert.match(late.reply,/正前往云朵咖啡馆.*恢复体力至60.*明天 00:00.*月影图书馆休息.*可能随生活需求调整/);
+ assert.equal(chatMemorySelection(w,n,q).routineForecast.next.from,1440);
+ assert.doesNotMatch(ruleReply(w,n,"你今天去了哪里？").reply,/按通常日程|恢复体力至60/);
+ const wetDay=Array.from({length:28},(_,day)=>day).find(day=>["rain","snow"].includes(climateAt(day*1440+420).weather));
+ assert.ok(Number.isInteger(wetDay));w.minute=wetDay*1440+360;const wet=chatMemorySelection(w,n,q).routineForecast;
+ assert.equal(wet.next.sheltered,true);assert.equal(wet.next.place,"library");assert.equal(wet.next.action,"read");assert.match(ruleReply(w,n,q).reply,/07:00.*月影图书馆阅读.*可能随生活需求调整/);
+
 });
