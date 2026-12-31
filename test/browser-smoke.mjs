@@ -270,8 +270,15 @@ try{
    await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));
    assert.equal(d.dodge.escaped,true);assert.ok(d.path.length>=1&&d.path.length<=2);const after=view(d),m=after.monsters.find(m=>m.id==='ruinSentinel');assert.equal(m.dangerNear,false);assert.ok(after.hp<=hp);await hud(p,d);
    assert.equal(after.wildThreat?.phase,'windup');await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true',{timeout:1200});await expect(p.locator('#combatThreatStatus')).toContainText('已离开标记，勿返回');await expect(p.locator('#combatThreatStatus .combat-threat-timer')).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-safe-mark.png'});console.log('PASS '+label+' live escaped mark stays visible without red danger');
-   const extraDelay=mobile?350:180;await p.route(origin+'/api/action',async route=>{await sleep(extraDelay);return route.continue()});
-   await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-counter-open','true',{timeout:3500});await expect(p.locator('#combatThreatStatus')).toContainText('反击机会');await expect(p.locator('#combatApproach')).toHaveText('靠近回响守卫');
+   const extraDelay=mobile?350:180,pulses=[],checkpoint=await p.evaluate(()=>({now:adventureControlNow(),deadline:W.player.adventure.wildThreat.nextAt,player:{x:W.player.x,y:W.player.y},traveling:playerTraveling()}));
+   const observePulse=async r=>{if(r.url().endsWith('/api/action')&&r.request().postDataJSON()?.operation==='pulse'){try{const j=await r.json();pulses.push({at:Date.now(),status:r.status(),threat:j.world?.player?.adventure?.wildThreat,receipt:j.receipt,skipped:j.skipped})}catch{}}};p.on('response',observePulse);
+   await p.route(origin+'/api/action',async route=>{await sleep(extraDelay);return route.continue()});
+   // The existing 850ms polling cadence plus injected transit delay can
+   // settle a valid warning later than an arbitrary 3.5s from this screenshot.
+   // Bound the wait against its actual remaining authoritative deadline.
+   const counterTimeout=Math.max(0,checkpoint.deadline-checkpoint.now)+850+extraDelay+850;
+   try{await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-counter-open','true',{timeout:counterTimeout})}catch(e){console.log('COUNTER WAIT DIAGNOSTIC',JSON.stringify({label,checkpoint,counterTimeout,pulses,client:await p.evaluate(()=>({now:adventureControlNow(),local:Date.now(),threat:W.player.adventure.wildThreat,busy,pulse:adventurePulseInFlight,locked:adventureUILocked(),traveling:playerTraveling(),pending:adventurePending,held:heldKeys.size,hidden:document.hidden,route:(walkRoutes.player||[]).length,selected:adventureSelected}))}));throw e}finally{p.off('response',observePulse)}
+   await expect(p.locator('#combatThreatStatus')).toContainText('反击机会');await expect(p.locator('#combatApproach')).toHaveText('靠近回响守卫');
    const opportunity=await p.evaluate(()=>{const v=adventureView(W,adventureControlNow());return {bonus:v.monsters.find(m=>m.id==='ruinSentinel').counterBonus,base:v.monsters.find(m=>m.id==='ruinSentinel').damage,deadline:v.wildThreat.nextAt,coins:W.player.coins,xp:v.xp}});assert.ok(opportunity.bonus>=2&&opportunity.bonus<=6);
    await p.screenshot({path:'browser-shots/'+label+'-counter-open.png'});const start=Date.now();
    await ready(p,'combatApproach');await (mobile?p.locator('#combatApproach').tap():p.locator('#combatApproach').click());await ready(p,'combatPrimary');
