@@ -527,7 +527,16 @@ try{
     await p.screenshot({path:'browser-shots/'+label+'-dialogue-hud-safe.png'});
     const observe=p.locator('#viewConversation');let actions=0;const count=r=>{if(r.method()==='POST'&&r.url().endsWith('/api/action'))actions++};p.on('request',count);
     await(mobile?observe.tap():observe.click());await expect(observe).toHaveAttribute('aria-pressed','true');
-    await(mobile?observe.tap():observe.click());await expect(observe).toHaveAttribute('aria-pressed','false');assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);p.off('request',count);
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    // Real overlapping actor bounds: deliberately choose the second sprite whose
+    // center the pre-fix first-match handler would incorrectly assign to the first.
+    const pick=await p.evaluate(()=>{const box=canvas.getBoundingClientRect();for(const id of ['cheng','post']){const pos=hitPos[id];if(!pos)continue;const x=pos.x,y=pos.y-6;const first=W.npcs.find(a=>{const h=hitPos[a.id]||renderPos[a.id];return h&&Math.abs(x-h.x)<24&&Math.abs(y-h.y)<38});if(!first||first.id===id)continue;const sx=box.left+(camera.ox+(x-camera.x)*camera.scale)*box.width/canvas.width,sy=box.top+(camera.oy+(y-camera.y)*camera.scale)*box.height/canvas.height;if(document.elementFromPoint(sx,sy)===canvas)return {id,old:first.id,sx,sy};}return null});
+    assert.ok(pick,'actual overlapping sprite center is on canvas');
+    await(mobile?p.touchscreen.tap(pick.sx,pick.sy):p.mouse.click(pick.sx,pick.sy));
+    await p.waitForFunction(id=>observedNPC===id&&mapView==='resident'&&!observedConversation,pick.id,{timeout:5000});
+    assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);await p.screenshot({path:'browser-shots/'+label+'-nearest-resident-click.png'});
+    await(mobile?p.locator('#gameFollow').tap():p.locator('#gameFollow').click());await expect(observe).toHaveAttribute('aria-pressed','false');assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);p.off('request',count);
+    console.log('PASS actual overlapping sprite click',label,JSON.stringify({old:pick.old,picked:pick.id}));
     console.log('PASS collision-safe dialogue HUD',label,JSON.stringify(shown));
    }else await expect(p.locator('#viewConversation')).toBeHidden();
    await p.screenshot({path:'browser-shots/'+label+'-npc-reach-'+(talking?'before':'after')+'.png'});

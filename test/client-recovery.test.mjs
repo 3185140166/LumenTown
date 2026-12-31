@@ -971,3 +971,16 @@ test("bounded crowd formations keep the local traveler centered and stable indep
  const c=vm.createContext({});vm.runInContext(piece("function actorCrowdOffsets(","let lastFrame=performance.now()"),c);
  for(const scale of [.65,1,1.5,2]){const a=vm.runInContext('actorCrowdOffsets(["mi","player"],'+scale+')',c),b=vm.runInContext('actorCrowdOffsets(["remote-1","player"],'+scale+')',c);assert.equal(a.get("player").x,0);assert.equal(a.get("player").y,0);assert.ok(a.get("mi").x>b.get("remote-1").x);assert.ok(a.get("mi").x*scale>=30);assert.ok(a.get("mi").x*scale<=59);assert.ok(Math.abs(b.get("remote-1").x*scale-24)<=scale);const lift=vm.runInContext('sameTileResidentLabelLift(["mi","player"],"mi",29,'+scale+')',c);assert.ok(lift*scale>=24&&lift*scale<=24+scale);assert.equal(vm.runInContext('sameTileResidentLabelLift(["mi","player"],"player",0,'+scale+')',c),0);}
 });
+
+// Equal-sized tolerant hit rectangles overlap in a genuine same-tile group.
+test("actor picking selects the nearest rendered sprite, not the first world-array entry",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function nearestMapActor(",'canvas.addEventListener("click"'),c);
+ const a={id:"post"},b={id:"cheng"},v={id:"remote-1"},positions={post:{x:90,y:100},cheng:{x:110,y:100},"remote-1":{x:127,y:100}};
+ c.actors=[a,b,v];c.positions=positions;
+ for(const [x,y,id] of [[90,94,"post"],[110,94,"cheng"],[127,94,"remote-1"],[110,130,"cheng"],[300,300,null]]){
+  const result=vm.runInContext(`nearestMapActor(actors,${x},${y},positions,{})`,c);assert.equal(result?.id||null,id);
+  const reversed=vm.runInContext(`nearestMapActor([...actors].reverse(),${x},${y},positions,{})`,c);assert.equal(reversed?.id||null,id);
+ }
+ assert.equal(vm.runInContext('nearestMapActor(actors,110,94,{},positions).id',c),"cheng");
+ assert.equal(vm.runInContext('nearestMapActor([],110,94,positions,{} )',c),null);
+});

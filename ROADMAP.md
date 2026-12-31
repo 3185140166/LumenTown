@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.2.4 拥挤角色点击**：真实引擎同格交谈画面中两人宽松点击范围重叠。按实际渲染的中心距离挑选人物，保留合法地图动作、原互动范围与旅行者位置；对话观察对象可直接点击切换。
+
 **v4.2.3 地图对话可读性**：参考 [Godot 可伸缩 UI 容器](https://docs.godotengine.org/en/stable/tutorials/ui/gui_containers.html) 和 [AI Town 独立的真实对话状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。390px 实际引擎场景中对话气泡曾被三行交互区遮住。以渲染后的实际 HUD 尺寸作为气泡避让区，无法展示时复用原观察控件显示当前同一会话真实话语，维持窄屏固定宽度、不新增面板或自动移动。
 
 **v4.2.2 居民彼此的真实接近**：参考 [AI Town 引擎对话与实际位置](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 的感知、计划与执行分离](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/persona.py)。三位自定义居民加入、模拟模型多样路线七天复现橙璃与小邮隔池继续交谈（实际距离4格，原2格曼哈顿）；改用最多13格的真实步行邻域，两个相同随机种子下仍有74及73次会话，错误活动与候选归零。保留路径上的真实擦肩和社会关系，不复制源码。
