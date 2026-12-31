@@ -52,6 +52,8 @@ const MAP_CONFIG={
         [56,10,64,10],[62,10,64,20],[62,20,64,24],[62,24,64,29],[56,29,65,29],[63,29,65,35],
         [65,10,72,10],[70,8,71,10],[65,29,72,29],[71,23,72,29]]
 };
+// Cosmetic public noticeboard placed on the eastern edge of the plaza.
+const PUBLIC_PATROL_BOARD=Object.freeze({x:14,y:8});
 // Original static street-lamp coordinates, shared between map art and
 // lighting. They are cosmetic only and do not change passability.
 const MAP_LAMPS=Object.freeze([[9,6],[14,6],[9,13],[14,13],[3,8],[22,8],[5,15],[18,14],[24,7],[29,10],[33,8],[28,18],[12,20],[28,20],[12,23],[28,23],[6,24],[17,24],[32,28],[44,8],[43,16],[42,20],[42,23],[43,31],[11,34],[62,10],[64,29]]);

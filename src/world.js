@@ -3796,6 +3796,48 @@ function fairResidentTick(w,before,previousMinute,traces){
   remember(n,e);
  }
 }
+const PATROL_REPORT_COMPLETED_TEXT="两位旅人分别完成了今日野外巡护，星灯广场的共同巡护公告已集齐！";
+function patrolReportSource(w){
+ const r=w?.patrolReportRecord,day=Math.floor(w?.minute/1440);
+ if(w?.player||r?.day!==day||patrolReportIds(w).length!==PATROL_REPORT_GOAL)return null;
+ const matching=e=>e?.eventType==="publicPatrolReportCompleted"&&e.day===day&&e.placeId==="plaza"&&e.participantsCount===PATROL_REPORT_GOAL&&e.text===PATROL_REPORT_COMPLETED_TEXT&&Number.isSafeInteger(e.id)&&e.id>0&&e.id<=w.seq&&e.id<MEMORY_PERSONAL_EVENT_BASE&&Number.isSafeInteger(e.at)&&e.at<=w.minute&&Math.floor(e.at/1440)===day;
+ // Old saves may recover the exact retained public completion, never infer
+ // an observation just from a count or an unverified ID.
+ if(r.completedEventId===undefined&&r.completedAt===undefined){
+  const found=w.events.filter(matching);return found.length===1?found[0]:null;
+ }
+ if(!Number.isSafeInteger(r.completedEventId)||!Number.isSafeInteger(r.completedAt))return null;
+ const found=w.events.find(e=>e.id===r.completedEventId);
+ if(found)return matching(found)&&found.at===r.completedAt?found:null;
+ const snapshot={id:r.completedEventId,at:r.completedAt,eventType:"publicPatrolReportCompleted",day,placeId:"plaza",participantsCount:PATROL_REPORT_GOAL,text:PATROL_REPORT_COMPLETED_TEXT};
+ return matching(snapshot)?snapshot:null;
+}
+function patrolReportReadDistance(point){
+ if(!mapPassable(point?.x,point?.y)||Math.abs(point.x-PUBLIC_PATROL_BOARD.x)+Math.abs(point.y-PUBLIC_PATROL_BOARD.y)>3)return null;
+ const path=mapRoute(point,PUBLIC_PATROL_BOARD);return path&&path.length<=3?path.length:null;
+}
+function residentPatrolReportTick(w,previousMinute,traces){
+ const source=patrolReportSource(w);if(!source||w.minute-previousMinute!==30||source.at>previousMinute||Math.floor(previousMinute/1440)!==source.day)return;
+ for(const n of w.npcs){
+  if(n.action==="rest"||n.recovery||n.memory.some(m=>patrolReportMemory(m)&&m.reportEventId===source.id))continue;
+  const trace=traces.get(n.id);
+  if(!trace?.length||trace.length>6||trace.at(-1).x!==n.x||trace.at(-1).y!==n.y||trace.some((p,i)=>!mapPassable(p.x,p.y)||i&&distance(p,trace[i-1])!==1))continue;
+  if(trace.length===1&&(n.destination||!["work","read","socialize","wander"].includes(n.action)))continue;
+  const point=trace.map((p,i)=>({...p,step:i,d:patrolReportReadDistance(p)})).filter(p=>p.d!==null&&(trace.length===1||p.step>0)).sort((a,b)=>a.d-b.d||a.step-b.step)[0];
+  if(!point)continue;
+  const text="我"+(point.step?"途经":"在附近活动时经过")+"星灯广场的共同巡护公告，看到两位旅人已分别完成当日巡护的匿名登记；我没有亲眼见到战斗，也不知道旅人身份。";
+  const e=event(w,"patrolNotice",n.name+" "+text);
+  Object.assign(e,{eventType:"residentPatrolNoticeRead",npcId:n.id,day:source.day,placeId:"plaza",reportEventId:source.id,observedX:point.x,observedY:point.y,traceStep:point.step,evidenceIds:[source.id],evidenceSnapshots:[eventSnapshot(source)]});
+  remember(n,e,text);
+ }
+}
+function patrolReportIntent(q){return /共同巡护|公共巡护|巡护公告/.test(String(q??""))}
+function patrolReportReply(w,n,q){
+ if(!w.patrolReport)return {reply:"共同巡护公告只在公共小镇开放。这里的个人每日巡护保持独立。",evidenceIds:[]};
+ if(/怎么|如何|在哪|哪里/.test(q))return {reply:"在公共小镇完成并交付今日个人巡护，再到星灯广场实际3个合法格内，自愿匿名登记。两位不同旅人登记后集齐公告，不增加额外战利品。",evidenceIds:[]};
+ const today=Math.floor(w.minute/1440),m=n.memory.filter(m=>patrolReportMemory(m)&&(!/今日|今天/.test(q)||m.day===today)).sort(memoryOrder).at(-1);
+ return m?{reply:clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有亲自看到这部分共同巡护公告的记录，不能把公告结果说成我的亲历。",evidenceIds:[]};
+}
 // Observe only actual nearby tiles in an already-executed tick. Day/night
 // sightings are independent (three slots × two conditions), no schedule,
 // need, wallet, mood or relationship changes are introduced.
@@ -3896,7 +3938,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  trackResidentFootsteps(w,traces,previousMinute);trackResidentWalkDays(w,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
+ harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);residentPatrolReportTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -4085,6 +4127,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(patrolReportIntent(q))return patrolReportReply(w,n,q);
  if(ruinsSurveyIntent(q))return ruinsSurveyReply(w,n);
  if(workshopMaterialIntent(q))return workshopMaterialReply(w,n);
  if(adventureDailyPatrolIntent(q))return adventureDailyPatrolReply(w,n);
