@@ -10441,3 +10441,11 @@ test("actual historic resident conversations and greetings survive later social 
  const outsider=w.npcs.find(x=>!a.key.split("|").includes(x.id));assert.ok(!chatMemorySelection(w,outsider,q).candidates.some(r=>r.eventId===a.eventId));
  const owner=w.npcs.find(x=>x.memory.some(m=>m.greetingProof)),proof=owner.memory.find(m=>m.greetingProof),other=w.npcs.find(x=>![owner.id,proof.greetingProof.otherId].includes(x.id));other.memory.push(structuredClone(proof));assert.ok(!chatMemorySelection(w,other,"第"+(Math.floor(proof.at/1440)+1)+"天和谁聊天了？").candidates.some(r=>r.eventId===proof.eventId));
 });
+
+
+test("historical places preserve real actor-scoped arrivals and distinct landmarks without plan text",()=>{
+ const w=initialWorld(),facts=new Map(),before=structuredClone(w.player);let prev=w.seq;for(let i=0;i<48*7;i++){advanceLife(w,1000+i*7000);for(const e of w.events.filter(e=>e.id>prev)){if(e.eventType!=="arrival"||!e.npcId||!e.placeId)continue;const key=e.npcId+"|"+Math.floor(e.at/1440),f=facts.get(key)||new Map();f.set(e.id,e.placeId);facts.set(key,f)}prev=w.seq}
+ let days=0,actual=0,cap=0,recalled=0;for(const n of w.npcs)for(let day=1;day<7;day++){const f=facts.get(n.id+"|"+day)||new Map(),q="第"+(day+1)+"天去了哪些地方？",r=chatMemorySelection(w,n,q).candidates;if(f.size){days++;assert.ok(r.length)}assert.ok(r.every(x=>f.has(x.eventId)&&Math.floor(x.at/1440)===day));assert.equal(new Set(r.map(x=>f.get(x.eventId))).size,r.length);actual+=f.size;cap+=Math.min(new Set(f.values()).size,3);recalled+=r.length;assert.deepEqual(ruleReply(w,n,q).evidenceIds,r.map(x=>x.eventId));}
+ assert.deepEqual([days,actual,cap,recalled],[56,234,143,142]);assert.deepEqual(w.player,before);for(const n of w.npcs){const rows=n.memory.filter(m=>m.arrivalResidentId);assert.ok(rows.length<=36);assert.ok(rows.every(m=>m.arrivalResidentId===n.id&&/^我实际抵达了.+。$/u.test(m.text)))}
+ const n=w.npcs.find(n=>n.id==="bai"),proof=n.memory.find(m=>m.arrivalResidentId),other=w.npcs.find(n=>n.id!=="bai");assert.ok(proof);other.memory.push(structuredClone(proof));assert.ok(!chatMemorySelection(w,other,"第"+(Math.floor(proof.at/1440)+1)+"天去了哪些地方？").candidates.some(r=>r.eventId===proof.eventId));
+});

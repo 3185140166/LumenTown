@@ -3530,7 +3530,7 @@ function archiveResidentDiaries(w,day){
   const candidates=n.memory.filter(m=>Math.floor(m.at/1440)===day&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Object.hasOwn(DIARY_KINDS,m.type)).sort(memoryOrder).reverse();
   const facts=[];
   for(const kind of ["profession","chat","npcTrade","recovery","arrival"]){
-   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"||kind==="npcTrade"?m.sourceSnapshot:PLACES[m.placeId]));
+   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"||kind==="npcTrade"?m.sourceSnapshot:PLACES[m.placeId]&&(!Object.hasOwn(m,"arrivalResidentId")||arrivalProof(m,n.id))));
    if(!m)continue;
    const text=kind==="arrival"?"我实际抵达了"+PLACES[m.placeId].name+"。":kind==="chat"?sText(m.text.split("：")[0],90)+"。":sText(m.text,120);
    if(text)facts.push({kind,eventId:m.eventId,at:m.at,text});

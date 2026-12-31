@@ -5650,7 +5650,7 @@ function adventureAction(w,data,now=Date.now()){
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,patrolNotice:7,workshopMaterial:4,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,greetingProof:16,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
+const MEMORY_LIMITS={routine:40,patrolNotice:7,workshopMaterial:4,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,greetingProof:16,arrivalProof:36,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -5699,6 +5699,12 @@ function ownGreetingProof(n,e,m){
  const r=n.lastSocial;if(e.eventType!=="neighborGreeting"||!r||r.eventId!==e.id||r.at!==e.at||!["greeting","harborBreak"].includes(r.kind)||!Array.isArray(e.participants)||e.participants.length!==2||new Set(e.participants).size!==2||!e.participants.includes(n.id)||!e.participants.includes(r.otherId)||!Array.isArray(e.dialogue)||!e.dialogue.every(l=>e.participants.includes(l.id))||!e.participants.every(id=>e.dialogue.some(l=>l.id===id&&typeof l.text==="string"&&l.text.trim())))return null;
  return greetingProof({...m,greetingProof:{eventId:e.id,at:e.at,residentId:n.id,otherId:r.otherId,kind:r.kind}},n.id);
 }
+// Only actual arrival at the engine's landmark records a compact visit.
+// Keep future goals out of spatial memories; older untyped records remain
+// readable without pretending that they carry the new actor provenance.
+function arrivalProof(m,residentId){
+ return m?.type==="arrival"&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Number.isSafeInteger(m.at)&&m.at>=0&&typeof m.arrivalResidentId==="string"&&(residentId===undefined||residentId===m.arrivalResidentId)&&Object.hasOwn(PLACES,m.placeId);
+}
 function memoryTier(m){
  if(patrolReportMemory(m))return "patrolNotice";
  if(m?.type==="workshopMaterial"&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,m.itemId)&&m.placeId==="workshop"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "workshopMaterial";
@@ -5742,6 +5748,7 @@ function memoryTier(m){
  if(pantryMealMemory(m))return "pantryMeal";
  if(mealProof(m))return "mealProof";
  if(greetingProof(m))return "greetingProof";
+ if(arrivalProof(m))return "arrivalProof";
  if(m?.type==="fireflySight"&&m.sourceSnapshot?.eventId===m.eventId)return "firefly";
  if(m?.type==="aquariumSight"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(FISH_SPECIES,m.itemId))return "aquarium";
  if(m?.type==="trailSight"&&m.sourceSnapshot&&Object.hasOwn(TRAIL_SLOTS,m.slotId)&&["day","night"].includes(m.phase))return "trail";
@@ -5888,7 +5895,10 @@ function remember(n,e,summary){
   if(e.starShare&&["ye",e.starShare.listenerId].includes(n.id))m.starShare={...e.starShare};
  }else if(e.eventType==="starLinkCompleted"){Object.assign(m,{type:"starLink",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds?.slice(0,1)||[]});
  }else if(e.eventType==="playerChat")m.type="playerChat";
- else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});
+ else if(e.eventType==="arrival"||e.eventType==="departure"){
+  Object.assign(m,{type:e.eventType,placeId:e.placeId});
+  const p=PLACES[e.placeId];if(e.eventType==="arrival"&&e.npcId===n.id&&p&&n.location===e.placeId&&!n.destination&&n.x===p.x&&n.y===p.y&&e.id<MEMORY_PERSONAL_EVENT_BASE){m.arrivalResidentId=n.id;m.text="我实际抵达了"+p.name+"。";}
+ }
  const receipt=ownMealProof(n,e,m);if(receipt)m.mealProof=receipt;
  const greeting=ownGreetingProof(n,e,m);if(greeting)m.greetingProof=greeting;
  n.memory=retainMemory([...n.memory,m]);
@@ -6066,7 +6076,7 @@ function todayRecallContext(w,n,q,dayOverride){
   if(!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||!Number.isSafeInteger(m.at)||m.at>w.minute||Math.floor(m.at/1440)!==day)continue;
   const place=Object.hasOwn(places,m.placeId)?places[m.placeId].name:null,snapshot=m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at;
   let kind="",text="";
-  if(m.type==="arrival"&&place){kind="places";text="实际抵达"+place}
+  if(m.type==="arrival"&&place&&(!Object.hasOwn(m,"arrivalResidentId")||arrivalProof(m,n.id))){kind="places";text="实际抵达"+place}
   if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成"+(dayOverride===undefined?"今日职业活动":professionSpec(n).label)}
   if(m.type==="bakeryRetail"&&n.id==="mi"&&place&&snapshot&&m.quantity===1&&m.price===NPC_BREAD_PRICE){kind="trade";text="在面包坊实际出售一份蜜果面包给旅人，收入 "+m.price+" 星币"}
   if(m.type==="orchardRetail"&&n.id==="qing"&&place&&snapshot&&m.quantity===1&&m.price===NPC_ORCHARD_RETAIL_PRICE){kind="trade";text="在果园实际出售一份星莓给旅人，收入 "+m.price+" 星币"}
@@ -6103,8 +6113,9 @@ function todayRecallContext(w,n,q,dayOverride){
  rows.sort((a,b)=>b.at-a.at||b.eventId-a.eventId);
  // In an overview choose distinct activity types first; targeted questions use recency.
  const selected=[],kinds=new Set();
+ if(intent==="places")for(const r of rows){if(selected.length>=3)break;if(!selected.some(x=>x.text===r.text))selected.push(r)}
  if(intent==="activity")for(const r of rows){if(!kinds.has(r.type)&&selected.length<3){selected.push(r);kinds.add(r.type)}}
- for(const r of rows){if(selected.length>=3)break;if(!selected.some(x=>x.eventId===r.eventId))selected.push(r)}
+ for(const r of rows){if(selected.length>=3)break;if(!selected.some(x=>x.eventId===r.eventId||(intent==="places"&&x.text===r.text)))selected.push(r)}
  return {day,intent,records:selected.sort((a,b)=>a.at-b.at||a.eventId-b.eventId)};
 }
 // Resolve explicit past dates relative to the world's calendar, not the
@@ -6130,6 +6141,7 @@ function pastRecallContext(w,n,q){
  const archived=(journal?.facts||[]).flatMap(f=>{
   if(f.eventId>=MEMORY_PERSONAL_EVENT_BASE||used.has(f.eventId)||!kindMap[f.kind])return [];
   const type=kindMap[f.kind];if(request.intent!=="activity"&&type!==request.intent)return [];
+  if(request.intent==="places"&&live.some(r=>f.text==="我实际抵达了"+r.text.slice("实际抵达".length)+"。"))return [];
   return [{eventId:f.eventId,at:f.at,type,text:f.text,archived:true}];
  });
  const records=live.slice();
@@ -9827,7 +9839,7 @@ function archiveResidentDiaries(w,day){
   const candidates=n.memory.filter(m=>Math.floor(m.at/1440)===day&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Object.hasOwn(DIARY_KINDS,m.type)).sort(memoryOrder).reverse();
   const facts=[];
   for(const kind of ["profession","chat","npcTrade","recovery","arrival"]){
-   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"||kind==="npcTrade"?m.sourceSnapshot:PLACES[m.placeId]));
+   const m=candidates.find(m=>m.type===kind&&(kind==="chat"?m.sessionId&&m.sourceSnapshot:kind==="profession"?m.professionDay===day&&m.sourceSnapshot:kind==="recovery"||kind==="npcTrade"?m.sourceSnapshot:PLACES[m.placeId]&&(!Object.hasOwn(m,"arrivalResidentId")||arrivalProof(m,n.id))));
    if(!m)continue;
    const text=kind==="arrival"?"我实际抵达了"+PLACES[m.placeId].name+"。":kind==="chat"?sText(m.text.split("：")[0],90)+"。":sText(m.text,120);
    if(text)facts.push({kind,eventId:m.eventId,at:m.at,text});
