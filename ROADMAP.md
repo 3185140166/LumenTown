@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.6.2 双装备方案**：参考 [FLARE 次要装备方案](https://github.com/flareteam/flare-game/discussions/887) 及 [装备槽与切换按钮定义](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)。有攻防变体后，逐件换装需要多次操作。新个人A/B方案只捕获当前实际拥有且等级允许的武器/护甲；小镇安全位置明确保存/覆盖或原子切换，预览当前等级及流派下两项属性，不允许伪造装备或战斗中切换整套。旧单件装备、进度和额度规则保持。真实双端先获取变体、保存两个方案、互换并刷新；并发旧revision、公共个人档与旧私人档独立。
+
 **v4.6.1 装备筛选与换装**：参考 [Godot ItemList](https://docs.godotengine.org/en/stable/classes/class_itemlist.html) 与 [FLARE 的库存排列和属性说明](https://github.com/flareteam/flare-game/discussions/1020)。真实手机工坊画面显示已打造装备仍带旧材料0/3，且装备栏在长面板底部。增加当前装备与攻防入口，明确按权威已拥有/可获取筛选；获取后切到已拥有并聚焦刚获得物品，但不自动装备。避免误把过往配方当成当前缺材料，保留旧经济、距离、装备门槛及地图动作。
 
 **v4.6 装备横向成长**：参考 [Veloren 同级不同玩法的装备路线](https://veloren.net/blog/devblog-121/) 与 [FLARE 属性参考](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)。旧武器只有攻击、护甲只有防御，同阶段只有单向升级。原创新工坊变体潮纹护刃与疾风轻甲，已有原件+实际本人图鉴击败证明+等级+到工坊才解锁，保留原件、无额外价格或材料、不改变现有任务指定装备条件。真实属性同预算7或5：−2攻击/+2防御、+2攻击/−2防御，攻击和防御同时显示比较；不同像素轮廓、装备才生效。实际战斗伤害差2及预警承伤差2，旧材料出售保留需求不变。双端从旧正常成长流程达到Lv3/5、打怪、解锁换装再刷新验证。

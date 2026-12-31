@@ -782,10 +782,21 @@ function adventureStanceView(w,s,v){
  return {current,name:ADVENTURE_STANCES[current].name,unlocked,canChange,detail:!unlocked?"完成砾石初次训练并达到 Lv.3 解锁。":!v.nearWorkshop?"回到齿轮工坊附近切换。":!canChange?"请先安全脱离战斗。":"切换免费，生命、装备、经验与战意保持不变。",choices};
 }
 function adventureMaxHP(level){return 36+6*(level-1)}
+const ADVENTURE_LOADOUT_SLOTS=Object.freeze(["A","B"]);
+function adventureLoadouts(raw,owned,level){
+ const output={};for(const id of ADVENTURE_LOADOUT_SLOTS){const q=raw?.[id];if(q&&["weapon","armor"].every(slot=>typeof q[slot]==="string"&&owned.includes(q[slot])&&ADVENTURE_GEAR[q[slot]]?.slot===slot&&level>=ADVENTURE_GEAR[q[slot]].level))output[id]={weapon:q.weapon,armor:q.armor}}
+ return output;
+}
+function adventureLoadoutView(w,s,v){
+ const safe=!v.zone&&!v.engaged.length&&!s.wildThreat,record=s.loadouts||{};
+ return ADVENTURE_LOADOUT_SLOTS.map(id=>{const gear=record[id]||null,active=!!gear&&gear.weapon===s.gear.weapon&&gear.armor===s.gear.armor,stats=gear?adventureStats({...s,gear}):null;return {id,gear,active,canSave:safe&&!active,canApply:safe&&!!gear&&!active,attack:stats?.attack??null,defense:stats?.defense??null}});
+}
+
 function adventureState(w){
  const p=w?.player;if(!p)return null;
  const r=p.adventure&&typeof p.adventure==="object"?p.adventure:{},xp=adventureInt(r.xp,0,adventureXPFor(ADVENTURE_LEVEL_MAX)),level=adventureLevel(xp),maxHP=adventureMaxHP(level);
  const owned=["woodSword","cloth",...Object.keys(ADVENTURE_GEAR).filter(id=>id!=="woodSword"&&id!=="cloth"&&Array.isArray(r.owned)&&r.owned.includes(id))];
+ const loadouts=adventureLoadouts(r.loadouts,owned,level);
  const gear={weapon:owned.includes(r.gear?.weapon)&&ADVENTURE_GEAR[r.gear.weapon].slot==="weapon"?r.gear.weapon:"woodSword",armor:owned.includes(r.gear?.armor)&&ADVENTURE_GEAR[r.gear.armor].slot==="armor"?r.gear.armor:"cloth"};
  // Missing old-save data starts at level one, with the initial potion.
  const loot=Object.fromEntries(Object.keys(ADVENTURE_LOOT).map(id=>[id,adventureInt(r.loot?.[id],0,999)]));
@@ -796,7 +807,7 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,...(Object.keys(loadouts).length?{loadouts}:{}),loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
@@ -860,7 +871,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,loadoutView:adventureLoadoutView(w,s,{zone,engaged}),echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -1138,6 +1149,12 @@ function adventureAction(w,data,now=Date.now()){
   s.loot[item.id]-=quantity;p.coins+=coins;
   const receipt="出售"+item.name+" ×"+quantity+"，获得 "+coins+" 星币。"+(batch?" 已保留未打造装备所需材料。":"");
   const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureLootSale",itemId:item.id,quantity,coins});return commit(receipt);
+ }
+ if(op==="saveLoadout"||op==="applyLoadout"){
+  const choice=v.loadoutView.find(x=>x.id===data.loadout),saving=op==="saveLoadout";
+  if(!choice||!(saving?choice.canSave:choice.canApply))throw Error("请在小镇安全位置明确选择可保存或可切换的装备方案。");
+  if(saving){s.loadouts={...(s.loadouts||{}),[choice.id]:{...s.gear}};return commit("已保存方案 "+choice.id+" · "+ADVENTURE_GEAR[s.gear.weapon].name+"、"+ADVENTURE_GEAR[s.gear.armor].name)}
+  s.gear={...choice.gear};const stats=adventureStats(s);return commit("已切换方案 "+choice.id+" · 攻击 "+stats.attack+" · 防御 "+stats.defense+"，生命、战意不变。");
  }
  if(op==="unlockVariant"){
   const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);
