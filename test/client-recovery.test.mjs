@@ -1042,3 +1042,12 @@ test('evening charity shortcut is relevant only to actual bread/parcel and prese
  visible={near:false,nearMarket:true,held:0,parcel:null};assert.equal(c.marketMealRows(w,rows),rows);
  visible={...visible,parcel:{phase:'eaten'}};mobile=true;next=c.marketMealRows(w,rows);assert.equal(next.length,2);assert.equal(next[0],rows[0]);assert.equal(next[1].id,'market-meal-market');assert.equal(next[1].status,'已实际用餐');
 });
+
+test("mobile destination preview reserves the upper map margin, wraps long text and yields to combat",()=>{
+ const html=readFileSync("src/index.html","utf8");
+ assert.match(html,/body\.game-shell \.mapframe>#destinationRouteHUD:not\(\[hidden\]\)\{left:7px;right:7px;top:122px;bottom:auto;width:auto;max-width:calc\(100% - 14px\)/);
+ assert.match(html,/#destinationRouteHUD>div:first-child\{min-width:0;flex:1 1 100%;overflow-wrap:anywhere/);
+ assert.match(html,/body\.game-shell\.game-combat-active \.mapframe>#destinationRouteHUD:not\(\[hidden\]\)\{display:none!important\}/);
+ assert.match(html,/#fishingHUD:not\(\[hidden\]\)\{top:78px;bottom:auto/);
+ assert.match(client,/const panel=\$\("destinationRouteHUD"\),v=currentDestinationPreview\(\);if\(!panel\)return;panel.hidden=!destinationKey\|\|!W/);
+});

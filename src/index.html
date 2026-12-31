@@ -291,6 +291,16 @@ body.game-shell .game-drawer-close:focus-visible,body.game-shell #gameDock butto
  body.game-shell #miniPanel canvas{max-height:100px}
  body.game-shell .mapframe>.touch-controls{left:7px;bottom:7px;padding:5px}
  body.game-shell .mapframe>#destinationRouteHUD,body.game-shell .mapframe>#fishingHUD{left:auto;right:7px;bottom:7px;max-width:46%;width:170px}
+ /* Destination preview is not another right-hand combat pad. The upper
+    map margin remains available at mobile overview size; keep all text and
+    controls inside the viewport and preserve the lower E/F/direction keys. */
+ body.game-shell .mapframe>#destinationRouteHUD:not([hidden]){left:7px;right:7px;top:122px;bottom:auto;width:auto;max-width:calc(100% - 14px);padding:7px 9px;gap:5px;box-sizing:border-box}
+ body.game-shell #destinationRouteHUD>div:first-child{min-width:0;flex:1 1 100%;overflow-wrap:anywhere;font-size:13px}
+ body.game-shell #destinationRouteHUD small{font-size:11px;line-height:1.4}
+ body.game-shell #destinationRouteHUD .actions{display:flex;flex-wrap:wrap;gap:5px;margin:0;width:100%;min-width:0}
+ body.game-shell #destinationRouteHUD button{min-height:34px;font-size:12px;padding:4px 8px;white-space:normal}
+ body.game-shell.game-combat-active .mapframe>#destinationRouteHUD:not([hidden]){display:none!important}
+ body.game-shell .mapframe:has(#fishingHUD:not([hidden]))>#destinationRouteHUD:not([hidden]){top:225px}
  body.game-shell .mapframe>#fishingHUD:not([hidden]){top:78px;bottom:auto;max-width:40%;width:170px;padding:6px;gap:5px}
  body.game-shell .mapframe:has(#fishingHUD:not([hidden])) #gameQuestHUD{max-width:55%}
  body.game-shell #fishingHUD>div:first-child{min-width:0;flex-basis:100%;overflow-wrap:anywhere;font-size:12px}
