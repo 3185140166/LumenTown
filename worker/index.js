@@ -6030,7 +6030,7 @@ function todayRecallContext(w,n,q,dayOverride){
   const place=Object.hasOwn(places,m.placeId)?places[m.placeId].name:null,snapshot=m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot?.at===m.at;
   let kind="",text="";
   if(m.type==="arrival"&&place){kind="places";text="实际抵达"+place}
-  if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成当日职业活动"}
+  if(m.type==="profession"&&place&&snapshot&&m.professionDay===day){kind="work";text="在"+place+"实际完成"+(dayOverride===undefined?"今日职业活动":professionSpec(n).label)}
   if(m.type==="bakeryRetail"&&n.id==="mi"&&place&&snapshot&&m.quantity===1&&m.price===NPC_BREAD_PRICE){kind="trade";text="在面包坊实际出售一份蜜果面包给旅人，收入 "+m.price+" 星币"}
   if(m.type==="orchardRetail"&&n.id==="qing"&&place&&snapshot&&m.quantity===1&&m.price===NPC_ORCHARD_RETAIL_PRICE){kind="trade";text="在果园实际出售一份星莓给旅人，收入 "+m.price+" 星币"}
   if(m.type==="artistStudy"&&n.id==="hui"&&place&&snapshot){kind="leisure";text="在"+place+"实际写生半小时"}
@@ -6061,13 +6061,13 @@ function todayRecallContext(w,n,q,dayOverride){
 function pastRecallRequest(q){
  const t=dialogueQueryText(q),m=/^(?:请问)?(?:你)?(昨天|昨日|前天|前日|第([1-9]\d{0,5})天)(.+)$/u.exec(t);
  if(!m)return null;
- const intent=todayRecallIntent("今天"+m[3]);if(!intent)return null;
- return {intent,offset:/^(?:前天|前日)$/.test(m[1])?-2:-1,absolute:m[2]?Number(m[2])-1:null,label:m[1],normalized:"今天"+m[3]};
+ const intent=todayRecallIntent("今天"+m[3]);if(!intent)return null;const journalOnly=/^(?:的)?日记$/u.test(m[3]);
+ return {intent,offset:/^(?:前天|前日)$/.test(m[1])?-2:-1,absolute:m[2]?Number(m[2])-1:null,label:m[1],journalOnly,normalized:"今天"+m[3]};
 }
 function pastRecallContext(w,n,q){
  const request=pastRecallRequest(q);if(!request)return null;
  const current=Math.floor(w.minute/1440),day=request.absolute??current+request.offset;
- const context={day,intent:request.intent,label:request.label,records:[],unavailable:day<0||day>current};
+ const context={day,intent:request.intent,label:request.label,journalOnly:request.journalOnly,records:[],unavailable:day<0||day>current};
  if(context.unavailable)return context;
  const live=todayRecallContext(w,n,request.normalized,day).records;
  const used=new Set(live.map(r=>r.eventId)),types=new Set(live.map(r=>r.type));
@@ -6075,6 +6075,7 @@ function pastRecallContext(w,n,q){
  // retained memories. A journal is a digest, not an exhaustive event list.
  const journal=day<current?diaryHistory(n).find(d=>d.day===day&&d.archivedAt>=(day+1)*1440&&d.archivedAt<=w.minute):null;
  const kindMap={profession:"work",chat:"social",npcTrade:"trade",recovery:"rest",arrival:"places"};
+ if(request.journalOnly){context.records=(journal?.facts||[]).filter(f=>f.eventId<MEMORY_PERSONAL_EVENT_BASE).map(f=>({eventId:f.eventId,at:f.at,type:kindMap[f.kind],text:f.text,archived:true}));return context;}
  const archived=(journal?.facts||[]).flatMap(f=>{
   if(f.eventId>=MEMORY_PERSONAL_EVENT_BASE||used.has(f.eventId)||!kindMap[f.kind])return [];
   const type=kindMap[f.kind];if(request.intent!=="activity"&&type!==request.intent)return [];
@@ -10645,6 +10646,7 @@ function ruleReply(w,n,q){
  }
  const past=pastRecallContext(w,n,q);
  if(past){
+  if(past.journalOnly)return past.records.length?{reply:"第 "+(past.day+1)+" 天的日记记录了："+past.records.map(r=>r.text).join(" "),evidenceIds:past.records.map(r=>r.eventId)}:{reply:"我没有这一天可核实的生活日记，不能补写没有记录的经历。",evidenceIds:[]};
   const scope={activity:"生活活动",places:"实际到达地点",social:"与其他居民实际交流",meal:"实际用餐"}[past.intent];
   if(past.unavailable)return {reply:"小镇没有这个游戏日的已发生生活记录。",evidenceIds:[]};
   const prefix=past.label.startsWith("第")?past.label:past.label+"（第"+(past.day+1)+"天）";

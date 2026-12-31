@@ -4400,6 +4400,7 @@ function ruleReply(w,n,q){
  }
  const past=pastRecallContext(w,n,q);
  if(past){
+  if(past.journalOnly)return past.records.length?{reply:"第 "+(past.day+1)+" 天的日记记录了："+past.records.map(r=>r.text).join(" "),evidenceIds:past.records.map(r=>r.eventId)}:{reply:"我没有这一天可核实的生活日记，不能补写没有记录的经历。",evidenceIds:[]};
   const scope={activity:"生活活动",places:"实际到达地点",social:"与其他居民实际交流",meal:"实际用餐"}[past.intent];
   if(past.unavailable)return {reply:"小镇没有这个游戏日的已发生生活记录。",evidenceIds:[]};
   const prefix=past.label.startsWith("第")?past.label:past.label+"（第"+(past.day+1)+"天）";
