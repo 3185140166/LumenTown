@@ -258,6 +258,16 @@ function adventureChaseStep(m,pos,player){
  return ADVENTURE_NEIGHBORS.map(([dx,dy])=>({x:pos.x+dx,y:pos.y+dy})).filter(q=>adventureTerritory(m,q)&&adventureDistance(q,player)>0)
   .map(q=>({q,distance:mapRoute(q,player)?.length??Infinity})).filter(q=>q.distance<distance).sort((a,b)=>a.distance-b.distance)[0]?.q||null;
 }
+// A ranged curse-spirit is not a melee dummy: after a real completed
+// recovery it may give ground exactly one legal cell and prepare a new
+// fixed mark. It remains within its territory, leash and three-cell cast
+// range, never retreats during a committed warning or a missed/offline turn.
+function adventureRuneReposition(m,pos,player){
+ if(!adventureRuneCaster(m)||!adventureTerritory(m,pos)||!adventureLeash(m,player,pos)||!adventureNear(player,pos,1))return null;
+ const before=mapRoute(pos,player)?.length??Infinity;
+ return ADVENTURE_NEIGHBORS.map(([dx,dy])=>({x:pos.x+dx,y:pos.y+dy})).filter(q=>adventureTerritory(m,q)&&adventureLeash(m,player,q)&&adventureThreatInRange(player,m,q))
+  .map(q=>({q,d:mapRoute(q,player)?.length??Infinity})).filter(r=>r.d>before&&r.d<=3).sort((a,b)=>b.d-a.d)[0]?.q||null;
+}
 function adventureLeash(m,player,pos=m){
  const zone=ADVENTURE_ZONES[m.zone];
  return adventureInside(zone,player)&&adventureDistance(m,player)<=ADVENTURE_LEASH&&adventureDistance(pos,player)<=ADVENTURE_LEASH&&(mapRoute(m,player)?.length??Infinity)<=ADVENTURE_LEASH;
@@ -876,7 +886,7 @@ function adventureView(w,now=Date.now()){
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
   const counterBonus=available?adventureRecoveryBonus(s.wildThreat,m.id,now,Math.max(1,stats.attack-m.defense)):0;
-  return {...m,...position,...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  return {...m,...position,...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureRuneReposition(m,position,w.player)?{skirmishReady:true}:{}),...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));const variant=g.variantFrom?{sourceOwned:s.owned.includes(g.variantFrom),proof:!!s.bestiary[g.proofKind]}:null;return {...g,owned,equipped,materials,...(variant?{variant}:{}),canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&(variant?variant.sourceOwned&&variant.proof: w.player.coins>=g.price&&materials.every(m=>m.held>=m.count))}});
@@ -923,7 +933,11 @@ function adventurePulse(w,s,v,now){
   if(!next){s.enemies[m.id]=adventureReturnRecord(base,s.enemies[m.id],w.minute);delete s.wildThreat;movement.disengaged.push(m.id);return commit()}
   const close=adventureThreatInRange(p,m,next);set(close?"windup":"approach",next);movement.routes[m.id]=[next];return commit(close?m.name+"准备攻击，注意闪避！":"");
  }
- if(active.phase!=="windup"){set("windup");return commit(m.name+"准备攻击，注意闪避！")}
+ if(active.phase!=="windup"){
+  const next=active.phase==="recover"?adventureRuneReposition(base,m,p):null;
+  if(next){set("windup",next);movement.routes[m.id]=[next];return commit(m.name+"后撤一步，重新固定落印！",{adventureReposition:{target:m.id,from:{x:m.x,y:m.y},to:next}})}
+  set("windup");return commit(m.name+"准备攻击，注意闪避！")
+ }
  const guarded=Number.isSafeInteger(active.guardAt)&&active.guardAt>=active.lastAt&&active.guardAt<active.nextAt&&active.nextAt-active.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
  const raw=Math.min(s.hp,m.retaliation),damage=Math.min(s.hp,guarded?m.guardCounter:m.retaliation),blocked=Math.max(0,raw-damage);s.hp-=damage;const effect={target:m.id,x:m.x,y:m.y,damage,defeat:s.hp<=0,...(guarded?{guarded:true,blocked}:{})};
  if(effect.defeat){
