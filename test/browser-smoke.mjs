@@ -237,8 +237,14 @@ try{
   }
   async function actualRuneSkirmish(context,mobile,label){
    let a=await recover(context),v=view(a),m=v.monsters.find(m=>m.id==='wisp2');const choices=[];
-   for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const point={x:m.x+dx,y:m.y+dy},w={...a.world,player:{...a.world.player,...point}},vv=adventureView(w,Date.now());const next=adventureRuneReposition(ADVENTURE_MONSTERS.wisp2,m,point);if(next&&adventureThreatCandidate(w,vv)?.id==='wisp2')choices.push({point,next})}
-   assert.ok(choices.length,'legal adjacent setup for actual ranged retreat');const setup=choices[0];a=await action(context,'move',setup.point);const start=view(a).monsters.find(m=>m.id==='wisp2');assert.equal(start.near,true);const {page:p,errors}=await openPrivate(context);
+   // The preceding genuine dodge disengages this enemy. Wait for its actual
+   // return to the patrol before selecting a legal adjacent firing tile.
+   for(let step=0;step<20&&!choices.length;step++){
+    v=view(a);m=v.monsters.find(m=>m.id==='wisp2');
+    if(m.available)for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const point={x:m.x+dx,y:m.y+dy},w={...a.world,player:{...a.world.player,...point}},vv=adventureView(w,Date.now());const next=adventureRuneReposition(ADVENTURE_MONSTERS.wisp2,m,point);if(next&&adventureThreatCandidate(w,vv)?.id==='wisp2')choices.push({point,next})}
+    if(!choices.length)a=await action(context,'ruleStep',{});
+   }
+   assert.ok(choices.length,'legal adjacent setup for actual ranged retreat after return: '+JSON.stringify({x:m.x,y:m.y,behavior:m.behavior,minute:a.world.minute}));const setup=choices[0];a=await action(context,'move',setup.point);const start=view(a).monsters.find(m=>m.id==='wisp2');assert.equal(start.available,true);assert.equal(start.near,true);assert.equal(adventureThreatCandidate(a.world,view(a))?.id,'wisp2');assert.deepEqual(adventureRuneReposition(ADVENTURE_MONSTERS.wisp2,start,a.world.player),setup.next);const {page:p,errors}=await openPrivate(context);
    const status=p.locator('#combatThreatStatus');await expect(status).toContainText('固定落印',{timeout:15000});
    const done=p.waitForResponse(async r=>{if(!r.url().endsWith('/api/action')||r.request().postDataJSON()?.operation!=='pulse')return false;try{return (await r.json())?.adventureReposition?.target==='wisp2'}catch{return false}},{timeout:15000});
    await expect(status).toContainText('可能后撤',{timeout:15000});await p.screenshot({path:'browser-shots/'+label+'-rune-skirmish-recover.png'});
