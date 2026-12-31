@@ -490,7 +490,8 @@ try{
   const lan=s.world.npcs.find(n=>n.id==='lan');assert.deepEqual([lan.x,lan.y],[14,16]);
   s=await action(c,'move',{x:13,y:14});assert.equal(pathTo(s.world.player,lan).length,5);assert.equal(mapResidentDistance(s.world.player,lan),null);
   const denied=await c.request.post(origin+'/api/action',{data:{world:'private',revision:s.revision,type:'chat',mode:'rule',npc:'lan',message:'隔岸问候'}});assert.equal(denied.status(),400);assert.equal((await state(c)).revision,s.revision);
-  let {page:p,errors}=await openPrivate(c);await expect(p.locator('[data-quick-npc="lan"]')).toHaveCount(0);assert.deepEqual(errors,[]);await p.screenshot({path:'browser-shots/'+label+'-resident-across-pond.png'});await p.close();
+  let {page:p,errors}=await openPrivate(c);await expect(p.locator('[data-quick-npc="lan"]')).toHaveCount(0);assert.deepEqual(errors,[]);
+  const bank=await p.evaluate(()=>{const data=ground.getContext('2d').getImageData(10*32,14*32,160,32).data,colors=new Set(['477a93','80b5b7','accdc3']);let water=0;for(let i=0;i<data.length;i+=4){const rgb=Array.from(data.slice(i,i+3),v=>v.toString(16).padStart(2,'0')).join('');if(colors.has(rgb))water++}return {water,total:data.length/4}});assert.equal(bank.water,0,JSON.stringify(bank));await p.screenshot({path:'browser-shots/'+label+'-resident-across-pond.png'});await p.close();
   const legal=mapLegalRadiusRoute(s.world.player,lan,3);assert.equal(legal.length,2);
   s=await action(c,'move',legal.at(-1));assert.equal(mapResidentDistance(s.world.player,lan),3);
   ({page:p,errors}=await openPrivate(c));const chip=p.locator('[data-quick-npc="lan"]').first();await expect(chip).toBeVisible();await(mobile?chip.tap():chip.click());

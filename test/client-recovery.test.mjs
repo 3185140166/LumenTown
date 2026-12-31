@@ -609,6 +609,7 @@ test("pond bank is one continuous water body, with dry legal bank centers and se
   // Water at the old internal tile boundaries, with no separated pools.
   for(const x of [31,32,63,64,95,96,127,128])assert.ok(isWater(x,53),"seam "+x);
   for(let x=16;x<160;x+=32){assert.equal(p[16][x],"land");assert.equal(p[80][x],"land");}
+  assert.ok(p.slice(0,32).every(row=>row.every(kind=>kind==="land")),"full walkable north bank stays dry");
   const all=[];for(let y=0;y<96;y++)for(let x=0;x<160;x++)if(isWater(x,y))all.push([x,y]);
   const seen=new Set(),q=[all[0]];for(let i=0;i<q.length;i++){const [x,y]=q[i],k=x+","+y;if(seen.has(k)||!isWater(x,y))continue;seen.add(k);q.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);}
   assert.equal(seen.size,all.length);assert.ok(all.length>5000);

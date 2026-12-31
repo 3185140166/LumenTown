@@ -3497,7 +3497,8 @@ function pathArtRects(x,y,season){
 // visual pond can have walkable banks, while the static boat and bridges
 // must never receive water highlights. Reserve full motion envelopes once.
 // One continuous, stepped shoreline inside the existing 5 x 3 pond
-// footprint. The legal centers of the north/south banks remain visibly dry.
+// footprint. Keep the whole legal north-bank tile dry, not only its center,
+// so the character feet and walkable route cannot appear to stand in water.
 function pondArtRects(season){
  const out=[],add=(kind,x,y,w,h,color)=>out.push({kind,x,y,w,h,color});
  const bank=season==="winter"?"#dce6e0":season==="autumn"?"#a69b79":"#9caf91";
@@ -3519,7 +3520,9 @@ function pondArtRects(season){
   add("lily",x,y,8,3,"#729d66");add("lily",x+2,y-2,5,4,"#91b67c");
   if(season==="summer"){add("lily",x+3,y-3,3,3,"#f6bac2");add("lily",x+4,y-4,1,2,"#f9dfb5")}
  }
- return out;
+ // North y=14 is a full legal road. Keep art on its south side while
+ // preserving the connected stepped basin and the original south shoreline.
+ return out.flatMap(r=>{const y=Math.max(32,r.y),h=r.y+r.h-y;return h>0?[{...r,y,h}]:[]});
 }
 const WATER_INKS={river:["#417a91","#75b0b4","#8fc6c3","#b5d7cc"],pond:["#477a93","#80b5b7","#accdc3"],spring:["#3c7f92","#9fd1cd","#b8e8df"],sea:["#43869a","#80b7bf","#9dcbd0"]};
 function waterSurfaceTiles(){
@@ -4794,7 +4797,7 @@ const visual=new Map();for(const n of all){
  const offset=contact||route.length||p.pose.moving?{x:contact,y:0}:formation.get(n.id)||{x:0,y:0};visual.set(n.id,{...offset,depth:p.y+offset.y+(n.id==="player"&&groups.get(n.x+","+n.y).length>=4?Math.min(60,65/camera.scale):0)});
 }
 all.sort((a,b)=>visual.get(a.id).depth-visual.get(b.id).depth);
-for(const n of all){const p=renderPos[n.id],route=walkRoutes[n.id]||[],offset=visual.get(n.id),spread=offset.x,spreadY=offset.y,observed=mapView==="resident"&&(n.id===observedNPC||focusPair?.ids.includes(n.id));if(n.id===selected||n.id==="player"||n.id===selectedVisitor||observed){ctx.strokeStyle=observed?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x+spread,p.y+spreadY+17,16,7,0,0,Math.PI*2);ctx.stroke()}
+for(const n of all){const p=renderPos[n.id],route=walkRoutes[n.id]||[],offset=visual.get(n.id),spread=offset.x,spreadY=offset.y,observed=mapView==="resident"&&(n.id===observedNPC||focusPair?.ids.includes(n.id));if(n.id===selected||n.id==="player"||n.id===selectedVisitor||observed){ctx.strokeStyle=observed?"#87e5e4":n.id==="player"?"#f6d776":n.id===selectedVisitor?"#acf2d6":"#fbe6a7";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x+spread,p.y+spreadY+11,15,4,0,0,Math.PI*2);ctx.stroke()}
 const size=mapView==="overview"?Math.max(1.65,1.22/camera.scale):1.75;
 hitPos[n.id]={x:p.x+spread,y:p.y+spreadY};
 const seated=!route.length&&!p.pose.moving&&(n.id==="player"?!keyPosition&&!!restBenchCurrent(W):!!freshVisitorSeat(n)||residentBenchPose(W,n)),activity=camera.scale>=.65&&!route.length?residentActivityVisual(W,n,p,T):null,basePose=seated?{facing:"south",step:0,lift:-3,seated:true}:activity?{facing:"south",step:0,lift:0}:p.pose;
