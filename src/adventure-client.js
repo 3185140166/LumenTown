@@ -1426,11 +1426,13 @@ function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active){
 function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
  const none={player:0,monsterId:null,monster:0};
  if(!follow||!player||!visual)return none;
- const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y);
+ // A tall boss also overlaps the traveler portrait on vertically adjacent
+ // cells. Keep the same bounded visual spread, only when feet settle.
+ const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y)||monsters.find(m=>m.alive&&m.x===player.x&&Math.abs(m.y-player.y)===1&&["guardian","skyWarden","ruinSentinel"].includes(m.kind));
  if(!m)return none;
- const pos=positions[m.id],cx=(player.x+.5)*tile,cy=(player.y+.5)*tile;
+ const pos=positions[m.id],cx=(player.x+.5)*tile,cy=(player.y+.5)*tile,mx=(m.x+.5)*tile,my=(m.y+.5)*tile;
  if(!pos)return none;
- const distance=Math.max(Math.abs(visual.x-cx),Math.abs(visual.y-cy),Math.abs(pos.x-cx),Math.abs(pos.y-cy));
+ const distance=Math.max(Math.abs(visual.x-cx),Math.abs(visual.y-cy),Math.abs(pos.x-mx),Math.abs(pos.y-my));
  const spread=Math.round(14*Math.max(0,1-distance/12));
  return spread?{player:-spread,monsterId:m.id,monster:spread}:none;
 }

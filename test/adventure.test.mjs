@@ -1005,6 +1005,13 @@ test("same-cell monster and traveler render separate selectable anchors while au
  assert.equal(calc(w.player,center,[{...m,alive:false}]).player,0);
  assert.equal(calc(w.player,center,[other]).player,0);
  assert.equal(calc(w.player,center,[m],positions,false).player,0);
+ const tall={id:"ruinSentinel",kind:"ruinSentinel",alive:true,x:65,y:37},adjacent={ruinSentinel:{x:center.x,y:center.y-32}};
+ assert.deepEqual(calc(w.player,center,[tall],adjacent),{player:-14,monsterId:"ruinSentinel",monster:14});
+ assert.equal(calc(w.player,center,[tall],{ruinSentinel:{x:center.x,y:center.y-26}}).player,-7);
+ assert.equal(calc(w.player,center,[{...tall,kind:"slime"}],adjacent).player,0);
+ assert.equal(calc(w.player,center,[{...tall,x:66}],adjacent).player,0);
+ assert.equal(calc(w.player,center,[tall],adjacent,false).player,0);
+ assert.equal(calc(w.player,center,[tall,m],{...adjacent,...positions}).monsterId,"guardian");
  ctx.adventureContactFrame={world:w,...separated};
  assert.equal(ctx.adventureMonsterAt(center.x+14,center.y).id,"guardian");
  assert.equal(ctx.adventureMonsterAt(center.x+32,center.y).id,"crab");
