@@ -1114,7 +1114,7 @@ function openQuickResident(id){
  const saved=quickDrafts.get(id),restored=saved?.epoch===worldEpoch&&saved.mode===worldMode?saved.text:"";
  quickDrafts.delete(id);quickNPC=id;quickSession={npc:id,epoch:worldEpoch,mode:worldMode,interrupted:!!restored,pending:false};
  $("quickInput").value=restored;$("quickStatus").textContent=restored?"已恢复这位居民的未发送草稿；请确认后手动发送。":"";$("quickLog").renderedHTML=null;$("quickContext").renderedHTML=null;$("quickContext").innerHTML="";
- $("quickDialog").showModal();renderQuickResident();$("quickInput").focus();return true;
+ $("quickDialog").showModal();renderQuickResident();if(typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches)$("quickClose").focus({preventScroll:true});else $("quickInput").focus();return true;
 }
 function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
@@ -1124,6 +1124,7 @@ function renderQuickResident(){
  $("quickSend").disabled=!can||mode==="ai"&&!configured;
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
+ const empty=String(!n?.chat?.length);if(log.dataset.empty!==empty)log.dataset.empty=empty;
  if(log.renderedHTML!==markup){log.renderedHTML=markup;log.innerHTML=markup;log.scrollTop=log.scrollHeight}
  const company=travelerCompanyView(W,n);$("quickCompany").hidden=!n||(!company.served&&company.level>SOCIAL_NEED_LOW);$("quickCompany").disabled=!can||!company.eligible;$("quickCompany").textContent=company.served?"今日已收到陪伴问候":"陪伴问候 · 社交 +"+company.gain+"（免费）";
  const meal=shareMealView(W,n);$("quickMeal").hidden=!n||(!meal.served&&meal.satiety>SATIETY_HUNGRY);$("quickMeal").disabled=!can||!meal.eligible;$("quickMeal").textContent=meal.served?"今日已收到分享餐食":meal.held?"分享面包 ×1 · 饱腹 +"+meal.gain:"需要面包 · 背包为空";
