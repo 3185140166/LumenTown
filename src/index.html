@@ -272,6 +272,20 @@ body.game-shell .game-drawer-close:focus-visible,body.game-shell #gameDock butto
  body.game-shell:not(.world-pending) #rightPane,body.game-shell #gameSettingsDrawer{inset:auto 5px 5px;width:calc(100% - 10px);height:min(78%,560px);max-height:calc(100% - 10px);border-radius:12px 12px 8px 8px}
  body.game-shell #gameHint{display:none!important}
  body.game-shell #gameInteraction{bottom:112px;max-width:calc(100% - 16px);max-height:27%;width:max-content}
+ /* Crowded mobile hub: keep the three primary actions and traveler
+    disclosure in the same visible dock, rather than wrapping every label
+    above its buttons and clipping the bottom row. Expanded social list is
+    an explicit choice and may use a bounded larger scroll area. */
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar:not([hidden])){width:min(340px,calc(100% - 16px));grid-template-columns:minmax(0,1fr)}
+ body.game-shell:not(.game-combat-active):not(.game-dodge-active):not(.game-field-meal-active) #gameInteraction:has(#nearbyTravelerBar:not([hidden])){bottom:126px}
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar:not([hidden])) :is(#nearbyBar,#nearbyLandmarkBar){flex-wrap:nowrap;gap:4px;padding:4px 6px;min-width:0}
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar:not([hidden])) :is(#nearbyBar,#nearbyLandmarkBar) b{flex:none;white-space:nowrap;font-size:11px}
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar:not([hidden])) :is(#nearbyBar,#nearbyLandmarkBar) kbd{flex:none;padding:2px 4px}
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar:not([hidden])) :is(#nearbyBar,#nearbyLandmarkBar) .nearby-chips{flex:1 1 0;min-width:0;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar:not([hidden])) :is(#nearbyBar,#nearbyLandmarkBar) .nearby-chips button{flex:0 0 auto;max-width:100%;min-height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body.game-shell #gameInteraction:has(#nearbyTravelerBar[data-expanded="true"]:not([hidden])){max-height:42%}
+ body.game-shell #gameInteraction #nearbyTravelerToggle{min-height:36px;min-width:52px}
+
  body.game-shell .mapframe>#miniPanel{right:7px;bottom:7px;width:161px;padding:5px}
  body.game-shell #miniPanel canvas{max-height:100px}
  body.game-shell .mapframe>.touch-controls{left:7px;bottom:7px;padding:5px}

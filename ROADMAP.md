@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.5.3 多人拥挤触控**：参考 [Godot 滚动容器](https://docs.godotengine.org/en/stable/classes/class_scrollcontainer.html) 与 [WCAG 2.2 最小触控目标](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)。真实390px共享小镇十位旅人同场且有观察对话时，NPC/地标按钮两行堆叠，旅人展开按钮被27%高度裁切。多人时限定两类快速操作单行横向浏览，保留原按钮、至少34px高度；仅明确展开社交列表后增高至42%，始终在方向键上方。320/390px实际共享场景验收所有入口点击命中和展开，原合法距离与共享数据不变。
+
 **v4.5.2 联机空闲同步**：延续 [RFC 9110 条件读取](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-none-match) 与 [RFC 9111 缓存限制](https://www.rfc-editor.org/rfc/rfc9111.html)，游戏每3.5秒原完整 GET 也可按当次真实内容 SHA-256 摘要协商5个大字段。首屏/旧客户端/恢复仍完整，无共享缓存、请求头有界且无真实文本；异常时一次无摘要 GET，无法确认则保留上一画面。真实七日 API GET 个人422837→5067 B（gzip46864→2049），公共436519→17437 B（gzip48943→5162）；当前额度50仍正确、玩家世隔离、共享时钟更新、未授权请求401，无真实模型。
 
 **v4.5.1 隐藏界面渲染**：参考 [Godot CanvasItem 按可见性绘制](https://docs.godotengine.org/en/stable/classes/class_canvasitem.html) 与 [Chrome 团队 DOM 大小和交互性能](https://web.dev/articles/dom-size-and-interactivity)。原游戏地图行走中 renderUI() 仍构造隐藏的居民/旅人面板、绑定事件和头像渲染。依据实际抽屉可见性跳过隐藏面板的 DOM 更新；再次打开或切换旧工作台时立即重新从当前状态生成，地图与任务 HUD/个人存档及在线状态不变。浏览器同一真实存档强制原旧渲染路径和新可见性路径比较，真实移动后检查面板重开与旧布局。
