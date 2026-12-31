@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.6 装备横向成长**：参考 [Veloren 同级不同玩法的装备路线](https://veloren.net/blog/devblog-121/) 与 [FLARE 属性参考](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)。旧武器只有攻击、护甲只有防御，同阶段只有单向升级。原创新工坊变体潮纹护刃与疾风轻甲，已有原件+实际本人图鉴击败证明+等级+到工坊才解锁，保留原件、无额外价格或材料、不改变现有任务指定装备条件。真实属性同预算7或5：−2攻击/+2防御、+2攻击/−2防御，攻击和防御同时显示比较；不同像素轮廓、装备才生效。实际战斗伤害差2及预警承伤差2，旧材料出售保留需求不变。双端从旧正常成长流程达到Lv3/5、打怪、解锁换装再刷新验证。
+
 **v4.5.3 多人拥挤触控**：参考 [Godot 滚动容器](https://docs.godotengine.org/en/stable/classes/class_scrollcontainer.html) 与 [WCAG 2.2 最小触控目标](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)。真实390px共享小镇十位旅人同场且有观察对话时，NPC/地标按钮两行堆叠，旅人展开按钮被27%高度裁切。多人时限定两类快速操作单行横向浏览，保留原按钮、至少34px高度；仅明确展开社交列表后增高至42%，始终在方向键上方。320/390px实际共享场景验收所有入口点击命中和展开，原合法距离与共享数据不变。
 
 **v4.5.2 联机空闲同步**：延续 [RFC 9110 条件读取](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-none-match) 与 [RFC 9111 缓存限制](https://www.rfc-editor.org/rfc/rfc9111.html)，游戏每3.5秒原完整 GET 也可按当次真实内容 SHA-256 摘要协商5个大字段。首屏/旧客户端/恢复仍完整，无共享缓存、请求头有界且无真实文本；异常时一次无摘要 GET，无法确认则保留上一画面。真实七日 API GET 个人422837→5067 B（gzip46864→2049），公共436519→17437 B（gzip48943→5162）；当前额度50仍正确、玩家世隔离、共享时钟更新、未授权请求401，无真实模型。

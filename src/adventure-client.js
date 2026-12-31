@@ -127,9 +127,9 @@ function resetAdventureUI(){
 function adventureWorkshopRows(w,rows){
  const place=MAP_CONFIG.places.workshop;
  if(!w?.player||!adventureNear(w.player,place,3))return rows;
- const v=adventureView(w),ready=v.gearChoices.filter(g=>g.canAcquire),forge=ready.filter(g=>g.materials.length).length;
+ const v=adventureView(w),ready=v.gearChoices.filter(g=>g.canAcquire),forge=ready.filter(g=>g.materials.length).length,variants=ready.filter(g=>g.variantFrom).length;
  const sample=workshopMaterialView(w,v),distance=mapRoute(w.player,place).length;
- const status=forge?"可打造 "+forge+" 件":ready.length?"可购买 "+ready.length+" 件":"查看装备与恢复药";
+ const status=variants?"可解锁 "+variants+" 种装备":forge?"可打造 "+forge+" 件":ready.length?"可购买 "+ready.length+" 件":"查看装备与恢复药";
  return [{kind:"service",id:"workshop-adventure",name:"装备工坊",icon:"⚔",distance,status,entry:"adventure:workshop"},{kind:"service",id:"workshop-samples",name:"工坊试片",icon:"🔧",distance,status:sample.complete+"/4"+(sample.pending?" · 待制作":sample.entries.some(e=>e.canDeposit)?" · 可交付":""),entry:"adventure:samples"},...rows];
 }
 // Actual on-map readings are explicit local actions (F or click), not
@@ -258,16 +258,16 @@ async function runAdventureAction(c,op,id,quantity){
  if(op==="sellLoot"&&(!c.market||!v.sellChoices.some(g=>g.id===id&&g.canSell)))return false;
  if(op==="sellSurplus"&&(!c.market||!v.sellChoices.some(g=>g.id===id&&g.canSellSurplus&&g.surplus===quantity)))return false;
  if(["strike","powerStrike","guardStrike"].includes(op)&&!v.monsters.some(m=>m.id===id&&(op==="powerStrike"?m.powerEligible:op==="guardStrike"?m.guardEligible:m.eligible)))return false;
- if(["buy","forge","equip"].includes(op)){
+ if(["buy","forge","unlockVariant","equip"].includes(op)){
   const g=v.gearChoices.find(g=>g.id===id);
-  if(!g||(op==="equip"?!g.canEquip:!g.canAcquire||!!ADVENTURE_GEAR[g.id].materials!==(op==="forge")))return false;
+  if(!g||(op==="equip"?!g.canEquip:!g.canAcquire||(g.variantFrom?op!=="unlockVariant":op==="unlockVariant"||!!ADVENTURE_GEAR[g.id].materials!==(op==="forge"))))return false;
  }
  if(op==="potion"&&(v.hp>=v.maxHP||v.potions<1)||op==="buyPotion"&&(!v.nearWorkshop||v.potions>=9||W.player.coins<4)||op==="rest"&&(!v.nearRest||v.hp>=v.maxHP))return false;
  if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
  if(op==="setStance"&&!v.stanceView?.choices.some(t=>t.id===id&&t.canSelect))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance"].includes(op))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","unlockVariant","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance"].includes(op))return false;
  const pending={...c,op};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
+ try{return await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","unlockVariant","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:{ }),...(op==="sellSurplus"?{quantity}:{})})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
@@ -467,6 +467,8 @@ function adventureGearComparison(v,g){
  const equipped=ADVENTURE_GEAR[v.gear[g.slot]];
  if(!equipped||equipped.slot!==g.slot)return "";
  const weapon=g.slot==="weapon",label=weapon?"攻击":"防御",before=weapon?v.attack:v.defense,delta=weapon?g.attack-equipped.attack:g.defense-equipped.defense;
+ const a=g.attack-equipped.attack,d=g.defense-equipped.defense,both=weapon?g.defense>0||equipped.defense>0:g.attack>0||equipped.attack>0;
+ if(both)return g.equipped?"当前攻击 "+v.attack+" · 防御 "+v.defense:"换装攻击 "+v.attack+" → "+(v.attack+a)+" · 防御 "+v.defense+" → "+(v.defense+d);
  return g.equipped?"当前"+label+" "+before:"换装"+label+" "+before+" → "+(before+delta);
 }
 function adventureCombatForecast(v,m){
@@ -599,12 +601,12 @@ function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false){
  const rest=adventureRestTarget(W,v);
  const loot=Object.keys(ADVENTURE_LOOT).map(id=>esc(ADVENTURE_LOOT[id].icon+" "+ADVENTURE_LOOT[id].name)+" ×"+v.loot[id]).join(" · ");
  const gear=v.gearChoices.map(g=>{
-  const op=g.owned?"equip":ADVENTURE_GEAR[g.id].materials?"forge":"buy";
-  const label=g.equipped?"已装备":g.owned?"装备":op==="forge"?"打造 · "+g.price+"币":"购买 · "+g.price+"币";
-  const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"";
-  return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
+  const op=g.owned?"equip":g.variantFrom?"unlockVariant":ADVENTURE_GEAR[g.id].materials?"forge":"buy";
+  const label=g.equipped?"已装备":g.owned?"装备":op==="unlockVariant"?"解锁变体":op==="forge"?"打造 · "+g.price+"币":"购买 · "+g.price+"币";
+  const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"",variant=g.variantFrom?'<small class="adventure-help">'+esc((g.variant.sourceOwned?"✓ ":"○ ")+ADVENTURE_GEAR[g.variantFrom].name+" · "+(g.variant.proof?"✓ ":"○ ")+"击败"+g.proofName+" · 免费解锁，保留原装")+'</small>':"";
+  return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+variant+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买或打造，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>'+adventureStanceHTML(v,locked):stats+adventureStanceHTML(v,locked)+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureTacticsPanelHTML(v.tacticsView,locked)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
+ return (workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买、打造或凭实际胜利解锁变体，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>'+adventureStanceHTML(v,locked):stats+adventureStanceHTML(v,locked)+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureTacticsPanelHTML(v.tacticsView,locked)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
  '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3>'+gear+'</section>';
@@ -1461,9 +1463,9 @@ function currentAdventureStrikePose(w,pose,now){
 // Original pixel layers; lengths and silhouettes distinguish the actual items.
 function drawAdventureArmorPixels(g,armor,facing){
  if(armor==="cloth")return;
- const echo=armor==="echoArmor",storm=armor==="skyArmor",crystal=armor==="crystalArmor"||storm||echo,side=facing==="east"||facing==="west",back=facing==="north";
+ const echo=armor==="echoArmor",storm=armor==="skyArmor",wind=armor==="windVest",crystal=armor==="crystalArmor"||storm||echo||wind,side=facing==="east"||facing==="west",back=facing==="north";
  if(!crystal&&armor!=="leather")return;
- const dark=echo?"#36566c":storm?"#54486e":crystal?"#315b66":"#654835",main=echo?"#9cbfc8":storm?"#a699c9":crystal?"#79b7b7":"#b18b59",light=echo?"#d3fff1":storm?"#eadff8":crystal?"#c8f0de":"#e4bf83";
+ const dark=echo?"#36566c":storm?"#54486e":wind?"#416c48":crystal?"#315b66":"#654835",main=echo?"#9cbfc8":storm?"#a699c9":wind?"#96c779":crystal?"#79b7b7":"#b18b59",light=echo?"#d3fff1":storm?"#eadff8":wind?"#e2f5b4":crystal?"#c8f0de":"#e4bf83";
  g.save();if(facing==="west")g.scale(-1,1);
  rect(g,side?-3:-5,0,side?8:10,5,dark);rect(g,side?-2:-4,0,side?6:8,4,main);
  rect(g,side?-2:-5,0,side?6:10,1,light);
@@ -1473,11 +1475,12 @@ function drawAdventureArmorPixels(g,armor,facing){
  rect(g,-3,4,6,1,dark);g.restore();
 }
 function drawAdventureWeaponPixels(g,weapon){
- const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:weapon==="stormBlade"?{length:16,blade:"#9686c6",edge:"#f3e1ff",guard:"#dcc692",width:4}:weapon==="echoBlade"?{length:18,blade:"#81bac6",edge:"#d5fff2",guard:"#b2a6dd",width:5}:null;
+ const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:weapon==="tideGuardBlade"?{length:11,blade:"#6aacc2",edge:"#d1f7f4",guard:"#d4bc81",width:5}:weapon==="stormBlade"?{length:16,blade:"#9686c6",edge:"#f3e1ff",guard:"#dcc692",width:4}:weapon==="echoBlade"?{length:18,blade:"#81bac6",edge:"#d5fff2",guard:"#b2a6dd",width:5}:null;
  if(!look)return;
  const {length,blade,edge,guard,width}=look;
  rect(g,-1,-1,3,5,"#654639");rect(g,-1,3,3,1,guard);rect(g,-3,-3,7,2,guard);
  rect(g,-1,-length-3,width,length,blade);rect(g,0,-length-3,1,length,edge);rect(g,0,-length-5,1,2,edge);
+ if(weapon==="tideGuardBlade"){rect(g,-5,-4,3,3,"#93d3d6");rect(g,4,-4,3,3,"#93d3d6")}
  if(weapon==="echoBlade"){rect(g,-4,-7,3,4,"#b5e1e1");rect(g,4,-7,3,4,"#b5e1e1");rect(g,-2,-16,1,6,edge);rect(g,3,-12,1,6,edge)}
  if(weapon==="stormBlade"){rect(g,-4,-6,2,2,"#b7a5dc");rect(g,4,-6,2,2,"#b7a5dc");rect(g,-2,-12,1,4,edge)}
  if(weapon==="forestBlade"){rect(g,-4,-5,2,2,"#8cc89f");rect(g,4,-5,2,2,"#8cc89f");rect(g,-2,-8,1,3,edge)}

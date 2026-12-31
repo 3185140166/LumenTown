@@ -312,7 +312,9 @@ const ADVENTURE_GEAR=Object.freeze({
  ironSword:Object.freeze({id:"ironSword",slot:"weapon",name:"练习铁剑",icon:"⚔",attack:4,defense:0,level:1,price:10}),
  leather:Object.freeze({id:"leather",slot:"armor",name:"轻皮护甲",icon:"🛡",attack:0,defense:2,level:1,price:9}),
  forestBlade:Object.freeze({id:"forestBlade",slot:"weapon",name:"风铃长剑",icon:"⚔",attack:7,defense:0,level:2,price:6,materials:Object.freeze({mossGel:3,wing:1})}),
+ tideGuardBlade:Object.freeze({id:"tideGuardBlade",slot:"weapon",name:"潮纹护刃",icon:"⚔",attack:5,defense:2,level:3,price:0,variantFrom:"forestBlade",proofKind:"crab",proofName:"潮晶蟹"}),
  crystalArmor:Object.freeze({id:"crystalArmor",slot:"armor",name:"潮晶护甲",icon:"🛡",attack:0,defense:5,level:3,price:8,materials:Object.freeze({shard:2,wing:1})}),
+ windVest:Object.freeze({id:"windVest",slot:"armor",name:"疾风轻甲",icon:"🛡",attack:2,defense:3,level:5,price:0,variantFrom:"crystalArmor",proofKind:"fox",proofName:"岚尾灵狐"}),
  stormBlade:Object.freeze({id:"stormBlade",slot:"weapon",name:"岚风长刃",icon:"⚔",attack:10,defense:0,level:5,price:10,materials:Object.freeze({windCore:2,shard:2})}),
  skyArmor:Object.freeze({id:"skyArmor",slot:"armor",name:"苍岚护甲",icon:"🛡",attack:0,defense:8,level:6,price:12,materials:Object.freeze({windCore:3,shard:2})}),
  echoBlade:Object.freeze({id:"echoBlade",slot:"weapon",name:"回响长剑",icon:"⚔",attack:13,defense:0,level:7,price:14,materials:Object.freeze({echoShard:2})}),
@@ -798,7 +800,7 @@ function adventureState(w){
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
- return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack+stance.attack*delta,defense:1+Math.floor((level-1)/2)+armor.defense+stance.defense*delta,
+ return {level,maxHP:adventureMaxHP(level),attack:5+(level-1)*2+weapon.attack+armor.attack+stance.attack*delta,defense:1+Math.floor((level-1)/2)+weapon.defense+armor.defense+stance.defense*delta,
   floorXP:adventureXPFor(level),nextXP:level<ADVENTURE_LEVEL_MAX?adventureXPFor(level+1):null};
 }
 function adventureNear(p,target,radius=1){
@@ -850,7 +852,7 @@ function adventureView(w,now=Date.now()){
   return {...m,...position,...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
- const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
+ const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));const variant=g.variantFrom?{sourceOwned:s.owned.includes(g.variantFrom),proof:!!s.bestiary[g.proofKind]}:null;return {...g,owned,equipped,materials,...(variant?{variant}:{}),canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&(variant?variant.sourceOwned&&variant.proof: w.player.coins>=g.price&&materials.every(m=>m.held>=m.count))}});
  // Items remain the original personal adventure loot, not general inventory.
  const sellChoices=Object.entries(ADVENTURE_LOOT).map(([id,spec])=>{
   const held=s.loot[id],craftNeed=gear.filter(g=>!g.owned).reduce((n,g)=>n+(g.materials.find(m=>m.id===id)?.count||0),0);
@@ -1136,6 +1138,12 @@ function adventureAction(w,data,now=Date.now()){
   s.loot[item.id]-=quantity;p.coins+=coins;
   const receipt="出售"+item.name+" ×"+quantity+"，获得 "+coins+" 星币。"+(batch?" 已保留未打造装备所需材料。":"");
   const e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureLootSale",itemId:item.id,quantity,coins});return commit(receipt);
+ }
+ if(op==="unlockVariant"){
+  const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);
+  if(!g?.variantFrom||!g.canAcquire)throw Error("请在齿轮工坊达到等级、拥有原装备并保留实际击败证明，再解锁装备变体。");
+  s.owned.push(g.id);const receipt="解锁"+g.name+"（尚未装备）；原装备、星币与材料保留。",e=event(w,"adventure",receipt);
+  Object.assign(e,{eventType:"adventureVariant",itemId:g.id,source:g.variantFrom,proofEventId:s.bestiary[g.proofKind].eventId});return commit(receipt);
  }
  if(op==="buy"||op==="forge"){
   const g=typeof data.item==="string"&&v.gearChoices.find(g=>g.id===data.item);
