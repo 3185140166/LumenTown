@@ -1,3 +1,4 @@
+import {mapDirectionQuery,mapDirectionAdvice} from "../worker/index.js";
 import {mapResidentDistance} from "../worker/index.js";
 import {bayShelterOpen,bayShelterOpenAction} from "../worker/index.js";
 import assert from "node:assert/strict";
@@ -10475,4 +10476,36 @@ test('public evening donation commits exactly one inventory decrement and anonym
 test('charity basket follows only a genuinely loaded post carrier; no phantom basket before or after actual delivery',async()=>{
  const {marketMealDonate,marketMealCargoVisual,marketMealRecord}=await import('../worker/index.js'),w=initialWorld();movePlayer(w,{x:28,y:15});economyAction(w,{operation:'buy',item:'honeyBread',quantity:1});marketMealDonate(w,{day:0,item:'honeyBread',quantity:1});assert.equal(marketMealCargoVisual(w),null);
  let observed=false,eaten=false;for(let i=0;i<48*14&&!eaten;i++){advanceLife(w,1000+i*7000);const r=marketMealRecord(w),cargo=marketMealCargoVisual(w);if(r.phase==='transit'){assert.equal(cargo.carrierId,'post');assert.equal(cargo.charity,true);assert.equal(cargo.eventId,r.loadId);if(!observed){const restored=structuredClone(w);restored.events=[];assert.equal(marketMealCargoVisual(restored).eventId,r.loadId);const n=restored.npcs.find(n=>n.id==='post');n.memory=n.memory.filter(m=>m.eventId!==r.loadId);assert.equal(marketMealCargoVisual(restored),null);observed=true;}}else{assert.equal(cargo,null);if(r.phase==='eaten')eaten=true;}}assert.ok(observed&&eaten);
+});
+
+test("directions resolve only explicit single public landmarks with actual legal detours and no reward or invented memory",()=>{
+ const w=initialWorld(),n=w.npcs[0];
+ w.player.x=5;w.player.y=7;
+ for(const [q,id] of [["星潮灯塔怎么走？","lighthouse"],["请问邮局在哪？","postoffice"],["从这里如何前往月湾码头","harbor"],["问路：观星台","observatory"]])assert.equal(mapDirectionQuery(q),id);
+ for(const q of ["你昨天邮局怎么走的？","咖啡馆和邮局怎么走","白曦在哪？","不知道的商店在哪","我记得星潮灯塔怎么走","邮局怎么走然后买菜"])assert.equal(mapDirectionQuery(q),null,q);
+ const actual=mapDirectionAdvice(w.player,"lighthouse"),path=pathTo(w.player,{x:22,y:38});
+ assert.equal(actual.distance,path.length);const detour=mapDirectionAdvice({x:12,y:14},"pond");assert.equal(detour.distance,pathTo({x:12,y:14},{x:12,y:16}).length);assert.ok(detour.distance>2);assert.ok(actual.bridge!==null);assert.ok(actual.first.steps>0);
+ const before={memory:structuredClone(n.memory),relationship:n.relationships.player,coins:w.player.coins,quest:structuredClone(w.quest)};
+ const answer=ruleReply(w,n,"星潮灯塔怎么走？");assert.match(answer.reply,new RegExp(actual.distance+" 个可通行格"));assert.equal(answer.directionPlace,"lighthouse");
+ for(let k=0;k<3;k++)recordChat(w,n,answer,"星潮灯塔怎么走？","rule");
+ assert.deepEqual(n.memory,before.memory);assert.equal(n.relationships.player,before.relationship);assert.equal(w.player.coins,before.coins);assert.deepEqual(w.quest,before.quest);assert.equal(n.chat.at(-1).directionPlace,"lighthouse");
+ assert.equal(mapDirectionAdvice({x:22,y:38},"lighthouse").distance,0);assert.equal(mapDirectionAdvice({x:10,y:21},"lighthouse").distance,null);
+});
+
+test("private and public explicit direction chats in AI mode cost zero, preserve proximity and never expose private route chat to another traveler",async()=>{
+ const env={DB:mkDB()};
+ const call=async(uid,path,body)=>{const r=await route(new Request("https://example.test"+path,{headers:{"oai-authenticated-user-id":uid,...(body?{"content-type":"application/json","origin":"https://example.test"}:{})},...(body?{method:"POST",body:JSON.stringify(body)}:{})}),env);return {status:r.status,j:await r.json()}};
+ for(const world of ["private","public"]){
+  let {j:a}=await call("direction-a","/api/state?world="+world);const n=a.world.npcs.find(n=>n.id==="bai");
+  const act=async(type,data)=>call("direction-a","/api/action",{revision:a.revision,playerRevision:a.playerRevision,world,type,...data});
+  const denied=await act("chat",{mode:"ai",npc:n.id,message:"星潮灯塔在哪？"});assert.equal(denied.status,400);
+  const mv=await act("move",{x:n.x,y:n.y});assert.equal(mv.status,200);a=mv.j;
+  const before=a;
+  const chat=await act("chat",{mode:"ai",npc:n.id,message:"星潮灯塔怎么走？"});assert.equal(chat.status,200,JSON.stringify(chat.j));a=chat.j;
+  assert.equal(a.model.used,0);assert.equal(a.usage,undefined);assert.equal(a.world.npcs.find(n=>n.id==="bai").chat.at(-1).directionPlace,"lighthouse");
+  assert.deepEqual(a.world.player,before.world.player);assert.deepEqual(a.world.quest,before.world.quest);
+  const reload=(await call("direction-a","/api/state?world="+world)).j,b=(await call("direction-b","/api/state?world="+world)).j;
+  assert.equal(reload.world.npcs.find(n=>n.id==="bai").chat.at(-1).directionPlace,"lighthouse");assert.equal(b.world.npcs.find(n=>n.id==="bai").chat.length,0);
+  const ordinary=await act("chat",{mode:"ai",npc:n.id,message:"你好"});assert.notEqual(ordinary.status,200);
+ }
 });

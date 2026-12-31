@@ -65,6 +65,27 @@ function mapLightAnchors(tile=32){
 function mapPassable(x,y){
  return Number.isInteger(x)&&Number.isInteger(y)&&x>=1&&x<=MAP_CONFIG.width-2&&y>=1&&y<=MAP_CONFIG.height-2&&!MAP_CONFIG.blocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 }
+// Only explicit, single static public-landmark questions qualify for free directions.
+const MAP_DIRECTION_ALIASES=Object.freeze({plaza:"广场",library:"图书馆",cafe:"咖啡馆",garden:"花园",cottage:"小屋",pond:"池塘",market:"集市",workshop:"工坊",bakery:"面包坊",orchard:"果园",park:"公园",harbor:"码头",observatory:"观星台",atelier:"画室",postoffice:"邮局",meadow:"花径",tea:"茶亭",spring:"松语泉",forest:"林地",lighthouse:"灯塔",reedbank:"芦苇滩",flowerSlope:"花坡",waveDeck:"木台",bayShelter:"雨亭"});
+function mapDirectionQuery(question){
+ if(typeof question!=="string"||question.length>80)return null;
+ const q=question.normalize("NFKC").replace(/\s+/gu,"").replace(/[?？。！!]+$/u,"").replace(/^(?:你好[,，]?)?(?:请问[,，]?)?/u,"");
+ const match=/^问路[:：](.+)$/u.exec(q)||/^(?:从这里)?(?:怎么|如何)(?:去|到|前往)(.+)$/u.exec(q)||/^(.+?)(?:怎么走|怎么去|在哪里|在哪儿|在哪|在什么位置)$/u.exec(q);
+ if(!match)return null;
+ const ids=Object.entries(MAP_CONFIG.places).filter(([id,p])=>p.name===match[1]||MAP_DIRECTION_ALIASES[id]===match[1]).map(([id])=>id);
+ return ids.length===1?ids[0]:null;
+}
+function mapDirectionAdvice(player,id){
+ if(!Object.hasOwn(MAP_CONFIG.places,id))return null;
+ const place=MAP_CONFIG.places[id],path=mapRoute(player,place);
+ if(!path)return {id,name:place.name,distance:null,first:null,bridge:null};
+ if(!path.length)return {id,name:place.name,distance:0,first:null,bridge:null};
+ const first=path[0],dx=first.x-player.x,dy=first.y-player.y,dir=dx>0?"东":dx<0?"西":dy>0?"南":"北";
+ let steps=1;while(steps<path.length&&path[steps].x-path[steps-1].x===dx&&path[steps].y-path[steps-1].y===dy)steps++;
+ const bridge=path.find(p=>(p.y===21||p.y===22)&&MAP_CONFIG.bridges.some(x=>p.x>=x&&p.x<x+3));
+ return {id,name:place.name,distance:path.length,first:{dir,steps},bridge:bridge?.x??null};
+}
+
 // Shared shortest-path search. No straight-line fallback across blocked tiles.
 function mapRoute(from,to,radius=0){
  if(!mapPassable(from?.x,from?.y)||!mapPassable(to?.x,to?.y)||!Number.isInteger(radius)||radius<0||radius>3)return null;

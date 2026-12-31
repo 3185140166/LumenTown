@@ -4196,6 +4196,7 @@ function homeRestAction(w,data,now=Date.now()){
 }
 function recordChat(w,n,result,question,source,candidates=[]){
  const answer=sText(result.reply,350);if(!answer)throw Error("没有收到有效回复");
+ const direction=source==="rule"&&mapDirectionQuery(question)===result.directionPlace?result.directionPlace:null;
  const actual=new Set(n.memory.map(m=>m.eventId));
  const archive=friendshipArchiveChatContext(w,n,question);if(archive)for(const r of archive.records)actual.add(r.eventId);
  const past=pastRecallContext(w,n,question);if(past)for(const r of past.records)actual.add(r.eventId);
@@ -4205,17 +4206,23 @@ function recordChat(w,n,result,question,source,candidates=[]){
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
  // Do not turn questions about the current plan or memory recalls into
  // another semantic memory. Real messages and evidence IDs remain in chat.
- if(!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)){
+ if(!direction&&!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)){
   const utterance=sText(question,160);
   if(utterance&&!/^(?:你好|您好|嗨|谢谢|早上好|晚上好)[！!。？?\s]*$/u.test(utterance)&&!n.memory.some(m=>m.type==="playerChat"&&dialogueQueryText(playerChatUtterance(m))===dialogueQueryText(utterance))){
    remember(n,e,(playerChatIsQuestion(utterance)?"旅行者曾问：":"旅行者曾说：")+utterance);
    const recorded=n.memory.find(m=>m.eventId===e.id);if(recorded)recorded.chatUtterance=utterance;
   }
  }
- n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source,...(ids.length?{evidenceIds:ids}:{}),...(retrieved.length?{retrievedIds:retrieved}:{})});
- n.chat=n.chat.slice(-40);changeRelationship(n,"player",2);return answer;
+ n.chat.push({at:w.minute,from:"player",text:sText(question,500)},{at:w.minute,from:n.id,text:answer,source,...(direction?{directionPlace:direction}:{}),...(ids.length?{evidenceIds:ids}:{}),...(retrieved.length?{retrievedIds:retrieved}:{})});
+ n.chat=n.chat.slice(-40);if(!direction)changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ const direction=mapDirectionQuery(q);
+ if(direction){
+  const r=mapDirectionAdvice(w.player,direction);
+  const reply=r.distance===null?"从你现在的位置，我找不到通往"+r.name+"的合法路线。":r.distance===0?"你已经站在"+r.name+"啦。":"从你现在的位置，到"+r.name+"要走 "+r.distance+" 个可通行格。先向"+r.first.dir+"走 "+r.first.steps+" 格"+(r.bridge!==null?"，路线经过横坐标 "+r.bridge+" 的桥":"")+"。可以在地图上预览整条路，再自己决定是否前往。";
+  return {reply,directionPlace:r.id,evidenceIds:[]};
+ }
  if(patrolReportIntent(q))return patrolReportReply(w,n,q);
  if(ruinsSurveyIntent(q))return ruinsSurveyReply(w,n);
  if(workshopMaterialIntent(q))return workshopMaterialReply(w,n);

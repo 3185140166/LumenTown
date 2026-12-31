@@ -34,6 +34,19 @@ try{
  }
  const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
  const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Face-to-face free directions, an explicit map preview, then actual legal path.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('resident-directions-'+label,mobile,390),initial=await state(c),n=initial.world.npcs.find(n=>n.id==='bai');
+  const before=await action(c,'move',{x:n.x,y:n.y}),path=pathTo(before.world.player,{x:22,y:38}),{page:p,errors}=await openPrivate(c);
+  assert.ok(path.length>40);const chip=p.locator('[data-quick-npc="bai"]').first();await expect(chip).toBeVisible();await(mobile?chip.tap():p.keyboard.press('e'));
+  await expect(p.locator('#quickTitle')).toContainText('白曦');await p.locator('#quickInput').fill('星潮灯塔怎么走？');
+  let posts=0;p.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/action'))posts++});
+  const pending=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await(mobile?p.locator('#quickSend').tap():p.locator('#quickSend').click());const res=await pending,j=await res.json();assert.equal(res.status(),200,j.error);assert.equal(j.model.used,0);assert.deepEqual(j.world.player,before.world.player);assert.deepEqual(j.world.quest,before.world.quest);assert.match(j.reply,new RegExp(path.length+' 个可通行格'));
+  const btn=p.locator('#quickDirection');await expect(btn).toContainText('星潮灯塔');await expect(btn).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-resident-directions.png'});await(mobile?btn.tap():btn.click());
+  await expect(p.locator('#quickDialog')).toBeHidden();await expect(p.locator('#destinationRouteTitle')).toContainText('星潮灯塔');await expect(p.locator('#destinationRouteDetail')).toContainText(path.length+' 个合法步行格');
+  assert.equal(posts,1);assert.deepEqual(await p.evaluate(()=>currentDestinationPreview().path),path);assert.deepEqual((await state(c)).world.player,before.world.player);await p.screenshot({path:'browser-shots/'+label+'-resident-directions-route.png'});
+  const go=p.locator('#destinationRouteGo'),walking=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='move');await(mobile?go.tap():go.click());const moved=await walking,after=await moved.json();assert.equal(moved.status(),200,after.error);assert.deepEqual([after.world.player.x,after.world.player.y],[22,38]);assert.deepEqual(after.path,path);assert.deepEqual(after.world.quest,before.world.quest);assert.equal(after.world.player.coins,before.world.player.coins);assert.equal(posts,2);assert.deepEqual(errors,[]);console.log('PASS real resident directions '+label+' '+JSON.stringify({path:path.length,posts,model:j.model.used}));await c.close();
+ }
  // Real player buys a bread, explicitly donates it from the in-map bakery,
  // and the post carrier later transfers that very item at the market.
  for(const mobile of [false,true]){

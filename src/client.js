@@ -1149,8 +1149,8 @@ function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
  const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 发送会消耗一次额度":"真实大模型暂不可用 · 请关闭后切换免费模式"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
- $("quickSend").disabled=!can||mode==="ai"&&!configured;
+ $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，地标问路免费":"真实大模型暂不可用 · 地标问路仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
+ $("quickSend").disabled=!can||mode==="ai"&&!configured&&!mapDirectionQuery($("quickInput").value);
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
  const empty=String(!n?.chat?.length);if(log.dataset.empty!==empty)log.dataset.empty=empty;
@@ -1164,6 +1164,8 @@ function renderQuickResident(){
  const paid=mealPurchaseView(W,n),saleButton=$("quickSoupSell");if(saleButton){saleButton.hidden=!n||!paid.saleEligible;saleButton.disabled=!can||!paid.saleEligible;saleButton.textContent="出售暖湾鱼汤 ×1 · +"+paid.price+" 星币";}
  const soup=shareMealView(W,n,"riverSoup");$("quickSoup").hidden=!n||soup.served||soup.satiety>SATIETY_HUNGRY;const soupRouteBlocked=!!n&&soupStoryView(W)?.status==="cooked"&&!postcardNear(W,n);$("quickSoup").disabled=!can||!soup.eligible||soupRouteBlocked;$("quickSoup").textContent=soup.held?(soupRouteBlocked?"沿通行路线走近3格再分享":"分享鱼汤 ×1 · 饱腹 +"+soup.gain):"需要暖湾鱼汤 · 背包为空";
  $("quickBook").hidden=!candidate?.book;$("quickBook").disabled=!can;$("quickBook").textContent=candidate?.book==="accept"?"接受送书任务":"交付故事集";
+ const direction=$("quickDirection"),id=quickDirectionPlace(n);direction.hidden=!id;direction.disabled=!id||pending||busy||playerTraveling()||!!heldKeys.size;
+ if(id)direction.textContent="🧭 预览去"+MAP_CONFIG.places[id].name+"的路线";
  renderQuickContext(n,can);
 }
 // Blue's existing story begins and concludes in a real face-to-face interaction.
@@ -1261,7 +1263,7 @@ $("quickCompany").onclick=async()=>{
 };
 $("quickForm").onsubmit=async e=>{
  e.preventDefault();const id=quickNPC,s=quickSession,input=$("quickInput"),message=input.value.trim();
- if(!quickSessionCurrent(s)||s.pending||!message||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached))return;
+ if(!quickSessionCurrent(s)||s.pending||!message||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached)&&!mapDirectionQuery(message))return;
  s.pending=true;$("quickStatus").textContent="正在发送…";renderQuickResident();
  const ok=await act("chat",{npc:id,message,mode});
  s.pending=false;
@@ -4041,6 +4043,24 @@ function drawMiniMap(now){
  $("miniZoomOut").disabled=surveyZoomStep(scale,-1)===null;$("miniZoomIn").disabled=surveyZoomStep(scale,1)===null;
 }
 setView("overview");
+// The latest actual private reply must correspond to a supported question.
+function quickDirectionPlace(n){
+ const a=n?.chat?.at(-2),b=n?.chat?.at(-1);
+ return a?.from==="player"&&b?.from===n.id&&b.source==="rule"&&Object.hasOwn(MAP_CONFIG.places,b.directionPlace)&&mapDirectionQuery(a.text)===b.directionPlace?b.directionPlace:null;
+}
+$("quickInput").addEventListener("input",()=>{
+ if(mode!=="ai"||model.configured&&model.canUseAI&&!model.quotaReached)return;
+ const candidate=nearbyResidentView(W).some(n=>n.id===quickNPC);
+ $("quickSend").disabled=!candidate||!quickSessionCurrent(quickSession)||quickSession.pending||nearbyLocked()||!mapDirectionQuery($("quickInput").value);
+});
+$("quickDirection").onclick=()=>{
+ const s=quickSession,id=quickDirectionPlace(W?.npcs.find(n=>n.id===quickNPC));
+ if(!id||!quickSessionCurrent(s)||s.pending||busy||playerTraveling()||heldKeys.size||!$("quickDialog").open)return;
+ const key="place:"+id,v=destinationFinderPlan(W,key);if(!v||v.path===null)return;
+ if($("quickInput").value.trim())s.interrupted=true; // preserve any unsent draft
+ if(!closeQuickResident())return;
+ destinationKey=key;destinationCacheWorld=null;updateDestinationHUD();setView("overview");revealMapForMove();
+};
 function currentDestinationPreview(){
  if(!W||!destinationKey)return null;
  if(destinationCacheWorld!==W||destinationCacheKey!==destinationKey){destinationCacheWorld=W;destinationCacheKey=destinationKey;destinationCache=destinationFinderPlan(W,destinationKey);}
