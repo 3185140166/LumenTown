@@ -1692,6 +1692,17 @@ test("workshop shelf art draws distinct pending and complete phases, no fake sam
  const invalid=structuredClone(w);invalid.workshopMaterialRecords.mossGel.completedId=invalid.seq+1;assert.equal(workshopMaterialRecords(invalid).invalid,true);assert.equal(workshopMaterialView(invalid).entries.some(e=>e.canDeposit),false);
 });
 
+test("workshop samples prioritize real actionable surplus, pending work and own completion without mutating state",()=>{
+ const w=initialWorld(),src=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({workshopMaterialView,workshopMaterialSourceHTML:()=>"",esc:String});
+ vm.runInContext(src.slice(src.indexOf("function workshopMaterialHTML("),src.indexOf("async function runWorkshopMaterial(")),c);
+ movePlayer(w,{x:36,y:8});w.player.adventure=adventureState(w);w.player.adventure.loot.mossGel=4;w.player.adventure.loot.mirrorPearl=6;
+ const rowIds=()=>[...c.workshopMaterialHTML(w,adventureView(w),false).matchAll(/data-workshop-sample="([^"]+)"/g)].map(x=>x[1]);
+ const before=JSON.stringify(w);assert.deepEqual(rowIds().slice(0,2),["mirrorPearl","mossGel"]);assert.equal(JSON.stringify(w),before);
+ workshopMaterialAction(w,{operation:"deposit",item:"mirrorPearl",quantity:1});assert.equal(rowIds()[0],"mirrorPearl");assert.equal(workshopMaterialView(w).pending,"mirrorPearl");
+ for(let i=0;i<7*48&&workshopMaterialView(w).pending;i++)advanceLife(w);
+ assert.equal(workshopMaterialView(w).pending,null);assert.deepEqual(rowIds().slice(0,2),["mossGel","mirrorPearl"]);assert.equal(workshopMaterialView(w).entries.find(e=>e.item==="mirrorPearl").status,"complete");
+});
+
 test("workshop sample sourcing points to actual live eligible drops without selling crafting reserve or issuing stale movement",async()=>{
  const w=initialWorld(),source=readFileSync("src/adventure-client.js","utf8"),calls=[];movePlayer(w,{x:36,y:8});
  const ctx=vm.createContext({W:w,ADVENTURE_ZONES,mapLegalRadiusRoute,workshopMaterialView,adventureView,adventureControlNow:()=>100000,adventureUILocked:()=>false,adventurePanelOpen:true,adventureContextCurrent:c=>c.epoch===1&&c.mode==="public",adventurePanelContext:null,esc:x=>String(x),adventureTravel:async(c,id)=>{calls.push(id);return true}});
