@@ -12,10 +12,10 @@ const go=(w,id)=>movePlayer(w,find(w,id));
 const strike=(w,id,now)=>adventureAction(w,{operation:"strike",target:id,damage:999,level:99,xp:99999,coins:99999},now);
 const defeat=(w,id,now)=>{go(w,id);let result;for(let i=0;i<30;i++){result=strike(w,id,now+=600);if(result.adventureEffect.victory)return now;if(result.relocated)throw Error("defeated in fixture")}throw Error("combat never finished")};
 
-test("legacy saves get a read-only starter profile; all fourteen monsters are on reachable wild tiles",()=>{
+test("legacy saves get a read-only starter profile; all seventeen monsters are on reachable wild tiles",()=>{
  const w=initialWorld(),before=structuredClone(w),v=adventureView(w,100000);
  assert.equal(v.level,1);assert.equal(v.hp,36);assert.equal(v.attack,6);assert.equal(v.defense,1);assert.equal(v.potions,1);assert.deepEqual(w,before);
- assert.equal(v.monsters.length,14);assert.equal(new Set(v.monsters.map(m=>m.id)).size,14);
+ assert.equal(v.monsters.length,17);assert.equal(new Set(v.monsters.map(m=>m.id)).size,17);
  for(const m of v.monsters){assert.ok(pathTo(w.player,m)?.length>0);const z=ADVENTURE_ZONES[m.zone];assert.ok(m.x>=z.minX&&m.x<=z.maxX&&m.y>=z.minY&&m.y<=z.maxY);assert.equal(m.near,false);assert.equal(m.eligible,false)}
  assert.throws(()=>strike(w,"moss1",100000),/相邻/);assert.throws(()=>strike(w,"bai",100000),/相邻/);assert.deepEqual(w,before);
  assert.equal(adventureLevel(23),1);assert.equal(adventureLevel(24),2);assert.equal(adventureLevel(72),3);
@@ -192,7 +192,7 @@ test("all territories are disjoint and connected; return plans use actual adjace
     assert.deepEqual(adventureReturning(m,record,minute)?.position,p);assert.equal(adventureReturning(m,record,plan.end),null);
    }
   }
- }assert.equal(Object.keys(count).length,14);assert.ok(Object.values(count).every(n=>n>=4));
+ }assert.equal(Object.keys(count).length,17);assert.ok(Object.values(count).every(n=>n>=4));
  const w=initialWorld();assert.equal(adventureRetreatPath(w.player),null);
 });
 
@@ -224,10 +224,10 @@ test("client animation consumes only actual contiguous chase receipt ending at a
 test("adventure minimap uses actual living monster coordinates and status, omits defeated targets and keeps player save isolation",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({adventureControlNow:()=>Date.now(),ADVENTURE_ZONES,adventureView});
  vm.runInContext(source.slice(source.indexOf("function adventureMiniMapModel("),source.indexOf("function currentAdventureMiniMap(")),ctx);
- let w=initialWorld();w.minute=510;const initial=ctx.adventureMiniMapModel(w);assert.equal(initial.markers.length,14);assert.equal(initial.active,0);assert.deepEqual([initial.markers[0].x,initial.markers[0].y],[54,26]);
+ let w=initialWorld();w.minute=510;const initial=ctx.adventureMiniMapModel(w);assert.equal(initial.markers.length,17);assert.equal(initial.active,0);assert.deepEqual([initial.markers[0].x,initial.markers[0].y],[54,26]);
  go(w,"moss1");strike(w,"moss1",100000);const later=ctx.adventureMiniMapModel(w);assert.equal(later.active,1);assert.equal(later.markers[0].state,"active");assert.equal(ctx.adventureMiniMapModel(initialWorld()).active,0);
  movePlayer(w,{x:53,y:23});const retreat=ctx.adventureMiniMapModel(w);assert.equal(retreat.active,0);assert.equal(retreat.returning,1);assert.equal(retreat.markers[0].state,"returning");
- w.minute+=120;go(w,"moss1");strike(w,"moss1",100600);strike(w,"moss1",101200);const won=ctx.adventureMiniMapModel(w);assert.equal(won.markers.length,13);assert.ok(won.markers.every(m=>m.id!=="moss1"));assert.equal(won.zones[0].count,2);assert.match(won.description,/风铃林外缘 Lv.1 2只/);assert.equal(ctx.adventureMiniMapModel(null),null);
+ w.minute+=120;go(w,"moss1");strike(w,"moss1",100600);strike(w,"moss1",101200);const won=ctx.adventureMiniMapModel(w);assert.equal(won.markers.length,16);assert.ok(won.markers.every(m=>m.id!=="moss1"));assert.equal(won.zones[0].count,2);assert.match(won.description,/风铃林外缘 Lv.1 2只/);assert.equal(ctx.adventureMiniMapModel(null),null);
 });
 
 test("adventure minimap draws scaled zone boxes and state-specific diamonds at actual world tile centers",()=>{
@@ -405,7 +405,7 @@ test("wild terrain artwork is deterministic and distinct, only within legal cell
    const art=ctx.adventureTerrainRects(x,y,"spring");assert.equal(art.length>0,ctx.pass(x,y));for(const r of art)assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=32&&r.y+r.h<=32);
   }
  }
- assert.equal(signatures.size,5);assert.equal(ctx.adventureTerrainRects(12,10,"spring").length,0);assert.equal(ctx.adventureTerrainRects(62,40,"spring").length,0);
+ assert.equal(signatures.size,6);assert.equal(ctx.adventureTerrainRects(12,10,"spring").length,0);assert.equal(ctx.adventureTerrainRects(62,40,"spring").length,0);
  const client=readFileSync("src/client.js","utf8");assert.match(client,/adventureTerrainRects\(x,y,mapArtSeason,p\)/);assert.match(client,/mapPassable\(x,y\)&&adventureZoneAt\(\{x,y\}\)/);
 });
 
@@ -996,7 +996,7 @@ test("eight enemy species have distinct actual windup and recovery rhythms witho
   assert.equal(v().xp,xp);assert.equal(w.player.coins,coins);
   pulse(200000);assert.equal(v().hp,hp-target.retaliation);assert.equal(v().wildThreat.nextAt,200000+windup);
  }
- assert.equal(new Set(Object.values(ADVENTURE_RHYTHMS).map(r=>r.approach)).size,8);
+ assert.equal(new Set(Object.values(ADVENTURE_RHYTHMS).map(r=>r.approach)).size,11);
 });
 
 test("legacy active threat timing survives a save migration; future warning uses species-specific duration",()=>{
@@ -1411,7 +1411,7 @@ test("highland midgame is optional, old terrain stays reachable, actual fox drop
  now=defeat(w,"skyWarden",now+600);assert.equal(adventureState(w).loot.windCore,3);assert.equal(adventureBestiaryView(w).rows.find(x=>x.kind==="skyWarden").unlocked,true);
  movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"skyArmor"},now+=600);adventureAction(w,{operation:"equip",item:"skyArmor"},now+=600);const v=adventureView(w);
  assert.equal(v.gear.armor,"skyArmor");assert.equal(v.loot.windCore,0);assert.equal(v.loot.shard,0);assert.equal(v.kills,3);assert.equal(adventureState(JSON.parse(JSON.stringify(w))).gear.armor,"skyArmor");assert.equal(adventureExpeditionView(w).total,4);
- assert.equal(adventureState(old).owned.includes("stormBlade"),false);assert.equal(adventureBestiaryView(old).total,8);
+ assert.equal(adventureState(old).owned.includes("stormBlade"),false);assert.equal(adventureBestiaryView(old).total,11);
 });
 
 test("ordinary landmark routes never enter the new highland arena; old residents and free life remain unaffected",()=>{
@@ -2386,4 +2386,18 @@ test("known combat deadline accelerates one real dispatch without polling idle o
  // Compare all possible phase offsets in deterministic scheduler grid,
  // excluding transport, UI locks, and server compute.
  let old=0,next=0;for(let offset=1;offset<=850;offset++){old=Math.max(old,Math.ceil(offset/850)*850-offset);next=Math.max(next,Math.ceil(offset/180)*180-offset)}assert.deepEqual([old,next],[849,179]);
+});
+
+test("moon mirror coast extends earned level-eight progress without repetitive old boss grinding",()=>{
+ const w=initialWorld(),prev=structuredClone(w),v=()=>adventureView(w,now);let now=100000;
+ assert.equal(find(w,"mirrorScuttler").available,false);go(w,"mirrorScuttler");assert.throws(()=>strike(w,"mirrorScuttler",now),/Lv.8/);assert.equal(adventureState(w).xp,0);
+ w.player.adventure={xp:828,owned:["echoBlade","echoArmor"],gear:{weapon:"echoBlade",armor:"echoArmor"}};w.player.coins=100;
+ assert.equal(v().level,8);assert.equal(v().loot.mirrorPearl,0);assert.equal(v().monsters.find(m=>m.id==="tidePhantom").available,false);
+ movePlayer(w,{x:12,y:10});now=defeat(w,"mirrorScuttler",now);assert.equal(v().level,9);assert.equal(v().loot.mirrorPearl,2);assert.ok(adventureDefeatLedger(w).mirrorScuttler);
+ movePlayer(w,{x:36,y:8});const before=w.player.coins;adventureAction(w,{operation:"forge",item:"mirrorBlade"},now+=600);adventureAction(w,{operation:"equip",item:"mirrorBlade"},now+=600);assert.equal(w.player.coins,before-18);assert.equal(v().gear.weapon,"mirrorBlade");assert.equal(v().loot.mirrorPearl,0);
+ movePlayer(w,{x:12,y:10});adventureAction(w,{operation:"rest"},now+=600);now=defeat(w,"tidePhantom",now);assert.equal(v().level,10);assert.equal(v().loot.mirrorPearl,2);assert.ok(adventureDefeatLedger(w).tidePhantom);
+ movePlayer(w,{x:12,y:10});if(v().hp<v().maxHP)adventureAction(w,{operation:"rest"},now+=600);
+ now=defeat(w,"moonKeeper",now);assert.equal(v().loot.mirrorPearl,5);assert.ok(adventureDefeatLedger(w).moonKeeper);assert.equal(v().xp,1273);
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"mirrorArmor"},now+=600);adventureAction(w,{operation:"equip",item:"mirrorArmor"},now+=600);assert.equal(v().loot.mirrorPearl,2);assert.equal(v().gear.armor,"mirrorArmor");
+ const loaded=JSON.parse(JSON.stringify(w));assert.equal(adventureView(loaded,now).gear.armor,"mirrorArmor");assert.equal(adventureBestiaryView(loaded).count,3);assert.equal(adventureView(prev,now).loot.mirrorPearl,0);assert.equal(adventureView(prev,now).gear.weapon,"woodSword");
 });

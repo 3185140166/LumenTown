@@ -661,7 +661,7 @@ function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  if(!m.alive)return {text:mode+" · 等待重生",detail:"不可攻击已击败的目标。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(m.behavior==="returning")return {text:mode+" · 等待归位",detail:"目标正在返回领地，不能攻击。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(v.level<m.level)return {text:mode+" · 需 Lv."+m.level,detail:"等级不足，换一个符合等级的目标。"};
- if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"雾纹咒灵可在3格内锁定你的当前位置；冷却结束时若贴身会尝试后撤，落印不会追踪。":wide?"注意：回响震荡可攻击2格内的标记区域。":"")};
+ if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"雾纹咒灵可在3格内锁定你的当前位置；冷却结束时若贴身会尝试后撤，落印不会追踪。":wide?"注意："+(m.kind==="moonKeeper"?"月潮震荡":"回响震荡")+"可攻击2格内的标记区域。":"")};
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
  return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(rune?"固定落印标记。冷却结束贴身时可能后撤一步。":wide?"2格标记范围。":"相邻范围。")};
 }
@@ -1368,7 +1368,8 @@ function adventureTerrainRects(x,y,season,road=false){
   dusk:{base:["#697e83","#71838a","#647989"],shade:"#4f6675",light:"#9b9bbc",bright:"#d3b7e0",winter:"#bcc6d5"},
   reef:{base:["#ccb994","#d3c19e","#c7b69a"],shade:"#91a6a0",light:"#83b9ba",bright:"#c8e6d9",winter:"#c3d1ca"},
   highland:{base:["#8e91a6","#9294a5","#9994ac"],shade:"#696980",light:"#baaccd",bright:"#eee0bd",winter:"#c9cbdc"},
-  ruins:{base:["#839ba6","#8c9fa9","#77929f"],shade:"#526b7e",light:"#b5cdd0",bright:"#b7f0e6",winter:"#c5d5df"}
+  ruins:{base:["#839ba6","#8c9fa9","#77929f"],shade:"#526b7e",light:"#b5cdd0",bright:"#b7f0e6",winter:"#c5d5df"},
+  mirrorCoast:{base:["#6b9aaa","#7da9b8","#6f93af"],shade:"#456980",light:"#b2d8dc",bright:"#f4edcf",winter:"#c4d6e1"}
  },theme=themes[z.id];
  if(!road)add("base",0,0,32,32,winter?theme.winter:theme.base[seed%3]);
  // Keep road centers clear. All features are 1–5 pixel ground marks,
@@ -1385,6 +1386,8 @@ function adventureTerrainRects(x,y,season,road=false){
   }else if(z.id==="highland"){
    add("slate",px,py+1,5,2,theme.shade);add("wind-rune",px+1,py-1,3,1,theme.light);
    if(!road&&i%2===0)add("wind-rune",px+2,py-2,4,1,theme.bright);
+  }else if(z.id==="mirrorCoast"){
+   add("tide-arc",px,py+2,5,1,theme.shade);add("mirror-glint",px+2,py,3,1,theme.light);if(!road&&i%2===0)add("moon-pearl",px+1,py-2,2,2,theme.bright);
   }else if(z.id==="ruins"){
    add("chipped-brick",px,py,5,3,theme.shade);add("chipped-brick",px,py,4,1,theme.light);
    if(!road&&i%2===0){add("echo-rune",px+1,py-2,3,1,theme.bright);add("echo-rune",px+2,py-3,1,3,theme.bright)}
@@ -1400,7 +1403,7 @@ function adventureTerrainRects(x,y,season,road=false){
 // deadline we wait for the actual pulse instead of predicting a hit.
 function adventureWarningPose(threat,m,now,reduced=false){
  if(!m?.alive||!Object.hasOwn(ADVENTURE_RHYTHMS,m.kind)||!threat||threat.id!==m.id||threat.phase!=="windup"||m.behavior==="returning"||!Number.isSafeInteger(threat.lastAt)||!Number.isSafeInteger(threat.nextAt)||threat.nextAt<=threat.lastAt||threat.nextAt-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
- const pose=adventureRuneCaster(m)?"雾纹定印":threat.fury&&m.kind==="skyWarden"?"狂岚聚能":{slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能",fox:"岚尾蓄势",skyWarden:"岚核凝聚",wisp:"聚雾生火",ruinSentinel:"共鸣环蓄能"}[m.kind];
+ const pose=adventureRuneCaster(m)?"雾纹定印":threat.fury&&m.kind==="skyWarden"?"狂岚聚能":{slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能",fox:"岚尾蓄势",skyWarden:"岚核凝聚",wisp:"聚雾生火",ruinSentinel:"共鸣环蓄能",mirrorScuttler:"镜甲张钳",tidePhantom:"潮光聚势",moonKeeper:"月潮聚能"}[m.kind];
  if(!Number.isFinite(now))return {id:m.id,kind:m.kind,rune:adventureRuneCaster(m),pose,progress:1,amount:1,remaining:null,waiting:false,label:"同步中"};
  if(now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
  const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
@@ -1420,7 +1423,7 @@ function drawAdventureWarningClock(g,x,y,warning,player=null){
  if(!warning||mapView!=="follow")return;
  const text=warning.label;
  g.save();g.font="bold 12px sans-serif";g.textAlign="center";g.textBaseline="middle";const ww=Math.ceil(g.measureText(text).width)+12;
- const point=adventureWarningClockPoint(x,y,ww,warning.kind==="ruinSentinel"||warning.rune,player,camera,canvas.width);if(!point){g.restore();return}
+ const point=adventureWarningClockPoint(x,y,ww,["ruinSentinel","moonKeeper"].includes(warning.kind)||warning.rune,player,camera,canvas.width);if(!point){g.restore();return}
  const xx=Math.round(point.x),yy=Math.round(point.y);
  g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.guarded?"#abedc8":warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
  g.fillStyle="#ffdfb4";g.fillText(text,xx,yy);g.restore();
@@ -1431,7 +1434,7 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
  const charge=warning?.amount||0;
  rect(g,-11,10,22,3,"#38534075");g.save();g.translate(0,bob);
  if(warning&&m.kind==="slime"){g.translate(0,Math.round(charge*5));g.scale(1+charge*.24,1-charge*.32)}
- if(warning&&(m.kind==="guardian"||m.kind==="skyWarden"||m.kind==="ruinSentinel"))g.translate(0,Math.round(charge*3));
+ if(warning&&(m.kind==="guardian"||m.kind==="skyWarden"||m.kind==="ruinSentinel"||m.kind==="moonKeeper"))g.translate(0,Math.round(charge*3));
  if(m.kind==="slime"){
   rect(g,-10,-2,20,11,"#36594d");rect(g,-8,-7,16,15,"#70a95f");rect(g,-6,-9,12,4,"#9bc974");rect(g,-10,2,20,5,"#83c36b");rect(g,-5,-3,3,4,"#243e43");rect(g,3,-3,3,4,"#243e43");rect(g,-4,-3,1,1,"#f4ffe4");rect(g,4,-3,1,1,"#f4ffe4");rect(g,-2,3,4,2,"#d3e2ab");
  }else if(m.kind==="bat"){
@@ -1445,6 +1448,12 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
   const arm=Math.round(charge*6),ink=m.currentHP*2<=m.hp?(warning?"#ffe1a3":"#e5a2a2"):warning?"#f7dd9a":"#b8bce8";rect(g,-11,-12,22,22,"#4c4e70");rect(g,-8,-15,16,15,"#908bb3");rect(g,-15,-9-arm,7,16,"#6c658f");rect(g,8,-9-arm,7,16,"#6c658f");rect(g,-7,8,6,6,"#50476d");rect(g,1,8,6,6,"#50476d");rect(g,-4,-6,8,8,ink);rect(g,-2,-9,4,14,"#f3e8db");rect(g,-6,-13,2,3,ink);rect(g,4,-13,2,3,ink);rect(g,-10,-2,4,2,ink);rect(g,6,-2,4,2,ink);
  }else if(m.kind==="wisp"){
   const flare=Math.round(charge*4),rune=m.castMode==="rune",core=warning?"#ffe1a3":rune?"#ffe49b":"#c4fff0";rect(g,-8,-6,16,10,rune?"#6b517e":"#526f8c");rect(g,-6,-10-flare,12,13+flare,rune?"#b28fc8":"#84bec9");rect(g,-3,-13-flare,6,4,rune?"#eed6a0":"#b0e4e0");if(rune){rect(g,-11,-7-flare,3,3,"#e2bf75");rect(g,8,-7-flare,3,3,"#e2bf75");}rect(g,-5,4,10,4,"#7095b0");rect(g,-8,-1,3,4,"#a6ced9");rect(g,5,-1,3,4,"#a6ced9");rect(g,-3,-5,6,6,core);rect(g,-1,-4,2,3,"#33536a");rect(g,-2,6,4,5,"#729bb0");
+ }else if(m.kind==="mirrorScuttler"){
+  const claw=Math.round(charge*5),shell=warning?"#ffe2b0":"#aaedf0";for(const side of [-1,1]){rect(g,side*11-3,5,6,4,"#385b76");rect(g,side*(13+Math.round(charge*2))-3,-7-claw,7,7,"#82b7c8");rect(g,side*13-2,-9-claw,4,3,shell)}rect(g,-10,-6,20,13,"#385b76");rect(g,-8,-9,16,13,"#70a4c4");rect(g,-6,-8,12,4,shell);rect(g,-3,-12,6,8,"#eaf9f1");rect(g,-5,1,3,3,"#24394e");rect(g,3,1,3,3,"#24394e");
+ }else if(m.kind==="tidePhantom"){
+  const arc=Math.round(charge*4),core=warning?"#ffeeaf":"#c7fff3";rect(g,-6,-14,12,21,"#526b94");rect(g,-4,-17,8,9,"#a5d8dc");rect(g,-10,-8-arc,5,12,"#75b6c5");rect(g,5,-8-arc,5,12,"#75b6c5");rect(g,-3,-8,6,8,core);rect(g,-9,7,4,3,"#aecfd2");rect(g,5,7,4,3,"#aecfd2");rect(g,-1,-14,2,3,"#38516f");
+ }else if(m.kind==="moonKeeper"){
+  const arm=Math.round(charge*6),core=warning?"#fff0bc":"#baf8ef";rect(g,-12,-12,24,21,"#405c7b");rect(g,-9,-16,18,15,"#7295b6");rect(g,-16,-10-arm,7,17,"#679cb7");rect(g,9,-10-arm,7,17,"#679cb7");rect(g,-10,7,7,8,"#3d587a");rect(g,3,7,7,8,"#3d587a");rect(g,-5,-4,10,10,"#31566a");rect(g,-3,-8,6,13,core);rect(g,-7,-3,14,4,core);rect(g,-8,-17,16,3,"#e3e9d7");rect(g,-8,-13,4,3,"#e8eadd");rect(g,4,-13,4,3,"#e8eadd");
  }else if(m.kind==="ruinSentinel"){
   const arm=Math.round(charge*5),core=warning?"#fff0bd":"#a9eee8";rect(g,-12,-10,24,19,"#415467");rect(g,-9,-14,18,16,"#718d9b");rect(g,-11,-15,22,4,"#a7c2c7");rect(g,-16,-7-arm,7,14,"#526c80");rect(g,9,-7-arm,7,14,"#526c80");rect(g,-15,-8-arm,5,3,core);rect(g,10,-8-arm,5,3,core);rect(g,-10,6,7,8,"#405b6c");rect(g,3,6,7,8,"#405b6c");rect(g,-5,-6,10,10,"#30465d");rect(g,-3,-8,6,14,core);rect(g,-7,-1,14,4,core);rect(g,-1,-3,2,8,"#ecfff3");rect(g,-8,-12,4,2,"#d2edf1");rect(g,4,-12,4,2,"#d2edf1");
  }else{
@@ -1473,7 +1482,7 @@ function adventureContactLayout(player,visual,monsters,positions,follow,tile=32)
  if(!follow||!player||!visual)return none;
  // A tall boss also overlaps the traveler portrait on vertically adjacent
  // cells. Keep the same bounded visual spread, only when feet settle.
- const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y)||monsters.find(m=>m.alive&&m.x===player.x&&Math.abs(m.y-player.y)===1&&["guardian","skyWarden","ruinSentinel"].includes(m.kind));
+ const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y)||monsters.find(m=>m.alive&&m.x===player.x&&Math.abs(m.y-player.y)===1&&["guardian","skyWarden","ruinSentinel","moonKeeper"].includes(m.kind));
  if(!m)return none;
  const pos=positions[m.id],cx=(player.x+.5)*tile,cy=(player.y+.5)*tile,mx=(m.x+.5)*tile,my=(m.y+.5)*tile;
  if(!pos)return none;
@@ -1505,9 +1514,9 @@ function currentAdventureStrikePose(w,pose,now){
 // Original pixel layers; lengths and silhouettes distinguish the actual items.
 function drawAdventureArmorPixels(g,armor,facing){
  if(armor==="cloth")return;
- const echo=armor==="echoArmor",storm=armor==="skyArmor",wind=armor==="windVest",crystal=armor==="crystalArmor"||storm||echo||wind,side=facing==="east"||facing==="west",back=facing==="north";
+ const mirror=armor==="mirrorArmor",echo=armor==="echoArmor",storm=armor==="skyArmor",wind=armor==="windVest",crystal=armor==="crystalArmor"||storm||echo||wind||mirror,side=facing==="east"||facing==="west",back=facing==="north";
  if(!crystal&&armor!=="leather")return;
- const dark=echo?"#36566c":storm?"#54486e":wind?"#416c48":crystal?"#315b66":"#654835",main=echo?"#9cbfc8":storm?"#a699c9":wind?"#96c779":crystal?"#79b7b7":"#b18b59",light=echo?"#d3fff1":storm?"#eadff8":wind?"#e2f5b4":crystal?"#c8f0de":"#e4bf83";
+ const dark=mirror?"#355c80":echo?"#36566c":storm?"#54486e":wind?"#416c48":crystal?"#315b66":"#654835",main=mirror?"#7ab9dc":echo?"#9cbfc8":storm?"#a699c9":wind?"#96c779":crystal?"#79b7b7":"#b18b59",light=mirror?"#e5fff0":echo?"#d3fff1":storm?"#eadff8":wind?"#e2f5b4":crystal?"#c8f0de":"#e4bf83";
  g.save();if(facing==="west")g.scale(-1,1);
  rect(g,side?-3:-5,0,side?8:10,5,dark);rect(g,side?-2:-4,0,side?6:8,4,main);
  rect(g,side?-2:-5,0,side?6:10,1,light);
@@ -1517,12 +1526,13 @@ function drawAdventureArmorPixels(g,armor,facing){
  rect(g,-3,4,6,1,dark);g.restore();
 }
 function drawAdventureWeaponPixels(g,weapon){
- const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:weapon==="tideGuardBlade"?{length:11,blade:"#6aacc2",edge:"#d1f7f4",guard:"#d4bc81",width:5}:weapon==="stormBlade"?{length:16,blade:"#9686c6",edge:"#f3e1ff",guard:"#dcc692",width:4}:weapon==="echoBlade"?{length:18,blade:"#81bac6",edge:"#d5fff2",guard:"#b2a6dd",width:5}:null;
+ const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:weapon==="tideGuardBlade"?{length:11,blade:"#6aacc2",edge:"#d1f7f4",guard:"#d4bc81",width:5}:weapon==="stormBlade"?{length:16,blade:"#9686c6",edge:"#f3e1ff",guard:"#dcc692",width:4}:weapon==="echoBlade"?{length:18,blade:"#81bac6",edge:"#d5fff2",guard:"#b2a6dd",width:5}:weapon==="mirrorBlade"?{length:19,blade:"#76a9d1",edge:"#f4fff1",guard:"#c2e7de",width:5}:null;
  if(!look)return;
  const {length,blade,edge,guard,width}=look;
  rect(g,-1,-1,3,5,"#654639");rect(g,-1,3,3,1,guard);rect(g,-3,-3,7,2,guard);
  rect(g,-1,-length-3,width,length,blade);rect(g,0,-length-3,1,length,edge);rect(g,0,-length-5,1,2,edge);
  if(weapon==="tideGuardBlade"){rect(g,-5,-4,3,3,"#93d3d6");rect(g,4,-4,3,3,"#93d3d6")}
+ if(weapon==="mirrorBlade"){rect(g,-5,-7,3,4,"#d3eecb");rect(g,4,-7,3,4,"#d3eecb");rect(g,-1,-19,4,2,edge)}
  if(weapon==="echoBlade"){rect(g,-4,-7,3,4,"#b5e1e1");rect(g,4,-7,3,4,"#b5e1e1");rect(g,-2,-16,1,6,edge);rect(g,3,-12,1,6,edge)}
  if(weapon==="stormBlade"){rect(g,-4,-6,2,2,"#b7a5dc");rect(g,4,-6,2,2,"#b7a5dc");rect(g,-2,-12,1,4,edge)}
  if(weapon==="forestBlade"){rect(g,-4,-5,2,2,"#8cc89f");rect(g,4,-5,2,2,"#8cc89f");rect(g,-2,-8,1,3,edge)}

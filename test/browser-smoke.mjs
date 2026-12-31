@@ -338,7 +338,18 @@ try{
   const trialMobileBefore=await state(trialTouch),trialBoss=view(trialMobileBefore).monsters.find(m=>m.id==='ruinSentinel');await action(trialTouch,'move',{x:trialBoss.x,y:trialBoss.y+1});({page:p,errors}=await openPrivate(trialTouch));assert.equal(view(await state(trialTouch)).echoTrial.progress,1);
   await breakRealSeal(p,trialTouch,true,2);const finalTrial=await breakRealSeal(p,trialTouch,true,3);assert.equal(view(finalTrial).echoTrial.status,'complete');assert.equal(finalTrial.adventureEffect.trialComplete,true);assert.equal(finalTrial.model.configured,false);
   await p.locator('#adventureOpen').tap();const badge=p.locator('#echoTrialGuide');await expect(badge).toContainText('回响试炼徽记');await badge.scrollIntoViewIfNeeded();await p.screenshot({path:'browser-shots/mobile-echo-trial-badge.png'});assert.deepEqual(errors,[]);await trialTouch.close();
-  const trialReload=await ctxFor(id);assert.equal(view(await state(trialReload)).echoTrial.status,'complete');await trialReload.close();
+  const trialReload=await ctxFor(id);assert.equal(view(await state(trialReload)).echoTrial.status,'complete');
+  // v5.0: continue the same truly earned save, explore the new southeastern
+  // arena and earn level 9/10 plus original gear through real J/touch combat.
+  async function coastFight(c,mobile,id,label){
+   let j=await recover(c),m=view(j).monsters.find(m=>m.id===id);
+   assert.equal(m.available,true);await position(c,id);const start=await state(c),{page:p,errors}=await openPrivate(c);
+   await expect(p.locator('#combatStats .combat-name')).toContainText(m.name);await p.screenshot({path:'browser-shots/'+label+'-moon-coast-'+id+'.png'});
+   let result;for(let n=0;n<18;n++){await ready(p,'combatPrimary');result=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(result.relocated,false);assert.equal(result.adventureEffect?.target,id);if(result.adventureEffect?.victory)break;await sleep(620)}
+   assert.equal(result?.adventureEffect?.victory,true);assert.equal(view(result).loot.mirrorPearl,view(start).loot.mirrorPearl+m.quantity);assert.equal(view(result).xp,view(start).xp+m.xp);assert.equal(result.model.used,0);await p.screenshot({path:'browser-shots/'+label+'-moon-coast-'+id+'-victory.png'});assert.deepEqual(errors,[]);await p.close();return result;
+  }
+  let coast=await coastFight(trialReload,false,'mirrorScuttler','desktop');assert.equal(view(coast).level,9);assert.equal(view(coast).loot.mirrorPearl,2);coast=await gear(trialReload,'mirrorBlade','forge');assert.equal(view(coast).gear.weapon,'mirrorBlade');await trialReload.close();
+  const coastTouch=await ctxFor(id,true,390);coast=await coastFight(coastTouch,true,'tidePhantom','mobile');assert.equal(view(coast).level,10);coast=await coastFight(coastTouch,true,'moonKeeper','mobile');assert.equal(view(coast).loot.mirrorPearl,5);coast=await gear(coastTouch,'mirrorArmor','forge');assert.equal(view(coast).gear.armor,'mirrorArmor');assert.equal(view(coast).loot.mirrorPearl,2);assert.equal(view(coast).bestiaryView.rows.filter(r=>['mirrorScuttler','tidePhantom','moonKeeper'].includes(r.kind)&&r.unlocked).length,3);await coastTouch.close();console.log('PASS genuine level 8–10 moon mirror coast progression, all three personal proofs and two crafted equipment, zero model');
   const other=await ctxFor('ruins-peer');assert.equal((await survey(other)).status,'locked');await other.close();
   console.log('PASS actual mobile tablet tap, desktop F, legal guide only, single console reward and persistent private proof');
  }

@@ -14,7 +14,10 @@ const ADVENTURE_RHYTHMS=Object.freeze({
  fox:Object.freeze({windup:1200,recover:1450,approach:550,move:"疾跑",attack:"岚尾横扫"}),
  skyWarden:Object.freeze({windup:2400,recover:2300,approach:950,move:"踏风",attack:"裂空重击"}),
  wisp:Object.freeze({windup:1250,recover:1450,approach:600,move:"浮游",attack:"雾火撞击"}),
- ruinSentinel:Object.freeze({windup:2600,recover:2600,approach:1050,move:"巡阵",attack:"回响震荡"})
+ ruinSentinel:Object.freeze({windup:2600,recover:2600,approach:1050,move:"巡阵",attack:"回响震荡"}),
+ mirrorScuttler:Object.freeze({windup:1650,recover:1900,approach:820,move:"潜行",attack:"镜甲夹击"}),
+ tidePhantom:Object.freeze({windup:1350,recover:1600,approach:760,move:"踏浪",attack:"潮光划击"}),
+ moonKeeper:Object.freeze({windup:2800,recover:2750,approach:1150,move:"镇浪",attack:"月潮震荡"})
 });
 const ADVENTURE_LEGACY_RHYTHM=ADVENTURE_RHYTHMS.slime;
 // Phase two accelerates only the next actual transition, not an existing warning.
@@ -40,7 +43,7 @@ function adventureThreatProgress(t,now){
  if(!t||t.phase!=="windup"||t.nextAt<=t.lastAt)return 0;
  return Math.max(0,Math.min(1,(now-t.lastAt)/(t.nextAt-t.lastAt)));
 }
-const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4},windCore:{name:"岚息晶核",icon:"✦",salePrice:6},echoShard:{name:"回响碎晶",icon:"🔷",salePrice:8}});
+const ADVENTURE_LOOT=Object.freeze({mossGel:{name:"星苔凝胶",icon:"🟢",salePrice:2},wing:{name:"夜林薄翼",icon:"🪽",salePrice:3},shard:{name:"潮晶碎片",icon:"💎",salePrice:4},windCore:{name:"岚息晶核",icon:"✦",salePrice:6},echoShard:{name:"回响碎晶",icon:"🔷",salePrice:8},mirrorPearl:{name:"月镜珍珠",icon:"◈",salePrice:10}});
 // Each sample is a finite community project, backed by a real deposited
 // adventure material and a later, actual full work session by the artisan.
 const WORKSHOP_MATERIAL_SAMPLES=Object.freeze({
@@ -165,7 +168,8 @@ const ADVENTURE_ZONES=Object.freeze({
  dusk:Object.freeze({id:"dusk",name:"暮影林地",x:56,y:33,minX:53,maxX:58,minY:32,maxY:35,level:2,color:"#c9b9df"}),
  reef:Object.freeze({id:"reef",name:"潮晶荒滩",x:64,y:36,minX:62,maxX:66,minY:35,maxY:39,level:3,color:"#92d3d4"}),
  highland:Object.freeze({id:"highland",name:"岚石高地",x:63,y:6,minX:60,maxX:66,minY:2,maxY:7,level:5,color:"#d8c6f1"}),
- ruins:Object.freeze({id:"ruins",name:"云廊遗迹",x:71,y:8,minX:68,maxX:74,minY:2,maxY:8,level:7,color:"#c6e2e9"})
+ ruins:Object.freeze({id:"ruins",name:"云廊遗迹",x:71,y:8,minX:68,maxX:74,minY:2,maxY:8,level:7,color:"#c6e2e9"}),
+ mirrorCoast:Object.freeze({id:"mirrorCoast",name:"月镜海窟",x:71,y:32,minX:68,maxX:74,minY:32,maxY:39,level:8,color:"#acc9dc"})
 });
 const ADVENTURE_MONSTERS=Object.freeze({
  moss1:Object.freeze({id:"moss1",kind:"slime",name:"星苔史莱姆",zone:"grove",x:53,y:26,level:1,hp:12,attack:4,defense:0,xp:12,coins:3,loot:"mossGel",quantity:1}),
@@ -181,7 +185,10 @@ const ADVENTURE_MONSTERS=Object.freeze({
  skyWarden:Object.freeze({id:"skyWarden",kind:"skyWarden",name:"岚石巨像",zone:"highland",x:63,y:3,level:6,hp:90,attack:23,defense:7,xp:90,coins:15,loot:"windCore",quantity:3}),
  wisp1:Object.freeze({id:"wisp1",kind:"wisp",name:"遗迹雾灵",zone:"ruins",x:69,y:6,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1}),
  wisp2:Object.freeze({id:"wisp2",kind:"wisp",name:"雾纹咒灵",zone:"ruins",x:73,y:7,level:7,hp:80,attack:25,defense:8,xp:84,coins:12,loot:"echoShard",quantity:1,castMode:"rune"}),
- ruinSentinel:Object.freeze({id:"ruinSentinel",kind:"ruinSentinel",name:"回响守卫",zone:"ruins",x:72,y:3,level:8,hp:135,attack:34,defense:10,xp:135,coins:20,loot:"echoShard",quantity:3,attackRadius:2})
+ ruinSentinel:Object.freeze({id:"ruinSentinel",kind:"ruinSentinel",name:"回响守卫",zone:"ruins",x:72,y:3,level:8,hp:135,attack:34,defense:10,xp:135,coins:20,loot:"echoShard",quantity:3,attackRadius:2}),
+ mirrorScuttler:Object.freeze({id:"mirrorScuttler",kind:"mirrorScuttler",name:"镜甲蟹",zone:"mirrorCoast",x:69,y:34,level:8,hp:110,attack:29,defense:9,xp:120,coins:16,loot:"mirrorPearl",quantity:2}),
+ tidePhantom:Object.freeze({id:"tidePhantom",kind:"tidePhantom",name:"潮光灵",zone:"mirrorCoast",x:73,y:34,level:9,hp:135,attack:34,defense:11,xp:145,coins:19,loot:"mirrorPearl",quantity:2}),
+ moonKeeper:Object.freeze({id:"moonKeeper",kind:"moonKeeper",name:"月潮守望者",zone:"mirrorCoast",x:71,y:38,level:10,hp:176,attack:40,defense:13,xp:180,coins:25,loot:"mirrorPearl",quantity:3,attackRadius:2})
 });
 // Each four-step route is a closed walk, wholly inside its own zone.
 const ADVENTURE_PATROLS=Object.freeze(Object.fromEntries(Object.entries({
@@ -189,7 +196,8 @@ const ADVENTURE_PATROLS=Object.freeze(Object.fromEntries(Object.entries({
  bat1:[[56,33],[57,33],[58,33],[57,33]],bat2:[[54,34],[55,34],[56,34],[55,34]],
  crab1:[[64,36],[65,36],[65,37],[65,36]],crab2:[[66,36],[66,37],[66,38],[66,37]],guardian:[[65,38],[65,39],[66,39],[65,39]],
  fox1:[[61,6],[62,6],[62,7],[61,7]],fox2:[[65,6],[66,6],[66,7],[65,7]],skyWarden:[[63,3],[63,2],[64,2],[63,2]],
- wisp1:[[69,6],[69,5],[70,5],[70,6]],wisp2:[[73,7],[73,8],[74,8],[74,7]],ruinSentinel:[[72,3],[72,2],[73,2],[73,3]]
+ wisp1:[[69,6],[69,5],[70,5],[70,6]],wisp2:[[73,7],[73,8],[74,8],[74,7]],ruinSentinel:[[72,3],[72,2],[73,2],[73,3]],
+ mirrorScuttler:[[69,34],[69,35],[70,35],[70,34]],tidePhantom:[[73,34],[73,35],[74,35],[74,34]],moonKeeper:[[71,38],[71,39],[72,39],[72,38]]
 }).map(([id,points])=>[id,Object.freeze(points.map(([x,y])=>Object.freeze({x,y})))])));
 function adventurePatrol(m,minute){
  const points=ADVENTURE_PATROLS[m.id],step=Math.floor((minute-480)/30);
@@ -328,7 +336,9 @@ const ADVENTURE_GEAR=Object.freeze({
  stormBlade:Object.freeze({id:"stormBlade",slot:"weapon",name:"岚风长刃",icon:"⚔",attack:10,defense:0,level:5,price:10,materials:Object.freeze({windCore:2,shard:2})}),
  skyArmor:Object.freeze({id:"skyArmor",slot:"armor",name:"苍岚护甲",icon:"🛡",attack:0,defense:8,level:6,price:12,materials:Object.freeze({windCore:3,shard:2})}),
  echoBlade:Object.freeze({id:"echoBlade",slot:"weapon",name:"回响长剑",icon:"⚔",attack:13,defense:0,level:7,price:14,materials:Object.freeze({echoShard:2})}),
- echoArmor:Object.freeze({id:"echoArmor",slot:"armor",name:"云纹护甲",icon:"🛡",attack:0,defense:11,level:8,price:15,materials:Object.freeze({echoShard:3})})
+ echoArmor:Object.freeze({id:"echoArmor",slot:"armor",name:"云纹护甲",icon:"🛡",attack:0,defense:11,level:8,price:15,materials:Object.freeze({echoShard:3})}),
+ mirrorBlade:Object.freeze({id:"mirrorBlade",slot:"weapon",name:"月镜长剑",icon:"⚔",attack:16,defense:0,level:9,price:18,materials:Object.freeze({mirrorPearl:2})}),
+ mirrorArmor:Object.freeze({id:"mirrorArmor",slot:"armor",name:"月潮护甲",icon:"🛡",attack:0,defense:14,level:10,price:20,materials:Object.freeze({mirrorPearl:3})})
 });
 const ADVENTURE_TRAINING=Object.freeze({id:"first-adventure",npc:"shi",title:"砾石的初次冒险训练",reward:8,relation:4});
 function adventureTrainingRecord(w,r=w?.player?.adventure?.training){
@@ -569,7 +579,7 @@ function adventureRuinsGuide(w){
  const options=v.monsters.filter(m=>m.available&&m.behavior!=="returning").map(m=>({m,risk:adventureNormalRisk(v,m),path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.risk&&a.path!==null);
  const safe=options.filter(a=>!a.risk.unsafe);
  const nearest=items=>items.slice().sort((a,b)=>a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
- const training=()=>safe.filter(a=>a.m.kind!=="ruinSentinel").sort((a,b)=>b.m.level-a.m.level||a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
+ const training=()=>safe.filter(a=>a.m.kind!=="ruinSentinel"&&a.m.zone!=="mirrorCoast").sort((a,b)=>b.m.level-a.m.level||a.path.length-b.path.length||a.m.id.localeCompare(b.m.id))[0];
  const wisp=()=>nearest(safe.filter(a=>a.m.kind==="wisp"&&a.m.zone==="ruins"));
  const monster=(a,label,detail)=>({...common,target:{kind:"adventureMonster",id:a.m.id,x:a.m.x,y:a.m.y,name:a.m.name,label,detail:detail+" · 单次实际预警命中 "+a.risk.loss+" HP",radius:1,legal:true}});
  const recover=()=>{
@@ -634,7 +644,7 @@ function adventureDefeatLedger(w,r=w?.player?.adventure){
   if(!m||kind&&m.kind!==kind||!validId(eventId)||!Number.isSafeInteger(at)||at<0||at>w.minute)return;
   const old=out[m.kind];if(!old||eventId<old.eventId)out[m.kind]={monsterId:m.id,at,eventId};
  };
- for(const kind of ["slime","bat","crab","guardian","fox","skyWarden","wisp","ruinSentinel"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
+ for(const kind of ["slime","bat","crab","guardian","fox","skyWarden","wisp","ruinSentinel","mirrorScuttler","tidePhantom","moonKeeper"]){const q=r.bestiary?.[kind];if(q)add(q.monsterId,q.at,q.eventId,kind)}
  // Older saves can recover only actual, still-retained personal victory
  // events or the durable first-training proof. Missing history stays unknown.
  for(const e of w.events||[]){
@@ -649,7 +659,7 @@ function adventurePreserveDefeats(w){
  const r=w?.player?.adventure;if(Number.isSafeInteger(r?.kills)&&r.kills>0&&!Object.hasOwn(r,"bestiary"))r.bestiary=adventureDefeatLedger(w,r);
 }
 function adventureBestiaryView(w,record=adventureDefeatLedger(w)){
- const rows=["slime","bat","crab","guardian","fox","skyWarden","wisp","ruinSentinel"].map(kind=>{
+ const rows=["slime","bat","crab","guardian","fox","skyWarden","wisp","ruinSentinel","mirrorScuttler","tidePhantom","moonKeeper"].map(kind=>{
   const m=Object.values(ADVENTURE_MONSTERS).find(x=>x.kind===kind),proof=record[kind]||null;
   return {kind,name:m.name,zone:m.zone,level:m.level,unlocked:!!proof,proof,...(proof?{hp:m.hp,attack:m.attack,defense:m.defense,xp:m.xp,coins:m.coins,loot:ADVENTURE_LOOT[m.loot].name,quantity:m.quantity}:{})};
  });
