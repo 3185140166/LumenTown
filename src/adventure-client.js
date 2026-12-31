@@ -1505,7 +1505,10 @@ function adventureDesktopCameraTarget(w){
  adventureDesktopTargetWorld=w;adventureDesktopTargetValue=null;
  const r=w?.player?.adventure,t=r?.wildThreat,base=t&&ADVENTURE_MONSTERS[t.id],saved=base&&r.enemies?.[base.id];if(!base||!saved||!Number.isSafeInteger(saved.hp)||saved.hp<=0)return null;
  const p=adventureMapWorld===w?adventureMapView?.monsters.find(m=>m.id===base.id):null,point=p||adventureSavedPosition(base,saved);
- return adventureDesktopTargetValue={x:point.x*T+T/2,y:point.y*T+T/2,extent:t.phase==="windup"?Math.max(24,adventureThreatRadius(base)*T+T/2):26};
+ // Reuse the authoritative legal mark geometry (including remote rune aim).
+ // Cache with the world snapshot, never traverse paths per rendered frame.
+ const marks=t.phase==="windup"?adventureThreatTiles({...base,x:point.x,y:point.y},t).map(q=>({x:q.x*T+T/2,y:q.y*T+T/2,extent:T/2})):[];
+ return adventureDesktopTargetValue={x:point.x*T+T/2,y:point.y*T+T/2,extent:26,marks};
 }
 function adventureContactLayout(player,visual,monsters,positions,follow,tile=32){
  const none={player:0,monsterId:null,monster:0};

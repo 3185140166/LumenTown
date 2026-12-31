@@ -943,6 +943,21 @@ test("desktop follow camera exposes actual southeast boss and legal warning area
  assert.equal(c.gameCombatDesktopSafeCamera(base,hero,target,w,h,390,true,100).pad,0);
 });
 
+test("desktop camera follows actual clipped and offset threat markers instead of a guessed square",()=>{
+ const c=vm.createContext({});vm.runInContext(piece("function gameFollowCamera(","function relocateGameNode("),c);
+ const w=1363,h=823,ww=2432,wh=1344,hero={x:71*32+16,y:37*32+16},enemy={x:71*32+16,y:38*32+16};
+ const base=c.gameFollowCamera(hero,w,h,ww,wh,1.5);
+ const old=c.gameCombatDesktopSafeCamera(base,hero,{...enemy,extent:80},w,h,w,true,0);
+ const actual={...enemy,extent:26,marks:[{...enemy,extent:16},{x:enemy.x+32,y:enemy.y,extent:16}]};
+ const next=c.gameCombatDesktopSafeCamera(base,hero,actual,w,h,w,true,0);
+ assert.ok(next.pad>0&&next.pad<old.pad-40);
+ for(const m of actual.marks)assert.ok(base.oy+(m.y-next.camera.y+m.extent)*base.scale<=h-174);
+ const offset={x:enemy.x-128,y:enemy.y-128,extent:26,marks:[{...enemy,extent:16}]};
+ const remote=c.gameCombatDesktopSafeCamera(base,offset,offset,w,h,w,true,0);
+ assert.ok(remote.pad>0,"remote fixed aim is protected even when the caster is elsewhere");
+ assert.ok(base.oy+(enemy.y-remote.camera.y+16)*base.scale<=h-174);
+});
+
 test("a remote station arrival clears the old walking animation without fabricating a new path",()=>{
  const c=vm.createContext({T:32,renderPos:{peer:{x:680,y:336}},walkRoutes:{peer:[{x:710,y:336}]},routes:0,routeTiles(){c.routes++;return [{x:13,y:10}]}});
  vm.runInContext(piece("function remoteRoute(","function updateCoopSignalHUD("),c);

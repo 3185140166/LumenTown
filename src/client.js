@@ -5017,7 +5017,7 @@ function gameCombatDesktopSafeCamera(base,hero,target,width,height,cssWidth,acti
  if(!base||!hero||![base.scale,base.x,base.y,width,height,cssWidth].every(Number.isFinite)||base.scale<=0||cssWidth<=680||width<=0||height<300)return {camera:base,pad:0};
  const ratio=width/cssWidth,left=width-265*ratio,top=height-174*ratio,maxPad=height*.43;
  const project=(p,extent)=>{if(!p||![p.x,p.y,extent].every(Number.isFinite))return 0;const x=base.ox+(p.x-base.x)*base.scale,y=base.oy+(p.y-base.y)*base.scale,e=extent*base.scale;if(x+e<left)return 0;return Math.max(0,y+e+12*ratio-top)};
- const needed=active&&target?Math.min(maxPad,Math.max(project(hero,25),project(target,target.extent||26))):0,prior=Math.max(0,Math.min(maxPad,Number.isFinite(previous)?previous:0));
+ const needed=active&&target?Math.min(maxPad,Math.max(project(hero,25),project(target,target.extent||26),...(target.marks||[]).map(m=>project(m,m.extent)))):0,prior=Math.max(0,Math.min(maxPad,Number.isFinite(previous)?previous:0));
  const pad=reduced||needed>=prior||Math.abs(needed-prior)<.5?needed:prior+(needed-prior)*.24;
  return {camera:pad?{...base,y:base.y+pad/base.scale}:base,pad};
 }
