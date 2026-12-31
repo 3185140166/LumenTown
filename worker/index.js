@@ -5650,7 +5650,7 @@ function adventureAction(w,data,now=Date.now()){
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,patrolNotice:7,workshopMaterial:4,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
+const MEMORY_LIMITS={routine:40,patrolNotice:7,workshopMaterial:4,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -5665,6 +5665,28 @@ function bookStatus(m){
 }
 function patrolReportMemory(m){
  return m?.type==="patrolNotice"&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&m.sourceSnapshot?.eventId===m.eventId&&Number.isSafeInteger(m.day)&&m.day>=0&&Number.isSafeInteger(m.at)&&Math.floor(m.at/1440)===m.day&&m.placeId==="plaza"&&Number.isSafeInteger(m.reportEventId)&&m.reportEventId>0&&m.reportEventId<m.eventId&&m.evidenceIds?.length===1&&m.evidenceIds[0]===m.reportEventId&&m.evidenceSnapshots?.length===1&&m.evidenceSnapshots[0].eventId===m.reportEventId&&Math.floor(m.evidenceSnapshots[0].at/1440)===m.day&&m.evidenceSnapshots[0].text===PATROL_REPORT_COMPLETED_TEXT;
+}
+// Store a bounded, actor-scoped meal receipt only when the authoritative
+// engine has actually updated this resident's last meal from the same event.
+// The seller or donor remembers the trade, not eating the meal.
+const MEAL_EVENT_SOURCES=Object.freeze({home:"homeMeal",bread:"npcTrade",cafeBread:"npcTrade",orchardFruit:"residentFruitMeal",travelMeal:"travelerMeal",bakerySelf:"bakerySelfMeal",neighborBread:"neighborMeal"});
+function mealProof(m,residentId){
+ const r=m?.mealProof;if(!r||!["meal","npcTrade"].includes(m.type)||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||!Number.isSafeInteger(m.at)||m.at<0||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||r.eventId!==m.eventId||r.at!==m.at||typeof r.residentId!=="string"||residentId!==undefined&&r.residentId!==residentId||!Object.hasOwn(MEAL_EVENT_SOURCES,r.source)||!Number.isSafeInteger(r.gain)||r.gain<=0||r.gain>100)return null;
+ if(r.source==="home")return r.itemId===null?r:null;
+ if(r.source==="orchardFruit")return r.itemId==="starberry"?r:null;
+ if(r.source==="travelMeal")return Object.hasOwn(TRAVELER_MEALS,r.itemId)?r:null;
+ return r.itemId==="honeyBread"?r:null;
+}
+function ownMealProof(n,e,m){
+ const r=n.lastMeal;if(!r||r.eventId!==e.id||r.at!==e.at||r.gained!==e.satietyGained||MEAL_EVENT_SOURCES[r.source]!==e.eventType)return null;
+ const eater=["npcTrade","residentFruitMeal"].includes(e.eventType)?e.buyerId:e.npcId;if(eater!==n.id)return null;
+ const itemId=r.source==="home"?null:r.source==="orchardFruit"?"starberry":r.source==="travelMeal"?r.itemId:"honeyBread";
+ if(itemId!==null&&e.itemId!==itemId)return null;
+ return mealProof({...m,mealProof:{eventId:e.id,at:e.at,residentId:n.id,source:r.source,itemId,gain:r.gained,portable:r.source==="home"&&r.portable===true}},n.id);
+}
+function mealProofText(r){
+ const food=r.source==="home"?(r.portable===true?"随身简餐":"家中简餐"):r.source==="orchardFruit"?ITEMS.starberry.name:r.source==="travelMeal"?ITEMS[r.itemId].name:ITEMS.honeyBread.name;
+ return "实际吃了"+food+"，饱腹 +"+r.gain;
 }
 function memoryTier(m){
  if(patrolReportMemory(m))return "patrolNotice";
@@ -5707,6 +5729,7 @@ function memoryTier(m){
  if(m?.type==="orchardRetail"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<1000000000)return "retail";
  if(m?.type==="gardenSight"&&m.eventId<1000000000&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(GARDEN_SIGHT_LABELS,m.phase))return "garden";
  if(pantryMealMemory(m))return "pantryMeal";
+ if(mealProof(m))return "mealProof";
  if(m?.type==="fireflySight"&&m.sourceSnapshot?.eventId===m.eventId)return "firefly";
  if(m?.type==="aquariumSight"&&m.sourceSnapshot?.eventId===m.eventId&&Object.hasOwn(FISH_SPECIES,m.itemId))return "aquarium";
  if(m?.type==="trailSight"&&m.sourceSnapshot&&Object.hasOwn(TRAIL_SLOTS,m.slotId)&&["day","night"].includes(m.phase))return "trail";
@@ -5854,6 +5877,7 @@ function remember(n,e,summary){
  }else if(e.eventType==="starLinkCompleted"){Object.assign(m,{type:"starLink",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds?.slice(0,1)||[]});
  }else if(e.eventType==="playerChat")m.type="playerChat";
  else if(e.eventType==="arrival"||e.eventType==="departure")Object.assign(m,{type:e.eventType,placeId:e.placeId});
+ const receipt=ownMealProof(n,e,m);if(receipt)m.mealProof=receipt;
  n.memory=retainMemory([...n.memory,m]);
 }
 const normalizeMemoryText=v=>String(v??"").normalize("NFKC").toLowerCase();
@@ -6043,8 +6067,10 @@ function todayRecallContext(w,n,q,dayOverride){
    if(ids.length===2&&ids[0]!==ids[1]&&ids.includes(n.id)&&ids.every(id=>names.has(id))){kind="social";text="与"+names.get(ids.find(id=>id!==n.id))+"完成居民会话"}
   }
   if(m.type==="greeting"&&snapshot&&social?.kind==="greeting"&&social.eventId===m.eventId&&social.at===m.at&&names.has(social.otherId)&&social.otherId!==n.id){kind="social";text="与"+names.get(social.otherId)+"互相问候"}
-  if(snapshot&&["meal","npcTrade"].includes(m.type)&&meal?.eventId===m.eventId&&meal.at===m.at&&Number.isSafeInteger(meal.gained)&&meal.gained>=0){
-   const food=meal.source==="home"?"家中简餐":meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread"].includes(meal.source)?"蜜果面包":null;
+  const mealFact=mealProof(m,n.id);
+  if(mealFact){kind="meal";text=mealProofText(mealFact)}
+  else if(snapshot&&["meal","npcTrade"].includes(m.type)&&meal?.eventId===m.eventId&&meal.at===m.at&&Number.isSafeInteger(meal.gained)&&meal.gained>=0){
+   const food=meal.source==="home"?(meal.portable===true?"随身简餐":"家中简餐"):meal.source==="orchardFruit"?ITEMS.starberry.name:meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread"].includes(meal.source)?"蜜果面包":null;
    if(food){kind="meal";text="实际吃了"+food+"，饱腹 +"+meal.gained}
   }
   if(kind&&(intent==="activity"||kind===intent))rows.push({eventId:m.eventId,at:m.at,type:kind,text});

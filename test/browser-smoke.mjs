@@ -47,7 +47,12 @@ try{
   await(mobile?recall.tap():recall.click());await expect(input).toHaveValue('昨天过得怎么样？');assert.equal(posts,0);
   const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await(mobile?p.locator('#quickSend').tap():p.locator('#quickSend').click());const res=await done,j=await res.json();assert.equal(res.status(),200,j.error);assert.match(j.reply,/昨天（第1天）/);assert.doesNotMatch(j.reply,/第2天/);
   const saved=j.world.npcs.find(n=>n.id==='bai').chat.at(-1);assert.ok(saved.evidenceIds?.length);assert.equal(saved.source,'rule');await expect(p.locator('#quickLog')).toContainText('昨天（第1天）');await p.screenshot({path:'browser-shots/'+label+'-yesterday-recall.png'});assert.equal(posts,1);assert.deepEqual(errors,[]);
-  console.log('PASS real '+label+' past-day recall',JSON.stringify({day:yesterday+1,proof:saved.evidenceIds,posts,reply:j.reply}));await c.close();
+  console.log('PASS real '+label+' past-day recall',JSON.stringify({day:yesterday+1,proof:saved.evidenceIds,posts,reply:j.reply}));
+  const dayOne=j.world.npcs.find(n=>n.id==='bai').memory.filter(m=>m.mealProof&&Math.floor(m.at/1440)===0).map(m=>m.eventId);assert.ok(dayOne.length);await p.close();
+  s=await state(c);for(let i=0;s.world.minute<3360&&i<50;i++)s=await action(c,'ruleStep',{});const after=s.world.npcs.find(n=>n.id==='bai');assert.ok(Math.floor(after.lastMeal.at/1440)>0);
+  await action(c,'move',{x:after.x,y:after.y});const opened=await openPrivate(c),p2=opened.page,chip2=p2.locator('[data-quick-npc="bai"]').first();await expect(chip2).toBeVisible();await(mobile?chip2.tap():chip2.click());await p2.locator('#quickInput').fill('第1天吃了什么？');
+  const done2=p2.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await(mobile?p2.locator('#quickSend').tap():p2.locator('#quickSend').click());const res2=await done2,j2=await res2.json();assert.equal(res2.status(),200,j2.error);const reply2=j2.world.npcs.find(n=>n.id==='bai').chat.at(-1);assert.deepEqual(reply2.evidenceIds,dayOne);assert.match(j2.reply,/第1天.*实际吃了/);assert.doesNotMatch(j2.reply,/第2天|第3天/);await expect(p2.locator('#quickLog')).toContainText('第1天');await p2.screenshot({path:'browser-shots/'+label+'-old-meal-recall.png'});assert.deepEqual(opened.errors,[]);
+  console.log('PASS actual '+label+' old meal after later meal',JSON.stringify({old:dayOne,later:after.lastMeal.eventId,reply:j2.reply}));await c.close();
  }
  // Desktop: actual unselected J hit, visible target HP meter, H keydown dodge.
  {

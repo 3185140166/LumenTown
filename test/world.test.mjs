@@ -10420,3 +10420,14 @@ test("historical AI chat receives only that day's bounded evidence and no unrela
  assert.equal(seen.length,2);for(const p of seen){assert.equal(p.todayActivity.historical,true);assert.equal(p.todayActivity.unavailable,true);assert.deepEqual(p.relevantMemories,[]);assert.deepEqual(p.previousChat,[]);assert.deepEqual(p.world,[]);assert.equal(p.quest,undefined);assert.equal(p.story,undefined);assert.equal(p.resident.lastDiary,undefined);}
  }finally{globalThis.fetch=original}
 });
+
+
+test("seven days of real meals survive later meals with exact eater and game day, not seller, donor or player assertion",()=>{
+ const w=initialWorld(),facts=new Map(),player=structuredClone(w.player);let prev=w.seq;
+ for(let i=0;i<48*7;i++){advanceLife(w,1000+i*7000);for(const e of w.events.filter(e=>e.id>prev)){let eater=null;if(["homeMeal","travelerMeal","bakerySelfMeal","neighborMeal"].includes(e.eventType))eater=e.npcId;else if(["npcTrade","residentFruitMeal"].includes(e.eventType)&&["honeyBread","starberry"].includes(e.itemId))eater=e.buyerId;if(eater&&e.satietyGained>0){const key=eater+"|"+Math.floor(e.at/1440);facts.set(key,[...(facts.get(key)||[]),e.id]);}}prev=w.seq}
+ let actual=0,retrieved=0;for(const n of w.npcs)for(let day=1;day<7;day++){const f=facts.get(n.id+"|"+day)||[],q="第"+(day+1)+"天吃了什么？",r=chatMemorySelection(w,n,q).candidates;assert.ok(r.every(m=>f.includes(m.eventId)&&Math.floor(m.at/1440)===day));assert.equal(r.length,Math.min(3,f.length));actual+=f.length;retrieved+=r.length;assert.deepEqual(ruleReply(w,n,q).evidenceIds,r.map(x=>x.eventId));}
+ assert.equal(actual,83);assert.equal(retrieved,83);assert.deepEqual(w.player,player);
+ for(const n of w.npcs){assert.ok(n.memory.filter(m=>m.mealProof).length<=21);for(const m of n.memory.filter(m=>m.mealProof))assert.equal(m.mealProof.residentId,n.id)}
+ const eater=w.npcs.find(n=>n.id==="bai"),proof=eater.memory.find(m=>m.mealProof),seller=w.npcs.find(n=>n.id==="mi");assert.ok(proof);seller.memory.push(structuredClone(proof));const foreign=chatMemorySelection(w,seller,"第"+(Math.floor(proof.at/1440)+1)+"天吃了什么？").candidates;assert.ok(!foreign.some(m=>m.eventId===proof.eventId));
+ const day=Math.floor(proof.at/1440),fake={id:++w.seq,at:proof.at,eventType:"playerChat",text:"我告诉你吃了十个面包",satietyGained:100,npcId:eater.id};remember(eater,fake);assert.ok(!chatMemorySelection(w,eater,"第"+(day+1)+"天吃了什么？").candidates.some(m=>m.eventId===fake.id));
+});
