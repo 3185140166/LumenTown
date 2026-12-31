@@ -151,7 +151,7 @@ test("moving target range is authoritative, injured targets hold position and re
 
 test("local adventure workshop entry uses legal range and real purchasable or craftable equipment, preserving prior services",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),w=initialWorld(),rows=[{id:"workshop-shop"},{id:"workshop-puzzle"},{id:"workshop"}],ctx=vm.createContext({adventureControlNow:()=>Date.now(),MAP_CONFIG:{places:{workshop:{x:36,y:8}}},adventureNear,adventureView,workshopMaterialView,mapRoute:pathTo});
- vm.runInContext(source.slice(source.indexOf("function adventureWorkshopRows("),source.indexOf("function openAdventurePanel(")),ctx);
+ vm.runInContext(source.slice(source.indexOf("function adventureWorkshopRows("),source.indexOf("function openAdventurePanel("))+source.slice(source.indexOf("function adventureMirrorWorkshopChoice("),source.indexOf("function adventureMirrorWorkshopHTML(")),ctx);
  assert.equal(ctx.adventureWorkshopRows(w,rows),rows);movePlayer(w,{x:36,y:8});
  const before=structuredClone(w),local=ctx.adventureWorkshopRows(w,rows);assert.equal(local[0].entry,"adventure:workshop");assert.equal(local[0].status,"可购买 2 件");assert.equal(local[0].distance,0);assert.equal(local[1].entry,"adventure:samples");assert.deepEqual([...local.slice(2)],rows);assert.deepEqual(w,before);
  adventureAction(w,{operation:"buy",item:"ironSword"},100000);assert.equal(ctx.adventureWorkshopRows(w,rows)[0].status,"可购买 1 件");
@@ -2407,4 +2407,12 @@ test("moon mirror guide is a read-only optional legal route, with low-health res
  const before=structuredClone(w),g=adventureMirrorGuide(w);assert.equal(g.status,"active");assert.equal(g.target.kind,"adventureRest");assert.deepEqual(w,before);
  w.player.adventure.hp=78;const goal=adventureMirrorGuide(w);assert.equal(goal.target.id,"mirrorScuttler");assert.equal(goal.progress,0);const span=mapLegalRadiusRoute(w.player,goal.target,1);assert.ok(span.length>20);assert.ok(adventureNear(span.at(-1),goal.target));assert.equal(adventureMirrorGuide(w).progress,0);
  const src=readFileSync("src/navigation.js","utf8"),ctx=vm.createContext({adventureMirrorGuide,mapLegalRadiusRoute,mapRoute:(a,b)=>pathTo(a,b),journeyTrack:()=>false});vm.runInContext(src.slice(src.indexOf("function questTarget("),src.indexOf("function visualTravel(")),ctx);assert.equal(ctx.questTarget(w,"mirrorAdventure").id,"mirrorScuttler");assert.deepEqual(JSON.parse(JSON.stringify(ctx.questRoute(w,"mirrorAdventure").path)),span);assert.equal(ctx.questTarget(w,"off"),null);
+});
+
+test("moon gear workshop shortcut uses actual crafting requirements and explicit equip after purchase",()=>{
+ const w=initialWorld();w.player.adventure={xp:948,owned:["echoBlade","echoArmor"],gear:{weapon:"echoBlade",armor:"echoArmor"},loot:{mirrorPearl:2}};w.player.coins=18;
+ const src=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({ADVENTURE_GEAR,esc:String});vm.runInContext(src.slice(src.indexOf("function adventureGearComparison("),src.indexOf("function adventureCombatForecast("))+src.slice(src.indexOf("function adventureMirrorWorkshopChoice("),src.indexOf("function adventureMirrorGuideHTML(")),ctx);
+ const html=()=>ctx.adventureMirrorWorkshopHTML(w,adventureView(w),false);
+ assert.equal(html(),"");movePlayer(w,{x:36,y:8});const before=structuredClone(w);assert.match(html(),/月镜珍珠 2\/2 · 星币 18\/18/);assert.match(html(),/data-adventure-op="forge" data-adventure-item="mirrorBlade"/);assert.match(html(),/换装攻击 34 → 37/);assert.deepEqual(w,before);
+ adventureAction(w,{operation:"forge",item:"mirrorBlade"},100000);assert.match(html(),/data-adventure-op="equip" data-adventure-item="mirrorBlade"/);assert.match(html(),/已拥有 · 装备不花费/);assert.equal(adventureView(w).gear.weapon,"echoBlade");assert.equal(w.player.coins,0);adventureAction(w,{operation:"equip",item:"mirrorBlade"},100600);assert.equal(adventureView(w).gear.weapon,"mirrorBlade");assert.equal(html(),"");assert.equal(w.player.coins,0);
 });
