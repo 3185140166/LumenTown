@@ -5,7 +5,7 @@ const ADVENTURE_TAP_BUFFER_MS=300;
 let adventureKeyboardHeld=new Map(),adventureKeyboardTap=null,adventureShiftIntent=null,adventureQuickDodge=null;
 let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0,adventureDodgeEffect=null,adventurePotionEffect=null;
 const adventureMapLabels=new Map(),adventureZoneLabels=new Map();
-const ruinsSurveyLabels=new Map();let ruinsSurveyMapWorld=null,ruinsSurveyMapView=null;
+const ruinsSurveyLabels=new Map();let ruinsSurveyMapWorld=null,ruinsSurveyMapView=null,ruinsSurveyMapTrial=null;
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
 let adventureWarningClock=null;
@@ -135,8 +135,14 @@ function adventureWorkshopRows(w,rows){
 // Actual on-map readings are explicit local actions (F or click), not
 // remotely completed quest-list entries. Merely reaching a tablet is free.
 function ruinsSurveyNext(w,adventure=null){
- const v=ruinsSurveyView(w);if(!v||v.status==="complete"||v.status==="blocked")return null;
+ const v=ruinsSurveyView(w);if(!v||v.status==="blocked")return null;
  const pathTo=point=>mapLegalRadiusRoute(w.player,point,1);
+ if(v.status==="complete"){
+  const a=adventure||adventureView(w),trial=a?.echoTrial;
+  if(trial?.status==="available"&&!trial.near){const path=pathTo(v.console);return path?{id:"console",name:v.console.name,path,monster:false}:null;}
+  if(trial?.status==="active"){const m=a.monsters.find(m=>m.id==="ruinSentinel"&&m.available);const path=m&&pathTo(m);return path?{id:m.id,name:"回响试炼守卫",path,monster:true}:null;}
+  return null;
+ }
  if(v.status==="locked"){
   const a=adventure||adventureView(w),m=a?.monsters.find(m=>m.id==="ruinSentinel"&&m.available&&m.alive&&m.behavior!=="returning"),path=m&&pathTo(m);
   return path?{id:m.id,name:m.name,path,monster:true}:null;
@@ -148,7 +154,8 @@ function ruinsSurveyGuideHTML(w,a,locked){
  const v=ruinsSurveyView(w);if(!v)return "";
  const next=ruinsSurveyNext(w,a),detail=v.status==="locked"?"先亲自击败 Lv.8 回响守卫解锁。":v.status==="blocked"?"个人勘测凭证需要核验。":v.status==="complete"?"✓ 回响石台已点亮 · 18星币已领取。":v.status==="ready"?"三枚纹路齐全，回到回响石台按 F 点亮。":"按 F 或点击碑名，实地记录风、月、星三枚纹路。";
  const action=next?'<button type="button" data-adventure-travel="ruins-guide:'+esc(next.id)+'" '+(locked?"disabled":"")+'>'+esc(next.path.length?"前往"+next.name+" · "+next.path.length+"格":"返回现场 · "+next.name)+'</button>':"";
- return '<section class="adventure-section" aria-label="云廊遗迹勘测"><h3>◇ 遗迹勘测 · '+v.count+'/'+v.total+'</h3><small>'+esc(detail)+'</small>'+action+'</section>';
+ const t=a?.echoTrial,trialText=v.status!=="complete"||!t?"":t.status==="complete"?"✦ 回响试炼徽记 · 三重封印已解除":t.status==="active"?"回响试炼 "+t.progress+"/3 · 避开真实震荡后返回金色窗口反击。想结束可安全回石台取消。":t.status==="blocked"?"回响试炼凭证待核验":t.waiting?"等守卫完全恢复，再在石台开启可选试炼。":"回响试炼 · 在石台按 F 开启，连破三重封印；仅获个人徽记。";
+ return '<section class="adventure-section" aria-label="云廊遗迹勘测"><h3>◇ 遗迹勘测 · '+v.count+'/'+v.total+'</h3><small>'+esc(detail)+'</small>'+(trialText?'<small id="echoTrialGuide">'+esc(trialText)+'</small>':'')+action+'</section>';
 }
 function lanternStationRows(w,rows){
  if(!LANTERN_STATIONS.some(s=>s.x===w?.player?.x&&s.y===w?.player?.y))return rows;
@@ -191,19 +198,21 @@ function drawLanternStationMap(g,w){
 }
 function ruinsSurveyRows(w,rows){
  if(!w?.player||(!adventureNear(w.player,RUINS_SURVEY_CONSOLE)&&!RUINS_SURVEY_SITES.some(s=>adventureNear(w.player,s))))return rows;
- const v=ruinsSurveyView(w),available=v.sites.filter(s=>s.canRead).map(s=>({kind:"service",id:"ruins-"+s.id,name:"勘测"+s.name,icon:"◇",distance:mapRoute(w.player,s).length,status:"遗迹勘测 "+v.count+"/"+v.total,entry:"adventure:ruins:"+s.id}));
+ const v=ruinsSurveyView(w),trial=v.status==="complete"&&adventureView(w).echoTrial,available=v.sites.filter(s=>s.canRead).map(s=>({kind:"service",id:"ruins-"+s.id,name:"勘测"+s.name,icon:"◇",distance:mapRoute(w.player,s).length,status:"遗迹勘测 "+v.count+"/"+v.total,entry:"adventure:ruins:"+s.id}));
  if(v.canClaim)available.push({kind:"service",id:"ruins-console",name:"点亮回响石台",icon:"✧",distance:mapRoute(w.player,v.console).length,status:"三枚纹路已记录 · "+v.console.reward+"星币",entry:"adventure:ruins:console"});
  else if(v.nearConsole&&(v.status==="available"||v.status==="collecting"||v.status==="locked")){
   const next=ruinsSurveyNext(w);if(next?.path.length)available.push({kind:"service",id:"ruins-next",name:"前往"+next.name,icon:"◇",distance:mapRoute(w.player,v.console).length,status:"遗迹勘测 · "+next.path.length+"格 · 只步行",entry:"adventure:ruins-next:"+next.id});
  }
+ if(v.nearConsole&&trial?.canStart)available.push({kind:"service",id:"echo-trial-start",name:"开启回响试炼",icon:"✦",distance:mapRoute(w.player,v.console).length,status:"3次真实反击 · 无额外资源",entry:"adventure:ruins:trial-start"});
+ else if(v.nearConsole&&trial?.canCancel)available.push({kind:"service",id:"echo-trial-cancel",name:"结束回响试炼",icon:"◇",distance:mapRoute(w.player,v.console).length,status:"保留普通勘测 · 放弃本次进度",entry:"adventure:ruins:trial-cancel"});
  return available.length?[...available,...rows]:rows;
 }
 async function runNearbyRuinsSurvey(id){
  if(adventurePanelOpen||adventureUILocked())return false;
- const v=ruinsSurveyView(W),site=v?.sites.find(s=>s.id===id);
- if(id==="console"?!v?.canClaim:!site?.canRead)return false;
+ const v=ruinsSurveyView(W),site=v?.sites.find(s=>s.id===id),trial=id.startsWith("trial-")?adventureView(W).echoTrial:null;
+ if(id==="trial-start"?!trial?.canStart:id==="trial-cancel"?!trial?.canCancel:id==="console"?!v?.canClaim:!site?.canRead)return false;
  const pending={epoch:worldEpoch,mode:worldMode};adventurePending=pending;updateAdventureHUD();
- try{return await act("adventure",id==="console"?{operation:"completeRuinsSurvey"}:{operation:"readRuinsTablet",site:id})}
+ try{return await act("adventure",id==="trial-start"?{operation:"startEchoTrial"}:id==="trial-cancel"?{operation:"cancelEchoTrial"}:id==="console"?{operation:"completeRuinsSurvey"}:{operation:"readRuinsTablet",site:id})}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
 async function runRuinsSurveyGuide(id,c=null){
@@ -218,7 +227,7 @@ async function travelRuinsSurvey(id){
  if(adventureUILocked()||adventurePanelOpen)return false;
  const v=ruinsSurveyView(W),site=id==="console"?v?.console:v?.sites.find(s=>s.id===id);if(!site)return false;
  const path=mapLegalRadiusRoute(W.player,site,1);if(path===null)return false;
- if(!path.length)return runNearbyRuinsSurvey(id);
+ if(!path.length){const t=id==="console"&&v.status==="complete"?adventureView(W).echoTrial:null;return runNearbyRuinsSurvey(t?.canStart?"trial-start":t?.canCancel?"trial-cancel":id);}
  const {x,y}=path.at(-1);adventureSelected=null;return act("move",{x,y});
 }
 function adventureMarketRows(w,rows){
@@ -627,6 +636,7 @@ function adventurePlayerHUD(v,now=adventureControlNow()){
 // actual range and authorization; never imply that locking is required.
 function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  const locked=selected===m.id,mode=locked?"已锁定":"无需锁定",wide=adventureThreatRadius(m)>1,rune=adventureRuneCaster(m);
+ if(m.trialShield)return {text:m.counterBonus?"✦ 金色窗口 · 立即反击":"◇ 回响封印 · 普攻无法伤害",detail:"实际避开震荡，金色恢复窗口内回到相邻格并攻击，打破三道封印。无额外经验、星币或材料。"};
  if(locked&&defeatedLock)return {text:"已击败 · 松开再攻击",detail:"松开 J 或攻击按钮后再次按下，恢复自由挥剑；不自动锁定下一只。"};
  if(!m.alive)return {text:mode+" · 等待重生",detail:"不可攻击已击败的目标。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(m.behavior==="returning")return {text:mode+" · 等待归位",detail:"目标正在返回领地，不能攻击。"+(locked?"按 X 或点击 × 解锁。":"")};
@@ -719,7 +729,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -731,7 +741,7 @@ function updateAdventureHUD(){
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
- const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div><div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
+ const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+(m.trialShield?adventureProgress(3-m.trialSeals,3,"monster","已破封印")+'<div class="combat-detail">回响封印 '+(3-m.trialSeals)+'/3 · 敌攻 '+m.retaliation+' HP</div>':adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div>')+'<div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}
@@ -743,7 +753,7 @@ function updateAdventureHUD(){
  buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
  const powerTarget=adventureKeyboardTarget(W,v,adventureSelected,"powerStrike")||m;
  $("combatPower").title="蓄力斩对 "+powerTarget.name+"：消耗3战意，保持当前锁定模式。";
- buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+(powerTarget.powerDamage+(powerTarget.counterBonus||0)),actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
+ buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":powerTarget.trialShield?"⚡ 蓄力 K · 封印":"⚡ 蓄力 K · "+(powerTarget.powerDamage+(powerTarget.counterBonus||0)),actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
  const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;
  guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际来击减半。"+guardCue.reason;
  buttonState("combatGuard",guardCue.label,actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
@@ -1288,14 +1298,14 @@ function ruinsSurveyPixelRects(id,lit,console=false){
 }
 function drawRuinsSurveyMap(g,w,now=0){
  if(!w?.player)return;
- if(ruinsSurveyMapWorld!==w){ruinsSurveyMapWorld=w;ruinsSurveyMapView=ruinsSurveyView(w)}
+ if(ruinsSurveyMapWorld!==w){ruinsSurveyMapWorld=w;ruinsSurveyMapView=ruinsSurveyView(w);ruinsSurveyMapTrial=ruinsSurveyMapView.status==="complete"?adventureView(w).echoTrial:null;}
  const v=ruinsSurveyMapView,points=[...v.sites,{...v.console,id:"console",read:v.status==="complete",canRead:v.canClaim,near:v.nearConsole}];
  for(const s of points){
   const xx=s.x*T,yy=s.y*T;for(const p of ruinsSurveyPixelRects(s.id,s.read,s.id==="console"))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
   if(s.id==="console")for(const p of ruinsSurveyBeaconRects(s.read,now,reducedMotion.matches))rect(g,xx+p.x,yy+p.y,p.w,p.h,p.color);
   if(s.canRead){g.save();g.strokeStyle="#f1d68c";g.lineWidth=2;g.strokeRect(xx+3,yy+2,T-6,T-4);g.restore()}
   let el=ruinsSurveyLabels.get(s.id);if(!el){el=document.createElement("button");el.type="button";el.className="actor-name ruins-survey-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))travelRuinsSurvey(s.id)};$("mapLabels").append(el);ruinsSurveyLabels.set(s.id,el)}
-  const console=s.id==="console",detail=s.read?(console?"已点亮":"已记录"):v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
+  const console=s.id==="console",trial=console&&ruinsSurveyMapTrial,detail=trial?.status==="complete"?"试炼徽记 ✓":trial?.status==="active"?(trial.near&&trial.canCancel?"结束试炼":"试炼 "+trial.progress+"/3"):trial?.status==="available"?(trial.waiting?"等待守卫恢复":trial.near&&trial.canStart?"开启试炼":"可选试炼"):s.read?(console?"已点亮":"已记录"):v.status==="locked"?"击败守卫后开启":v.status==="blocked"?"凭证待核验":console?"纹路 "+v.count+"/"+v.total:s.canRead?"F 勘测":"未记录",label=(s.read?"✓ ":"◇ ")+s.name+(console||s.canRead?" · "+detail:"");
   if(el.textContent!==label)el.textContent=label;
   el.title=s.name+" · "+detail+(s.canRead?"，就地点击或 F":s.near?"，当前位置已抵达":"，点击只前往相邻格");el.setAttribute("aria-label",el.title);el.classList.toggle("selected",s.canRead);const anchor=ruinsSurveyLabelPoint(s,w.player,camera,canvas.width,T);adventureMapPosition(el,anchor.x,anchor.y,12);
   if(mapView!=="follow")el.hidden=true;
@@ -1398,7 +1408,8 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
  g.restore();
  if(m.behavior==="pursuing"){rect(g,-2,-31,4,6,"#eeaa72");rect(g,-2,-23,4,2,"#eeaa72")}
  else if(m.behavior==="returning"){rect(g,-4,-29,8,3,"#a3dbac");rect(g,-4,-26,3,5,"#a3dbac");rect(g,2,-26,4,1,"#a3dbac")}
- rect(g,-11,-20,22,4,"#263b38");rect(g,-10,-19,Math.max(1,Math.round(20*m.currentHP/m.hp)),2,"#e5ae63");g.restore();
+ if(m.trialShield){g.save();g.strokeStyle=m.counterBonus?"#ffe2a1":"#8fcee8";g.lineWidth=2;g.strokeRect(-19,-17,38,32);for(let i=0;i<3;i++){rect(g,-10+i*8,-24,5,5,i<m.trialSeals?"#ffe1a3":"#4c6675");}g.restore()}
+ else{rect(g,-11,-20,22,4,"#263b38");rect(g,-10,-19,Math.max(1,Math.round(20*m.currentHP/m.hp)),2,"#e5ae63")}g.restore();
 }
 // Same-cell contact is legal in legacy saves. Separate the two sprite
 // anchors within that cell, without moving either authoritative position.
@@ -1631,8 +1642,9 @@ function drawAdventureMap(now){
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
   const patrolTarget=trackedQuest==="dailyPatrol"&&adventureDailyPatrolTarget(v.dailyPatrolView,m);
   const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
-  if(el.textContent!==name)el.textContent=name;if(el.getAttribute("aria-label")!==aria)el.setAttribute("aria-label",aria);
-  const health=adventureNameplateHealth(m,v.zone,mapView==="follow",adventureRenderedTarget),risk=health?.risk||"none",percent=health?health.percent+"%":"";
+  const trialName=m.trialShield?"回响试炼 · 封印 "+(3-m.trialSeals)+"/3":name,trialAria=m.trialShield?"选择野外小怪 回响试炼 ruinSentinel · 已破封印 "+(3-m.trialSeals)+"/3":aria;
+  if(el.textContent!==trialName)el.textContent=trialName;if(el.getAttribute("aria-label")!==trialAria)el.setAttribute("aria-label",trialAria);
+  const health=m.trialShield?null:adventureNameplateHealth(m,v.zone,mapView==="follow",adventureRenderedTarget),risk=health?.risk||"none",percent=health?health.percent+"%":"";
   if(el.dataset.monsterHealth!==risk)el.dataset.monsterHealth=risk;
   if(el.style.getPropertyValue("--monster-hp")!==percent){if(health)el.style.setProperty("--monster-hp",percent);else el.style.removeProperty("--monster-hp")}
 
@@ -1646,6 +1658,9 @@ function drawAdventureMap(now){
  }
  const hit=adventureImpactFrame(adventureEffect,W,now,worldEpoch,worldMode,reducedMotion.matches);
  if(hit)drawAdventureImpactPixels(ctx,hit.x*T+16+adventureContactMonsterOffset(hit.target),hit.y*T+16,hit);
+ const trialFX=adventureEffect;if(trialFX?.trialShield&&trialFX.target==="ruinSentinel"&&adventureContextCurrent(trialFX)&&Number.isFinite(trialFX.start)&&now>=trialFX.start&&now-trialFX.start<850&&adventureTerritory(ADVENTURE_MONSTERS.ruinSentinel,trialFX)){
+  const age=(now-trialFX.start)/850,x=trialFX.x*T+16+adventureContactMonsterOffset(trialFX.target),y=trialFX.y*T+16,color=trialFX.trialSealBroken?"#ffe3a2":"#b8d6e5";ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;ctx.globalAlpha=1-age*.65;ctx.beginPath();ctx.arc(x,y,20+(reducedMotion.matches?0:age*9),0,Math.PI*2);ctx.stroke();ctx.textAlign="center";ctx.font="bold 14px system-ui,sans-serif";ctx.fillText(trialFX.trialComplete?"试炼完成":trialFX.trialSealBroken?"破印！":"封印",x,y-28-(reducedMotion.matches?0:age*12));ctx.restore();
+ }
 }
 function releaseAdventurePointer(id,cancelled){
  if(adventureHeldAttack?.pointerId!==id)return;

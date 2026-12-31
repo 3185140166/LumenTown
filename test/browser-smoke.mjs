@@ -226,7 +226,25 @@ try{
   const three=await requestFromInput(p,'readRuinsTablet',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(three.world).count,3);assert.equal(ruinsSurveyView(three.world).status,'ready');
   await nextGuide(p,desk,3,false);const finish=p.locator('[data-nearby-landmark="ruins-console"]');await expect(finish).toBeVisible({timeout:15000});await expect(finish).toBeEnabled({timeout:15000});
   const completed=await requestFromInput(p,'completeRuinsSurvey',()=>p.keyboard.press('f'));assert.equal(ruinsSurveyView(completed.world).status,'complete');assert.equal(completed.world.player.coins,beforeSurvey.world.player.coins+18);await expect(finish).toHaveCount(0);await p.screenshot({path:'browser-shots/desktop-ruins-console.png'});assert.deepEqual(errors,[]);assert.equal(completed.model.configured,false);
-  await p.close();({page:p,errors}=await openPrivate(desk));assert.equal((await survey(desk)).status,'complete');await expect(p.locator('#mapLabels .ruins-survey-label[aria-label*="回响石台"]')).toContainText('✓');assert.deepEqual(errors,[]);await desk.close();
+  await p.close();({page:p,errors}=await openPrivate(desk));assert.equal((await survey(desk)).status,'complete');await expect(p.locator('#mapLabels .ruins-survey-label[aria-label*="回响石台"]')).toContainText('✓');assert.deepEqual(errors,[]);await p.close();
+  // Real post-survey trial: wait through ordinary simulation ticks for the
+  // guardian to respawn, start at the stone by F, and use normal combat input.
+  let trialState=await state(desk);for(let n=0;n<4&&!view(trialState).echoTrial?.canStart;n++)trialState=await action(desk,'ruleStep',{});assert.equal(view(trialState).echoTrial.canStart,true);({page:p,errors}=await openPrivate(desk));
+  const startTrial=p.locator('[data-nearby-landmark="echo-trial-start"]');await expect(startTrial).toBeVisible();await expect(startTrial).toBeEnabled();await p.screenshot({path:'browser-shots/desktop-echo-trial-start.png'});
+  const accepted=await requestFromInput(p,'startEchoTrial',()=>p.keyboard.press('f'));assert.equal(view(accepted).echoTrial.status,'active');assert.equal(view(accepted).echoTrial.progress,0);
+  const treasury={xp:view(accepted).xp,coins:accepted.world.player.coins,loot:view(accepted).loot,kills:view(accepted).kills};await nextGuide(p,desk,3,false);
+  async function breakRealSeal(p,c,mobile,index){
+   const label=mobile?'mobile':'desktop',lock=p.locator('#combatLockText'),warn=p.locator('#combatThreatStatus');await expect(lock).toContainText('回响封印',{timeout:12000});
+   await p.waitForFunction(()=>{const v=adventureView(W,adventureControlNow()),t=v.wildThreat,m=v.monsters.find(x=>x.id==='ruinSentinel');return t?.id===m.id&&t.phase==='windup'&&m.dangerNear&&t.nextAt-adventureControlNow()>1400&&v.dodgeCooldown===0},null,{timeout:18000});
+   await ready(p,'combatDodge');await p.screenshot({path:'browser-shots/'+label+'-echo-trial-shield.png'});const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));assert.equal(d.dodge.escaped,true);assert.equal(view(d).echoTrial.progress,index-1);
+   await expect(warn).toHaveAttribute('data-counter-open','true',{timeout:4500});await expect(warn).toContainText('反击破印');await ready(p,'combatApproach');await(mobile?p.locator('#combatApproach').tap():p.locator('#combatApproach').click());await ready(p,'combatPrimary');
+   const hit=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(hit.adventureEffect.target,'ruinSentinel');assert.equal(hit.adventureEffect.trialSealBroken,true);assert.equal(hit.adventureEffect.damage,0);assert.equal(view(hit).echoTrial.progress,index);assert.deepEqual({xp:view(hit).xp,coins:hit.world.player.coins,loot:view(hit).loot,kills:view(hit).kills},treasury);await p.screenshot({path:'browser-shots/'+label+'-echo-trial-seal-'+index+'.png'});console.log('PASS real echo trial seal',label,index);return hit;
+  }
+  await breakRealSeal(p,desk,false,1);assert.deepEqual(errors,[]);await desk.close();
+  const trialTouch=await ctxFor(id,true,390);({page:p,errors}=await openPrivate(trialTouch));assert.equal(view(await state(trialTouch)).echoTrial.progress,1);
+  await breakRealSeal(p,trialTouch,true,2);const finalTrial=await breakRealSeal(p,trialTouch,true,3);assert.equal(view(finalTrial).echoTrial.status,'complete');assert.equal(finalTrial.adventureEffect.trialComplete,true);assert.equal(finalTrial.model.configured,false);
+  await p.locator('#adventureOpen').tap();const badge=p.locator('#echoTrialGuide');await expect(badge).toContainText('回响试炼徽记');await badge.scrollIntoViewIfNeeded();await p.screenshot({path:'browser-shots/mobile-echo-trial-badge.png'});assert.deepEqual(errors,[]);await trialTouch.close();
+  const trialReload=await ctxFor(id);assert.equal(view(await state(trialReload)).echoTrial.status,'complete');await trialReload.close();
   const other=await ctxFor('ruins-peer');assert.equal((await survey(other)).status,'locked');await other.close();
   console.log('PASS actual mobile tablet tap, desktop F, legal guide only, single console reward and persistent private proof');
  }

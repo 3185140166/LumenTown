@@ -517,7 +517,7 @@ function adventureJourneyGuide(w){
   if(q.id==="highland-watch"&&q.status==="prepare"){
    const required=v.gearChoices.find(g=>q.gear.includes(g.id)&&!g.owned),missing=required?.materials.find(m=>m.held<m.count);
    if(missing){
-    const options=v.monsters.filter(m=>m.available&&m.loot===missing.id&&m.kind!==q.kind&&m.behavior!=="returning"&&!adventureNormalRisk(v,m)?.unsafe);
+    const options=v.monsters.filter(m=>m.available&&!m.trialShield&&m.loot===missing.id&&m.kind!==q.kind&&m.behavior!=="returning"&&!adventureNormalRisk(v,m)?.unsafe);
     const source=nearest(options);if(source)return targetMonster(source,"收集"+missing.name+" "+missing.held+"/"+missing.count,"实际击败野怪收集材料 · 不自动攻击");
     return {...common,wait:{label:"等待"+missing.name+"来源",detail:"等待可安全挑战的活怪复生或先回复生命。"}};
    }
@@ -693,6 +693,53 @@ function ruinsSurveyAction(w,data){
  }
  throw Error("未知遗迹勘测操作。");
 }
+// Optional post-survey trial: three genuine recovery-window counters break
+// three seals. It never awards normal victory XP, loot, coins or kill credit.
+const ECHO_TRIAL_SEALS=3;
+function echoTrialRecord(w){
+ const raw=w?.player?.echoTrial;if(raw===undefined)return null;
+ const survey=ruinsSurveyRecord(w).record,validId=id=>adventurePersonalProofId(w,id),validAt=at=>Number.isSafeInteger(at)&&at>=0&&at<=w.minute;
+ if(!survey?.completedId||!raw||raw.surveyId!==survey.completedId||!validId(raw.acceptedId)||raw.acceptedId<=survey.completedId||!validAt(raw.acceptedAt)||raw.acceptedAt<survey.completedAt||!Array.isArray(raw.proofs)||raw.proofs.length>ECHO_TRIAL_SEALS)return null;
+ const accept=w.events?.find(e=>e.id===raw.acceptedId);if(accept&&(accept.eventType!=="echoTrialAccepted"||accept.at!==raw.acceptedAt||accept.surveyId!==raw.surveyId))return null;
+ const proofs=[];let prev={eventId:raw.acceptedId,at:raw.acceptedAt};
+ for(const q of raw.proofs){const index=proofs.length+1,e=w.events?.find(e=>e.id===q?.eventId);
+  if(!q||!validId(q.eventId)||q.eventId<=prev.eventId||!validAt(q.at)||q.at<prev.at||q.index!==index||!Number.isSafeInteger(q.bonus)||q.bonus<2||q.bonus>6||e&&(e.eventType!=="echoTrialSeal"||e.at!==q.at||e.attemptId!==raw.acceptedId||e.sealIndex!==index||e.monsterId!=="ruinSentinel"||e.counterBonus!==q.bonus))return null;
+  proofs.push({eventId:q.eventId,at:q.at,index,bonus:q.bonus});prev=q;
+ }
+ const r={surveyId:raw.surveyId,acceptedId:raw.acceptedId,acceptedAt:raw.acceptedAt,proofs};
+ if(raw.completedId!==undefined||raw.completedAt!==undefined){const done=w.events?.find(e=>e.id===raw.completedId),ids=[raw.acceptedId,...proofs.map(q=>q.eventId)];if(proofs.length!==ECHO_TRIAL_SEALS||!validId(raw.completedId)||raw.completedId<=prev.eventId||!validAt(raw.completedAt)||raw.completedAt<prev.at||done&&(done.eventType!=="echoTrialComplete"||done.at!==raw.completedAt||done.attemptId!==raw.acceptedId||done.evidenceIds?.join("|")!==ids.join("|")))return null;Object.assign(r,{completedId:raw.completedId,completedAt:raw.completedAt});}
+ else if(proofs.length===ECHO_TRIAL_SEALS)return null;
+ return r;
+}
+function echoTrialView(w,record,v){
+ if(!w?.player?.ruinsSurvey&&!w?.player?.echoTrial)return null;
+ const survey=ruinsSurveyRecord(w).record,invalid=w.player.echoTrial!==undefined&&!record,unlocked=!!survey?.completedId,near=adventureNear(w.player,RUINS_SURVEY_CONSOLE),safe=!v.zone&&!v.engaged.length&&!v.wildThreat,m=v.monsters.find(m=>m.id==="ruinSentinel");
+ const status=invalid?"blocked":!unlocked?"locked":record?.completedId?"complete":record?"active":"available";
+ return {status,record,progress:record?.proofs.length||0,total:ECHO_TRIAL_SEALS,near,canStart:status==="available"&&near&&safe&&!!m?.available&&m.currentHP===m.hp,canCancel:status==="active"&&near&&safe,waiting:status==="available"&&(!m?.available||m.currentHP!==m.hp)};
+}
+function echoTrialAction(w,s,v,operation){
+ const q=v.echoTrial;if(operation==="startEchoTrial"){
+  if(!q?.canStart)throw Error("请完成遗迹勘测，安全抵达回响石台，等待完好的回响守卫。");
+  const surveyId=ruinsSurveyRecord(w).record.completedId,e=event(w,"adventure","你在回响石台开启回响试炼，守卫的三重封印仅能由真实反击打破。");Object.assign(e,{eventType:"echoTrialAccepted",surveyId});
+  w.player.echoTrial={surveyId,acceptedId:e.id,acceptedAt:e.at,proofs:[]};w.player.adventure=s;return {receipt:e.text};
+ }
+ if(!q?.canCancel)throw Error("请先安全脱离战斗并回到回响石台，才能结束试炼。");
+ const e=event(w,"adventure","你在回响石台结束本次回响试炼，普通守卫恢复。");Object.assign(e,{eventType:"echoTrialCancelled",attemptId:q.record.acceptedId});delete w.player.echoTrial;w.player.adventure=s;return {receipt:e.text};
+}
+function echoTrialStrike(w,s,v,m,now,power,guard,accompanying,prefix){
+ const trial=v.echoTrial.record,bonus=guard?0:m.counterBonus||0;
+ s.focus=power?0:guard?s.focus-1:Math.min(ADVENTURE_FOCUS_MAX,s.focus+1);s.lastAttackAt=now;
+ if(!s.wildThreat)s.wildThreat=adventureCreateThreat(m,"windup",now,m.currentHP,w.player);
+ const current=s.wildThreat?.id===m.id?s.wildThreat:null;
+ s.enemies[m.id]={hp:m.currentHP,x:m.x,y:m.y,chasing:false,...(current?{alert:true}:{})};
+ const armed=guard&&adventureGuardWindow(current,m.id,now);if(armed)current.guardAt=now;
+ let receipt="封印坚固 · 先实际避开回响震荡，再趁金色反击窗口靠近攻击。",broken=false,complete=false;
+ if(bonus&&current?.counterReady===true){delete current.counterReady;const index=trial.proofs.length+1,e=event(w,"adventure","你在实际震荡落空后的反击窗口打破第 "+index+" 道回响封印。");Object.assign(e,{eventType:"echoTrialSeal",attemptId:trial.acceptedId,sealIndex:index,monsterId:m.id,counterBonus:bonus});trial.proofs.push({eventId:e.id,at:e.at,index,bonus});broken=true;receipt=e.text+" "+index+"/"+ECHO_TRIAL_SEALS;
+  if(index===ECHO_TRIAL_SEALS){const done=event(w,"adventure","三重回响封印已打破，获得个人回响试炼徽记。无额外星币、经验或材料。");Object.assign(done,{eventType:"echoTrialComplete",attemptId:trial.acceptedId,evidenceIds:[trial.acceptedId,...trial.proofs.map(q=>q.eventId)]});Object.assign(trial,{completedId:done.id,completedAt:done.at});s.enemies[m.id]=adventureReturnRecord(ADVENTURE_MONSTERS[m.id],s.enemies[m.id],w.minute);delete s.wildThreat;complete=true;receipt+=" · "+done.text;}
+  w.player.echoTrial=trial;
+ }
+ w.player.adventure=s;return {...accompanying,receipt:prefix+receipt,adventureEffect:{target:m.id,x:m.x,y:m.y,damage:0,counter:0,victory:false,power,guard,blocked:0,trialShield:true,trialSealBroken:broken,trialComplete:complete,...(armed?{guardArmed:true}:{})}};
+}
 function adventureTrainingIntent(q){return /初次冒险训练|冒险训练|训练认证|砾石.{0,6}(?:冒险|训练)|星苔史莱姆.{0,7}(?:委托|任务)/.test(String(q??""))}
 function adventureTrainingReply(w,n){
  const v=adventureTrainingView(w);if(n.id!==ADVENTURE_TRAINING.npc)return {reply:"冒险训练由砾石负责，我没有参与认证，请去找他核实。",evidenceIds:[]};
@@ -785,12 +832,13 @@ function adventureMealView(w,v){
 }
 function adventureView(w,now=Date.now()){
  const s=adventureState(w);if(!s)return null;
+ const trial=echoTrialRecord(w),trialActive=!!trial&&!trial.completedId;
  const stats=adventureStats(s),zone=adventureZoneAt(w.player),nearWorkshop=adventureNear(w.player,MAP_CONFIG.places.workshop,3),nearMarket=adventureNear(w.player,MAP_CONFIG.places.market,3),nearRest=adventureNear(w.player,MAP_CONFIG.places.plaza,3)||adventureNear(w.player,MAP_CONFIG.places.cafe,3);
  const cooldown=Math.max(0,Math.min(ADVENTURE_ATTACK_MS,s.lastAttackAt+ADVENTURE_ATTACK_MS-now)),dodgeCooldown=s.lastDodgeAt===undefined?0:Math.max(0,Math.min(ADVENTURE_DODGE_MS,s.lastDodgeAt+ADVENTURE_DODGE_MS-now));
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
   const counterBonus=available?adventureRecoveryBonus(s.wildThreat,m.id,now,Math.max(1,stats.attack-m.defense)):0;
-  return {...m,...position,...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  return {...m,...position,...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:adventureRuneCaster(m)&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!adventureRuneCaster(m)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));return {...g,owned,equipped,materials,canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&w.player.coins>=g.price&&materials.every(m=>m.held>=m.count)}});
@@ -801,7 +849,7 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,meals,echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -850,7 +898,7 @@ function adventurePulse(w,s,v,now){
 }
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){
- if(!m?.alive||!m.available||m.behavior==="returning"||!Number.isSafeInteger(m.currentHP)||m.currentHP<1||!Number.isSafeInteger(m.damage)||m.damage<1||!Number.isSafeInteger(m.retaliation)||m.retaliation<1)return null;
+ if(!m?.alive||!m.available||m.trialShield||m.behavior==="returning"||!Number.isSafeInteger(m.currentHP)||m.currentHP<1||!Number.isSafeInteger(m.damage)||m.damage<1||!Number.isSafeInteger(m.retaliation)||m.retaliation<1)return null;
  const hits=Math.ceil(m.currentHP/m.damage),loss=m.retaliation;
  return {hits,loss,unsafe:loss>=v.hp};
 }
@@ -862,7 +910,7 @@ function adventureSafeRestTarget(w,v){
 }
 // One capped reward calculation for HUD forecasts and authoritative victory.
 function adventureVictoryReward(v,m,coins){
- if(!v||!m?.alive||!m.available||m.behavior==="returning")return null;
+ if(!v||!m?.alive||!m.available||m.trialShield||m.behavior==="returning")return null;
  const xp=Math.min(m.xp,adventureXPFor(ADVENTURE_LEVEL_MAX)-v.xp),quantity=Math.min(m.quantity,999-v.loot[m.loot]),level=adventureLevel(v.xp+xp);
  return {xp,coins:m.coins,loot:m.loot,quantity,level,levelUp:level>v.level,canSettle:Number.isSafeInteger(coins)&&coins>=0&&coins<=Number.MAX_SAFE_INTEGER-m.coins};
 }
@@ -937,6 +985,7 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="startEchoTrial"||op==="cancelEchoTrial")return echoTrialAction(w,s,v,op);
  if(op==="setStance"){
   const vStance=v.stanceView,choice=vStance.choices.find(t=>t.id===data.stance);
   if(!choice?.canSelect)throw Error(vStance.unlocked?vStance.canChange?"请选择其他战斗流派。":"请在安全状态下实际回到齿轮工坊3格内。":"完成初次训练并达到 Lv.3 后解锁。");
@@ -1024,7 +1073,7 @@ function adventureAction(w,data,now=Date.now()){
   if(!Number.isSafeInteger(now)||now<0)throw Error("攻击时间无效。");
   // Due enemy actions settle first, at the server clock, so repeated
   // sword input cannot skip a telegraph or retroactively block it.
-  const lethal=m.currentHP<=(power?m.powerDamage:m.damage)+(guard?0:m.counterBonus||0);
+  const lethal=!m.trialShield&&m.currentHP<=(power?m.powerDamage:m.damage)+(guard?0:m.counterBonus||0);
   if(lethal&&!adventureVictoryReward(v,m,p.coins)?.canSettle)throw Error("钱包已满，无法结算。");
   let accompanying={},prefix="";
   const prior=s.wildThreat;
@@ -1037,6 +1086,7 @@ function adventureAction(w,data,now=Date.now()){
    v=adventureView(w,now);m=v.monsters.find(a=>a.id===data.target);
    if(!m?.near||!m.available)return commit(pulse.receipt||"敌人位置已改变，请重新靠近。",accompanying);
   }
+  if(m.trialShield)return echoTrialStrike(w,s,v,m,now,power,guard,accompanying,prefix);
   const baseDamage=power?m.powerDamage:m.damage,bonus=guard?0:m.counterBonus||0;
   if(bonus&&m.currentHP<=baseDamage+bonus&&!adventureVictoryReward(v,m,p.coins)?.canSettle)throw Error("钱包已满，无法结算。");
   let hp=Math.max(0,m.currentHP-baseDamage-bonus),damage=m.currentHP-hp;
