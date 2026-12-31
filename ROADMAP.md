@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v4.5 高频存档同步**：参考 [Godot MultiplayerSynchronizer 的按变化复制](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html) 与 [RFC 9110 内容验证器](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-none-match)，原创无状态内容寻址：移动/攻击/闪避/防守/怪物节拍中只协商5个大字段，当前授权完整投影逐字段核验 SHA-256，匹配才省略。客户端以本次请求的不可变序列化快照恢复，非法应答只读同步、绝不重放；服务端仍检查角色/世界 revision、资源、预算和身份。7日真实隔离 API 移动：个人 423818→5979 B（gzip 47042→2133），公共 437380→18230 B（gzip 49490→5165）；均为实际 JSON 响应字节和离线 gzip 对比，不是生产网络时延。另验证共享世界推进时不使用旧 NPC、跨账户私聊摘要不匹配、旧客户端仍获完整状态。
+
 **v4.4.3 历史真实行程**：参考 [AI Town 权威寻路与逐步坐标](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Generative Agents 空间记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/spatial_memory.py)。7日相同规则仿真234次抵达、56个居民日，最多三个不同地点共143个可取回，旧100、新142，零误归属、空白日7→0。本人实际抵达地标才存入有限36项，旧存档不回填；相同7日状态序列化体积393368→422591字节（约+7.4%），后续优化同步体积，不降低真实证据。
 
 **v4.4.2 历史邻里交流**：参考 [AI Town 会话结束后记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 和 [Generative Agents 事件主客体记忆](https://github.com/joonspk-research/generative_agents/blob/main/reverie/backend_server/persona/memory_structures/associative_memory.py)。相同7日规则仿真55个有交流居民日，最多三条可取回129条，旧91、新127，空白居民日6→0，误归属0。新增有限问候凭证，复用现有会话归档，不增模型调用或复制素材。

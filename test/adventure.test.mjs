@@ -3,6 +3,8 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
+import {gzipSync} from "node:zlib";
+import {prepareStateSections,compactStateResponse,expandStateResponse} from "../worker/index.js";
 import {professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureThreatHits,workshopMaterialShares,workshopMaterialRelays,workshopMaterialWordOfMouth,workshopMaterialReply,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
@@ -2253,4 +2255,35 @@ test('optional echo trial requires actual survey, three distinct real counters a
  for(let i=2;i<=3;i++){now=S().wildThreat.nextAt;A('pulse',{},0);assert.equal(S().wildThreat.phase,'windup');assert.equal(breakSeal().adventureEffect.trialSealBroken,true);assert.equal(V().echoTrial.progress,i);}
  assert.equal(V().echoTrial.status,'complete');assert.deepEqual({xp:S().xp,coins:w.player.coins,loot:S().loot,kills:S().kills},before);assert.equal(sentinel().trialShield,undefined);assert.equal(w.events.filter(e=>e.eventType==='echoTrialSeal').length,3);assert.equal(w.events.filter(e=>e.eventType==='echoTrialComplete').length,1);assert.equal(adventureView(JSON.parse(JSON.stringify(w))).echoTrial.status,'complete');
  const bad=structuredClone(w);bad.player.echoTrial.proofs[1].eventId=bad.player.echoTrial.proofs[0].eventId;assert.equal(adventureView(bad).echoTrial.status,'blocked');assert.equal(adventureView(peer).echoTrial,null);
+});
+
+
+test("hot snapshot sections omit exact bytes only; changed, missing, unknown and malformed sections fail safe",async()=>{
+ const world=initialWorld();for(let i=0;i<48;i++)advanceLife(world);
+ const base=await prepareStateSections(world),result={world,worldMode:"private",revision:1,model:{used:0},path:[]};
+ assert.ok(base.have.npcs);const compact=await compactStateResponse(result,base.have);assert.ok(compact.stateOmitted.includes("npcs"));assert.equal(Object.hasOwn(compact.world,"npcs"),false);assert.deepEqual(expandStateResponse(compact,base,"private").world,world);
+ world.npcs[0].goal="changed";const changed=await compactStateResponse(result,base.have);assert.ok(changed.world.npcs);assert.equal(changed.world.npcs[0].goal,"changed");
+ assert.deepEqual(await compactStateResponse(result,null),result);assert.deepEqual(await compactStateResponse(result,{npcs:"0".repeat(64),player:base.have.npcs,__proto__:null}),result);
+ for(const bad of [{...compact,worldMode:"public"},{...compact,stateOmitted:["npcs","npcs"]},{...compact,stateOmitted:["player"]},{...compact,world:{...compact.world,npcs:[]}}])assert.throws(()=>expandStateResponse(bad,base,"private"),/增量响应无效/);
+ assert.throws(()=>expandStateResponse(compact,null,"private"),/增量响应无效/);
+});
+
+test("authoritative private and shared movement compact old-memory payload, preserves save/CAS and never reuses another account private chat",async()=>{
+ const db=mkDB(),env={DB:db},call=async(uid,world,body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,world,s,type,data={})=>call(uid,world,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
+ for(const world of ["private","public"]){
+  let a=(await call("a",world)).j;const observed=initialWorld();for(let i=0;i<336;i++)advanceLife(observed);
+  const seeded=structuredClone(observed);if(world==="public"){delete seeded.player;delete seeded.quest;for(const n of seeded.npcs){delete n.relationships.player;n.chat=[]}await db.prepare("UPDATE public_worlds SET state_json=?,revision=revision+1 WHERE id=1").bind(JSON.stringify(seeded)).run()}else await db.prepare("UPDATE towns SET state_json=?,revision=revision+1 WHERE user_id=?").bind(JSON.stringify(seeded),"a").run();
+  a=(await call("a",world)).j;const base=await prepareStateSections(a.world),moved=await act("a",world,a,"movePath",{steps:[{x:13,y:12}],stateSections:base.have});assert.equal(moved.status,200,JSON.stringify(moved.j));assert.ok(moved.j.stateOmitted?.includes("npcs"),JSON.stringify(moved.j.stateOmitted));
+  const complete=expandStateResponse(moved.j,base,world),fresh=(await call("a",world)).j;assert.equal(complete.world.player.x,a.world.player.x+1);assert.equal(complete.revision,fresh.revision);assert.equal(complete.playerRevision,fresh.playerRevision);assert.deepEqual(complete.world.npcs,fresh.world.npcs);assert.deepEqual(complete.world.events,fresh.world.events);assert.deepEqual(complete.world.player,fresh.world.player);
+  const oldBytes=Buffer.byteLength(JSON.stringify(complete)),newBytes=Buffer.byteLength(JSON.stringify(moved.j)),oldGzip=gzipSync(JSON.stringify(complete)).length,newGzip=gzipSync(JSON.stringify(moved.j)).length;assert.ok(newBytes<oldBytes*.2&&newGzip<oldGzip*.4,JSON.stringify({world,oldBytes,newBytes,oldGzip,newGzip}));console.log("compact actual 7-day API movement",JSON.stringify({world,oldBytes,newBytes,oldGzip,newGzip,omitted:moved.j.stateOmitted}));
+  assert.equal((await act("a",world,a,"movePath",{steps:[{x:13,y:12}],stateSections:base.have})).status,409);
+  const legacy=await act("a",world,fresh,"move",{x:12,y:12});assert.equal(legacy.status,200);assert.ok(legacy.j.world.npcs);assert.equal(legacy.j.stateOmitted,undefined);assert.equal(legacy.j.model.used,0);
+ }
+ const oldB=(await call("b","public")).j,oldBBase=await prepareStateSections(oldB.world);let shared=(await call("a","public")).j;await db.prepare("UPDATE public_worlds SET last_step_ms=0 WHERE id=1").bind().run();const advanced=await act("a","public",shared,"ruleStep",{automatic:true});assert.equal(advanced.status,200);assert.ok(advanced.j.world.minute>shared.world.minute);
+ const stale=await act("b","public",oldB,"movePath",{steps:[{x:13,y:12}],stateSections:oldBBase.have});assert.equal(stale.status,200);assert.ok(stale.j.world.npcs);assert.equal(stale.j.world.minute,advanced.j.world.minute);assert.deepEqual(expandStateResponse(stale.j,oldBBase,"public").world.npcs,(await call("b","public")).j.world.npcs);
+ const ret=await act("b","public",(await call("b","public")).j,"move",{x:12,y:12});assert.equal(ret.status,200);
+ const a=(await call("a","public")).j,n=a.world.npcs.find(n=>n.id==="bai"),go=(await act("a","public",a,"move",{x:n.x,y:n.y})).j;
+ const chatted=(await act("a","public",go,"chat",{npc:"bai",message:"仅A实验室对话",mode:"rule"})).j,base=await prepareStateSections(chatted.world),b=(await call("b","public")).j;
+ const moved=await act("b","public",b,"movePath",{steps:[{x:13,y:12}],stateSections:base.have});assert.equal(moved.status,200);assert.ok(moved.j.world.npcs);assert.doesNotMatch(JSON.stringify(moved.j.world.npcs),/仅A实验室对话/);assert.equal(moved.j.model.used,0);assert.equal((await call("a","private")).j.world.player.x,12);
 });

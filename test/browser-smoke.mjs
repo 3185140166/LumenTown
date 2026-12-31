@@ -5,6 +5,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
 import {adventureView,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
 import {mapResidentDistance,mapLegalRadiusRoute,pathTo} from '../worker/index.js';
 import {initialWorld,createNPC,rulesDecisions,installLifePlan,advanceLife,movePlayer} from '../worker/index.js';
 mkdirSync('browser-shots',{recursive:true});
@@ -33,6 +34,27 @@ try{
  }
  const ready=(p,id)=>expect(p.locator('#'+id)).toHaveAttribute('aria-disabled','false',{timeout:10000});
  const hud=async(p,j)=>{const v=view(j);await expect(p.locator('#hudPlayerLevel')).toContainText('Lv.'+v.level);await expect(p.locator('#hudHealthText')).toContainText('生命 '+v.hp+'/'+v.maxHP);assert.equal(await p.locator('#gamePlayerHUD').isVisible(),true)};
+ // Real keyboard/touch movement through a grown save, with actual wire bytes.
+ // Compare the compact result against the same result expanded from its exact
+ // pre-action fields, not against an estimated production connection.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('section-wire-'+label,mobile,390);
+  for(let i=0;i<48;i++)await action(c,'ruleStep',{});
+  await action(c,'move',{x:12,y:12});const before=await state(c),{page:p,errors}=await openPrivate(c);
+  const responses=[];p.on('response',r=>{if(r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='movePath')responses.push(r)});
+  if(mobile){const b=p.locator('[data-direction="arrowright"]');await expect(b).toBeEnabled();const rect=await b.boundingBox(),cdp=await c.newCDPSession(p);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]});await p.waitForTimeout(850);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}else{await p.keyboard.down('d');await p.waitForTimeout(850);await p.keyboard.up('d')}
+  await p.waitForFunction(()=>!busy&&!keyboardSending&&!keyPosition&&keyQueue.length===0,{timeout:10000});assert.ok(responses.length>0);const after=await state(c),clientWorld=await p.evaluate(()=>JSON.parse(JSON.stringify(W)));assert.ok(after.world.player.x>before.world.player.x);assert.deepEqual(clientWorld.player,after.world.player);assert.deepEqual(clientWorld.npcs,after.world.npcs);assert.deepEqual(clientWorld.events,after.world.events);
+  let wire=0,full=0,wireGzip=0,fullGzip=0,omitted=0;const base=before.world;
+  for(const r of responses){assert.equal(r.status(),200);const raw=await r.text(),compact=JSON.parse(raw),expanded={...compact,world:{...compact.world}};for(const k of compact.stateOmitted||[]){expanded.world[k]=base[k];omitted++;}delete expanded.stateOmitted;const normal=JSON.stringify(expanded);wire+=Buffer.byteLength(raw);full+=Buffer.byteLength(normal);wireGzip+=gzipSync(raw).length;fullGzip+=gzipSync(normal).length;Object.assign(base,expanded.world);}
+  assert.ok(omitted>0&&wire<full*.45&&wireGzip<fullGzip*.65,JSON.stringify({wire,full,wireGzip,fullGzip}));assert.deepEqual(errors,[]);await p.screenshot({path:'browser-shots/'+label+'-compact-movement.png'});console.log('PASS actual compact held movement '+label+' '+JSON.stringify({displacement:after.world.player.x-12,requests:responses.length,wire,full,wireGzip,fullGzip,omitted}));await c.close();
+ }
+ // One corrupted section response after a committed action must recover by
+ // reading, never replaying the movement or claiming that no write occurred.
+ {
+  const c=await ctxFor('section-recovery'),{page:p,errors}=await openPrivate(c);let posts=0,reads=0,corrupted=false;
+  await p.route('**/api/action',async r=>{if(r.request().postDataJSON()?.type!=='movePath')return r.continue();posts++;const actual=await r.fetch(),j=await actual.json();if(!corrupted&&actual.status()===200){corrupted=true;j.stateOmitted=['player'];return r.fulfill({response:actual,json:j})}return r.fulfill({response:actual})});
+  await p.route('**/api/state?world=private',r=>{reads++;return r.continue()});await p.keyboard.press('d');await p.waitForFunction(()=>!busy&&!keyboardSending&&!keyPosition&&keyQueue.length===0&&W.player.x===13);assert.equal(corrupted,true);assert.equal(posts,1);assert.equal(reads,1);assert.equal((await state(c)).world.player.x,13);assert.deepEqual(errors,[]);console.log('PASS corrupted compact response recovered exactly one committed move with one GET and zero replay');await c.close();
+ }
  // Actual calendar progression, then natural quick dialogue with a resident.
  // Run ahead of the longer accumulated combat and social regression cases.
  for(const mobile of [false,true]){
