@@ -3949,7 +3949,7 @@ function updateMapConversationCue(current,pair,preview=null){
 }
 function updateObserverHUD(){
  const status=$("observerStatus"),hint=$("placeHint"),pair=observedConversation&&conversationObservation(W,renderPos,observedConversation,T),ob=observedRoute(),active=!!(ob||pair);
- status.hidden=!active;$("observerReturn").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W),last=W?.conversation?.dialogue?.at(-1),preview=mapConversationPreview&&current&&mapConversationPreview.id===current.id&&typeof last?.text==="string"&&Array.from(last.text.trim()).slice(0,44).join("")+(Array.from(last.text.trim()).length>44?"…":"")===mapConversationPreview.text?mapConversationPreview:null;updateMapConversationCue(current,pair,preview);
+ status.hidden=!active;$("observerReturn").hidden=!active;$("observerControls").hidden=!active;$("viewResident").disabled=!W;const current=conversationObservation(W),last=W?.conversation?.dialogue?.at(-1),preview=mapConversationPreview&&current&&mapConversationPreview.id===current.id&&typeof last?.text==="string"&&Array.from(last.text.trim()).slice(0,44).join("")+(Array.from(last.text.trim()).length>44?"…":"")===mapConversationPreview.text?mapConversationPreview:null;updateMapConversationCue(current,pair,preview);
  const tip=pair?"观察真实对话 · 不移动旅人 · 方向键返回":active?"观察模式 · 点击居民或名字牌切换 · 方向键返回旅行者":mapView==="survey"?"自由视野 · 点击名字牌查看档案 · 地图寻路":"点名字牌查看 · 点角色走近 · 按住方向键移动";
  if(hint.textContent!==tip)hint.textContent=tip;
  if(!active)return;

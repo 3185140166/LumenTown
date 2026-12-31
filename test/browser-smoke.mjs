@@ -534,14 +534,28 @@ try{
     assert.ok(pick,'actual overlapping sprite center is on canvas');
     await(mobile?p.touchscreen.tap(pick.sx,pick.sy):p.mouse.click(pick.sx,pick.sy));
     await p.waitForFunction(id=>observedNPC===id&&mapView==='resident'&&!observedConversation,pick.id,{timeout:5000});
-    assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);await p.screenshot({path:'browser-shots/'+label+'-nearest-resident-click.png'});
-    await(mobile?p.locator('#gameFollow').tap():p.locator('#gameFollow').click());await expect(observe).toHaveAttribute('aria-pressed','false');assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);p.off('request',count);
+    assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);await p.evaluate(()=>trackQuest('book'));
+    await expect(p.locator('#observerStatus')).toContainText('观察 小邮');
+    if(mobile){await expect(p.locator('#gameQuestHUD')).toBeHidden();const metrics=await p.evaluate(()=>{const hp=$('gamePlayerHUD').getBoundingClientRect(),status=$('observerStatus').getBoundingClientRect(),back=$('observerReturn').getBoundingClientRect();return {hpBottom:hp.bottom,statusTop:status.top,backTop:back.top,backRight:back.right,backHit:document.elementFromPoint(back.x+back.width/2,back.y+back.height/2)===$('observerReturn'),width:innerWidth}});assert.ok(metrics.statusTop>=metrics.hpBottom+4&&metrics.backTop>=metrics.hpBottom+4&&metrics.backRight<=metrics.width&&metrics.backHit,JSON.stringify(metrics));console.log('PASS 390px observer controls clearance '+JSON.stringify(metrics));}
+    await p.screenshot({path:'browser-shots/'+label+'-nearest-resident-click.png'});
+    await(mobile?p.locator('#observerReturn').tap():p.locator('#observerReturn').click());await expect(observe).toHaveAttribute('aria-pressed','false');await expect(p.locator('#observerControls')).toBeHidden();await expect(p.locator('#gameQuestHUD')).toBeVisible();assert.equal(await p.evaluate(()=>trackedQuest),'book');await p.evaluate(()=>trackQuest('off'));assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),shown.pos);assert.equal(actions,0);p.off('request',count);
     console.log('PASS actual overlapping sprite click',label,JSON.stringify({old:pick.old,picked:pick.id}));
     console.log('PASS collision-safe dialogue HUD',label,JSON.stringify(shown));
    }else await expect(p.locator('#viewConversation')).toBeHidden();
    await p.screenshot({path:'browser-shots/'+label+'-npc-reach-'+(talking?'before':'after')+'.png'});
   }
   assert.deepEqual(errors,[]);console.log('PASS actual simulated NPC path snapshots rendered',label,'legitimate encounter before; real separation4 after; no talking icons');await c.close();
+ }
+ // A 320px phone with a preserved active task and real conversation: the
+ // original observer return button must be reachable rather than under HP.
+ {
+  const c=await ctxFor('observer-320',true,320),{page:p,errors}=await openPrivate(c);
+  await p.evaluate(w=>{W=null;apply({world:w,revision:0,model:{configured:false}});setView('follow');trackQuest('book')},reachBefore);
+  await expect(p.locator('#viewConversation')).toBeVisible();const before=await p.evaluate(()=>[W.player.x,W.player.y]);let actions=0;p.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/action'))actions++});
+  await p.locator('#viewConversation').tap();await expect(p.locator('#observerStatus')).toContainText('观察对话');await expect(p.locator('#gameQuestHUD')).toBeHidden();
+  const metrics=await p.evaluate(()=>{const hp=$('gamePlayerHUD').getBoundingClientRect(),status=$('observerStatus').getBoundingClientRect(),back=$('observerReturn').getBoundingClientRect();return {hpBottom:hp.bottom,statusTop:status.top,backTop:back.top,backRight:back.right,backHit:document.elementFromPoint(back.x+back.width/2,back.y+back.height/2)===$('observerReturn'),width:innerWidth}});
+  assert.ok(metrics.statusTop>=metrics.hpBottom+4&&metrics.backTop>=metrics.hpBottom+4&&metrics.backRight<=metrics.width&&metrics.backHit,JSON.stringify(metrics));await p.screenshot({path:'browser-shots/mobile-320-observer-safe.png'});
+  await p.locator('#observerReturn').tap();await expect(p.locator('#observerControls')).toBeHidden();await expect(p.locator('#gameQuestHUD')).toBeVisible();assert.equal(await p.evaluate(()=>trackedQuest),'book');assert.deepEqual(await p.evaluate(()=>[W.player.x,W.player.y]),before);assert.equal(actions,0);assert.deepEqual(errors,[]);console.log('PASS 320px observer controls clearance and preserved tracking '+JSON.stringify(metrics));await c.close();
  }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}
