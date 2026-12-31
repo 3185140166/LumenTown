@@ -341,6 +341,7 @@ test("water motion envelopes use visible pixels in all four water regions and ne
   assert.ok(kinds.river>=60,JSON.stringify(kinds));assert.ok(kinds.pond>=6,JSON.stringify(kinds));assert.ok(kinds.spring>=4,JSON.stringify(kinds));assert.ok(kinds.sea>=60,JSON.stringify(kinds));assert.ok(anchors.length<250);
   for(const a of anchors){const x=Math.floor(a.x/32),y=Math.floor(a.y/32);assert.ok(a.x+a.w<=(x+1)*32&&a.y+a.h<=(y+1)*32);
    if(a.kind==="river")assert.ok(vm.runInContext(`!mapPassable(${x},${y})` ,ctx));
+   if(a.kind==="pond")assert.ok(y>=15,"pond animation never crosses the dry north bank");
    // Inspect every reserved pixel: all motion frames are contained here.
    ctx.kind=a.kind;const inks=new Set(vm.runInContext("WATER_INKS[kind].map(c=>parseInt(c.slice(1),16))",ctx));for(let yy=a.y;yy<a.y+a.h;yy++)for(let xx=a.x;xx<a.x+a.w;xx++){const i=(yy*width+xx)*4;assert.ok(inks.has((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]));}
   }

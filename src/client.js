@@ -3540,7 +3540,7 @@ function buildWaterSurfaceAnchors(pixels,width,height){
  };
  for(const t of waterSurfaceTiles()){
   const seed=(t.x*17+t.y*29)%97;if(t.kind==="sea"&&seed%3===0)continue; // leave calm gaps in the open coast
-  const offsets=t.kind==="pond"&&t.y===14?[[4,22]]:t.kind==="pond"&&t.y===16?[[4,0]]:seed%2?[[4,10],[4,17],[4,5]]:[[4,17],[4,10],[4,5]];
+  const offsets=t.kind==="pond"?(t.y===14?[]:t.y===16?[[4,0],[0,0],[8,0],[4,2],[0,2],[8,2]]:[[4,10],[4,17],[4,5],[4,0],[0,0],[8,0],[0,10],[8,10],[0,17],[8,17]]):seed%2?[[4,10],[4,17],[4,5]]:[[4,17],[4,10],[4,5]];
   for(const [ox,oy] of offsets){const x=t.x*T+ox,y=t.y*T+oy,w=24,h=10;if(!allowed(t.kind,x,y,w,h))continue;out.push({kind:t.kind,x,y,w,h,seed});break;}
  }return out;
 }
