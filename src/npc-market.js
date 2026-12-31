@@ -46,6 +46,14 @@ function marketMealRecord(w){
  const meal=w.events?.find(e=>e.id===r.mealId);if(meal&&(meal.eventType!=="travelerMeal"||meal.mealOrigin!=="marketMeal"||meal.npcId!==r.recipientId||meal.placeId!=="market"||meal.itemId!=="honeyBread"||meal.at!==r.mealAt||meal.satietyGained!==r.gain||meal.evidenceIds?.join("|")!==[r.stockId,r.loadId,r.arrivalId].join("|")))return null;
  return {...row,mealId:r.mealId,mealAt:r.mealAt,recipientId:r.recipientId,gain:r.gain};
 }
+// Show the physical charity basket only while the actual loaded loaf is
+// being carried. It is distinct from Lan's bakery-owned commercial basket.
+function marketMealCargoVisual(w){
+ const r=marketMealRecord(w),n=w?.npcs?.find(n=>n.id==="post");if(r?.phase!=="transit"||!n||!mapPassable(n.x,n.y))return null;
+ const load=w.events?.find(e=>e.id===r.loadId),known=load?load.eventType==="marketMealLoaded"&&load.npcId==="post"&&load.placeId==="bakery"&&load.at===r.loadedAt&&load.evidenceIds?.[0]===r.stockId:(n.memory||[]).some(m=>m.type==="npcTrade"&&m.eventId===r.loadId&&m.at===r.loadedAt&&m.placeId==="bakery"&&m.evidenceIds?.[0]===r.stockId&&m.sourceSnapshot?.eventId===r.loadId&&m.sourceSnapshot?.at===r.loadedAt);
+ if(!known)return null;
+ return {phase:"transit",carrierId:"post",item:"honeyBread",icon:"🍞",label:"携带爱心面包 ×1",status:r.arrivalId?"已真实到过集市 · 尚未用餐":"实际已装载 · 尚未确认抵达",eventId:r.loadId,at:r.loadedAt,charity:true};
+}
 function marketMealView(w){
  const parcel=marketMealRecord(w),day=Math.floor(w.minute/1440),held=collectionCount(w.player?.inventory?.honeyBread),near=!!w.player&&landmarkNear(w.player,"bakery"),nearMarket=!!w.player&&landmarkNear(w.player,"market"),post=w.npcs?.find(n=>n.id==="post"),invalid=!!w.marketMealParcel&&!parcel;
  const reason=invalid?"记录需核实":parcel&&parcel.phase!=="eaten"?"已有一份餐食等待实际运送或用餐":parcel?.stockDay===day?"今日已经接受一份捐赠":"";
