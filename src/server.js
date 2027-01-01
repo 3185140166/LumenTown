@@ -286,3 +286,5 @@ export {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance};
 export {portableRationShareCandidate,portableRationHeardReply,recordPortableRationShare,portableRationShareView};
 
 export {patrolNoticeReadProof,patrolNoticeHeardRecords,patrolNoticeShareCandidate,recordPatrolNoticeShare,patrolNoticeShareView,patrolReportIntent};
+
+export {adventureTideLine};

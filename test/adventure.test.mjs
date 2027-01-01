@@ -5,7 +5,7 @@ import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
 import {gzipSync} from "node:zlib";
 import {prepareStateSections,compactStateResponse,expandStateResponse} from "../worker/index.js";
-import {harborBreakView,harborBreakOpenAction,professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureThreatHits,workshopMaterialShares,workshopMaterialRelays,workshopMaterialWordOfMouth,workshopMaterialReply,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolForNPC,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureMirrorGuide,adventureExpeditionReply} from "../worker/index.js";
+import {harborBreakView,harborBreakOpenAction,professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureTideLine,adventureThreatHits,workshopMaterialShares,workshopMaterialRelays,workshopMaterialWordOfMouth,workshopMaterialReply,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolForNPC,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureMirrorGuide,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -1267,7 +1267,7 @@ test("real combat impact frames distinguish a confirmed hit, victory, hostile da
 });
 
 test("all eight actual wild threat windups draw distinct bounded postures and countdown; the deadline cannot invent damage",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster,adventureTideLine});
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const kinds=[["moss1",0,"压身蓄跳"],["bat1",24,"展翼俯冲"],["crab1",72,"张钳蓄力"],["guardian",144,"晶核聚能"],["fox1",240,"岚尾蓄势"],["skyWarden",360,"岚核凝聚"],["wisp1",504,"聚雾生火"],["ruinSentinel",672,"共鸣环蓄能"]];
  for(const [id,xp,name] of kinds){
@@ -1286,7 +1286,7 @@ test("all eight actual wild threat windups draw distinct bounded postures and co
 
 
 test("enemy warning clock is anchored to the exact response and monotonic elapsed time, not device wall clock",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster,Date:{now:()=>101150}});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster,adventureTideLine,Date:{now:()=>101150}});
  vm.runInContext(source.slice(source.indexOf("function adventureClockSample("),source.indexOf("function captureAdventureClock(")),c);
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const w=initialWorld();w.player.adventure={xp:24};go(w,"bat1");adventureAction(w,{operation:"pulse"},100000);
@@ -1431,7 +1431,7 @@ test("highland boss changes rhythm only on next genuine phase after half HP, pre
  const hit=pulse(102400);assert.equal(hit.adventureThreatEffect.damage,find(w,"skyWarden").retaliation);assert.equal(state().wildThreat.phase,"recover");assert.equal(state().wildThreat.nextAt,104000);assert.equal(state().wildThreat.fury,true);
  w=JSON.parse(JSON.stringify(w));assert.equal(state().wildThreat.fury,true);
  pulse(104000);const next=state().wildThreat;assert.equal(next.phase,"windup");assert.equal(next.nextAt,105600);assert.equal(next.fury,true);
- const c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster}),source=readFileSync("src/adventure-client.js","utf8");
+ const c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster,adventureTideLine}),source=readFileSync("src/adventure-client.js","utf8");
  vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const shown=c.adventureWarningPose(next,find(w,"skyWarden"),104000);assert.equal(shown.pose,"狂岚聚能");assert.equal(shown.label,"1.6秒");
 
@@ -2127,7 +2127,7 @@ test("rune warnings reject bad old or out-of-zone aim, preserve real active mark
  const w=make(),m=()=>find(w,"wisp2",101600);
  movePlayerPath(w,{steps:[{x:74,y:5},{x:74,y:6},{x:74,y:7}]});assert.equal(m().near,true);assert.equal(m().dangerNear,false);assert.equal(m().guardEligible,false);assert.throws(()=>adventureAction(w,{operation:"guardStrike",target:"wisp2"},101600),/预警/);
  const eligible=initialWorld();eligible.player.adventure={xp:504,focus:3};movePlayer(eligible,{x:73,y:6});adventureAction(eligible,{operation:"pulse"},100000);assert.equal(find(eligible,"wisp2",101600).guardEligible,true);adventureAction(eligible,{operation:"guardStrike",target:"wisp2"},101600);const hit=adventureAction(eligible,{operation:"pulse"},102200).adventureThreatEffect;assert.equal(hit.guarded,true);assert.equal(hit.damage,find(eligible,"wisp2").guardCounter);
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster});vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_RHYTHMS,ADVENTURE_PULSE_GAP_MS:5000,adventureThreatProgress,adventureRuneCaster,adventureTideLine});vm.runInContext(source.slice(source.indexOf("function adventureWarningPose("),source.indexOf("function drawAdventureWarningClock(")),c);
  const active=make(),view=adventureView(active,100000),warning=c.adventureWarningPose(view.wildThreat,find(active,"wisp2"),100000);
  assert.equal(warning.pose,"雾纹定印");assert.equal(warning.rune,true);assert.equal(warning.label,"2.2秒");
 });
