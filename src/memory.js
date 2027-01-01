@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,islandChartRead:1,islandChartRelay:1,patrolNotice:7,workshopMaterial:Object.keys(WORKSHOP_MATERIAL_SAMPLES).length,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,greetingProof:16,arrivalProof:36,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,harborNote:14,postalReview:1};
+const MEMORY_LIMITS={routine:40,islandChartRead:1,islandChartRelay:1,patrolNotice:7,workshopMaterial:Object.keys(WORKSHOP_MATERIAL_SAMPLES).length,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,greetingProof:16,arrivalProof:36,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,harborNote:14,harborNoteAck:7,postalReview:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -58,6 +58,7 @@ function arrivalProof(m,residentId){
  return m?.type==="arrival"&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Number.isSafeInteger(m.at)&&m.at>=0&&typeof m.arrivalResidentId==="string"&&(residentId===undefined||residentId===m.arrivalResidentId)&&Object.hasOwn(PLACES,m.placeId);
 }
 function memoryTier(m){
+ if(greetingProof(m)&&m.harborNoteFollowup&&Number.isSafeInteger(m.harborNoteFollowup.noteId)&&Number.isSafeInteger(m.harborNoteFollowup.replyId)&&Number.isSafeInteger(m.harborNoteFollowup.readId)&&m.harborNoteFollowup.noteId>0&&m.harborNoteFollowup.noteId<m.harborNoteFollowup.replyId&&m.harborNoteFollowup.replyId<m.harborNoteFollowup.readId&&m.harborNoteFollowup.readId<m.eventId)return "harborNoteAck";
  if(m?.type==="harborNote"&&m.placeId==="harbor"&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&m.sourceSnapshot?.eventId===m.eventId&&m.sourceSnapshot.at===m.at&&["written","read","replied"].includes(m.noteStage)&&m.actorId===(m.noteStage==="replied"?"ye":"xi")&&Array.isArray(m.evidenceIds)&&m.evidenceIds.length===(m.noteStage==="read"?2:1)&&m.evidenceIds.every(id=>Number.isSafeInteger(id)&&id>0&&id<m.eventId))return "harborNote";
  if(m?.type==="chat"&&m.islandChartRelay?.listenerId&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "islandChartRelay";
  if(m?.type==="islandChartRead"&&m.placeId==="library"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "islandChartRead";
@@ -260,7 +261,7 @@ function remember(n,e,summary){
   const p=PLACES[e.placeId];if(e.eventType==="arrival"&&e.npcId===n.id&&p&&n.location===e.placeId&&!n.destination&&n.x===p.x&&n.y===p.y&&e.id<MEMORY_PERSONAL_EVENT_BASE){m.arrivalResidentId=n.id;m.text="我实际抵达了"+p.name+"。";}
  }
  const receipt=ownMealProof(n,e,m);if(receipt)m.mealProof=receipt;
- const greeting=ownGreetingProof(n,e,m);if(greeting)m.greetingProof=greeting;
+ const greeting=ownGreetingProof(n,e,m);if(greeting)m.greetingProof=greeting;if(greeting&&e.harborNoteFollowup&&["xi","ye"].includes(n.id)&&["xi","ye"].includes(greeting.otherId))m.harborNoteFollowup={...e.harborNoteFollowup};
  n.memory=retainMemory([...n.memory,m]);
 }
 const normalizeMemoryText=v=>String(v??"").normalize("NFKC").toLowerCase();

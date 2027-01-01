@@ -2737,14 +2737,14 @@ function neighborGreeting(w,traces){
  if(!choice)return;
  const {a,b,key,encounter}=choice,nearby=LOCS.find(k=>distance(encounter?.a||a,PLACES[k])<=2&&distance(encounter?.b||b,PLACES[k])<=2),place=nearby?PLACES[nearby].name:"小镇街道";
  const time=w.minute%1440/60,hello=time<11?"早上好":time<18?"你好":"晚上好";
- const fair=!encounter?fairExchangeCandidate(w,a,b,nearby):null;
+ const fair=!encounter?fairExchangeCandidate(w,a,b,nearby):null,confirmation=fair?null:harborNoteConfirmCandidate(w,a,b);
  const helloLine=(n,other,first)=>{
   // The utterance reflects actual current need, without promising a
   // meeting, inventing a task or adding extra relationship rewards.
   const low=residentSocialNeed(n),alone=residentSocialLevel(n)<=10;
   return first?hello+"，"+other.name+"！"+(alone?"今天有点想找人聊聊，见到你真好。":low?"正想和邻居说说话，见到你真好。":"见到你真好。"):hello+"，"+other.name+"！"+(alone?"我也想找人聊聊，碰到你真好。":low?"和你打个招呼，心里暖洋洋的。":residentSocialNeed(other)?"见到你也很开心，有空再聊。":"今天也顺利呀。");
  };
- const lines=fair?fairExchangeLines(a,b,fair).map(l=>({...l,name:w.npcs.find(n=>n.id===l.id).name,source:"rule",at:w.minute})):[{id:a.id,name:a.name,text:socialLine(helloLine(a,b,true)),source:"rule",at:w.minute},{id:b.id,name:b.name,text:socialLine(helloLine(b,a,false)),source:"rule",at:w.minute}];
+ const lines=fair?fairExchangeLines(a,b,fair).map(l=>({...l,name:w.npcs.find(n=>n.id===l.id).name,source:"rule",at:w.minute})):confirmation?["xi","ye"].map(id=>({id,name:w.npcs.find(n=>n.id===id).name,text:HARBOR_NOTE_CONFIRM_LINES[id],source:"rule",at:w.minute})):[{id:a.id,name:a.name,text:socialLine(helloLine(a,b,true)),source:"rule",at:w.minute},{id:b.id,name:b.name,text:socialLine(helloLine(b,a,false)),source:"rule",at:w.minute}];
  const e=event(w,"greeting",a.name+" 与"+b.name+"在"+place+(encounter?"途中擦肩":"碰面")+"并互相问候。");
  Object.assign(e,{eventType:"neighborGreeting",participants:[a.id,b.id],location:nearby||null,locationLabel:place,dialogue:lines,source:"rule",socialGains:[],...(encounter?{encounter}: {})});
  if(fair){
@@ -2752,11 +2752,15 @@ function neighborGreeting(w,traces){
   e.text=a.name+" 与"+b.name+"在"+place+"实际互相问候，聊到"+SEASON_FAIRS.find(s=>s.id===fair.id).name+"。";
   recordFairExchange(w,e,fair,"greeting",lines);
  }
+ if(confirmation){
+  const r=confirmation.row;e.harborNoteFollowup={noteId:r.id,replyId:r.replyId,readId:r.readId};e.evidenceIds=[r.replyId,r.readId];e.evidenceSnapshots=confirmation.snapshots;e.text=a.name+" 与"+b.name+"在"+place+(encounter?"途中相遇":"碰面")+"，汐舟亲口确认实际读到回信，夜铃得知回信已读。";
+ }
  for(const [n,other] of [[a,b],[b,a]]){
   const before=residentSocialLevel(n);n.socialLevel=bound(before+GREETING_GAIN,0,100);
   n.lastGreetingTurn=w.turn;n.lastSocial={eventId:e.id,at:w.minute,otherId:other.id,gained:n.socialLevel-before,kind:"greeting"};
-  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,fair?"我和"+other.name+"在"+place+"聊了"+SEASON_FAIRS.find(s=>s.id===fair.id).name+"："+lines.map(l=>l.name+"："+l.text).join("；"):"我在"+place+(encounter?"途中与":"和")+other.name+(encounter?"擦肩并":"")+"互相问好。");
+  e.socialGains.push({npcId:n.id,gained:n.socialLevel-before});remember(n,e,confirmation?(n.id==="xi"?"我在"+place+"亲口告诉夜铃，之前实际读到了她的回信。":"我在"+place+"亲耳听汐舟确认读到了回信；不是我亲眼看到他读信。"):fair?"我和"+other.name+"在"+place+"聊了"+SEASON_FAIRS.find(s=>s.id===fair.id).name+"："+lines.map(l=>l.name+"："+l.text).join("；"):"我在"+place+(encounter?"途中与":"和")+other.name+(encounter?"擦肩并":"")+"互相问好。");
  }
+ if(confirmation)w.harborNotes=confirmation.rows.map(q=>q.id===confirmation.row.id?{...q,ackId:e.id,ackAt:e.at}:q);
  w.greetingCooldowns=Object.fromEntries(Object.entries({...last,[key]:w.turn}).filter(([,turn])=>Number.isSafeInteger(turn)&&w.turn-turn<GREETING_PAIR_COOLDOWN).sort((x,y)=>y[1]-x[1]).slice(0,78));
 }
 // Keep world coordinates authoritative. A half-hour step moves at most five legal tiles.
@@ -4765,7 +4769,7 @@ function ruleReply(w,n,q){
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.paid===true?"向旅人支付8星币购买并吃了":v.lastMeal.marketDelivery?"在集市吃了小邮送达的旅人捐赠的":v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
- if(harborNoteIntent(q))return harborNoteReply(w,n);
+ if(harborNoteIntent(q))return harborNoteReply(w,n,q);
  if(/月湾午休|午休短谈|问候续谈/.test(q)){
   if(!HARBOR_BREAK_IDS.includes(n.id))return {reply:"月湾午休短谈是汐舟与夜铃的真实交流，请问他们本人。",evidenceIds:[]};
   const r=harborBreakHistory(w)[0];

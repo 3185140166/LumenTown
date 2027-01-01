@@ -10669,3 +10669,28 @@ test("harbor notes public opening checks both revisions, stays separate from per
 test("harbor note stage never advertises an expired reply or unread note as still pending",()=>{
  const w={minute:690},r={day:0,at:600,id:1};assert.equal(harborNoteStage(w,r).active,true);w.minute=870;assert.equal(harborNoteStage(w,r).short,"未回已过期");r.replyId=2;assert.equal(harborNoteStage(w,r).short,"回信待读");w.minute=1410;assert.equal(harborNoteStage(w,r).active,true);w.minute=1440+660;assert.equal(harborNoteStage(w,r).active,true);w.minute+=30;assert.equal(harborNoteStage(w,r).short,"未读已过期");r.readId=3;assert.equal(harborNoteStage(w,r).short,"已读回信");assert.equal(harborNoteStage(w,r).active,false);
 });
+
+
+test("harbor note follow-up is a real subsequent greeting with independent memories, not a duplicate reward or imagined meeting",()=>{
+ const w=initialWorld();movePlayer(w,{x:17,y:25});harborNoteOpenAction(w,{operation:"open"});
+ let ack,pre=null,oldRow=null;
+ for(let i=0;i<8*48&&!ack;i++){
+  const before=structuredClone(w),seq=w.seq;advanceLife(w,10000+i*1000);
+  ack=w.events.find(e=>e.id>seq&&e.harborNoteFollowup);
+  if(ack){pre=before;oldRow=harborNoteHistory(before).find(r=>r.id===ack.harborNoteFollowup.noteId);}
+ }
+ assert.ok(ack&&pre&&oldRow?.readId&&!oldRow.ackId);assert.ok(ack.id>oldRow.readId&&ack.at>oldRow.readAt);
+ assert.equal(ack.eventType,"neighborGreeting");assert.equal(ack.source,"rule");assert.deepEqual(ack.evidenceIds,[oldRow.replyId,oldRow.readId]);assert.deepEqual(ack.dialogue.map(l=>l.id),["xi","ye"]);
+ const confirmed=harborNoteHistory(w).find(r=>r.ackId===ack.id);assert.equal(confirmed.id,oldRow.id);assert.equal(harborNoteStage(w,confirmed).short,"当面确认");
+ const xi=w.npcs.find(n=>n.id==="xi"),ye=w.npcs.find(n=>n.id==="ye");
+ assert.ok(xi.memory.some(m=>m.eventId===ack.id&&m.harborNoteFollowup?.readId===oldRow.readId));assert.ok(ye.memory.some(m=>m.eventId===ack.id&&m.harborNoteFollowup?.readId===oldRow.readId));assert.ok(ack.socialGains.every(g=>g.gained>=0&&g.gained<=20));
+ assert.match(ruleReply(w,xi,"当面确认回信").reply,/亲口告诉/);assert.match(ruleReply(w,ye,"当面确认回信").reply,/亲耳听.*没有亲眼/);assert.deepEqual(ruleReply(w,ye,"当面确认回信").evidenceIds,[ack.id]);
+ assert.match(ruleReply(pre,pre.npcs.find(n=>n.id==="ye"),"当面确认回信").reply,/还没有/);assert.doesNotMatch(ruleReply(w,w.npcs.find(n=>n.id==="bai"),"当面确认回信").reply,/亲耳听/);
+ const persisted=structuredClone(w);persisted.events=persisted.events.filter(e=>e.id!==ack.id);assert.equal(harborNoteHistory(persisted).find(r=>r.id===oldRow.id).ackId,ack.id);
+ persisted.npcs.find(n=>n.id==="ye").memory=persisted.npcs.find(n=>n.id==="ye").memory.filter(m=>m.eventId!==ack.id);assert.equal(harborNoteHistory(persisted).find(r=>r.id===oldRow.id).ackId,undefined);
+ const forged=structuredClone(w);forged.harborNotes.find(r=>r.id===oldRow.id).ackAt=oldRow.readAt;assert.equal(harborNoteHistory(forged).find(r=>r.id===oldRow.id).ackId,undefined);
+ // One missing actual read memory prevents confirmation at the same real
+ // encounter; it does not cancel or change the ordinary greeting reward.
+ const absent=structuredClone(pre);absent.npcs.find(n=>n.id==="xi").memory=absent.npcs.find(n=>n.id==="xi").memory.filter(m=>m.eventId!==oldRow.readId);advanceLife(absent,10000+((pre.minute-480)/30)*1000);
+ const ordinary=absent.events.find(e=>e.id===ack.id);assert.equal(ordinary.eventType,"neighborGreeting");assert.equal(ordinary.harborNoteFollowup,undefined);assert.deepEqual(ordinary.socialGains,ack.socialGains);assert.equal(absent.player.coins,w.player.coins);
+});

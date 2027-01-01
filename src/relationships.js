@@ -130,6 +130,28 @@ function residentSocialDecay(n){return n.action==="rest"?1:["lan","mi","post","h
 const HARBOR_NOTE_GAIN=8;
 const HARBOR_NOTE_TEXT="今天已经完成码头的工作，趁间隙给你留个问候。愿你今天有个安静的午间。";
 const HARBOR_NOTE_REPLY="我在码头散步时读到了你的留言。谢谢你的问候，也祝你下午顺利！";
+const HARBOR_NOTE_CONFIRM_LINES=Object.freeze({xi:"夜铃，我已经读到了你在码头留下的回信，谢谢你！",ye:"汐舟，谢谢你亲口告诉我。知道你读到了，我也很开心！"});
+// Each resident only knows the part of the note chain they personally performed.
+function harborNoteConfirmMemory(n,r,stage){
+ const id=stage==="read"?r.readId:r.replyId,at=stage==="read"?r.readAt:r.repliedAt,ids=stage==="read"?[r.id,r.replyId]:[r.id];
+ return n?.memory?.find(m=>m.eventId===id&&m.at===at&&m.type==="harborNote"&&m.noteStage===stage&&m.actorId===n.id&&m.sourceSnapshot?.eventId===id&&m.sourceSnapshot.at===at&&m.evidenceIds?.join("|")===ids.join("|")&&memoryTier(m)==="harborNote");
+}
+function harborNoteConfirmCandidate(w,a,b){
+ if(pairKey(a.id,b.id)!==pairKey("xi","ye"))return null;
+ const rows=harborNoteHistory(w),r=rows.find(q=>q.readId);
+ if(!r||r.ackId||r.readAt>=w.minute||w.minute-r.readAt>7*1440)return null;
+ const xi=a.id==="xi"?a:b,ye=xi===a?b:a,read=harborNoteConfirmMemory(xi,r,"read"),reply=harborNoteConfirmMemory(ye,r,"replied");
+ return read&&reply?{row:r,rows,snapshots:[reply.sourceSnapshot,read.sourceSnapshot]}:null;
+}
+function harborNoteConfirmed(w,r){
+ if(!r.readId||!Number.isSafeInteger(r.ackId)||r.ackId<=r.readId||r.ackId>=1000000000||r.ackId>w.seq||!Number.isSafeInteger(r.ackAt)||r.ackAt<=r.readAt||r.ackAt>w.minute||r.ackAt-r.readAt>7*1440)return false;
+ const e=w.events?.find(e=>e.id===r.ackId),ids=[r.replyId,r.readId],participants=["xi","ye"];
+ if(e)return e.eventType==="neighborGreeting"&&e.at===r.ackAt&&e.source==="rule"&&e.participants?.slice().sort().join("|")===participants.slice().sort().join("|")&&e.harborNoteFollowup?.noteId===r.id&&e.evidenceIds?.join("|")===ids.join("|")&&e.dialogue?.length===2&&participants.every(id=>e.dialogue.some(l=>l.id===id&&l.at===e.at&&l.source==="rule"&&l.text===HARBOR_NOTE_CONFIRM_LINES[id]));
+ // After log rotation the two independently retained greeting receipts
+ // still have to identify the same, chronological confirmation.
+ return participants.every(id=>w.npcs?.find(n=>n.id===id)?.memory?.some(m=>m.eventId===r.ackId&&m.at===r.ackAt&&greetingProof(m,id)&&m.harborNoteFollowup?.noteId===r.id&&m.harborNoteFollowup?.replyId===r.replyId&&m.harborNoteFollowup?.readId===r.readId));
+}
+
 function harborNotesOpen(w){return Number.isSafeInteger(w?.harborNotesOpenedAt)&&w.harborNotesOpenedAt>=0&&w.harborNotesOpenedAt<=w.minute}
 function harborNoteHistory(w){
  if(!harborNotesOpen(w))return [];
@@ -142,24 +164,28 @@ function harborNoteHistory(w){
    const reply=w.events?.find(e=>e.id===r.replyId);if(reply&&(reply.eventType!=="harborNoteReplied"||reply.npcId!=="ye"||reply.recipientId!=="xi"||reply.placeId!=="harbor"||reply.at!==r.repliedAt||reply.evidenceIds?.[0]!==r.id))continue;Object.assign(row,{replyId:r.replyId,repliedAt:r.repliedAt,yeBefore:r.yeBefore,yeAfter:r.yeAfter});}
   if(r.readId!==undefined){if(!row.replyId||!validId(r.readId)||r.readId<=r.replyId||!validTime(r.readAt)||r.readAt<=r.repliedAt||!((Math.floor(r.readAt/1440)===r.day&&r.readAt%1440>=900&&r.readAt%1440<=1260)||(Math.floor(r.readAt/1440)===r.day+1&&r.readAt%1440>=480&&r.readAt%1440<=690))||!Number.isSafeInteger(r.xiBefore)||r.xiBefore<0||r.xiBefore>100||r.xiAfter!==Math.min(100,r.xiBefore+HARBOR_NOTE_GAIN))continue;
    const read=w.events?.find(e=>e.id===r.readId);if(read&&(read.eventType!=="harborNoteRead"||read.npcId!=="xi"||read.placeId!=="harbor"||read.at!==r.readAt||read.evidenceIds?.join("|")!==[r.id,r.replyId].join("|")))continue;Object.assign(row,{readId:r.readId,readAt:r.readAt,xiBefore:r.xiBefore,xiAfter:r.xiAfter});}
+  if(harborNoteConfirmed(w,{...row,ackId:r.ackId,ackAt:r.ackAt}))Object.assign(row,{ackId:r.ackId,ackAt:r.ackAt});
   days.add(row.day);out.push(row);
  }
  return out.sort((a,b)=>b.at-a.at).slice(0,7);
 }
 function harborNoteStage(w,r){
  if(!r)return {label:"等待留言",short:"等待留言",active:false};const day=Math.floor(w.minute/1440),time=w.minute%1440;
+ if(r.ackId)return {label:"✓ 当面确认回信",short:"当面确认",active:false};
  if(r.readId)return {label:"✓ 已读回信",short:"已读回信",active:false};
  if(r.replyId){const active=day===r.day||day===r.day+1&&time<690;return {label:active?"夜铃已回复 · 等汐舟阅读":"回复未被阅读 · 本次已结束",short:active?"回信待读":"未读已过期",active}}
  const active=day===r.day&&time<840;return {label:active?"汐舟已留言 · 等夜铃阅读":"未获回复 · 本次已结束",short:active?"留言待回":"未回已过期",active};
 }
 function harborNoteView(w){const opened=harborNotesOpen(w),history=harborNoteHistory(w).map(r=>({...r,stage:harborNoteStage(w,r)}));return {opened,near:!!w.player&&landmarkNear(w.player,"harbor"),history,stage:opened?harborNoteStage(w,history[0]):{label:"尚未开放",short:"可开放",active:false}}}
-function harborNoteIntent(q){return /^(?:你)?(?:最近|今天|昨天)?(?:月湾|码头|港湾)?(?:邻里)?(?:留言簿|便笺|留言交流)(?:怎么样|有新消息吗|内容|读到了吗|有哪些|说了什么|了吗|吗)?[？?。!！]*$/u.test(String(q||"").trim())}
-function harborNoteReply(w,n){
+function harborNoteIntent(q){return /^(?:你)?(?:最近|今天|昨天)?(?:月湾|码头|港湾)?(?:邻里)?(?:留言簿|便笺|留言交流|当面确认回信)(?:怎么样|有新消息吗|内容|读到了吗|有哪些|说了什么|了吗|吗)?[？?。!！]*$/u.test(String(q||"").trim())}
+function harborNoteReply(w,n,q="") {
  if(!["xi","ye"].includes(n.id))return {reply:"月湾留言簿由汐舟和夜铃自愿使用，我没有亲自写信或读信的记录。",evidenceIds:[]};
- const rows=harborNoteHistory(w),r=rows.find(q=>n.id==="xi"||q.replyId);if(!r)return {reply:"我还没有实际留言或阅读留言簿的记录。",evidenceIds:[]};
+ const rows=harborNoteHistory(w);
+ if(/当面确认回信/u.test(q)){const confirmed=rows.find(r=>r.ackId&&n.memory?.some(m=>m.eventId===r.ackId&&m.harborNoteFollowup?.noteId===r.id));if(!confirmed)return {reply:"我还没有与邻居当面确认回信的实际记录。",evidenceIds:[]};return {reply:clockDisplay(confirmed.ackAt)+(n.id==="xi"?"，我和夜铃实际碰面时，亲口告诉她我读到了回信。":"，我和汐舟实际碰面时，亲耳听他确认读到了回信；我没有亲眼看到他读信。"),evidenceIds:[confirmed.ackId]};}
+ const r=rows.find(q=>n.id==="xi"||q.replyId);if(!r)return {reply:"我还没有实际留言或阅读留言簿的记录。",evidenceIds:[]};
  const ids=x=>x.filter(id=>n.memory?.some(m=>m.eventId===id));
- if(n.id==="ye")return {reply:clockDisplay(r.repliedAt)+"，我在月湾码头实际读到汐舟的留言："+HARBOR_NOTE_TEXT+" 我留下了回信："+HARBOR_NOTE_REPLY+" 我没有亲眼看见他读信。",evidenceIds:ids([r.replyId])};
- if(r.readId)return {reply:clockDisplay(r.at)+"，我在码头留下问候。"+clockDisplay(r.readAt)+"，我实地读到了夜铃的回复："+HARBOR_NOTE_REPLY+" 这是留言交流，不是当面会话。",evidenceIds:ids([r.id,r.readId])};
+ if(n.id==="ye")return {reply:clockDisplay(r.repliedAt)+"，我在月湾码头实际读到汐舟的留言："+HARBOR_NOTE_TEXT+" 我留下了回信："+HARBOR_NOTE_REPLY+(r.ackId?" 后来汐舟亲口告诉我他读到了回信；我没有亲眼看见他读信。":" 我没有亲眼看见他读信。"),evidenceIds:ids([r.replyId,r.ackId])};
+ if(r.readId)return {reply:clockDisplay(r.at)+"，我在码头留下问候。"+clockDisplay(r.readAt)+"，我实地读到了夜铃的回复："+HARBOR_NOTE_REPLY+" 这是留言交流，不是当面会话。"+(r.ackId?" 后来碰面时我亲口告诉夜铃，我读到了回信。":""),evidenceIds:ids([r.id,r.readId,r.ackId])};
  return {reply:clockDisplay(r.at)+"，我在码头实际留下给夜铃的留言："+HARBOR_NOTE_TEXT+" 我还没有亲自读到回复。",evidenceIds:ids([r.id])};
 }
 // A short, physically shared midday break. No additional relationship score.
