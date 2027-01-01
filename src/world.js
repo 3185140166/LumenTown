@@ -1982,6 +1982,38 @@ function pantryExchangeCandidate(w,session,a,b){
  if(!snapshot)return null;
  return {npcId:c.n.id,otherId:other.id,item:c.r.item,donationId:c.r.donationId,snapshot,lines:[{id:c.n.id,text:"我在咖啡馆爱心餐架吃过"+ITEMS[c.r.item].name+"，谢谢那位好心的旅人！"},{id:other.id,text:"原来爱心餐架真的帮到了你！谢谢你分享这件事。"}]};
 }
+// A real packed meal can become a natural neighbor topic, without
+// granting another meal or creating a second meeting. Higher-priority
+// existing topics and model dialogue remain intact.
+function portableRationShareCandidate(w,session,a,b){
+ if(!portableRationOpen(w)||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule")||["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion","hobbyShare","parkSeasonShare","starShare","workshopMaterialShare","workshopMaterialRelay"].some(k=>session[k]))return null;
+ const candidates=[a,b].flatMap(n=>{
+  const r=portableRationMeal(w,n),other=n===a?b:a;
+  if(!r||r.at>session.openedAt||session.openedAt-r.at>3*1440||r.eventId<=(n.lastPortableRationSharedEventId??0))return [];
+  const m=n.memory.find(m=>m.type==="meal"&&m.eventId===r.eventId&&m.at===r.at&&m.placeId===r.placeId&&m.evidenceIds?.[0]===r.packId&&m.sourceSnapshot?.eventId===r.eventId);
+  const expected=n.name+" 在"+PLACES[r.placeId].name+"闲暇时自主食用了今天已打包的简餐，饱腹 +"+r.gain+"。";
+  if(!m||m.sourceSnapshot.text!==expected)return [];
+  return [{speakerId:n.id,listenerId:other.id,mealId:r.eventId,packId:r.packId,mealAt:r.at,placeId:r.placeId,gain:r.gain,snapshot:m.sourceSnapshot,lines:[{id:n.id,text:socialLine("我在"+PLACES[r.placeId].name+"休闲时吃了清晨打包的随身简餐，饱腹增加"+r.gain+"。")},{id:other.id,text:socialLine("原来你真的吃到了！这是你的亲身经历，我只是听你讲述。")}]}];
+ }).sort((a,b)=>a.mealAt-b.mealAt||a.mealId-b.mealId);
+ return candidates[0]||null;
+}
+function recordPortableRationShare(w,session,e){
+ const r=session.portableRationShare;if(!r||e.source!=="rule"||session.dialogue.length<2||e.at-session.openedAt>60)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=portableRationShareCandidate(w,session,a,b);
+ if(!actual||actual.speakerId!==r.speakerId||actual.listenerId!==r.listenerId||actual.mealId!==r.mealId||actual.packId!==r.packId||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const {lines,...facts}=actual,speaker=w.npcs.find(n=>n.id===facts.speakerId);
+ speaker.lastPortableRationSharedEventId=facts.mealId;e.portableRationShare=facts;
+ e.evidenceIds=[...new Set([facts.mealId,facts.packId,...e.evidenceIds])].slice(0,3);
+ e.evidenceSnapshots=[facts.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==facts.mealId)].slice(0,3);
+}
+function portableRationHeardIntent(q){return /^(?:你)?(?:听谁说过|听谁讲过|听说过谁的|听过谁的)(?:随身简餐|简餐袋)[？?。！!]*$/u.test(q)}
+function portableRationHeardReply(w,n){
+ const rows=portableRationHeardRecords(w,n);
+ const m=rows[0],r=m?.portableRationShare,speaker=r&&w.npcs.find(a=>a.id===r.speakerId);
+ return m?{reply:"我在"+clockDisplay(m.at)+"听"+speaker.name+"说，自己在"+PLACES[r.placeId].name+"实际吃了清晨打包的原有简餐，饱腹增加"+r.gain+"。这是我听来的经历，不是我亲自吃过。",evidenceIds:[m.eventId]}:{reply:"我没有听邻居亲口讲过实际食用随身简餐的可核实记忆。",evidenceIds:[]};
+}
+
 // Only a naturally started rule conversation may share an issue the
 // post carrier already published. No new meetings, events or social gains.
 function bulletinExchangeCandidate(w,session,a,b){
@@ -2258,6 +2290,7 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.portableRationShare)return [{id:session.portableRationShare.speakerId,text:"那是原本每天的一份简餐，并不是多吃一份。"}, {id:session.portableRationShare.listenerId,text:"谢谢你告诉我，我会记得这是你说过的经历。"}];
  if(session.workshopMaterialRelay)return [{id:session.workshopMaterialRelay.senderId,text:"如果想核实试片，还是到工坊问砾石吧。"},{id:session.workshopMaterialRelay.receiverId,text:"好，我会区分听来的消息和自己的经历。"}];
  if(session.workshopMaterialShare)return [{id:"shi",text:"下一次实际开工时，我还会研究材料架上的新素材。"},{id:session.workshopMaterialShare.listenerId,text:"好，等你真正做好后再告诉我。"}];
  if(session.starShare)return [{id:"ye",text:"这些星谱是我自己实地研读留下的笔记。"}, {id:session.starShare.listenerId,text:"我会记得这次分享，但不会把它当成自己的观测。"}];
@@ -2369,7 +2402,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2454,6 +2487,10 @@ function startConversation(w,pair,lines=null){
   const r=workshopMaterialShareCandidate(w,session,a,b);if(r){const {lines:spoken,...facts}=r;session.workshopMaterialShare=facts;session.topic={...session.topic,label:"聊聊工坊试片",evidenceIds:[...new Set([r.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
   else{const relay=workshopMaterialRelayCandidate(w,session,a,b);if(relay){const {lines:spoken,...facts}=relay;session.workshopMaterialRelay=facts;session.topic={...session.topic,label:"转述工坊试片消息",evidenceIds:[...new Set([relay.shareId,relay.sampleId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}}
 
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const r=portableRationShareCandidate(w,session,a,b);
+  if(r){const {lines:spoken,...facts}=r;session.portableRationShare=facts;session.topic={...session.topic,label:"聊聊随身简餐",evidenceIds:[...new Set([r.mealId,r.packId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -4217,6 +4254,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);if(!direction)changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(portableRationHeardIntent(q))return portableRationHeardReply(w,n);
  const direction=mapDirectionQuery(q);
  if(direction){
   const r=mapDirectionAdvice(w.player,direction);

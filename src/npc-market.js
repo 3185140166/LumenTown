@@ -223,8 +223,21 @@ function portableRationMeal(w,n){
  if(pack&&(pack.eventType!=="portableRationPacked"||pack.npcId!==n.id||pack.at!==r.packedAt||pack.placeId!==r.home||pack.mealDay!==r.day)||meal&&(meal.eventType!=="homeMeal"||meal.mealOrigin!=="portableRation"||meal.npcId!==n.id||meal.placeId!==r.placeId||meal.at!==r.at||meal.mealDay!==r.day||meal.satietyGained!==r.gain||meal.evidenceIds?.[0]!==r.packId))return null;
  return {day:r.day,home:r.home,packedAt:r.packedAt,packId:r.packId,at:r.at,eventId:r.eventId,placeId:r.placeId,gain:r.gain};
 }
+function portableRationHeardRecords(w,n){
+ if(!portableRationOpen(w))return [];
+ return (n?.memory||[]).filter(m=>{
+  const r=m.portableRationShare,speaker=r&&w.npcs.find(a=>a.id===r.speakerId);
+  const raw=r&&w.events?.find(e=>e.id===m.eventId),meal=r&&w.events?.find(e=>e.id===r.mealId);
+  if(raw&&(raw.kind!=="social"||raw.source!=="rule"||raw.portableRationShare?.speakerId!==r.speakerId||raw.portableRationShare?.listenerId!==r.listenerId||raw.portableRationShare?.mealId!==r.mealId||raw.portableRationShare?.packId!==r.packId)||meal&&(meal.eventType!=="homeMeal"||meal.mealOrigin!=="portableRation"||meal.npcId!==r.speakerId||meal.placeId!==r.placeId||meal.at!==r.mealAt||meal.satietyGained!==r.gain||meal.evidenceIds?.[0]!==r.packId))return false;
+  return m.type==="chat"&&r?.listenerId===n.id&&speaker&&speaker!==n&&Object.hasOwn(MAP_CONFIG.places,r.placeId)&&Number.isSafeInteger(r.packId)&&Number.isSafeInteger(r.mealId)&&r.packId<r.mealId&&r.mealId<m.eventId&&r.mealAt<=m.at&&Number.isSafeInteger(r.gain)&&r.gain>0&&r.gain<=SATIETY_HOME_MEAL&&m.sourceSnapshot?.eventId===m.eventId&&m.evidenceIds?.includes(r.mealId)&&m.evidenceSnapshots?.some(s=>s.eventId===r.mealId&&s.at===r.mealAt&&s.text===speaker.name+" 在"+MAP_CONFIG.places[r.placeId].name+"闲暇时自主食用了今天已打包的简餐，饱腹 +"+r.gain+"。");
+ }).sort((a,b)=>b.eventId-a.eventId);
+}
+function portableRationShareView(w){
+ const rows=(w.npcs||[]).flatMap(n=>portableRationHeardRecords(w,n).map(m=>({...m.portableRationShare,eventId:m.eventId,at:m.at}))).sort((a,b)=>b.eventId-a.eventId);
+ return [...new Map(rows.map(r=>[r.eventId,r])).values()].slice(0,5);
+}
 function portableRationView(w){
- return {opened:portableRationOpen(w),near:!!w.player&&landmarkNear(w.player,"plaza"),rows:PORTABLE_RATION_RESIDENTS.flatMap(id=>{const n=w.npcs?.find(n=>n.id===id);return n?[{id,name:n.name,satiety:residentSatiety(n),pack:portableRationPack(w,n),meal:portableRationMeal(w,n),usedToday:n.lastHomeMealDay===Math.floor(w.minute/1440)}]:[]})};
+ return {opened:portableRationOpen(w),shares:portableRationShareView(w),near:!!w.player&&landmarkNear(w.player,"plaza"),rows:PORTABLE_RATION_RESIDENTS.flatMap(id=>{const n=w.npcs?.find(n=>n.id===id);return n?[{id,name:n.name,satiety:residentSatiety(n),pack:portableRationPack(w,n),meal:portableRationMeal(w,n),usedToday:n.lastHomeMealDay===Math.floor(w.minute/1440)}]:[]})};
 }
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;

@@ -1,3 +1,4 @@
+import {portableRationShareView,portableRationHeardReply} from "../worker/index.js";
 import {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance} from "../worker/index.js";
 import {mapResidentDistance} from "../worker/index.js";
 import {bayShelterOpen,bayShelterOpenAction} from "../worker/index.js";
@@ -10517,4 +10518,23 @@ test("route next-leg guidance recomputes from the actual player step and identif
  assert.deepEqual(first.first,{dir:"东",steps:4});assert.deepEqual(next.first,{dir:"东",steps:3});
  assert.equal(first.bridgeIndex,0);assert.equal(next.bridgeIndex,0);assert.equal(first.bridge,13);
  assert.equal(mapRouteGuidance(a,[{x:22,y:38}]).first,null);assert.equal(mapRouteGuidance(goal,[]).first,null);
+});
+
+test("optional portable ration stories share only actual consumed meals in real conversations and leave food, work, and social gains unchanged",()=>{
+ const w=initialWorld();movePlayer(w,{x:12,y:10});portableRationOpenAction(w,{operation:"open"});
+ const meals=new Set(),shares=new Set(),ids=["xi","ye","hui"];let first=null,work=0,homeMeals=0,packs=0,portable=0,zero=0,socialZero=0;
+ for(let i=0;i<48*28;i++){
+  const seq=w.seq;advanceLife(w,1000+i*7000);for(const n of w.npcs.filter(n=>ids.includes(n.id))){zero+=n.satiety===0;socialZero+=n.socialLevel===0}
+  for(const e of w.events.filter(e=>e.id>seq)){
+   if(ids.includes(e.npcId)){work+=e.eventType==="professionComplete";homeMeals+=e.eventType==="homeMeal";packs+=e.eventType==="portableRationPacked";portable+=e.mealOrigin==="portableRation"}
+   if(e.eventType==="homeMeal"&&e.mealOrigin==="portableRation")meals.add(e.id);
+   const r=e.portableRationShare;if(!r)continue;assert.equal(e.kind,"social");assert.equal(e.source,"rule");assert.ok(meals.has(r.mealId));assert.ok(r.packId<r.mealId&&r.mealId<e.id&&!shares.has(r.mealId));shares.add(r.mealId);
+   assert.equal(e.dialogue[0].id,r.speakerId);assert.equal(e.dialogue[1].id,r.listenerId);assert.match(e.dialogue[1].text,/只是听你讲述/);
+   const listener=w.npcs.find(n=>n.id===r.listenerId),reply=portableRationHeardReply(w,listener);
+   assert.deepEqual(reply.evidenceIds,[e.id]);assert.match(reply.reply,/不是我亲自吃过/);assert.ok(listener.memory.some(m=>m.eventId===e.id&&m.portableRationShare?.mealId===r.mealId&&m.type==="chat"));assert.ok(!listener.memory.some(m=>m.eventId===r.mealId&&m.type==="meal"));
+   const other=w.npcs.find(n=>n.id!==r.speakerId&&n.id!==r.listenerId&&!n.memory.some(m=>m.portableRationShare?.listenerId===n.id));assert.equal(portableRationHeardReply(w,other).evidenceIds.length,0);
+   if(!first){first={event:e.id,r};const rotated=structuredClone(w);rotated.events=[];assert.deepEqual(portableRationShareView(rotated),portableRationShareView(w));const bad=structuredClone(w);bad.npcs.find(n=>n.id===listener.id).memory.find(m=>m.eventId===e.id).portableRationShare.mealId++;assert.equal(portableRationHeardReply(bad,bad.npcs.find(n=>n.id===listener.id)).evidenceIds.length,0);}
+  }
+ }
+ assert.equal(shares.size,4);assert.equal(work,84);assert.equal(homeMeals,86);assert.equal(packs,15);assert.equal(portable,7);assert.equal(zero,582);assert.equal(socialZero,1516);assert.equal(w.player.coins,30);assert.ok(first);
 });
