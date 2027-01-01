@@ -2748,3 +2748,16 @@ test("public island chart relay hearsay is shared evidence, private chats and pe
   a=await call("chart-relay-a");assert.equal(a.world.npcs.find(n=>n.id===hearing.id).chat.length,0);assert.equal(islandChartView(a.world).count,2);assert.equal(islandChartBoard((await call("chart-relay-b",null,"private")).world),null);assert.deepEqual(islandChartRelays(a.world),islandChartRelays(b.world));
  }finally{Date.now=orig}
 });
+
+test("actual island chart listener navigation revalidates receipt and route; arrival never sends chat",async()=>{
+ const m=await import("../worker/index.js"),w=m.initialWorld();
+ for(const p of m.islandChartView(w).points){m.movePlayer(w,p);m.islandChartObserve(w,{id:p.id,minute:w.minute})}
+ m.movePlayer(w,{x:5,y:7});m.islandChartSubmit(w,{evidenceIds:m.islandChartView(w).points.map(p=>p.record.eventId)});
+ let relay;for(let i=0;i<180&&!relay;i++){m.advanceLife(w,1);relay=m.islandChartRelays(w)[0]}assert.ok(relay);
+ const code=readFileSync("src/client.js","utf8"),calls=[],ctx=vm.createContext({W:w,islandChartRelays:m.islandChartRelays,islandChartHeard:m.islandChartHeard,islandChartView:m.islandChartView,mapLegalRadiusRoute:m.mapLegalRadiusRoute,worldEpoch:1,worldMode:"private",nearbyLocked:()=>false,keyPosition:null,$:()=>({open:false}),closeAdventurePanel:()=>{},closeGameDrawer:()=>{},setView:()=>{},act:(type,data)=>{calls.push([type,data]);return true},openQuickResident:id=>{calls.push(["open",id]);return true}});
+ vm.runInContext(code.slice(code.indexOf("function islandChartRelayDestination("),code.indexOf("function islandChartRelaySummary(")),ctx);
+ const n=w.npcs.find(n=>n.id===relay.listenerId),path=m.mapLegalRadiusRoute(w.player,n,3),d=ctx.islandChartRelayDestination(w,relay.eventId);assert.equal(d.id,n.id);assert.deepEqual(JSON.parse(JSON.stringify(d.path)),path);assert.ok(path.length);assert.equal(ctx.islandChartRelayDestination(w,relay.eventId+1),null);
+ assert.equal(await ctx.runIslandChartRelayDestination(relay.eventId,{epoch:2,mode:"private"}),false);assert.deepEqual(calls,[]);assert.equal(await ctx.runIslandChartRelayDestination(relay.eventId),true);assert.deepEqual(JSON.parse(JSON.stringify(calls)),[["move",path.at(-1)]]);assert.deepEqual([w.player.x,w.player.y],[5,7]);m.movePlayer(w,path.at(-1));
+ assert.equal(await ctx.runIslandChartRelayDestination(relay.eventId),true);assert.deepEqual(calls.at(-1),["open",n.id]);assert.ok(!calls.some(r=>r[0]==="chat"));
+ const bad=structuredClone(w);bad.npcs.find(n=>n.id===relay.listenerId).memory.find(m=>m.eventId===relay.eventId).evidenceSnapshots[0].text="missing";assert.equal(ctx.islandChartRelayDestination(bad,relay.eventId),null);
+});

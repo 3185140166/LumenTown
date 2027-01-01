@@ -647,12 +647,13 @@ function adventureStarGuideHTML(w,v,locked){
 }
 function adventureIslandChartHTML(w,locked){
  const v=islandChartView(w);if(!v.nearLibrary)return "";
- const missing=v.points.find(p=>!p.record);
- return '<section id="islandChartQuickPanel" class="adventure-section" aria-label="星潮海图"><h3>📜 实地海图 '+v.count+'/2</h3><small>'+v.points.map(p=>(p.record?"✓ ":"◇ ")+esc(p.name)).join(" · ")+'</small>'+(v.board?'<small>'+esc(islandChartBoardText(v.board))+'</small><small>真实研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"暂时无人")+'</small>'+(v.relays.length?'<small data-island-chart-relays>转述：'+islandChartRelaySummary(w,v)+'（非亲历）</small>':""):v.canSubmit?'<small>匿名入藏；只公开两处测点和天气，不公开旅人身份或私人记录。</small><button type="button" data-adventure-chart="submit" '+(locked?"disabled":"")+'>匿名提交海图</button>':missing?'<small>走到未观测的岸边望台按 F 记录，再返回图书馆。</small><button type="button" data-adventure-chart="next" '+(locked?"disabled":"")+'>前往 '+esc(missing.name)+'</button>':'<small>已提交，不重复登记。</small>')+'<button type="button" data-adventure-chart="library" '+(locked?"disabled":"")+'>查看图书馆详情</button></section>';
+ const missing=v.points.find(p=>!p.record),target=v.relays.length?islandChartRelayDestinations(w,v)[0]:null;
+ return '<section id="islandChartQuickPanel" class="adventure-section" aria-label="星潮海图"><h3>📜 实地海图 '+v.count+'/2</h3><small>'+v.points.map(p=>(p.record?"✓ ":"◇ ")+esc(p.name)).join(" · ")+'</small>'+(v.board?'<small>'+esc(islandChartBoardText(v.board))+'</small><small>真实研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"暂时无人")+'</small>'+(v.relays.length?'<small data-island-chart-relays>转述：'+islandChartRelaySummary(w,v)+'（非亲历）</small>':""):v.canSubmit?'<small>匿名入藏；只公开两处测点和天气，不公开旅人身份或私人记录。</small><button type="button" data-adventure-chart="submit" '+(locked?"disabled":"")+'>匿名提交海图</button>':missing?'<small>走到未观测的岸边望台按 F 记录，再返回图书馆。</small><button type="button" data-adventure-chart="next" '+(locked?"disabled":"")+'>前往 '+esc(missing.name)+'</button>':'<small>已提交，不重复登记。</small>')+'<div class="actions">'+(target?'<button type="button" data-adventure-chart="relay:'+target.eventId+'" '+(locked?"disabled":"")+'>'+esc(target.path.length?"找"+target.name+" · "+target.path.length+"格":"询问"+target.name)+'</button>':"")+'<button type="button" data-adventure-chart="library" '+(locked?"disabled":"")+'>'+(target?"图书馆详情":"查看图书馆详情")+'</button></div></section>';
 }
 async function runAdventureChart(c,op){
  if(!adventureContextCurrent(c)||!c.chart||!adventurePanelOpen||adventurePanelContext!==c||adventureUILocked())return false;
  const v=islandChartView(W);if(!v.nearLibrary)return false;
+ if(op.startsWith("relay:"))return runIslandChartRelayDestination(Number(op.slice(6)),c);
  if(op==="submit"){if(!v.canSubmit)return false;return act("islandChartSubmit",{evidenceIds:v.points.map(p=>p.record.eventId)})}
  if(op==="library"){closeAdventurePanel();openPlaceGuide("library");$("islandChartPanel")?.scrollIntoView({block:"nearest"});return true}
  if(op==="next"){const p=v.points.find(p=>!p.record);if(!p||v.board||!mapRoute(W.player,p)?.length)return false;closeAdventurePanel({focus:true});return act("move",{x:p.x,y:p.y})}

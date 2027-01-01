@@ -925,13 +925,32 @@ function runIslandChart(id){
  const p=v.points.find(p=>p.id===id);if(!p||p.record||!p.near)return false;
  return act("islandChartObserve",{id,minute:W.minute});
 }
+// Route to the recipient's current real location, never to the historical
+// report location. Revalidate the evidence and legal path at the actual click.
+function islandChartRelayDestination(w,eventId){
+ if(!w?.player||!Number.isSafeInteger(eventId))return null;
+ const relay=islandChartRelays(w).find(r=>r.eventId===eventId),n=relay&&w.npcs.find(n=>n.id===relay.listenerId);
+ if(!n||islandChartHeard(w,n)?.eventId!==eventId)return null;
+ const path=mapLegalRadiusRoute(w.player,n,3);
+ return path===null?null:{eventId,id:n.id,name:n.name,path};
+}
+function islandChartRelayDestinations(w,v=islandChartView(w)){
+ return v.relays.map(r=>islandChartRelayDestination(w,r.eventId)).filter(Boolean).sort((a,b)=>a.path.length-b.path.length||a.eventId-b.eventId);
+}
+async function runIslandChartRelayDestination(eventId,c={epoch:worldEpoch,mode:worldMode}){
+ if(c.epoch!==worldEpoch||c.mode!==worldMode||nearbyLocked()||keyPosition||$("quickDialog").open)return false;
+ const target=islandChartRelayDestination(W,eventId);if(!target)return false;
+ closeAdventurePanel({focus:true});closeGameDrawer({focus:false});setView("follow");
+ if(target.path.length){const {x,y}=target.path.at(-1);return act("move",{x,y})}
+ return openQuickResident(target.id);
+}
 function islandChartRelaySummary(w,v=islandChartView(w)){
  const name=id=>w.npcs.find(n=>n.id===id)?.name||"居民";
  return v.relays.length?esc(v.relays.map(r=>name(r.speakerId)+" → "+name(r.listenerId)).join("、")):"暂无";
 }
 function islandChartHTML(w){
  const v=islandChartView(w);if(!v.count&&!v.board)return "";
- return '<section class="quest story-card" id="islandChartPanel"><h3>📜 星潮群岛实地海图 · '+v.count+'/2</h3><small>两处岸边实测，返回图书馆后可匿名入藏。居民需实际研读半小时，不会自动知道。</small><div class="actions">'+v.points.map(p=>'<button type="button" data-island-chart-go="'+p.id+'" '+(busy||playerTraveling()?"disabled":"")+'>'+(p.record?"✓ ":"前往 ")+esc(p.name)+'</button>').join("")+'</div>'+(v.board?'<p>'+esc(islandChartBoardText(v.board))+'</p><p>已实际研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"尚无人研读")+'</p><p data-island-chart-relays>邻里转述：'+islandChartRelaySummary(w,v)+'（听说并非亲历）</p>':'<button data-island-chart-submit type="button" '+(!v.canSubmit||busy||playerTraveling()?"disabled":"")+'>匿名提交海图</button>')+'</section>';
+ return '<section class="quest story-card" id="islandChartPanel"><h3>📜 星潮群岛实地海图 · '+v.count+'/2</h3><small>两处岸边实测，返回图书馆后可匿名入藏。居民需实际研读半小时，不会自动知道。</small><div class="actions">'+v.points.map(p=>'<button type="button" data-island-chart-go="'+p.id+'" '+(busy||playerTraveling()?"disabled":"")+'>'+(p.record?"✓ ":"前往 ")+esc(p.name)+'</button>').join("")+'</div>'+(v.board?'<p>'+esc(islandChartBoardText(v.board))+'</p><p>已实际研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"尚无人研读")+'</p><p data-island-chart-relays>邻里转述：'+islandChartRelaySummary(w,v)+'（听说并非亲历）</p><div class="actions">'+islandChartRelayDestinations(w,v).map(r=>'<button type="button" data-island-chart-relay-go="'+r.eventId+'" '+(busy||playerTraveling()||heldKeys.size?"disabled":"")+'>'+esc(r.path.length?"找"+r.name+" · "+r.path.length+"格":"询问"+r.name)+'</button>').join("")+'</div>':'<button data-island-chart-submit type="button" '+(!v.canSubmit||busy||playerTraveling()?"disabled":"")+'>匿名提交海图</button>')+'</section>';
 }
 function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=bakerySurplusRows(W,bakeryProcurementRows(W,withPantrySceneStatus(W,nearbyGameInteractionView(W))));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof ruinsSurveyRows==="function")rows=ruinsSurveyRows(W,rows);if(typeof lanternStationRows==="function")rows=lanternStationRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureCampRows==="function")rows=adventureCampRows(W,rows);rows=islandChartRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);rows=portableRationRows(W,harborBreakRows(W,marketBreadRows(W,marketMealRows(W,rows))));return patrolReportRows(W,typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows)}
 // In-world farming uses the same validated plot-specific server actions as
@@ -2858,6 +2877,7 @@ document.querySelectorAll("[data-place-guide]").forEach(b=>b.onclick=()=>openPla
 document.querySelectorAll("[data-season-fair]").forEach(b=>b.onclick=()=>act("seasonFair",{id:b.dataset.seasonFair}));
 document.querySelectorAll("[data-nature-observe]").forEach(b=>b.onclick=()=>act("nature",{id:b.dataset.natureObserve}));
 document.querySelectorAll("[data-island-chart-go]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling()&&!heldKeys.size){const p=ISLAND_CHART_POINTS.find(p=>p.id===b.dataset.islandChartGo);if(p&&mapRoute(W.player,p)?.length){setView("follow");act("move",{x:p.x,y:p.y})}}});
+document.querySelectorAll("[data-island-chart-relay-go]").forEach(b=>{const c={epoch:worldEpoch,mode:worldMode};b.onclick=()=>runIslandChartRelayDestination(Number(b.dataset.islandChartRelayGo),c)});
 document.querySelectorAll("[data-island-chart-submit]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling()&&!heldKeys.size){const v=islandChartView(W);if(v.canSubmit)act("islandChartSubmit",{evidenceIds:v.points.map(p=>p.record.eventId)})}});
 document.querySelectorAll("[data-tide-survey-go]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",TIDE_SURVEY_POINT)}});
 document.querySelectorAll("[data-tide-survey-harbor]").forEach(b=>b.onclick=()=>{if(W&&!busy&&!playerTraveling()&&!heldKeys.size){const path=mapLegalRadiusRoute(W.player,sites.harbor,3);if(path?.length){setView("follow");act("move",path.at(-1))}}});
