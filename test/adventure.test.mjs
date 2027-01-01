@@ -709,7 +709,7 @@ test("new expedition map dispatch validates exact current stage and only routes 
 });
 
 test("tracked story after a victory prioritizes the next legal quest step over unrelated idle combat",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),start=source.indexOf(" const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?"),end=source.indexOf("\n hud.hidden=!m;",start);assert.ok(start>=0&&end>start);
+ const source=readFileSync("src/adventure-client.js","utf8"),start=source.indexOf(" const ready=adventureFreeTarget(W,v,adventureSelected,adventureSwingFacing()),target=visible?"),end=source.indexOf("\n hud.dataset.practice=",start);assert.ok(start>=0&&end>start);
  const c=vm.createContext({visible:true,W:{},v:{engaged:[]},adventureSelected:null,trackedQuest:"adventure",adventureTargetModel:()=>c.candidate,adventureFreeTarget:()=>c.ready||null,adventureSwingFacing:()=>"east",candidate:{id:"crab2"},currentQuestGuide:()=>c.guide,guide:{target:{kind:"adventureTrainer",id:"xi"}}});
  const plan=new vm.Script("(()=>{"+source.slice(start,end)+";return m})()");
  assert.equal(plan.runInContext(c),null);c.guide.target={kind:"adventureWorkshop",id:"workshop"};assert.equal(plan.runInContext(c),null);
@@ -718,6 +718,13 @@ test("tracked story after a victory prioritizes the next legal quest step over u
  c.v.engaged=[];c.trackedQuest="journey";assert.equal(plan.runInContext(c).id,"crab2");c.ready={id:"guardian"};assert.equal(plan.runInContext(c).id,"guardian");
  // A nearby curse-spirit cannot hide the real Sentinel counter opportunity.
  c.v.monsters=[{id:"ruinSentinel",available:true,counterBonus:5},{id:"guardian",available:true}];c.v.wildThreat={id:"ruinSentinel",phase:"recover"};assert.equal(plan.runInContext(c).id,"ruinSentinel");c.v.monsters[0].counterBonus=0;assert.equal(plan.runInContext(c).id,"guardian");c.v.monsters[0].counterBonus=5;c.adventureSelected="guardian";assert.equal(plan.runInContext(c).id,"guardian");
+ // The practice HUD is a separate, actually adjacent safe target; a real
+ // enemy/explicit lock always takes priority, and a distant dummy never does.
+ const practicePlan=new vm.Script("(()=>{"+source.slice(start,end)+";return practice})()");
+ c.v.practice={safe:true,dummy:{id:"practiceDummy"}};assert.equal(practicePlan.runInContext(c),null);
+ c.adventureSelected=null;c.ready=null;c.candidate=null;c.v.monsters=[];c.v.wildThreat=null;c.trackedQuest="adventure";c.guide.target={kind:"adventureWorkshop",id:"workshop"};assert.equal(plan.runInContext(c),null);assert.equal(practicePlan.runInContext(c).dummy.id,"practiceDummy");
+ c.v.practice.safe=false;assert.equal(practicePlan.runInContext(c),null);
+
 });
 
 test("main story distinguishes acquiring missing gear at the shop from equipping owned gear anywhere",()=>{
