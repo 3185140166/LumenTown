@@ -2188,3 +2188,20 @@ test("accepted deferred normal attack updates the existing buffer button before 
  assert.equal(await c.requestAdventureInput(session,"freeStrike",null),true);assert.equal(b.dataset.input,"queued");assert.equal(c.adventureQueuedStrike.op,"freeStrike");assert.deepEqual(calls,["queued"]);
  b.dataset.input="idle";b.textContent="保持";c.adventureShowQueuedAttack("dodge");assert.equal(b.textContent,"保持");
 });
+
+test("sentinel real shockwave miss opens exactly one timed counter, hit and expired opportunities do not",()=>{
+ const mk=()=>{const w=initialWorld();w.player.adventure={xp:672,focus:3,owned:["echoBlade","skyArmor"],gear:{weapon:"echoBlade",armor:"skyArmor"}};movePlayer(w,{x:72,y:5});return w};
+ const pulse=(w,t)=>adventureAction(w,{operation:"pulse"},t),start=100000,end=102600;
+ const prepare=()=>{const w=mk();pulse(w,start);adventureAction(w,{operation:"dodge",direction:"south"},101000);const hp=adventureState(w).hp;
+  assert.equal(find(w,"ruinSentinel",102599).counterBonus,undefined);assert.match(pulse(w,end).receipt,/反击机会/);assert.equal(adventureState(w).hp,hp);
+  assert.equal(adventureState(w).wildThreat.counterReady,true);const saved=JSON.parse(JSON.stringify(w));movePlayerPath(saved,{steps:[{x:72,y:6},{x:72,y:5},{x:72,y:4}]});assert.equal(find(saved,"ruinSentinel",end+300).near,true);return saved};
+ const w=prepare(),t=end+300,m=find(w,"ruinSentinel",t),before=adventureState(w),coins=w.player.coins;assert.equal(m.counterBonus,Math.max(2,Math.min(6,Math.floor(m.damage/4))));assert.equal(find(w,"ruinSentinel",t+0.25).counterBonus,m.counterBonus,"browser server-clamped fractional performance clock must display the same opening");assert.equal(find(w,"ruinSentinel",end+2600).counterBonus,undefined);
+ const one=strike(w,"ruinSentinel",t);assert.equal(one.adventureEffect.damage,m.damage+m.counterBonus);assert.equal(one.adventureEffect.recoveryBonus,m.counterBonus);assert.equal(w.player.coins,coins);assert.equal(adventureState(w).xp,before.xp);assert.equal(adventureState(w).loot.echoShard,0);assert.equal(adventureState(w).wildThreat.counterReady,undefined);
+ const next=strike(w,"ruinSentinel",t+600);assert.equal(next.adventureEffect.damage,m.damage);assert.equal(next.adventureEffect.recoveryBonus,undefined);
+ const power=prepare(),pm=find(power,"ruinSentinel",t),ps=adventureAction(power,{operation:"powerStrike",target:"ruinSentinel"},t);assert.equal(ps.adventureEffect.damage,pm.powerDamage+pm.counterBonus);assert.equal(adventureState(power).focus,0);assert.equal(adventureState(power).wildThreat.counterReady,undefined);
+ const late=prepare(),expired=end+2600;assert.equal(find(late,"ruinSentinel",expired).counterBonus,undefined);const lateHit=strike(late,"ruinSentinel",expired);assert.equal(lateHit.adventureEffect.recoveryBonus,undefined);assert.equal(lateHit.adventureEffect.damage,m.damage);
+ const hit=mk();pulse(hit,start);const received=pulse(hit,end);assert.ok(received.adventureThreatEffect.damage>0);assert.equal(adventureState(hit).wildThreat.counterReady,undefined);movePlayerPath(hit,{steps:[{x:72,y:4}]});assert.equal(strike(hit,"ruinSentinel",t).adventureEffect.recoveryBonus,undefined);
+ const old=prepare();delete old.player.adventure.wildThreat.counterReady;assert.equal(find(old,"ruinSentinel",t).counterBonus,undefined);
+ const escaped=prepare();movePlayer(escaped,{x:12,y:10});assert.equal(adventureState(escaped).wildThreat,undefined);assert.equal(find(escaped,"ruinSentinel",t).counterBonus,undefined);
+ const invalid=prepare();invalid.player.adventure.wildThreat.phase="windup";assert.equal(find(invalid,"ruinSentinel",t).counterBonus,undefined);
+});

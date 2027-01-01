@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v3.6.0 守卫后摇反击**：参考 [Veloren 攻击间隔](https://veloren.net/blog/devblog-242/) 与 [Godot 敌人状态机](https://github.com/CodingQuests/godot-state-machine)，原创一次性反击奖励，真实落空后才生效，保持原服务器时序、位置判定及奖励。
+
 **v3.5.0 真实居民需求委托**：参考 [Veloren 动态世界与有意义的任务](https://veloren.net/blog/devblog-61/) 和 [NPC 承担基于需求的委托](https://veloren.net/blog/devblog-248/)；独立实现蜜芽实际星莓短缺、实际在岗及居民预算决定有偿采购，复用原真实库存和烘焙证据，等额玩家与居民资金转移，双存档 CAS、匿名化。无复制资源或额外推理。
 
 **v3.0.0 战斗流派**：参考 [GDQuest 基础/最终战斗属性分层](https://github.com/gdquest-demos/godot-2d-jrpg-combat/) 与 [FLARE 被动能力、属性约束](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)，独立实现均衡、破阵、坚守的互斥属性选择；真实训练凭证、等级和工坊位置限制，服务器统一计算攻防、保留原攻击与闪避节奏，不复制任何源码、素材。

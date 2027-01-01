@@ -714,15 +714,15 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off");
  const task=$("combatQuestLabel"),taskText=trackedQuest==="off"?"未追踪任务 · U":$("navLabel")?.textContent+" · "+$("navGoal")?.textContent;if(task.textContent!==taskText)task.textContent=taskText;
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+(t.fury?"狂岚重击":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[enemy.kind].attack)+(adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+"攻击冷却中"):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
-  if(t?.phase==="windup"&&threatText){const timer=document.createElement("b");timer.className="combat-threat-timer";timer.setAttribute("aria-hidden","true");threat.append(timer)}
+  if((t?.phase==="windup"||counterOpen)&&threatText){const timer=document.createElement("b");timer.className="combat-threat-timer";timer.setAttribute("aria-hidden","true");threat.append(timer)}
  }
  const timer=threat.querySelector(".combat-threat-timer"),warning=t&&enemy?adventureWarningPose(t,enemy,adventureWarningNow()):null;
- if(timer){const text=warning?warning.label+(t?.guardAt!==undefined?" · 守势":""):"同步中";if(timer.textContent!==text)timer.textContent=text}
- threat.dataset.danger=String(t?.phase==="windup"&&!safeMark);threat.dataset.safeMark=String(safeMark);threat.dataset.guarded=String(t?.phase==="windup"&&!safeMark&&Number.isSafeInteger(t?.guardAt));
+ if(timer){const text=counterOpen?Math.max(0,(t.nextAt-adventureWarningNow())/1000).toFixed(1)+"秒":warning?warning.label+(t?.guardAt!==undefined?" · 守势":""):"同步中";if(timer.textContent!==text)timer.textContent=text}
+ threat.dataset.danger=String(t?.phase==="windup"&&!safeMark);threat.dataset.safeMark=String(safeMark);threat.dataset.counterOpen=String(counterOpen);threat.dataset.guarded=String(t?.phase==="windup"&&!safeMark&&Number.isSafeInteger(t?.guardAt));
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
@@ -738,7 +738,7 @@ function updateAdventureHUD(){
  buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
  const powerTarget=adventureKeyboardTarget(W,v,adventureSelected,"powerStrike")||m;
  $("combatPower").title="蓄力斩对 "+powerTarget.name+"：消耗3战意，保持当前锁定模式。";
- buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+powerTarget.powerDamage,actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
+ buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":"⚡ 蓄力 K · "+(powerTarget.powerDamage+(powerTarget.counterBonus||0)),actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
  const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;
  guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际来击减半。"+guardCue.reason;
  buttonState("combatGuard",guardCue.label,actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
