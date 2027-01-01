@@ -1127,8 +1127,18 @@ function updateNearbyHUD(){
  if($("quickDialog").open)renderQuickResident();
 }
 function quickSessionCurrent(s){return !!s&&s.epoch===worldEpoch&&s.mode===worldMode&&s.npc===quickNPC}
+function quickPatrolRelayFor(w,id){
+ if(!w?.patrolReport||typeof id!=="string")return null;
+ const n=w.npcs.find(n=>n.id===id);return n?patrolNoticeHeardRecords(w,n)[0]||null:null;
+}
+function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)}
+function fillQuickPatrolRelay(){
+ const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc)||!quickPatrolRelayFor(W,s.npc))return false;
+ input.value="听谁说过共同巡护公告？";input.dispatchEvent(new Event("input",{bubbles:true}));return true;
+}
 function updateQuickDraftControls(candidate){
  const s=quickSession,h=$("quickDiscard"),recall=$("quickRecall"),directionChoice=$("quickDirectionChoice");
+ const relay=$("quickPatrolRelay");if(relay){relay.hidden=!s||!quickPatrolRelayFor(W,s.npc);relay.disabled=relay.hidden||!candidate||!quickSessionCurrent(s)||!!s.pending||!!$("quickInput").value.trim()||nearbyLocked();}
  if(directionChoice)directionChoice.disabled=!candidate||!quickSessionCurrent(s)||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked();
  if(recall){const n=W?.npcs?.find(a=>a.id===quickNPC),day=Math.floor((W?.minute??0)/1440)-1;recall.hidden=!s||!n||!diaryHistory(n).some(d=>d.day===day);recall.disabled=!candidate||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked()}
  if(!s||!quickSessionCurrent(s)){h.hidden=true;return}
@@ -1163,8 +1173,8 @@ function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
  const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，地标问路免费":"真实大模型暂不可用 · 地标问路仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
- $("quickSend").disabled=!can||mode==="ai"&&!configured&&!mapDirectionQuery($("quickInput").value);
+ $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，问路与巡护公告免费":"真实大模型暂不可用 · 问路与巡护公告仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
+ $("quickSend").disabled=!can||mode==="ai"&&!configured&&!quickFreeQuestion($("quickInput").value);
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
  const empty=String(!n?.chat?.length);if(log.dataset.empty!==empty)log.dataset.empty=empty;
@@ -1254,6 +1264,7 @@ $("quickClose").onclick=closeQuickResident;
 $("quickDialog").addEventListener("cancel",e=>{e.preventDefault();closeQuickResident()});
 $("quickDialog").addEventListener("close",()=>{if(!$("quickDialog").open&&quickSession)finishQuickResident()});
 $("quickInput").addEventListener("input",()=>updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC)));
+$("quickPatrolRelay").onclick=fillQuickPatrolRelay;
 $("quickRecall").onclick=()=>{const s=quickSession,b=$("quickRecall"),input=$("quickInput");if(!quickSessionCurrent(s)||b.hidden||b.disabled||input.value.trim())return;input.value="昨天过得怎么样？";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC));if(!matchMedia("(pointer: coarse)").matches)input.focus();};
 $("quickDiscard").onclick=()=>{if(!quickSessionCurrent(quickSession)||quickSession.pending)return;quickDrafts.delete(quickNPC);quickSession.interrupted=false;$("quickInput").value="";$("quickStatus").textContent="草稿已丢弃。";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC))};
 $("quickProfile").onclick=()=>{const id=quickNPC;if(!W?.npcs.some(n=>n.id===id)||!closeQuickResident())return;if(selected!==id)draft="";selected=id;setTab("people")};
@@ -1277,7 +1288,7 @@ $("quickCompany").onclick=async()=>{
 };
 $("quickForm").onsubmit=async e=>{
  e.preventDefault();const id=quickNPC,s=quickSession,input=$("quickInput"),message=input.value.trim();
- if(!quickSessionCurrent(s)||s.pending||!message||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached)&&!mapDirectionQuery(message))return;
+ if(!quickSessionCurrent(s)||s.pending||!message||nearbyLocked()||!nearbyResidentView(W).some(n=>n.id===id)||mode==="ai"&&(!model.configured||!model.canUseAI||model.quotaReached)&&!quickFreeQuestion(message))return;
  s.pending=true;$("quickStatus").textContent="正在发送…";renderQuickResident();
  const ok=await act("chat",{npc:id,message,mode});
  s.pending=false;
@@ -2119,12 +2130,22 @@ async function goTrail(id){
  if(!path){show("暂无可通行路线");return}if(!path.length){show("已在灯位附近");return}
  const d=path.at(-1);setView("follow");await act("move",d);
 }
+function patrolRelayDestination(w,eventId){
+ const v=w?.patrolReport;if(!v?.complete||!Number.isSafeInteger(eventId))return null;
+ const relay=v.relays?.find(r=>r.eventId===eventId),n=relay&&w.npcs.find(n=>n.id===relay.listenerId),heard=n&&patrolNoticeHeardRecords(w,n).find(m=>m.eventId===eventId);
+ if(!n||!heard)return null;const path=mapLegalRadiusRoute(w.player,n,3);return path===null?null:{id:n.id,name:n.name,path};
+}
+async function runPatrolRelayDestination(eventId){
+ if(worldMode!=="public"||nearbyLocked()||keyPosition)return false;const target=patrolRelayDestination(W,eventId);if(!target)return false;
+ setView("follow");if(target.path.length)return act("move",target.path.at(-1));
+ closeGameDrawer({focus:false});return openQuickResident(target.id);
+}
 function patrolReportHTML(){
  const v=W?.patrolReport;if(worldMode!=="public"||!v)return "";
  const near=landmarkNear(W.player,"plaza"),locked=busy||playerTraveling()||heldKeys.size>0,can=v.qualified&&!v.joined&&!v.complete;
  const status=v.joined?"✓ 我的巡护已登记":v.complete?"✓ 今日共同目标已集齐":v.qualified?"个人巡护已交付，可自愿登记":"先完成并交付今日个人巡护";
  const readers=v.complete?'<p class="tiny" data-patrol-readers>'+(v.readers?.length?'已读公告：<b>'+esc(v.readers.map(n=>n.name).join("、"))+'</b> · 可当面询问「共同巡护公告」。':"还没有居民实际经过公告，等待他们自己的行程。")+'</p>':"";
- const relay=v.complete&&v.relays?.[0],speaker=relay&&W.npcs.find(n=>n.id===relay.speakerId),listener=relay&&W.npcs.find(n=>n.id===relay.listenerId),heard=speaker&&listener?'<p class="tiny" data-patrol-relays><b>邻里转述：'+esc(speaker.name)+' → '+esc(listener.name)+'</b><br>真实交流 #'+relay.eventId+' · 可当面询问「听谁说过共同巡护公告？」</p>':"";
+ const relay=v.complete&&v.relays?.[0],speaker=relay&&W.npcs.find(n=>n.id===relay.speakerId),listener=relay&&W.npcs.find(n=>n.id===relay.listenerId),target=relay&&patrolRelayDestination(W,relay.eventId),heard=speaker&&listener?'<div data-patrol-relays><p class="tiny"><b>邻里转述：'+esc(speaker.name)+' → '+esc(listener.name)+'</b><br>真实交流 #'+relay.eventId+' · 可当面询问「听谁说过共同巡护公告？」</p>'+(target?'<button data-patrol-relay-go="'+relay.eventId+'" '+(locked?"disabled":"")+'>'+(target.path.length?'前往'+esc(target.name)+' · '+target.path.length+'格':'询问'+esc(target.name))+'</button>':"")+'</div>':"";
  return '<section class="quest lantern-card" aria-label="共同巡护公告"><div class="row"><h3>⚑ 共同巡护公告</h3><span class="pill">'+v.count+'/'+v.goal+' 位旅人</span></div><p>'+esc(status)+'。两位不同旅人各自完成真实每日巡护后，可来广场匿名登记，不必同时在线。</p><div class="progress"><span style="width:'+v.count/v.goal*100+'%"></span></div><div class="actions"><button id="patrolReportGo" '+(!can||near||locked?"disabled":"")+'>前往星灯广场</button><button id="patrolReportSubmit" class="primary" '+(!can||!near||locked?"disabled":"")+'>登记我的巡护</button></div><p class="tiny">仅公共小镇 · 不增加星币或战利品 · 午夜刷新 · 不公开你的名字或战斗记录。</p>'+readers+heard+'</section>';
 }
 function lanternHTML(){
@@ -2863,6 +2884,7 @@ if($("lanternGo"))$("lanternGo").onclick=()=>{setView("follow");act("move",{x:si
 if($("lanternLight"))$("lanternLight").onclick=()=>act("lantern",{day:W.lantern.day});
 if($("patrolReportGo"))$("patrolReportGo").onclick=()=>{const v=W?.patrolReport;if(!v?.qualified||v.joined||v.complete||nearbyLocked())return;const path=mapLegalRadiusRoute(W.player,sites.plaza,3);if(path?.length){setView("follow");act("move",path.at(-1))}};
 if($("patrolReportSubmit"))$("patrolReportSubmit").onclick=runPatrolReport;
+document.querySelectorAll("[data-patrol-relay-go]").forEach(b=>b.onclick=()=>runPatrolRelayDestination(Number(b.dataset.patrolRelayGo)));
 document.querySelectorAll("[data-solo-chess-open]").forEach(b=>b.onclick=()=>document.querySelector(".solo-chess")?.scrollIntoView({block:"start"}));
 document.querySelectorAll("[data-solo-chess-view]").forEach(b=>b.onclick=()=>{if(!W?.npcs.some(n=>n.id===b.dataset.soloChessView))return;selected=b.dataset.soloChessView;draft="";setTab("people");document.querySelector(".starlink-card")?.scrollIntoView({block:"nearest"})});
 document.querySelectorAll("[data-solo-chess-go]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling()||heldKeys.size)return;const v=soloStarLinkChoices(W),r=(v.resume?[v.resume]:v.choices).find(r=>r.id===b.dataset.soloChessGo);if(r?.point&&r.steps>0){setView("follow");act("move",r.point)}});
@@ -4068,7 +4090,7 @@ function quickDirectionPlace(n){
 $("quickInput").addEventListener("input",()=>{
  if(mode!=="ai"||model.configured&&model.canUseAI&&!model.quotaReached)return;
  const candidate=nearbyResidentView(W).some(n=>n.id===quickNPC);
- $("quickSend").disabled=!candidate||!quickSessionCurrent(quickSession)||quickSession.pending||nearbyLocked()||!mapDirectionQuery($("quickInput").value);
+ $("quickSend").disabled=!candidate||!quickSessionCurrent(quickSession)||quickSession.pending||nearbyLocked()||!quickFreeQuestion($("quickInput").value);
 });
 function fillQuickDirection(id){
  const s=quickSession,input=$("quickInput");
