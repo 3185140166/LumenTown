@@ -70,12 +70,18 @@ async function runAdventureNext(c,fromId,targetId){
 }
 // Rest guidance chooses a real shortest legal route to a healing radius.
 function adventureRestTarget(w,v){return adventureSafeRestTarget(w,v)}
+function adventureCampRows(w,rows){
+ if(!w?.player||!adventureNear(w.player,STAR_ISLAND_CAMP,STAR_ISLAND_CAMP.radius))return rows;
+ const c=adventureView(w).campView;if(!c?.near)return rows;
+ const row={kind:"service",id:"star-camp",name:"星潮营地",icon:"⛺",distance:mapRoute(w.player,c).length,status:c.repaired?c.canRest?"可免费休整":"已修复":c.canRepair?"可修复 · 2晶12币":"查看营地条件",entry:"adventure:camp"};
+ return rows[0]?.priority===0?[rows[0],row,...rows.slice(1)]:[row,...rows];
+}
 function adventureRestRows(w,rows){
  if(!w?.player)return rows;
  const places=["plaza","cafe"].filter(id=>adventureNear(w.player,MAP_CONFIG.places[id],3));
- if(!places.length)return rows;
+ const nearbyCamp=typeof STAR_ISLAND_CAMP!=="undefined"&&adventureNear(w.player,STAR_ISLAND_CAMP,STAR_ISLAND_CAMP.radius);if(!places.length&&!nearbyCamp)return rows;
  const v=adventureView(w);if(v.hp>=v.maxHP||v.engaged.length)return rows;
- const id=places[0],place=MAP_CONFIG.places[id],row={kind:"service",id:"adventure-rest-"+id,name:"安全休整",icon:"♥",distance:mapRoute(w.player,place).length,status:"免费恢复 "+(v.maxHP-v.hp)+" HP",entry:"adventure:rest"};
+ if(!places.length&&!v.campView?.canRest)return rows;const id=places[0]||STAR_ISLAND_CAMP.id,place=places.length?MAP_CONFIG.places[id]:STAR_ISLAND_CAMP,row={kind:"service",id:"adventure-rest-"+id,name:"安全休整",icon:"♥",distance:mapRoute(w.player,place).length,status:"免费恢复 "+(v.maxHP-v.hp)+" HP",entry:"adventure:rest"};
  // Preserve immediate harvest, collection or sale actions.
  return rows[0]?.priority===0?[rows[0],row,...rows.slice(1)]:[row,...rows];
 }
@@ -263,10 +269,11 @@ async function runAdventureAction(c,op,id,quantity){
   if(!g||(op==="equip"?!g.canEquip:!g.canAcquire||(g.variantFrom?op!=="unlockVariant":op==="unlockVariant"||!!ADVENTURE_GEAR[g.id].materials!==(op==="forge"))))return false;
  }
  if(op==="potion"&&(v.hp>=v.maxHP||v.potions<1)||op==="buyPotion"&&(!v.nearWorkshop||v.potions>=9||W.player.coins<4)||op==="rest"&&(!v.nearRest||v.hp>=v.maxHP))return false;
+ if(op==="repairStarCamp"&&!v.campView?.canRepair)return false;
  if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
  if(op==="setStance"&&!v.stanceView?.choices.some(t=>t.id===id&&t.canSelect))return false;
  if(["saveLoadout","applyLoadout"].includes(op)&&!v.loadoutView?.some(l=>l.id===id&&(op==="saveLoadout"?l.canSave:l.canApply)))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","unlockVariant","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance","saveLoadout","applyLoadout"].includes(op))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","unlockVariant","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance","saveLoadout","applyLoadout","repairStarCamp"].includes(op))return false;
  const pending={...c,op};let focusOwned=false;adventurePending=pending;updateAdventureHUD();
  try{const ok=await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","unlockVariant","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:["saveLoadout","applyLoadout"].includes(op)?{loadout:id}:{ }),...(op==="sellSurplus"?{quantity}:{})});if(ok&&["buy","forge","unlockVariant"].includes(op)&&c.gearFilter==="ready"&&adventurePanelContext===c){c.gearFilter="owned";focusOwned=true}return ok}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD();if(focusOwned&&adventurePanelContext===c&&adventurePanelOpen){const b=[...$("adventurePanelBody").querySelectorAll('[data-adventure-op="equip"]')].find(e=>e.dataset.adventureItem===id&&!e.disabled);b?.scrollIntoView({block:"nearest"});b?.focus({preventScroll:true})}}
@@ -627,6 +634,11 @@ function adventureStarGuideHTML(w,v,locked){
  const g=adventureStarGuide(w,v),t=g.target,active=trackedQuest==="starAdventure",label=t?.label||g.wait?.label||"星潮群岛",detail=t?.detail||g.wait?.detail||"";
  return '<section class="adventure-section" id="starAdventureGuide" aria-label="星潮远征"><h3>✧ 星潮远征 '+g.progress+'/5</h3><small>'+esc(label)+' · '+esc(detail)+'</small><button type="button" data-star-adventure-track aria-pressed="'+String(active)+'" '+(locked||v.level<11&&!active?"disabled":"")+'>'+(active?"停止追踪 · 自由生活":"地图追踪星潮远征")+'</button></section>';
 }
+function adventureCampHTML(v,locked){
+ const c=v.campView;if(!c?.near)return "";
+ const status=c.repaired?"已修复 · 仅当前旅人存档":c.proof?"材料：星砂晶 "+c.held+"/"+c.ore+" · 星币 "+c.coins+"/"+c.price:"需实际击败霜晶螺后，返营地修复";
+ return '<section id="starCampPanel" class="adventure-section" aria-label="星潮营地"><h3>⛺ 星潮营地</h3><small>'+esc(status)+'</small><small class="adventure-help">独立个人补给棚；安全相邻格内免费休整，不影响其他旅人。</small><button type="button" data-adventure-op="'+(c.repaired?"rest":"repairStarCamp")+'" '+(locked||!(c.repaired?c.canRest:c.canRepair)?"disabled":"")+'>'+(c.repaired?"免费恢复生命":"修复 · 2晶 / 12币")+'</button></section>';
+}
 function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false,gearFilter="all",loadoutExpanded=false){
  if(sample)return '<div class="adventure-stats"><strong>星币 '+W.player.coins+'</strong></div>'+workshopMaterialHTML(W,v,locked)+'<button type="button" data-adventure-travel="workshop-gear" '+(locked?"disabled":"")+'>返回装备工坊</button>';
  if(market){
@@ -646,8 +658,8 @@ function adventurePanelHTML(v,locked,workshop=false,market=false,sample=false,ge
   const enabled=!locked&&(g.owned?g.canEquip:g.canAcquire),requirements=!g.owned&&g.materials.length?" · "+g.materials.map(m=>esc(m.name)+" "+m.held+"/"+m.count).join(" · "):"",variant=g.variantFrom?'<small class="adventure-help">'+esc((g.variant.sourceOwned?"✓ ":"○ ")+ADVENTURE_GEAR[g.variantFrom].name+" · "+(g.variant.proof?"✓ ":"○ ")+"击败"+g.proofName+" · 免费解锁，保留原装")+'</small>':"";
   return '<div class="adventure-row"><div><b>'+esc(g.icon+" "+g.name)+(g.equipped?" · ✓ 已装备":g.owned?" · 已拥有":"")+'</b><small>Lv.'+g.level+' · 攻击+'+g.attack+' · 防御+'+g.defense+requirements+'</small><small class="adventure-compare">'+esc(adventureGearComparison(v,g))+'</small>'+variant+adventureCraftSourceHTML(W,v,g,locked)+'</div><button type="button" data-adventure-op="'+op+'" data-adventure-item="'+g.id+'" aria-label="'+esc(label+" "+g.name)+'" '+(!enabled?"disabled":"")+'>'+esc(label)+'</button></div>';
  }).join("");
- return (workshop?adventureMirrorWorkshopHTML(W,v,locked):"")+adventureGearQuick(v)+adventureLoadoutHTML(v,locked,loadoutExpanded)+(workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买、打造或凭实际胜利解锁变体，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>'+adventureStanceHTML(v,locked):stats+adventureStanceHTML(v,locked)+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureTacticsPanelHTML(v.tacticsView,locked)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked,W)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureMirrorGuideHTML(W,v,locked)+adventureStarGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
- '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场或咖啡馆附近，免费恢复全部生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
+ return adventureCampHTML(v,locked)+(workshop?adventureMirrorWorkshopHTML(W,v,locked):"")+adventureGearQuick(v)+adventureLoadoutHTML(v,locked,loadoutExpanded)+(workshop?'<div class="adventure-stats"><strong>Lv.'+v.level+'</strong><span>星币 '+W.player.coins+'</span><span>⚔ '+v.attack+'</span><span>🛡 '+v.defense+'</span></div><p class="adventure-help">明确选择购买、打造或凭实际胜利解锁变体，再装备获得属性；按 F 或 Esc 返回小镇。</p><button type="button" data-adventure-travel="workshop-samples" '+(locked?"disabled":"")+'>查看工坊试片</button>'+adventureStanceHTML(v,locked):stats+adventureStanceHTML(v,locked)+adventureTrainingPanelHTML(v.trainingView,locked,v.expeditionView)+adventureTacticsPanelHTML(v.tacticsView,locked)+adventureDailyPatrolPanelHTML(v.dailyPatrolView,locked,W)+'<section class="adventure-section" aria-label="野外区域"><h3>🗺 野外行动</h3><div class="adventure-zone-links">'+zoneLinks+'<button type="button" data-adventure-travel="plaza" '+(locked?"disabled":"")+'>星灯广场<small>安全休整</small></button><button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>齿轮工坊<small>购买与打造</small></button><button type="button" data-adventure-travel="market" '+(locked?"disabled":"")+'>晨曦集市<small>出售战利品</small></button></div><small class="adventure-help">野怪会主动警戒，但小镇居民和其他旅人不会受伤。个人战斗记录与共享小镇分离。</small></section>'+ruinsSurveyGuideHTML(W,v,locked)+adventureMirrorGuideHTML(W,v,locked)+adventureStarGuideHTML(W,v,locked)+adventureBestiaryHTML(v.bestiaryView))+
+ '<section class="adventure-section" aria-label="冒险补给"><h3>补给</h3><div class="adventure-row"><div><b>恢复药 ×'+v.potions+'</b><small>每瓶恢复18 HP，工坊补货4币</small></div><button type="button" data-adventure-op="potion" '+(locked||v.hp>=v.maxHP||!v.potions?"disabled":"")+'>使用</button><button type="button" data-adventure-op="buyPotion" '+(locked||!v.nearWorkshop||W.player.coins<4||v.potions>=9?"disabled":"")+'>购买4币</button></div><div class="adventure-row"><div><b>安全休整</b><small>广场、咖啡馆或已修复星潮营地附近，免费恢复生命</small></div><button type="button" data-adventure-op="rest" '+(locked||!v.nearRest||v.hp>=v.maxHP?"disabled":"")+'>休整</button>'+(rest?.distance?'<button type="button" data-adventure-travel="rest:'+rest.id+'" '+(locked?"disabled":"")+'>前往'+esc(rest.name)+' · '+rest.distance+'格</button>':"")+'</div></section>'+adventureFieldMealHTML(v,locked)+
  '<section class="adventure-section" aria-label="冒险掉落"><h3>战利品</h3><p class="adventure-help">'+loot+'</p></section>'+
  '<section class="adventure-section" id="adventureGearSection" aria-label="冒险装备"><h3>装备 · '+(v.nearWorkshop?"已到齿轮工坊":"到工坊后购买或打造")+'</h3><div class="adventure-gear-filters" role="group" aria-label="筛选装备">'+filters+'</div>'+(gear||'<small class="adventure-help">'+(v.nearWorkshop?"当前没有满足条件的新装备。":"到齿轮工坊查看可购买、打造和解锁的装备。")+'</small>')+'</section>';
 }
@@ -1759,6 +1771,11 @@ function drawAdventureTideOutline(g,now){
  for(const [color,width] of [["#563b22",3.4],["#ffe0a3",1.8]]){g.strokeStyle=color;g.lineWidth=width;for(const segment of segments){g.beginPath();g.moveTo(segment.points[0].x,segment.points[0].y);for(const q of segment.points.slice(1))g.lineTo(q.x,q.y);g.stroke()}}
  g.restore();
 }
+function drawStarCamp(g,v){
+ const c=STAR_ISLAND_CAMP,x=c.x*T+16,y=c.y*T+16,ready=!!v?.campView?.repaired;
+ rect(g,x-12,y+6,24,4,"#83755b");rect(g,x-10,y-6,3,14,"#795f4a");rect(g,x+7,y-6,3,14,"#795f4a");
+ rect(g,x-13,y-10,26,7,ready?"#4f8f89":"#807c7a");rect(g,x-8,y-14,16,5,ready?"#78bbb0":"#a29a90");rect(g,x-7,y-3,14,9,"#b8a68b");rect(g,x-5,y-2,10,5,ready?"#dbeacb":"#9c8b75");rect(g,x+11,y-2,4,8,"#5f574d");rect(g,x+11,y-5,4,4,ready?"#ffe1a1":"#857b69");
+}
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
  if(adventureMapWorld!==W){
@@ -1772,7 +1789,7 @@ function drawAdventureMap(now){
   }
   adventureMapWorld=W;adventureMapView=next;adventureMoveReceipt=null;
  }
- const v=adventureMapView;if(!v)return;drawAdventureDodgeTrail(ctx,now);
+ const v=adventureMapView;if(!v)return;drawStarCamp(ctx,v);drawAdventureDodgeTrail(ctx,now);
  const positions=Object.fromEntries(v.monsters.map(m=>[m.id,adventureRenderPosition(m,now)]));
  const player=keyPosition||W.player,pVisual=renderPos.player||{x:player.x*T+16,y:player.y*T+16};
  adventureContactFrame={world:W,...adventureContactLayout(player,pVisual,v.monsters,positions,mapView==="follow",T)};

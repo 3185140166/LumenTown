@@ -5,7 +5,7 @@ import {readFileSync,readdirSync} from "node:fs";
 import vm from "node:vm";
 import {gzipSync} from "node:zlib";
 import {prepareStateSections,compactStateResponse,expandStateResponse} from "../worker/index.js";
-import {harborBreakView,harborBreakOpenAction,professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureTideLine,adventureThreatHits,workshopMaterialShares,workshopMaterialRelays,workshopMaterialWordOfMouth,workshopMaterialReply,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolForNPC,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureMirrorGuide,adventureStarGuide,adventureExpeditionReply} from "../worker/index.js";
+import {harborBreakView,harborBreakOpenAction,professionView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,ruinsSurveyRecord,ruinsSurveyView,ruinsSurveyReply,adventureThreatTiles,adventureThreatRadius,adventureThreatInRange,adventureRuneCaster,adventureTideLine,adventureThreatHits,workshopMaterialShares,workshopMaterialRelays,workshopMaterialWordOfMouth,workshopMaterialReply,workshopMaterialView,workshopMaterialAction,workshopMaterialRecords,workshopMaterialTick,ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolForNPC,adventureDailyPatrolGuide,initialWorld,pathTo,movePlayer,movePlayerPath,route,farmAction,fishAction,economyAction,advanceLife,recipeIngredientGuide,ADVENTURE_ZONES,ADVENTURE_MONSTERS,ADVENTURE_GEAR,adventureLevel,adventureState,adventureView,adventureThreatCandidate,adventureDodgePlan,adventureThreatProgress,ADVENTURE_RHYTHMS,adventureAction,adventureNear,adventureTerritory,adventureTerritoryOwner,adventureTerritoryRoute,adventureReturnPlan,adventureReturning,adventureRetreatPath,adventureDistance,adventurePatrol,ADVENTURE_TRAINING,adventureTrainingRecord,adventureTrainingView,adventureTrainingGuide,adventureDefeatLedger,adventureBestiaryView,questAction,mapLegalRadiusRoute,adventureTrainingReply,retainMemory,ruleReply,adventureVictoryReward,adventureNormalRisk,adventureSafeRestTarget,adventureMealView,ADVENTURE_MEAL_HP,breadShopView,ADVENTURE_EXPEDITIONS,adventureExpeditionRecords,adventureExpeditionView,adventureJourneyGuide,adventureRuinsGuide,adventureMirrorGuide,adventureStarGuide,STAR_ISLAND_CAMP,adventureCampRecord,adventureExpeditionReply} from "../worker/index.js";
 
 const find=(w,id,now=100000)=>adventureView(w,now).monsters.find(m=>m.id===id);
 const go=(w,id)=>movePlayer(w,find(w,id));
@@ -2616,4 +2616,39 @@ test("star expedition guide previews real paths, respects level, unsafe HP, actu
  const after=structuredClone(w),guide=adventureStarGuide(w);assert.equal(guide.progress,1);assert.match(guide.target.label,/打造星砂长剑/);assert.deepEqual(w,after);
  w.player.coins=0;const poor=adventureStarGuide(w);assert.equal(poor.target,null);assert.match(poor.wait.label,/星币 0\/22/);assert.equal(poor.progress,1);
  w.player.coins=100;movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"forge",item:"starBlade"},now+1000);assert.equal(adventureStarGuide(w).progress,2);assert.match(adventureStarGuide(w).wait.label,/提升至 Lv.12/);w.minute+=60;assert.match(adventureStarGuide(w).target.label,/提升至 Lv.12/);
+});
+
+test("personal star camp requires earned frost proof and resources, repairs once, and enables actual safe free rest",()=>{
+ const w=initialWorld(),c=STAR_ISLAND_CAMP,now=100000;
+ w.player.coins=100;w.player.adventure={xp:1440,hp:96,owned:["mirrorBlade","mirrorArmor"],gear:{weapon:"mirrorBlade",armor:"mirrorArmor"}};
+ movePlayer(w,c);assert.equal(adventureView(w).campView.near,true);assert.equal(adventureView(w).campView.canRepair,false);
+ assert.throws(()=>adventureAction(w,{operation:"repairStarCamp",coins:0,ore:0},now),/实际击败/);
+ const t=defeat(w,"frostSnail",now);movePlayer(w,{x:12,y:10});if(adventureView(w).hp<adventureView(w).maxHP)adventureAction(w,{operation:"rest"},t+600);
+ assert.equal(adventureView(w).loot.starOre,2);assert.throws(()=>adventureAction(w,{operation:"repairStarCamp"},t+1000),/安全相邻格/);
+ movePlayer(w,c);const coins=w.player.coins,pre=adventureView(w),r=adventureAction(w,{operation:"repairStarCamp",ore:999,coins:999},t+1600),v=adventureView(w);
+ assert.match(r.receipt,/已修复/);assert.equal(w.player.coins,coins-12);assert.equal(v.loot.starOre,0);assert.equal(v.xp,pre.xp);assert.equal(v.campView.repaired,true);assert.equal(v.campView.canRepair,false);assert.ok(adventureCampRecord(w));
+ const saved=JSON.parse(JSON.stringify(w));assert.equal(adventureView(saved).campView.repaired,true);assert.throws(()=>adventureAction(saved,{operation:"repairStarCamp"},t+2200),/不可重复/);
+ saved.player.adventure.hp=32;assert.equal(adventureView(saved).campView.canRest,true);const cost=saved.player.coins,rest=adventureAction(saved,{operation:"rest"},t+2800);assert.match(rest.receipt,/恢复/);assert.equal(adventureView(saved).hp,adventureView(saved).maxHP);assert.equal(saved.player.coins,cost);assert.equal(adventureView(saved).loot.starOre,0);
+ saved.player.adventure.hp=1;movePlayer(saved,{x:70,y:44});assert.equal(adventureView(saved).campView.canRest,false);assert.throws(()=>adventureAction(saved,{operation:"rest"},t+3400),/安全近处/);const target=adventureSafeRestTarget(saved,adventureView(saved));assert.equal(target.id,"starCamp");assert.equal(target.distance,1);assert.deepEqual(target.path,[{x:70,y:43}]);
+ assert.equal(adventureStarGuide(saved).target.id,"starCamp");assert.equal(adventureStarGuide(saved).target.radius,1);
+ const bad=structuredClone(saved);bad.player.adventure.camp.eventId=bad.seq+1;assert.equal(adventureCampRecord(bad),null);assert.equal(adventureView(bad).campView.repaired,false);
+});
+
+test("public star camp repair uses personal CAS, actual victory and private save isolation",async()=>{
+ const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const call=async(uid,body,mode="public")=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+mode),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:mode})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=async(uid,j,type,extra)=>call(uid,{revision:j.revision,playerRevision:j.playerRevision,type,...extra});
+ try{
+  let a=(await call("camp-a")).j,b=(await call("camp-b")).j;
+  const row=JSON.parse((await env.DB.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("camp-a").first()).state_json);
+  row.player.adventure={xp:1440,owned:["mirrorBlade","mirrorArmor"],gear:{weapon:"mirrorBlade",armor:"mirrorArmor"}};
+  await env.DB.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(row),"camp-a").run();a=(await call("camp-a")).j;
+  const m=adventureView(a.world,now).monsters.find(m=>m.id==="frostSnail");
+  let rr=await act("camp-a",a,"move",{x:m.x,y:m.y});assert.equal(rr.status,200);a=rr.j;
+  for(let i=0;i<15;i++){now+=600;const result=await act("camp-a",a,"adventure",{operation:"strike",target:m.id});assert.equal(result.status,200,JSON.stringify(result.j));a=result.j;if(a.adventureEffect?.victory)break}
+  assert.ok(adventureView(a.world,now).bestiary.frostSnail);rr=await act("camp-a",a,"move",{x:70,y:42});assert.equal(rr.status,200);a=rr.j;
+  const before=a.world.player.coins;assert.ok(adventureView(a.world,now).campView.canRepair);
+  const results=await Promise.all([act("camp-a",a,"adventure",{operation:"repairStarCamp"}),act("camp-a",a,"adventure",{operation:"repairStarCamp"})]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);a=(await call("camp-a")).j;b=(await call("camp-b")).j;assert.equal(a.world.player.coins,before-12);assert.equal(adventureView(a.world,now).campView.repaired,true);assert.equal(adventureView(a.world,now).loot.starOre,0);assert.equal(adventureView(b.world,now).campView.repaired,false);assert.ok(b.world.visitors.every(v=>!v.adventure&&!v.camp));assert.ok(!b.world.events.some(e=>e.eventType==="starCampRepaired"));assert.equal(adventureView((await call("camp-a",null,"private")).j.world,now).campView.repaired,false);assert.equal(a.model.used,0);
+ }finally{Date.now=origNow}
 });

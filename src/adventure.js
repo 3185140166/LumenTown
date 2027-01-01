@@ -586,7 +586,7 @@ function adventureJourneyGuide(w){
   const meal=v.meals.preferred;
   if(meal)return {...common,target:{kind:"adventureMeal",id:meal.id,expedition:q.id,x:w.player.x,y:w.player.y,name:meal.name,label:"战前补给："+meal.name,detail:"已有 "+meal.held+" 份 · 明确食用1份恢复 "+meal.gain+" HP，或选择免费回镇休整",radius:0,legal:true}};
   const rest=adventureSafeRestTarget(w,v);
-  if(rest){const p=MAP_CONFIG.places[rest.id];return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"当前生命无法承受一次预警攻击 · 点击免费休整",radius:3,legal:true}}}
+  if(rest){const p=adventureRestPoint(rest.id);return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"当前生命无法承受一次预警攻击 · 点击免费休整",radius:p.radius||3,legal:true}}}
   return {...common,wait:{label:"先准备战斗装备",detail:"当前生命无法承受一次可达小怪攻击，可换装、恢复或自行选择技能。"}};
  }
  if((q.status==="prepare"||q.status==="accepted")&&!q.equipped){
@@ -629,7 +629,7 @@ function adventureRuinsGuide(w){
   const meal=v.meals.preferred;
   if(meal)return {...common,target:{kind:"adventureMeal",id:meal.id,expedition:"ruinsBonus",x:w.player.x,y:w.player.y,name:meal.name,label:"先补给："+meal.name,detail:"明确食用一份恢复 "+meal.gain+" HP，或回镇免费休整。",radius:0,legal:true}};
   const rest=adventureSafeRestTarget(w,v);
-  if(rest){const p=MAP_CONFIG.places[rest.id];return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"点击免费休整后再探索遗迹。",radius:3,legal:true}}}
+  if(rest){const p=adventureRestPoint(rest.id);return {...common,target:{kind:"adventureRest",id:rest.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"点击免费休整后再探索遗迹。",radius:p.radius||3,legal:true}}}
   return wait("暂时没有安全目标","等待真实复生与归位，或自行准备装备、药水。");
  };
  // If an actual enemy is already warning of lethal damage, never redirect
@@ -665,7 +665,7 @@ function adventureMirrorGuide(w,v=adventureView(w)){
  if(!v||!w?.player)return wait("月镜海窟暂不可用","请等待存档同步。","locked");
  if(v.level<8)return wait("月镜海窟 · 需 Lv.8","可自由探索旧野区；达到等级后开启可选导航。","locked");
  if(progress===5)return wait("月镜远征 5/5","三种真实图鉴与两件装备已完成，继续自由生活。","complete");
- const rest=()=>{if(v.engaged.length||v.wildThreat)return wait("先退出交战","当前生命不足以承受来击，请明确撤退或使用药水。");const r=adventureSafeRestTarget(w,v);if(!r)return wait("等待安全目标","稍后复生、归位或自行准备装备。");const p=MAP_CONFIG.places[r.id];return {...common,target:{kind:"adventureRest",id:r.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"明确免费休整后再探索。",radius:3,legal:true}}};
+ const rest=()=>{if(v.engaged.length||v.wildThreat)return wait("先退出交战","当前生命不足以承受来击，请明确撤退或使用药水。");const r=adventureSafeRestTarget(w,v);if(!r)return wait("等待安全目标","稍后复生、归位或自行准备装备。");const p=adventureRestPoint(r.id);return {...common,target:{kind:"adventureRest",id:r.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"明确免费休整后再探索。",radius:p.radius||3,legal:true}}};
  const active=v.monsters.find(m=>m.id===v.wildThreat?.id),risk=active&&adventureNormalRisk(v,active);if(risk?.unsafe)return rest();
  const workshop=id=>{const g=v.gearChoices.find(g=>g.id===id);if(!g||g.owned||v.level<g.level||g.materials.some(m=>m.held<m.count))return null;if(w.player.coins<g.price)return wait("准备"+g.name+"星币 "+w.player.coins+"/"+g.price,"材料已齐；通过小镇生活或自选冒险赚取星币。");if(v.engaged.length||v.wildThreat)return wait("安全脱战后打造"+g.name,"材料和星币已齐，先明确撤退再回工坊。");const p=MAP_CONFIG.places.workshop;return {...common,target:{kind:"adventureWorkshop",id:"workshop",x:p.x,y:p.y,name:p.name,label:"打造"+g.name,detail:"到达工坊后明确打造、装备；不会自动扣资源。",radius:3,legal:true}}};
  const options=v.monsters.filter(m=>m.zone==="mirrorCoast"&&m.available&&m.behavior!=="returning").map(m=>({m,risk:adventureNormalRisk(v,m),path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.risk&&a.path!==null),safe=options.filter(a=>!a.risk.unsafe);
@@ -685,7 +685,7 @@ function adventureStarGuide(w,v=adventureView(w)){
  if(!v||!w?.player)return wait("星潮群岛暂不可用","请等待存档同步。","locked");
  if(v.level<11)return wait("星潮群岛 · 需 Lv.11","可先探索月镜海窟或其他野区；达到等级后开启可选导航。","locked");
  if(progress===5)return wait("星潮远征 5/5","三种真实图鉴与两件装备已集齐，无额外奖励。","complete");
- const rest=()=>{if(v.engaged.length||v.wildThreat)return wait("先退出交战","当前生命不足以承受来击，请明确撤退或使用药水。");const r=adventureSafeRestTarget(w,v);if(!r)return wait("等待安全目标","稍后复生、归位或自行准备装备。");const p=MAP_CONFIG.places[r.id];return {...common,target:{kind:"adventureRest",id:r.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"明确免费休整后再探索。",radius:3,legal:true}}};
+ const rest=()=>{if(v.engaged.length||v.wildThreat)return wait("先退出交战","当前生命不足以承受来击，请明确撤退或使用药水。");const r=adventureSafeRestTarget(w,v);if(!r)return wait("等待安全目标","稍后复生、归位或自行准备装备。");const p=adventureRestPoint(r.id);return {...common,target:{kind:"adventureRest",id:r.id,x:p.x,y:p.y,name:p.name,label:"先到"+p.name+"休整",detail:"明确免费休整后再探索。",radius:p.radius||3,legal:true}}};
  const active=v.monsters.find(m=>m.id===v.wildThreat?.id);if(active&&adventureNormalRisk(v,active)?.unsafe)return rest();
  const options=v.monsters.filter(m=>m.zone==="starIsle"&&m.available&&m.behavior!=="returning").map(m=>({m,risk:adventureNormalRisk(v,m),path:mapLegalRadiusRoute(w.player,m,1)})).filter(a=>a.risk&&a.path!==null),safe=options.filter(a=>!a.risk.unsafe);
  const show=(a,label)=>({...common,target:{kind:"adventureMonster",id:a.m.id,x:a.m.x,y:a.m.y,name:a.m.name,label,detail:"真实相邻格 · 单次来击 "+a.risk.loss+" HP"+(adventureThreatRadius(a.m)>1?" · 2格预警":"")+"；不会自动攻击。",radius:1,legal:true}});
@@ -913,6 +913,18 @@ function adventureLoadoutView(w,s,v){
  return ADVENTURE_LOADOUT_SLOTS.map(id=>{const gear=record[id]||null,active=!!gear&&gear.weapon===s.gear.weapon&&gear.armor===s.gear.armor,stats=gear?adventureStats({...s,gear}):null;return {id,gear,active,canSave:safe&&!active,canApply:safe&&!!gear&&!active,attack:stats?.attack??null,defense:stats?.defense??null}});
 }
 
+// A personal field camp on solid ground before the island encounters.
+// Deliberately separate from NPC daily destinations and shared landmarks.
+const STAR_ISLAND_CAMP=Object.freeze({id:"starCamp",name:"星潮营地",x:70,y:42,radius:1,ore:2,price:12});
+function adventureRestPoint(id){return id===STAR_ISLAND_CAMP.id?STAR_ISLAND_CAMP:MAP_CONFIG.places[id]}
+function adventureCampRecord(w,r=w?.player?.adventure,proof=adventureDefeatLedger(w,r).frostSnail){
+ const q=r?.camp;if(!q||!proof||q.frostEventId!==proof.eventId||!Number.isSafeInteger(q.eventId)||q.eventId<=proof.eventId||q.eventId>w.seq||(w.player.publicId?q.eventId<1000000000:q.eventId>=1000000000)||!Number.isSafeInteger(q.at)||q.at<proof.at||q.at>w.minute)return null;
+ return {eventId:q.eventId,at:q.at,frostEventId:q.frostEventId};
+}
+function adventureCampView(w,s,v){
+ const p=STAR_ISLAND_CAMP,near=adventureNear(w.player,p,p.radius)&&!v.zone,quiet=near&&!v.engaged.length&&!s.wildThreat,proof=!!s.bestiary.frostSnail,record=s.camp||null,canRepair=quiet&&!record&&proof&&v.level>=11&&s.loot.starOre>=p.ore&&w.player.coins>=p.price;
+ return {...p,near,quiet,proof,record,repaired:!!record,canRepair,canRest:quiet&&!!record&&s.hp<v.maxHP,held:s.loot.starOre,coins:w.player.coins};
+}
 function adventureState(w){
  const p=w?.player;if(!p)return null;
  const r=p.adventure&&typeof p.adventure==="object"?p.adventure:{},xp=adventureInt(r.xp,0,adventureXPFor(ADVENTURE_LEVEL_MAX)),level=adventureLevel(xp),maxHP=adventureMaxHP(level);
@@ -928,7 +940,8 @@ function adventureState(w){
   else if(Number.isSafeInteger(a.hp)&&a.hp>0&&a.hp<=m.hp&&(a.hp<m.hp||a.alert===true&&threat?.id===m.id))enemies[m.id]={hp:a.hp,...adventureSavedPosition(m,a),chasing:a.chasing===true,...(a.alert===true&&threat?.id===m.id?{alert:true}:{})};
   else if(adventureReturning(m,a,w.minute))enemies[m.id]={hp:m.hp,...adventureSavedPosition(m,a),returnMinute:a.returnMinute};
  }
- return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,...(Object.keys(loadouts).length?{loadouts}:{}),loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary:adventureDefeatLedger(w,r),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),...(adventureDailyPatrolReturn(w,r.dailyPatrolReturn)?{dailyPatrolReturn:adventureDailyPatrolReturn(w,r.dailyPatrolReturn)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
+ const bestiary=adventureDefeatLedger(w,r),camp=r.camp?adventureCampRecord(w,r,bestiary.frostSnail):null;
+ return {xp,hp:adventureInt(r.hp,1,maxHP,maxHP),owned,gear,...(Object.keys(loadouts).length?{loadouts}:{}),loot,potions:adventureInt(r.potions,0,9,1),focus:adventureInt(r.focus,0,ADVENTURE_FOCUS_MAX),kills:adventureInt(r.kills,0,999999),enemies,...(threat&&enemies[threat.id]?.alert&&(!threat.fury||adventureWardenFury(ADVENTURE_MONSTERS[threat.id],enemies[threat.id].hp))?{wildThreat:threat}:{}),training,...(tactics?{tactics}:{}),expeditions:adventureExpeditionRecords(w,r.expeditions,training),...(stance!=="balance"?{stance}:{}),bestiary,...(camp?{camp}:{}),...(r.dailyPatrol?{dailyPatrol:adventureDailyPatrolRecord(w,r.dailyPatrol)}:{}),...(adventureDailyPatrolReturn(w,r.dailyPatrolReturn)?{dailyPatrolReturn:adventureDailyPatrolReturn(w,r.dailyPatrolReturn)}:{}),lastAttackAt:adventureInt(r.lastAttackAt,0,Number.MAX_SAFE_INTEGER),...(Number.isSafeInteger(r.lastDodgeAt)&&r.lastDodgeAt>=0?{lastDodgeAt:r.lastDodgeAt}:{})};
 }
 function adventureStats(s){
  const level=adventureLevel(s.xp),weapon=ADVENTURE_GEAR[s.gear.weapon],armor=ADVENTURE_GEAR[s.gear.armor],stance=ADVENTURE_STANCES[adventureStanceKey(s)],delta=adventureStanceDelta(level);
@@ -994,7 +1007,8 @@ function adventureView(w,now=Date.now()){
   return {id,...spec,held,craftNeed,surplus,canSell:nearMarket&&held>0&&w.player.coins<=Number.MAX_SAFE_INTEGER-spec.salePrice,canSellSurplus:nearMarket&&surplus>=2&&w.player.coins<=Number.MAX_SAFE_INTEGER-surplus*spec.salePrice};
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
- return {...s,...stats,meals,loadoutView:adventureLoadoutView(w,s,{zone,engaged}),echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ const campView=adventureCampView(w,s,{...stats,zone,engaged});
+ return {...s,...stats,meals,campView,loadoutView:adventureLoadoutView(w,s,{zone,engaged}),echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest:nearRest||campView.canRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -1055,7 +1069,7 @@ function adventureNormalRisk(v,m){
 }
 function adventureSafeRestTarget(w,v){
  if(!w?.player||!v||v.hp>=v.maxHP||v.engaged.length)return null;
- const choices=["plaza","cafe"].map(id=>({id,name:MAP_CONFIG.places[id].name,path:mapLegalRadiusRoute(w.player,MAP_CONFIG.places[id],3)})).filter(r=>r.path!==null);
+ const choices=["plaza","cafe",...(v.campView?.repaired?[STAR_ISLAND_CAMP.id]:[])].map(id=>{const p=adventureRestPoint(id);return {id,name:p.name,path:mapLegalRadiusRoute(w.player,p,p.radius||3)}}).filter(r=>r.path!==null);
  choices.sort((a,b)=>a.path.length-b.path.length||a.id.localeCompare(b.id));
  const first=choices[0];return first?{id:first.id,name:first.name,distance:first.path.length,path:first.path}:null;
 }
@@ -1340,8 +1354,15 @@ function adventureAction(w,data,now=Date.now()){
   if(s.hp>=v.maxHP||s.potions<1)throw Error("当前没有可使用的恢复药，或生命值已满。");
   const before=s.hp,gain=Math.min(18,v.maxHP-s.hp);s.potions--;s.hp+=gain;return commit("饮用恢复药 ×1，生命 +"+gain+"。",{adventurePotionEffect:{gain,before,after:s.hp,potions:s.potions,x:p.x,y:p.y}});
  }
+ if(op==="repairStarCamp"){
+  const c=v.campView;if(!c?.canRepair)throw Error("实际击败霜晶螺、达到 Lv.11，并在星潮营地安全相邻格备齐2星砂晶和12星币；已修复不可重复。");
+  s.loot.starOre-=c.ore;p.coins-=c.price;
+  const e=event(w,"adventure","旅人用实得星砂晶修复个人星潮营地的补给棚。");Object.assign(e,{eventType:"starCampRepaired",campId:c.id,ore:c.ore,coins:c.price,evidenceId:s.bestiary.frostSnail.eventId});
+  s.camp={eventId:e.id,at:e.at,frostEventId:s.bestiary.frostSnail.eventId};
+  return commit("星潮营地已修复 · 消耗2星砂晶与12星币；此后在安全近处免费休整。");
+ }
  if(op==="rest"){
-  if(!v.nearRest||s.hp>=v.maxHP)throw Error("在星灯广场或云朵咖啡馆3个合法格内可免费休整，生命满时无需休整。");
+  if(!v.nearRest||s.hp>=v.maxHP)throw Error("在星灯广场或云朵咖啡馆3个合法格内、已修复的个人星潮营地安全近处可免费休整，生命满时无需休整。");
   s.hp=v.maxHP;return commit("休整完成，生命已恢复至 "+s.hp+"。");
  }
  throw Error("未知冒险操作。");
