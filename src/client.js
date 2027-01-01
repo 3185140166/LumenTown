@@ -1164,13 +1164,25 @@ function quickPatrolRelayFor(w,id){
  // The full historical proof and authorization remain server-side.
  return n?(w.patrolReport.relays||[]).find(r=>r.listenerId===id&&n.memory?.some(m=>m.eventId===r.eventId&&m.patrolNoticeShare?.listenerId===id&&m.patrolNoticeShare?.reportId===r.reportId&&m.patrolNoticeShare?.readId===r.readId))||null:null;
 }
-function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)}
+function quickIslandChartFor(w,id){
+ if(!w?.islandChartBoardRecord||typeof id!=="string")return null;
+ const n=w.npcs.find(n=>n.id===id),board=islandChartBoard(w);if(!n||!board)return null;
+ const heard=islandChartHeard(w,n),read=n.memory?.find(m=>islandChartReadProof(w,n,m,board));
+ return read?{kind:"read",eventId:read.eventId,question:"你亲自研读过星潮群岛海图吗？"}:heard?{kind:"heard",eventId:heard.eventId,question:"你听谁说过星潮群岛海图？"}:null;
+}
+function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)||islandChartIntent(q)}
+function fillQuickIslandChart(){
+ const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
+ const proof=quickIslandChartFor(W,s.npc);if(!proof)return false;
+ input.value=proof.question;input.dispatchEvent(new Event("input",{bubbles:true}));return true;
+}
 function fillQuickPatrolRelay(){
  const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc)||!quickPatrolRelayFor(W,s.npc))return false;
  input.value="听谁说过共同巡护公告？";input.dispatchEvent(new Event("input",{bubbles:true}));return true;
 }
 function updateQuickDraftControls(candidate){
  const s=quickSession,h=$("quickDiscard"),recall=$("quickRecall"),directionChoice=$("quickDirectionChoice");
+ const chart=$("quickIslandChart");if(chart){const proof=s&&quickIslandChartFor(W,s.npc);chart.hidden=!proof;chart.disabled=chart.hidden||!candidate||!quickSessionCurrent(s)||!!s.pending||!!$("quickInput").value.trim()||nearbyLocked();if(proof)chart.textContent=proof.kind==="read"?"📜 问亲自研读 · 免费":"📜 问海图转述 · 免费";}
  const relay=$("quickPatrolRelay");if(relay){relay.hidden=!s||!quickPatrolRelayFor(W,s.npc);relay.disabled=relay.hidden||!candidate||!quickSessionCurrent(s)||!!s.pending||!!$("quickInput").value.trim()||nearbyLocked();}
  if(directionChoice)directionChoice.disabled=!candidate||!quickSessionCurrent(s)||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked();
  if(recall){const n=W?.npcs?.find(a=>a.id===quickNPC),day=Math.floor((W?.minute??0)/1440)-1;recall.hidden=!s||!n||!diaryHistory(n).some(d=>d.day===day);recall.disabled=!candidate||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked()}
@@ -1206,7 +1218,7 @@ function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
  const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，问路与巡护公告免费":"真实大模型暂不可用 · 问路与巡护公告仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
+ $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，问路、巡护公告与海图免费":"真实大模型暂不可用 · 问路、巡护公告与海图仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
  $("quickSend").disabled=!can||mode==="ai"&&!configured&&!quickFreeQuestion($("quickInput").value);
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
@@ -1298,6 +1310,7 @@ $("quickDialog").addEventListener("cancel",e=>{e.preventDefault();closeQuickResi
 $("quickDialog").addEventListener("close",()=>{if(!$("quickDialog").open&&quickSession)finishQuickResident()});
 $("quickInput").addEventListener("input",()=>updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC)));
 $("quickPatrolRelay").onclick=fillQuickPatrolRelay;
+$("quickIslandChart").onclick=fillQuickIslandChart;
 $("quickRecall").onclick=()=>{const s=quickSession,b=$("quickRecall"),input=$("quickInput");if(!quickSessionCurrent(s)||b.hidden||b.disabled||input.value.trim())return;input.value="昨天过得怎么样？";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC));if(!matchMedia("(pointer: coarse)").matches)input.focus();};
 $("quickDiscard").onclick=()=>{if(!quickSessionCurrent(quickSession)||quickSession.pending)return;quickDrafts.delete(quickNPC);quickSession.interrupted=false;$("quickInput").value="";$("quickStatus").textContent="草稿已丢弃。";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC))};
 $("quickProfile").onclick=()=>{const id=quickNPC;if(!W?.npcs.some(n=>n.id===id)||!closeQuickResident())return;if(selected!==id)draft="";selected=id;setTab("people")};

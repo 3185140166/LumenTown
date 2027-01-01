@@ -1086,3 +1086,20 @@ test("star island shore uses real collision, hides non-walkable outer columns, p
  const a=run("buildWaterSurfaceAnchors(pixels,width,height)").filter(p=>p.kind==="sea"&&p.y>=42*32);assert.ok(a.length>100);for(const p of a)assert.equal(run("mapPassable("+Math.floor(p.x/32)+","+Math.floor(p.y/32)+")"),false);
  const colors=[60,65,73].map(x=>run("adventureTerrainRects("+x+",46,'spring')[0].color"));assert.equal(new Set(colors).size,3);
 });
+
+test("real island chart reader or hearsay prompt fills an empty draft only and stays free without a model",async()=>{
+ const m=await import("../worker/index.js"),w=m.initialWorld();
+ for(const p of m.islandChartView(w).points){m.movePlayer(w,p);m.islandChartObserve(w,{id:p.id,minute:w.minute})}
+ m.movePlayer(w,{x:5,y:7});m.islandChartSubmit(w,{evidenceIds:m.islandChartView(w).points.map(p=>p.record.eventId)});
+ let relay;for(let i=0;i<180&&!relay;i++){m.advanceLife(w,1);relay=m.islandChartRelays(w)[0]}assert.ok(relay);
+ const h=quickChatHarness(),ctx=h.context;ctx.W=w;ctx.islandChartBoard=m.islandChartBoard;ctx.islandChartHeard=m.islandChartHeard;ctx.islandChartReadProof=m.islandChartReadProof;
+ const source=readFileSync("src/items.js","utf8");vm.runInContext(source.slice(source.indexOf("function islandChartIntent("),source.indexOf("function islandChartReadText(")),ctx);
+ ctx.mapDirectionQuery=()=>null;ctx.patrolReportIntent=()=>false;ctx.Event=function(name){this.type=name};
+ const input=h.get("quickInput"),btn=h.get("quickIslandChart");input.dispatchEvent=()=>ctx.updateQuickDraftControls({id:ctx.quickNPC});
+ h.setCandidates([{id:relay.listenerId},{id:relay.speakerId}]);h.open(relay.listenerId);assert.equal(btn.hidden,false);assert.match(btn.textContent,/转述/);
+ input.value="已有草稿";ctx.renderQuickResident();assert.equal(btn.disabled,true);assert.equal(btn.onclick(),false);assert.equal(input.value,"已有草稿");
+ input.value="";ctx.renderQuickResident();assert.equal(btn.onclick(),true);assert.match(input.value,/听谁说过星潮群岛海图/);assert.equal(h.calls.length,0);assert.equal(btn.disabled,true);
+ ctx.mode="ai";ctx.model={configured:false,canUseAI:false,quotaReached:true};await h.send();assert.equal(h.calls.length,1);assert.equal(h.calls[0].data.mode,"ai");assert.match(h.calls[0].data.message,/海图/);h.close();
+ h.open(relay.speakerId);assert.match(btn.textContent,/亲自研读/);assert.equal(btn.onclick(),true);assert.match(input.value,/亲自研读过/);h.close();
+ h.setCandidates([{id:"shi"}]);h.open("shi");assert.equal(btn.hidden,true);
+});
