@@ -1137,6 +1137,16 @@ test("automatic dodge prioritizes true escape over retaining a fight when only t
  assert.equal(adventureAction(w,{operation:"pulse"},t.nextAt).adventureThreatEffect,undefined);assert.equal(adventureState(w).hp,v.hp);
 });
 
+test("dodge direction hint uses current safe legal plan and vanishes with manual input, expiry or movement",()=>{
+ const w=initialWorld(),id="ruinSentinel",time=100000;w.player.adventure={...adventureState(w),xp:672,hp:78};movePlayer(w,{x:71,y:3});strike(w,id,time);
+ const v=adventureView(w,time),source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({adventureThreatHits,adventureDodgePlan});
+ vm.runInContext(source.slice(source.indexOf("function adventureDodgeCue("),source.indexOf("function updateAdventureHUD(")),c);const before=structuredClone(w),plan=adventureDodgePlan(w,v,"away"),cue=c.adventureDodgeCue(w,v,time);
+ assert.equal(cue.face,plan.face);assert.deepEqual(cue.end,plan.path.at(-1));assert.match(cue.text,/闪避 · H/);assert.deepEqual(w,before);
+ assert.equal(c.adventureDodgeCue(w,v,time,true),null);assert.equal(c.adventureDodgeCue(w,v,null),null);assert.equal(c.adventureDodgeCue(w,v,v.wildThreat.nextAt),null);
+ assert.equal(c.adventureDodgeCue(w,{...v,dodgeCooldown:1},time),null);assert.equal(c.adventureDodgeCue(w,{...v,wildThreat:{...v.wildThreat,phase:"recover"}},time),null);
+ adventureAction(w,{operation:"dodge",direction:"away"},time+200);assert.equal(c.adventureDodgeCue(w,adventureView(w,time+200),time+200),null);
+});
+
 test("dodge route never crosses a blocked tile or live monster; invalid direction and cooldown mutate nothing",()=>{
  const w=initialWorld();movePlayer(w,{x:53,y:26});let v=adventureView(w,100000);
  for(const dir of ["north","east","south","west"]){

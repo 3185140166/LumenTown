@@ -749,6 +749,17 @@ function setAdventureIntelExpanded(expanded){
 function adventureMarkEscaped(v,t,enemy){
  return !!(t?.phase==="windup"&&enemy?.id===t.id&&enemy.alive&&enemy.available&&enemy.behavior!=="returning"&&enemy.zone===v?.zone?.id&&enemy.dangerNear===false);
 }
+// A directional hint describes only the current real marked attack and
+// planned legal landing. It is advisory; H/touch still revalidates on the
+// server and held direction input always has priority.
+function adventureDodgeCue(w,v,now,manual=false){
+ const t=v?.wildThreat,m=t&&v.monsters?.find(q=>q.id===t.id);
+ if(manual||!w?.player||!v?.zone||v.dodgeCooldown>0||t?.phase!=="windup"||!Number.isFinite(now)||now<t.lastAt||now>=t.nextAt||!m?.alive||!m.available||!adventureThreatHits(w.player,m,m,t))return null;
+ const plan=adventureDodgePlan(w,v,"away"),end=plan?.path?.at(-1);
+ if(!end||adventureThreatHits(end,m,m,t))return null;
+ const direction={north:"↑ 向北",south:"↓ 向南",west:"← 向西",east:"→ 向东"}[plan.face];
+ return direction?{face:plan.face,text:direction+"闪避 · H",end}:null;
+}
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const now=adventureControlNow(),shell=gameShellActive(),v=W?adventureView(W,now):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null,now);
@@ -820,7 +831,9 @@ function updateAdventureHUD(){
  const dodgeCanBuffer=adventureCanBufferDodge(v);
  const dodgeMeter=v.zone?adventureRecoveryMeter(v.dodgeCooldown,ADVENTURE_DODGE_MS):null;
  updateAdventureRecoveryMeter(dodge,dodgeMeter);
- buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":"闪避 · H",(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,()=>adventureRequestDodge());
+ const dodgeUnavailable=(actionLocked&&!dodgeCanBuffer)||!!adventureQuickDodge||v.dodgeCooldown>0||!v.zone,cue=!dodgeUnavailable&&!heldKeys.size&&!keyPosition?adventureDodgeCue(W,v,adventureWarningNow()):null;
+ if(cue){dodge.dataset.dodgeFace=cue.face;dodge.setAttribute("aria-label",cue.text+"（当前安全落点提示，实际按键后核验）")}else{delete dodge.dataset.dodgeFace;dodge.removeAttribute("aria-label")}
+ buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":cue?.text||"闪避 · H",dodgeUnavailable,()=>adventureRequestDodge());
  if(!m)return;
  $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
  const activeTactics=v.tacticsView?.status==="active"?v.tacticsView:null;
