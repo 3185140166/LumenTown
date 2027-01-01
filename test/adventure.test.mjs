@@ -2703,3 +2703,14 @@ test("public island chart publication is atomic and does not leak personal obser
   assert.ok(islandChartReaders(b.world).some(n=>n.id==="bai"));assert.equal(b.model.used,0);
  }finally{Date.now=orig}
 });
+
+test("library island chart compact panel validates context and never submits automatically",async()=>{
+ const {islandChartView,islandChartObserve,islandChartBoard,islandChartSubmit}=await import("../worker/index.js"),w=initialWorld(),calls=[],context={chart:true,epoch:1,mode:"private"};
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({W:w,islandChartView,islandChartBoardText:b=>"匿名提交海图",esc:String,adventureContextCurrent:x=>x===context,adventurePanelOpen:true,adventurePanelContext:context,adventureUILocked:()=>false,act:(type,data)=>{calls.push([type,data]);return true},closeAdventurePanel:()=>{},mapRoute:pathTo,openPlaceGuide:id=>calls.push(id),$:()=>null});
+ vm.runInContext(source.slice(source.indexOf("function adventureIslandChartHTML("),source.indexOf("function adventureCampHTML(")),c);
+ assert.equal(c.adventureIslandChartHTML(w,false),"");assert.equal(await c.runAdventureChart(context,"submit"),false);assert.deepEqual(calls,[]);
+ for(const p of islandChartView(w).points){movePlayer(w,p);islandChartObserve(w,{id:p.id,minute:w.minute})}
+ movePlayer(w,{x:5,y:7});const html=c.adventureIslandChartHTML(w,false);assert.match(html,/实地海图 2\/2/);assert.match(html,/匿名提交海图/);assert.doesNotMatch(html,/装备方案|旅人手册/);assert.deepEqual(calls,[]);
+ assert.equal(await c.runAdventureChart({chart:true},"submit"),false);assert.deepEqual(calls,[]);assert.equal(await c.runAdventureChart(context,"submit"),true);assert.equal(calls[0][0],"islandChartSubmit");assert.deepEqual([...calls[0][1].evidenceIds],islandChartView(w).points.map(p=>p.record.eventId));assert.equal(islandChartBoard(w),null);
+ islandChartSubmit(w,calls[0][1]);assert.match(c.adventureIslandChartHTML(w,false),/真实研读/);assert.equal(await c.runAdventureChart(context,"submit"),false);assert.equal(calls.length,1);
+});

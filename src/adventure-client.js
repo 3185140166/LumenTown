@@ -256,12 +256,12 @@ function adventureMarketRows(w,rows){
  // Keep a real existing crop/fish sale as the first F action if available.
  return rows[0]?.entry?.startsWith("sell:")?[rows[0],row,...rows.slice(1)]:[row,...rows];
 }
-function openAdventurePanel({workshop=false,market=false,sample=false,camp=false}={}){
+function openAdventurePanel({workshop=false,market=false,sample=false,camp=false,chart=false}={}){
  if(sample&&!workshop)return false;
- if(!W||camp&&(workshop||market||sample||!adventureView(W,adventureControlNow()).campView?.near)||workshop&&market||workshop&&!adventureView(W,adventureControlNow()).nearWorkshop||market&&!adventureView(W,adventureControlNow()).nearMarket||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
+ if(!W||chart&&(workshop||market||sample||camp||!islandChartView(W).nearLibrary)||camp&&(workshop||market||sample||!adventureView(W,adventureControlNow()).campView?.near)||workshop&&market||workshop&&!adventureView(W,adventureControlNow()).nearWorkshop||market&&!adventureView(W,adventureControlNow()).nearMarket||busy||playerTraveling()||heldKeys.size||keyPosition||$("quickDialog").open||$("newDialog").open||!gameShellActive())return false;
  closeGameFarm();closeGameFish();closeGameCook();closeGameDrawer();
  if(mapView!=="follow")setView("follow");
- adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market,sample,camp,gearFilter:"all",loadoutExpanded:false};updateAdventureHUD();$("gameAdventurePanel").scrollTop=0;$("adventureClose").focus({preventScroll:true});return true;
+ adventurePanelOpen=true;adventurePanelContext={epoch:worldEpoch,mode:worldMode,workshop,market,sample,camp,chart,gearFilter:"all",loadoutExpanded:false};updateAdventureHUD();$("gameAdventurePanel").scrollTop=0;$("adventureClose").focus({preventScroll:true});return true;
 }
 function focusAdventureMonster(id){
  if(!W||!Object.hasOwn(ADVENTURE_MONSTERS,id)||busy||heldKeys.size||keyPosition||playerTraveling()||!gameShellActive()||$("quickDialog").open||$("newDialog").open)return false;
@@ -645,6 +645,19 @@ function adventureStarGuideHTML(w,v,locked){
  const g=adventureStarGuide(w,v),t=g.target,active=trackedQuest==="starAdventure",label=t?.label||g.wait?.label||"星潮群岛",detail=t?.detail||g.wait?.detail||"";
  return '<section class="adventure-section" id="starAdventureGuide" aria-label="星潮远征"><h3>✧ 星潮远征 '+g.progress+'/5</h3><small>'+esc(label)+' · '+esc(detail)+'</small><button type="button" data-star-adventure-track aria-pressed="'+String(active)+'" '+(locked||v.level<11&&!active?"disabled":"")+'>'+(active?"停止追踪 · 自由生活":"地图追踪星潮远征")+'</button></section>';
 }
+function adventureIslandChartHTML(w,locked){
+ const v=islandChartView(w);if(!v.nearLibrary)return "";
+ const missing=v.points.find(p=>!p.record);
+ return '<section id="islandChartQuickPanel" class="adventure-section" aria-label="星潮海图"><h3>📜 实地海图 '+v.count+'/2</h3><small>'+v.points.map(p=>(p.record?"✓ ":"◇ ")+esc(p.name)).join(" · ")+'</small>'+(v.board?'<small>'+esc(islandChartBoardText(v.board))+'</small><small>真实研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"暂时无人")+'</small>':v.canSubmit?'<small>匿名入藏；只公开两处测点和天气，不公开旅人身份或私人记录。</small><button type="button" data-adventure-chart="submit" '+(locked?"disabled":"")+'>匿名提交海图</button>':missing?'<small>走到未观测的岸边望台按 F 记录，再返回图书馆。</small><button type="button" data-adventure-chart="next" '+(locked?"disabled":"")+'>前往 '+esc(missing.name)+'</button>':'<small>已提交，不重复登记。</small>')+'<button type="button" data-adventure-chart="library" '+(locked?"disabled":"")+'>查看图书馆详情</button></section>';
+}
+async function runAdventureChart(c,op){
+ if(!adventureContextCurrent(c)||!c.chart||!adventurePanelOpen||adventurePanelContext!==c||adventureUILocked())return false;
+ const v=islandChartView(W);if(!v.nearLibrary)return false;
+ if(op==="submit"){if(!v.canSubmit)return false;return act("islandChartSubmit",{evidenceIds:v.points.map(p=>p.record.eventId)})}
+ if(op==="library"){closeAdventurePanel();openPlaceGuide("library");$("islandChartPanel")?.scrollIntoView({block:"nearest"});return true}
+ if(op==="next"){const p=v.points.find(p=>!p.record);if(!p||v.board||!mapRoute(W.player,p)?.length)return false;closeAdventurePanel({focus:true});return act("move",{x:p.x,y:p.y})}
+ return false;
+}
 function adventureCampHTML(v,locked){
  const c=v.campView;if(!c?.near)return "";
  const status=c.repaired?"已修复 · 仅当前旅人存档":c.proof?"材料：星砂晶 "+c.held+"/"+c.ore+" · 星币 "+c.coins+"/"+c.price:"需实际击败霜晶螺后，返营地修复";
@@ -744,17 +757,18 @@ function updateAdventureHUD(){
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
  header.setAttribute("aria-label","打开冒险和装备 "+levelLabel+" · 生命 "+v.hp+"/"+v.maxHP+(risk.label?" · "+risk.label:"" )+(certified?" · "+v.expeditionView.title:""));header.title=certified?v.expeditionView.title+" · "+v.expeditionView.complete+"幕真实认证完成":"打开冒险和装备";
  header.disabled=busy||playerTraveling()||heldKeys.size>0||!!keyPosition||$("quickDialog").open||$("newDialog").open;
- if(adventurePanelOpen&&(!adventureContextCurrent(adventurePanelContext)||adventurePanelContext.workshop&&!v.nearWorkshop||adventurePanelContext.market&&!v.nearMarket||adventurePanelContext.camp&&!v.campView?.near||mapView!=="follow"||gameDrawer||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext||playerTraveling()||heldKeys.size))closeAdventurePanel();
+ if(adventurePanelOpen&&(!adventureContextCurrent(adventurePanelContext)||adventurePanelContext.workshop&&!v.nearWorkshop||adventurePanelContext.market&&!v.nearMarket||adventurePanelContext.camp&&!v.campView?.near||adventurePanelContext.chart&&!islandChartView(W).nearLibrary||mapView!=="follow"||gameDrawer||$("quickDialog").open||$("newDialog").open||gameFarmContext||gameFishContext||gameCookContext||playerTraveling()||heldKeys.size))closeAdventurePanel();
  const locked=adventureUILocked(),actionLocked=adventureUILocked({allowPulse:true,allowStride:true})||!!adventureStrideAttack||adventureStrideCommit,c={epoch:worldEpoch,mode:worldMode};
  if(adventurePanelOpen){
   panel.hidden=false;header.setAttribute("aria-expanded","true");document.body.classList.add("game-adventure-open");
-  const workshop=!!adventurePanelContext.workshop,market=!!adventurePanelContext.market,sample=!!adventurePanelContext.sample,camp=!!adventurePanelContext.camp;panel.setAttribute("aria-label",camp?"星潮营地":sample?"齿轮工坊材料试片":market?"晨曦集市战利品收购":workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=camp?"⛺ 野外营地":market?"💎 晨曦集市":workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=camp?"休整与补给":sample?"材料研究 · 试片展示":market?"战利品收购":workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
+  const workshop=!!adventurePanelContext.workshop,market=!!adventurePanelContext.market,sample=!!adventurePanelContext.sample,camp=!!adventurePanelContext.camp,chart=!!adventurePanelContext.chart;panel.setAttribute("aria-label",chart?"星潮海图":camp?"星潮营地":sample?"齿轮工坊材料试片":market?"晨曦集市战利品收购":workshop?"齿轮工坊装备补给":"冒险与装备");$("adventurePanelKicker").textContent=chart?"📚 月影图书馆":camp?"⛺ 野外营地":market?"💎 晨曦集市":workshop?"⚔ 齿轮工坊":"⚔ 冒险旅人";$("adventurePanelTitle").textContent=chart?"星潮海图":camp?"休整与补给":sample?"材料研究 · 试片展示":market?"战利品收购":workshop?"装备 · 打造 · 补给":"等级 · 装备 · 野外";
   const workshopTab=$("adventureWorkshopTab");if(workshopTab){const context=adventurePanelContext;workshopTab.hidden=!workshop;workshopTab.disabled=locked;workshopTab.textContent=sample?"装备":"试片";workshopTab.setAttribute("aria-label",sample?"返回装备工坊":"查看工坊试片");workshopTab.onclick=workshop?()=>adventureTravel(context,sample?"workshop-gear":"workshop-samples"):null}
-  const body=$("adventurePanelBody"),markup=camp?adventureCampHTML(v,locked):adventurePanelHTML(v,locked,workshop,market,sample,adventurePanelContext.gearFilter,adventurePanelContext.loadoutExpanded);
+  const body=$("adventurePanelBody"),markup=chart?adventureIslandChartHTML(W,locked):camp?adventureCampHTML(v,locked):adventurePanelHTML(v,locked,workshop,market,sample,adventurePanelContext.gearFilter,adventurePanelContext.loadoutExpanded);
   if(body.renderedHTML!==markup){const prior=document.activeElement?.dataset,priorOp=prior?.adventureOp,priorItem=prior?.adventureItem,priorTravel=prior?.adventureTravel,priorSource=prior?.adventureSource,priorLoot=prior?.adventureLoot,priorFilter=prior?.adventureGearFilter,priorLoadout=prior&&Object.hasOwn(prior,"adventureLoadouts");const context=adventurePanelContext;body.renderedHTML=markup;body.innerHTML=markup;
    const openLoadouts=body.querySelector("[data-adventure-loadouts]");if(openLoadouts)openLoadouts.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context)return;context.loadoutExpanded=!context.loadoutExpanded;updateAdventureHUD();body.querySelector("[data-adventure-loadouts]")?.focus({preventScroll:true})};
    const jump=body.querySelector("[data-adventure-gear-jump]");if(jump)jump.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context)return;const section=body.querySelector("#adventureGearSection");section?.scrollIntoView({block:"start"});section?.querySelector('[data-adventure-gear-filter][aria-pressed="true"]')?.focus({preventScroll:true})};
    body.querySelectorAll("[data-adventure-gear-filter]").forEach(b=>b.onclick=()=>{if(!adventureContextCurrent(context)||!adventurePanelOpen||adventurePanelContext!==context||!Object.hasOwn(ADVENTURE_GEAR_FILTERS,b.dataset.adventureGearFilter))return;context.gearFilter=b.dataset.adventureGearFilter;updateAdventureHUD();const section=body.querySelector("#adventureGearSection");section?.scrollIntoView({block:"start"});section?.querySelector('[data-adventure-gear-filter][aria-pressed="true"]')?.focus({preventScroll:true})});
+   body.querySelectorAll("[data-adventure-chart]").forEach(b=>b.onclick=()=>runAdventureChart(context,b.dataset.adventureChart));
    body.querySelectorAll("[data-adventure-op]").forEach(b=>b.onclick=()=>runAdventureAction(context,b.dataset.adventureOp,b.dataset.adventureItem,b.dataset.adventureQuantity===undefined?undefined:Number(b.dataset.adventureQuantity)));
    body.querySelectorAll("[data-adventure-travel]").forEach(b=>b.onclick=()=>adventureTravel(context,b.dataset.adventureTravel));
    body.querySelectorAll("[data-workshop-material]").forEach(b=>b.onclick=()=>runWorkshopMaterial(context,b.dataset.workshopMaterial));
@@ -1197,7 +1211,7 @@ function clearAdventureLock(){
 }
 function handleAdventureKey(key,e){
  if(e.defaultPrevented||!gameShellActive())return false;
- if((key==="escape"||key==="f"&&(adventurePanelContext?.workshop||adventurePanelContext?.market||adventurePanelContext?.camp))&&adventurePanelOpen){e.preventDefault();if(key!=="f"||!e.repeat)closeAdventurePanel({focus:true});return true}
+ if((key==="escape"||key==="f"&&(adventurePanelContext?.workshop||adventurePanelContext?.market||adventurePanelContext?.camp||adventurePanelContext?.chart))&&adventurePanelOpen){e.preventDefault();if(key!=="f"||!e.repeat)closeAdventurePanel({focus:true});return true}
  if((key==="t"||key==="tab"&&!e.shiftKey&&document.activeElement===canvas)&&!adventurePanelOpen&&!gameDrawer&&!adventureNativeFocus(e)){
   if(!W||adventureUILocked({allowPulse:true,allowStride:true})||adventureStridePending()||!adventureLockCandidates(W,adventureView(W,adventureControlNow())).length)return false;
   e.preventDefault();if(!e.repeat)cycleAdventureTarget();return true;
