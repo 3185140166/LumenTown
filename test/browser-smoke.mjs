@@ -778,6 +778,16 @@ try{
   await p.screenshot({path:'browser-shots/'+label+'-neighbor-greeting.png'});const responseLine=proof.dialogue[1].text;await expect(bubble.or(fallback).filter({visible:true})).toContainText(responseLine,{timeout:4000});await p.screenshot({path:'browser-shots/'+label+'-neighbor-greeting-response.png'});await expect(bubble.or(fallback).filter({visible:true})).toHaveCount(0,{timeout:6500});assert.equal((await state(c)).world.minute,proof.at);assert.deepEqual(errors,[]);await p.close();
   j=await action(c,'ruleStep',{});assert.ok(j.world.minute>proof.at);const {page:q,errors:afterErrors}=await openPrivate(c);await expect(q.locator('#mapConversation[data-greeting-id="'+proof.id+'"],#nearbyGreetingCue[data-greeting-id="'+proof.id+'"]')).toHaveCount(0);assert.deepEqual(afterErrors,[]);assert.equal(j.model.used,0);console.log('PASS true '+label+' map neighbor greeting #'+proof.id+' '+rendered.visible+' expired on next beat');await c.close();
  }
+ // Walking residents leave a short, clearly historical excerpt at the actual crossing,
+ // not a phantom conversation on the two sprites after they have separated.
+ for(const mobile of [false,true]){
+  const label=mobile?'mobile':'desktop',c=await ctxFor('passing-greeting-'+label,mobile,390);let j=await state(c),proof=null;
+  for(let i=0;i<48*8&&!proof;i++){j=await action(c,'ruleStep',{});proof=!j.world.conversation&&j.world.events.find(e=>e.eventType==='neighborGreeting'&&e.at===j.world.minute&&e.encounter&&e.participants.every(id=>j.world.npcs.find(n=>n.id===id).lastSocial?.eventId===e.id))}
+  assert.ok(proof,'natural actual passing greeting');j=await action(c,'move',proof.encounter.a);assert.equal(j.world.minute,proof.at);const {page:p,errors}=await openPrivate(c);
+  const bubble=p.locator('#mapConversation[data-greeting-id="'+proof.id+'"]'),fallback=p.locator('#nearbyGreetingCue[data-greeting-id="'+proof.id+'"]');await expect(bubble.or(fallback).filter({visible:true})).toContainText('刚才路过此处',{timeout:3500});
+  const shown=await p.evaluate(()=>{const v=mapGreetingBubble(W,renderPos,camera,canvas.width,canvas.height,T),q=W.events.find(e=>e.id===v?.id)?.encounter;return {id:v?.id,passing:v?.passing,expectedX:camera.ox+(q.a.x*T+T/2-camera.x)*camera.scale,actualX:v.x,active:!!conversationObservation(W)}});
+  assert.equal(shown.id,proof.id);assert.equal(shown.passing,true);assert.equal(shown.active,false);assert.equal(shown.expectedX,shown.actualX);await expect(p.locator('#viewConversation')).toBeHidden();await p.screenshot({path:'browser-shots/'+label+'-neighbor-greeting-passing.png'});assert.deepEqual(errors,[]);await p.close();await c.close();console.log('PASS real '+label+' passing greeting at recorded microstep #'+proof.id);
+ }
  // Rain shelter: explicit local opening via F/touch, then genuine rainy resident arrival.
  for(const mobile of [false,true]){
   const label=mobile?'mobile':'desktop',c=await ctxFor('rain-shelter-'+label,mobile,390);const before=await action(c,'move',{x:26,y:25});assert.equal(before.world.bayShelterOpenedAt,undefined);const {page:p,errors}=await openPrivate(c);

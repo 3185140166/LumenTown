@@ -3691,6 +3691,16 @@ test("completed real greeting displays its two recorded lines once, with no stal
  const newer={...a,id:43,response:{...b,id:43}};assert.equal(play(first.state,newer,5000,1,"public").view.id,43);const long={...a,id:44,text:"甲".repeat(44),response:{...b,id:44,text:"乙".repeat(44)}};const l=play(null,long,100,1,"public");assert.equal(play(l.state,long,3499,1,"public").view.text,long.text);assert.equal(play(l.state,long,3500,1,"public").view.text,long.response.text);assert.equal(play(l.state,long,6900,1,"public").view,null);
 });
 
+test("passing greeting is shown only at its historical microstep near the player, never the later resident positions",()=>{
+ const {mapGreetingBubble:view}=navigationFixture(),w=initialWorld(),[a,b]=w.npcs;w.npcs=[a,b];
+ Object.assign(a,{x:10,y:7,location:"library",action:"work",socialLevel:10});Object.assign(b,{x:15,y:7,location:"cafe",action:"work",socialLevel:10});
+ advance(w,[{id:a.id,destination:"cafe",action:"work",goal:"原有工作",say:""},{id:b.id,destination:"library",action:"work",goal:"原有工作",say:""}],"rule");const e=w.events.find(x=>x.eventType==="neighborGreeting"&&x.encounter);assert.equal(e.encounter.step,2);assert.ok(Math.abs(a.x-b.x)>2);
+ movePlayer(w,e.encounter.a);const cam={x:300,y:120,ox:0,oy:0,scale:1},get=x=>view(x,{[a.id]:{x:9999,y:9999},[b.id]:{x:9999,y:9999}},cam,320,240);
+ const v=get(w);assert.equal(v.id,e.id);assert.equal(v.passing,true);assert.equal(v.x,e.encounter.a.x*32+16-cam.x);assert.equal(v.response.x,e.encounter.b.x*32+16-cam.x);
+ const far=structuredClone(w);movePlayer(far,{x:29,y:8});assert.equal(get(far),null);const bad=structuredClone(w);bad.events.find(x=>x.id===e.id).encounter={step:2,a:{x:14,y:14},b:{x:14,y:16}};assert.equal(get(bad),null);
+ w.minute+=30;assert.equal(get(w),null);
+});
+
 test("greeting popup uses side breathing room only after vertical slots collide",()=>{
  const {greetingBubblePlacement:place}=navigationFixture(),a={x:270,y:150},blocks=[{left:190,right:350,top:40,bottom:100},{left:190,right:350,top:170,bottom:240}];
  const r=place(a,540,270,145,55,blocks);assert.equal(r.side,"right");assert.ok(r.left>=a.x+38);assert.ok(r.right<=534);

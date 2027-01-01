@@ -341,20 +341,30 @@ function mapConversationBubble(w,positions,camera,width,height,tileSize=32){
 }
 // A just-completed ordinary greeting is a historical utterance, not a
 // live session. Only same-tick, actual co-location and fully arrived
-// visible sprites permit the local map excerpt; passing encounters remain
-// in the history because the participants may already be elsewhere.
+// visible sprites permit the local map excerpt. A passing greeting may
+// instead have a clearly marked historical excerpt at its exact recorded
+// microstep coordinates, never at either resident's later position.
 function mapGreetingBubble(w,positions,camera,width,height,tile=32){
  if(!w||!camera||camera.scale<.6||!Number.isSafeInteger(w.minute))return null;
  const active=new Set(w.conversation?.participants?.map(p=>p.id)||[]);
- const events=(w.events||[]).filter(e=>e.kind==="greeting"&&e.eventType==="neighborGreeting"&&e.source==="rule"&&e.at===w.minute&&!e.encounter&&Number.isSafeInteger(e.id)&&e.id>0&&e.id<1000000000).slice(-4).reverse();
+ const events=(w.events||[]).filter(e=>e.kind==="greeting"&&e.eventType==="neighborGreeting"&&e.source==="rule"&&e.at===w.minute&&Number.isSafeInteger(e.id)&&e.id>0&&e.id<1000000000).slice(-4).reverse();
  for(const e of events){
   const ids=e.participants;if(!Array.isArray(ids)||ids.length!==2||ids[0]===ids[1]||ids.some(id=>active.has(id))||!Array.isArray(e.dialogue)||e.dialogue.length!==2||!ids.every(id=>e.dialogue.some(l=>l.id===id&&l.at===e.at&&l.source==="rule"&&typeof l.text==="string"&&l.text.trim())))continue;
-  const ns=ids.map(id=>w.npcs?.find(n=>n.id===id)),points=ids.map(id=>positions?.[id]);
-  if(!mapSocialReach(...ns)||ns.some(n=>n.lastSocial?.eventId!==e.id||n.lastSocial.at!==e.at)||points.some((p,i)=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x-(ns[i].x*tile+tile/2))+Math.abs(p.y-(ns[i].y*tile+tile/2))>tile/2+2))continue;
-  if(Math.abs(points[0].x-points[1].x)+Math.abs(points[0].y-points[1].y)>2*tile+4)continue;
+  const ns=ids.map(id=>w.npcs?.find(n=>n.id===id));if(ns.some(n=>!n||n.lastSocial?.eventId!==e.id||n.lastSocial.at!==e.at))continue;
+  let points,passing=false;
+  if(e.encounter){
+   const {a,b,step}=e.encounter,site=lifeEventSite(e);
+   const nearby=w.player?mapNearbyDistances(w.player,3):new Map();
+   if(!site||!Number.isSafeInteger(step)||step<1||step>5||!mapSocialReach(a,b)||!nearby.has(a.x+","+a.y)&&!nearby.has(b.x+","+b.y))continue;
+   passing=true;points=[a,b].map(p=>({x:p.x*tile+tile/2,y:p.y*tile+tile/2}));
+  }else{
+   points=ids.map(id=>positions?.[id]);
+   if(!mapSocialReach(...ns)||points.some((p,i)=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x-(ns[i].x*tile+tile/2))+Math.abs(p.y-(ns[i].y*tile+tile/2))>tile/2+2))continue;
+   if(Math.abs(points[0].x-points[1].x)+Math.abs(points[0].y-points[1].y)>2*tile+4)continue;
+  }
   const screen=points.map(p=>({x:camera.ox+(p.x-camera.x)*camera.scale,y:camera.oy+(p.y-camera.y)*camera.scale}));
   if(screen.some(p=>p.x<8||p.x>width-8||p.y<8||p.y>height-8))continue;
-  const row=line=>{const idx=ids.indexOf(line.id),chars=Array.from(line.text.trim());return {id:e.id,greeting:true,speakerId:line.id,speaker:ns[idx].name,other:ns[1-idx].name,source:"rule",text:chars.slice(0,44).join("")+(chars.length>44?"…":""),x:screen[idx].x,y:screen[idx].y}};
+  const row=line=>{const idx=ids.indexOf(line.id),chars=Array.from(line.text.trim());return {id:e.id,greeting:true,passing,speakerId:line.id,speaker:ns[idx].name,other:ns[1-idx].name,source:"rule",text:chars.slice(0,44).join("")+(chars.length>44?"…":""),x:screen[idx].x,y:screen[idx].y}};
   return {...row(e.dialogue[0]),response:row(e.dialogue[1])};
  }
  return null;

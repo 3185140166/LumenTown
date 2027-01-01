@@ -4344,13 +4344,13 @@ function mapConversationHUDRects(box){
 function updateNearbyGreetingCue(view){
  const e=$("nearbyGreetingCue");if(!e)return;const visible=!!view?.greeting&&gameShellActive()&&!conversationObservation(W);
  e.hidden=!visible;if(!visible){delete e.dataset.greetingId;return}
- const text="👋 刚刚问候 · "+view.speaker+"："+view.text;if(e.textContent!==text)e.textContent=text;e.title=view.speaker+" ↔ "+view.other+" · "+view.text;e.dataset.greetingId=String(view.id);
+ const text="👋 "+(view.passing?"刚才路过此处":"刚刚问候")+" · "+view.speaker+"："+view.text;if(e.textContent!==text)e.textContent=text;e.title=view.speaker+" ↔ "+view.other+" · "+view.text;e.dataset.greetingId=String(view.id);
 }
 function updateMapConversationBubble(box,reserved){
  const el=$("mapConversation"),live=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T);let view=live;
  if(!live){const playback=mapGreetingPlayback(mapGreetingPlaybackState,mapGreetingBubble(W,renderPos,camera,canvas.width,canvas.height,T),performance.now(),worldEpoch,worldMode);mapGreetingPlaybackState=playback.state;view=playback.view;}
  if(!view||!box.width||!box.height){el.hidden=true;delete el.dataset.greetingId;updateNearbyGreetingCue(null);setMapConversationPreview(null);return null}
- const speaker=el.firstElementChild,body=el.lastElementChild,label=view.greeting?"👋 "+view.speaker+" · 刚刚问候":"💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");el.dataset.greeting=String(!!view.greeting);if(view.greeting)el.dataset.greetingId=String(view.id);else delete el.dataset.greetingId;
+ const speaker=el.firstElementChild,body=el.lastElementChild,label=view.greeting?"👋 "+view.speaker+" · "+(view.passing?"刚才路过此处":"刚刚问候"):"💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");el.dataset.greeting=String(!!view.greeting);if(view.greeting)el.dataset.greetingId=String(view.id);else delete el.dataset.greetingId;
  if(speaker.textContent!==label)speaker.textContent=label;
  if(body.textContent!==view.text)body.textContent=view.text;
  el.hidden=false;
