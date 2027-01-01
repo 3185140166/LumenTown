@@ -2652,3 +2652,12 @@ test("public star camp repair uses personal CAS, actual victory and private save
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);a=(await call("camp-a")).j;b=(await call("camp-b")).j;assert.equal(a.world.player.coins,before-12);assert.equal(adventureView(a.world,now).campView.repaired,true);assert.equal(adventureView(a.world,now).loot.starOre,0);assert.equal(adventureView(b.world,now).campView.repaired,false);assert.ok(b.world.visitors.every(v=>!v.adventure&&!v.camp));assert.ok(!b.world.events.some(e=>e.eventType==="starCampRepaired"));assert.equal(adventureView((await call("camp-a",null,"private")).j.world,now).campView.repaired,false);assert.equal(a.model.used,0);
  }finally{Date.now=origNow}
 });
+
+test("star camp route and compact interaction use legal adjacent arrival and reject stale contexts",async()=>{
+ const w=initialWorld(),calls=[],source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({W:w,STAR_ISLAND_CAMP,mapLegalRadiusRoute,worldEpoch:1,worldMode:"private",adventureContextCurrent:c=>c.epoch===1&&c.mode==="private",adventureUILocked:()=>false,closeAdventurePanel:()=>calls.push(["close"]),openAdventurePanel:x=>calls.push(["open",x.camp])&&true,act:(type,data)=>{calls.push([type,data.x,data.y]);return true},esc:String});
+ vm.runInContext(source.slice(source.indexOf("function adventureCampPath("),source.indexOf("function adventureCampRows("))+source.slice(source.indexOf("function adventureCampHTML("),source.indexOf("function adventurePanelHTML(")),c);
+ const path=JSON.parse(JSON.stringify(c.adventureCampPath(w)));assert.ok(path.length>20);assert.equal(path.find(p=>p.y===41).x,71);
+ assert.equal(await c.travelStarCamp({epoch:0,mode:"private"}),false);assert.deepEqual(calls,[]);
+ await c.travelStarCamp();assert.deepEqual(calls,[["close"],["move",path.at(-1).x,path.at(-1).y]]);assert.deepEqual([w.player.x,w.player.y],[12,12]);movePlayer(w,path.at(-1));assert.equal(await c.travelStarCamp(),true);assert.deepEqual(calls.slice(-2),[["close"],["open",true]]);
+ const html=c.adventureCampHTML(adventureView(w),false);assert.match(html,/星潮营地/);assert.match(html,/生命 36\/36/);assert.match(html,/data-adventure-op="repairStarCamp" disabled/);assert.doesNotMatch(html,/装备方案|冒险主线|adventureGearSection/);
+});
