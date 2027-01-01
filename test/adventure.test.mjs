@@ -2532,3 +2532,20 @@ test("completed public patrol receipt prioritizes actual evidence while uncomple
  const before=JSON.stringify(w);html=c.patrolReportHTML();assert.match(html,/patrol-report-complete/);assert.match(html,/今日共同目标已集齐/);assert.match(html,/已读公告：<b>白曦/);assert.match(html,/邻里转述：白曦 → 小邮/);assert.match(html,/#38/);assert.match(html,/id="patrolReportSubmit" disabled/);assert.doesNotMatch(html,/class="progress"/);assert.match(html,/午夜刷新/);assert.match(html,/不公开身份或战斗记录/);assert.equal(JSON.stringify(w),before);
  w.patrolReport.joined=true;assert.match(c.patrolReportHTML(),/我的巡护已登记/);c.worldMode='private';assert.equal(c.patrolReportHTML(),'');
 });
+
+test("tide spirit locks its next below-half straight warning; a sideways dodge escapes but straight retreat still hits",()=>{
+ const w=initialWorld();w.player.adventure={...adventureState(w),xp:1093,hp:90,owned:["woodSword","cloth","mirrorBlade","mirrorArmor"],gear:{weapon:"mirrorBlade",armor:"mirrorArmor"}};
+ const id="tidePhantom";let now=100000;const enemy=()=>find(w,id,now);
+ movePlayer(w,{x:enemy().x,y:enemy().y-1});let a=strike(w,id,now),old=structuredClone(adventureState(w).wildThreat);assert.ok(a.adventureEffect.damage>0);assert.equal(old.line,undefined);assert.equal(old.nextAt-old.lastAt,1350);
+ while(enemy().currentHP*2>enemy().hp){now+=600;a=strike(w,id,now);assert.equal(a.adventureEffect.victory,false)}
+ assert.deepEqual(adventureState(w).wildThreat,old);now=old.nextAt;assert.ok(adventureAction(w,{operation:"pulse"},now).adventureThreatEffect.damage>0);
+ now=adventureState(w).wildThreat.nextAt;adventureAction(w,{operation:"pulse"},now);
+ const line=structuredClone(adventureState(w).wildThreat),m=enemy(),hp=adventureState(w).hp;
+ assert.equal(line.line,"north");assert.equal(line.nextAt-line.lastAt,1800);assert.deepEqual(adventureThreatTiles(m,line),[{x:m.x,y:m.y-1},{x:m.x,y:m.y-2}]);
+ assert.deepEqual(adventureState(JSON.parse(JSON.stringify(w))).wildThreat,line);
+ const malformed=structuredClone(w);malformed.player.adventure.wildThreat.line="diagonal";assert.equal(adventureState(malformed).wildThreat,undefined);
+ const hit=structuredClone(w);movePlayer(hit,{x:m.x,y:m.y-2});assert.deepEqual(adventureState(hit).wildThreat,line);assert.equal(find(hit,id,now).dangerNear,true);const damage=adventureAction(hit,{operation:"pulse"},line.nextAt);assert.ok(damage.adventureThreatEffect.damage>0);assert.ok(adventureState(hit).hp<hp);
+ const miss=structuredClone(w);movePlayer(miss,{x:m.x-1,y:m.y-1});assert.deepEqual(adventureState(miss).wildThreat,line);assert.equal(find(miss,id,now).dangerNear,false);const result=adventureAction(miss,{operation:"pulse"},line.nextAt);assert.match(result.receipt,/潮光直刺.*未受到伤害/);assert.equal(adventureState(miss).hp,hp);
+ const dodged=structuredClone(w),dodge=adventureAction(dodged,{operation:"dodge",direction:"west"},now+100);assert.equal(dodge.dodge.escaped,true);assert.deepEqual(adventureState(dodged).wildThreat,line);assert.equal(find(dodged,id,now).dangerNear,false);assert.equal(adventureState(dodged).hp,hp);
+ const stale=structuredClone(w);adventureAction(stale,{operation:"pulse"},line.lastAt+6000);assert.equal(adventureState(stale).hp,hp);assert.equal(adventureState(stale).wildThreat.line,"north");
+});

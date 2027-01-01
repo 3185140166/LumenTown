@@ -4215,7 +4215,7 @@ function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id==
   if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera({x,y},canvas.width,canvas.height,ground.width,ground.height,Math.max(scale,Math.min(1.35,canvas.width/(32*T))));
   else camera={x:clamp(x-canvas.width/scale/2,0,(forest||far?ground.width:50*T)-canvas.width/scale),y:clamp(y-canvas.height/scale/2,0,ground.height-canvas.height/scale),scale,ox:0,oy:0};
  }else if(typeof gameShellActive==="function"&&gameShellActive()){
-  const zoom=gameZoomScale(canvas.width,gameZoomIndex),point=mapView==="follow"&&typeof adventureCombatCameraAnchor==="function"?adventureCombatCameraAnchor(p,zoom,canvas.width,canvas.clientWidth,!$("gameCombatHUD").hidden):p;
+  const zoom=gameZoomScale(canvas.width,gameZoomIndex),point=mapView==="follow"&&typeof adventureCombatCameraAnchor==="function"?adventureCombatCameraAnchor(p,zoom,canvas.width,canvas.clientWidth,!$("gameCombatHUD").hidden,W?.player?.adventure?.wildThreat):p;
   camera=gameFollowCamera(point,canvas.width,canvas.height,ground.width,ground.height,zoom);
   if(mapView==="follow"){
    const controls=$("gameCombatControls"),desktop=canvas.clientWidth>680,active=!!controls&&!controls.hidden&&!$("gameCombatHUD").hidden;
