@@ -10682,6 +10682,7 @@ test("harbor note follow-up is a real subsequent greeting with independent memor
  assert.ok(ack&&pre&&oldRow?.readId&&!oldRow.ackId);assert.ok(ack.id>oldRow.readId&&ack.at>oldRow.readAt);
  assert.equal(ack.eventType,"neighborGreeting");assert.equal(ack.source,"rule");assert.deepEqual(ack.evidenceIds,[oldRow.replyId,oldRow.readId]);assert.deepEqual(ack.dialogue.map(l=>l.id),["xi","ye"]);
  const confirmed=harborNoteHistory(w).find(r=>r.ackId===ack.id);assert.equal(confirmed.id,oldRow.id);assert.equal(harborNoteStage(w,confirmed).short,"当面确认");
+ const view=harborNoteView(w);assert.equal(view.confirmation.ackId,ack.id);assert.equal(view.pinStage.short,"刚确认");assert.equal(view.stage.short,"留言待回");const next=structuredClone(w);advanceLife(next,200000);assert.notEqual(harborNoteView(next).pinStage.short,"刚确认");
  const xi=w.npcs.find(n=>n.id==="xi"),ye=w.npcs.find(n=>n.id==="ye");
  assert.ok(xi.memory.some(m=>m.eventId===ack.id&&m.harborNoteFollowup?.readId===oldRow.readId));assert.ok(ye.memory.some(m=>m.eventId===ack.id&&m.harborNoteFollowup?.readId===oldRow.readId));assert.ok(ack.socialGains.every(g=>g.gained>=0&&g.gained<=20));
  assert.match(ruleReply(w,xi,"当面确认回信").reply,/亲口告诉/);assert.match(ruleReply(w,ye,"当面确认回信").reply,/亲耳听.*没有亲眼/);assert.deepEqual(ruleReply(w,ye,"当面确认回信").evidenceIds,[ack.id]);

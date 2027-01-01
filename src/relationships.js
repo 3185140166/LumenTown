@@ -176,7 +176,12 @@ function harborNoteStage(w,r){
  if(r.replyId){const active=day===r.day||day===r.day+1&&time<690;return {label:active?"夜铃已回复 · 等汐舟阅读":"回复未被阅读 · 本次已结束",short:active?"回信待读":"未读已过期",active}}
  const active=day===r.day&&time<840;return {label:active?"汐舟已留言 · 等夜铃阅读":"未获回复 · 本次已结束",short:active?"留言待回":"未回已过期",active};
 }
-function harborNoteView(w){const opened=harborNotesOpen(w),history=harborNoteHistory(w).map(r=>({...r,stage:harborNoteStage(w,r)}));return {opened,near:!!w.player&&landmarkNear(w.player,"harbor"),history,stage:opened?harborNoteStage(w,history[0]):{label:"尚未开放",short:"可开放",active:false}}}
+function harborNoteView(w){
+ const opened=harborNotesOpen(w),history=harborNoteHistory(w).map(r=>({...r,stage:harborNoteStage(w,r)})),stage=opened?harborNoteStage(w,history[0]):{label:"尚未开放",short:"可开放",active:false},confirmation=history.filter(r=>r.ackId).sort((a,b)=>b.ackAt-a.ackAt||b.ackId-a.ackId)[0]||null;
+ // A genuine acknowledgement this beat is distinct from a newer pending note.
+ const pinStage=confirmation?.ackAt===w.minute?{label:"刚当面确认回信 #"+confirmation.ackId,short:"刚确认",active:false}:stage;
+ return {opened,near:!!w.player&&landmarkNear(w.player,"harbor"),history,stage,confirmation,pinStage};
+}
 function harborNoteIntent(q){return /^(?:你)?(?:最近|今天|昨天)?(?:月湾|码头|港湾)?(?:邻里)?(?:留言簿|便笺|留言交流|当面确认回信)(?:怎么样|有新消息吗|内容|读到了吗|有哪些|说了什么|了吗|吗)?[？?。!！]*$/u.test(String(q||"").trim())}
 function harborNoteReply(w,n,q="") {
  if(!["xi","ye"].includes(n.id))return {reply:"月湾留言簿由汐舟和夜铃自愿使用，我没有亲自写信或读信的记录。",evidenceIds:[]};
