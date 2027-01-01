@@ -1061,3 +1061,10 @@ test("quick direction chooser only fills one valid question in the current nearb
  input.value="";assert.equal(c.fillQuickDirection("lighthouse"),true);assert.equal(input.value,"星潮灯塔怎么走？");assert.equal(seen,1);assert.deepEqual(calls,[]);
  input.value="";session.epoch=2;assert.equal(c.fillQuickDirection("lighthouse"),false);assert.equal(input.value,"");
 });
+
+test("evening commercial action is distinct and never displaces the primary or charity shortcut",()=>{
+ let meal={near:true,nearMarket:false},bread={opened:false};const c=vm.createContext({marketMealView:()=>meal,marketBreadView:()=>bread,mapRoute:()=>[],sites:{bakery:{},market:{}},matchMedia:()=>({matches:true})});vm.runInContext(piece('function marketBreadRows(','function currentNearbyInteraction('),c);
+ const w={player:{}},rows=[{id:'bakery-procurement'},{id:'bakery-place'}];let result=c.marketBreadRows(w,rows);assert.equal(result[0],rows[0]);assert.equal(result[1].id,"market-bread-bakery");assert.equal(result[1].status,"免费开放");
+ const charity=[rows[0],{entry:'market-meal:bakery'}];assert.equal(c.marketBreadRows(w,charity),charity);
+ meal={near:false,nearMarket:true};assert.equal(c.marketBreadRows(w,rows),rows);bread={opened:true};result=c.marketBreadRows(w,rows);assert.equal(result[1].id,"market-bread-market");assert.equal(result.length,2);
+});

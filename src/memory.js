@@ -21,7 +21,7 @@ function patrolReportMemory(m){
 // Store a bounded, actor-scoped meal receipt only when the authoritative
 // engine has actually updated this resident's last meal from the same event.
 // The seller or donor remembers the trade, not eating the meal.
-const MEAL_EVENT_SOURCES=Object.freeze({home:"homeMeal",bread:"npcTrade",cafeBread:"npcTrade",orchardFruit:"residentFruitMeal",travelMeal:"travelerMeal",bakerySelf:"bakerySelfMeal",neighborBread:"neighborMeal"});
+const MEAL_EVENT_SOURCES=Object.freeze({home:"homeMeal",bread:"npcTrade",cafeBread:"npcTrade",marketBread:"npcTrade",orchardFruit:"residentFruitMeal",travelMeal:"travelerMeal",bakerySelf:"bakerySelfMeal",neighborBread:"neighborMeal"});
 function mealProof(m,residentId){
  const r=m?.mealProof;if(!r||!["meal","npcTrade"].includes(m.type)||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||!Number.isSafeInteger(m.at)||m.at<0||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||r.eventId!==m.eventId||r.at!==m.at||typeof r.residentId!=="string"||residentId!==undefined&&r.residentId!==residentId||!Object.hasOwn(MEAL_EVENT_SOURCES,r.source)||!Number.isSafeInteger(r.gain)||r.gain<=0||r.gain>100)return null;
  if(r.source==="home")return r.itemId===null?r:null;
@@ -171,7 +171,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"commission",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[]});
  }else if(e.eventType==="aiAgendaMilestone"){
   Object.assign(m,{type:"agenda",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
- }else if((e.eventType==="npcTrade"||e.eventType==="residentFruitMeal"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||e.eventType==="bakeryIngredientPurchase"||["cafeDispatch","cafeDelivery","cafeReturn","marketMealLoaded","marketMealArrived","marketMealReturned"].includes(e.eventType))){
+ }else if((e.eventType==="npcTrade"||e.eventType==="residentFruitMeal"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||e.eventType==="bakeryIngredientPurchase"||["cafeDispatch","cafeDelivery","cafeReturn","marketMealLoaded","marketMealArrived","marketMealReturned","marketBreadLoaded","marketBreadArrived","marketBreadReturned"].includes(e.eventType))){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(e.eventType==="portableRationPacked"){
   Object.assign(m,{type:"rationPack",placeId:e.placeId,sourceSnapshot:eventSnapshot(e)});
@@ -449,7 +449,7 @@ function todayRecallContext(w,n,q,dayOverride){
   const mealFact=mealProof(m,n.id);
   if(mealFact){kind="meal";text=mealProofText(mealFact)}
   else if(snapshot&&["meal","npcTrade"].includes(m.type)&&meal?.eventId===m.eventId&&meal.at===m.at&&Number.isSafeInteger(meal.gained)&&meal.gained>=0){
-   const food=meal.source==="home"?(meal.portable===true?"随身简餐":"家中简餐"):meal.source==="orchardFruit"?ITEMS.starberry.name:meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread"].includes(meal.source)?"蜜果面包":null;
+   const food=meal.source==="home"?(meal.portable===true?"随身简餐":"家中简餐"):meal.source==="orchardFruit"?ITEMS.starberry.name:meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread","marketBread"].includes(meal.source)?"蜜果面包":null;
    if(food){kind="meal";text="实际吃了"+food+"，饱腹 +"+meal.gained}
   }
   if(kind&&(intent==="activity"||kind===intent))rows.push({eventId:m.eventId,at:m.at,type:kind,text});

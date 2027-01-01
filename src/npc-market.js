@@ -59,12 +59,34 @@ function marketMealView(w){
  const reason=invalid?"记录需核实":parcel&&parcel.phase!=="eaten"?"已有一份餐食等待实际运送或用餐":parcel?.stockDay===day?"今日已经接受一份捐赠":"";
  return {parcel,near,nearMarket,day,held,reason,eligible:!!post&&near&&held>=1&&!reason,receipt:w.player?.marketMealReceipt||null,carrier:post?{name:post.name,place:post.location,destination:post.destination||null}:null,recipient:parcel?.recipientId?w.npcs.find(n=>n.id===parcel.recipientId)?.name:null};
 }
+// Optional evening commercial consignment. A single loaf remains resident-owned
+// until a real purchase or return, and is separate from the donated parcel.
+const NPC_EVENING_BREAD_RESERVE=4;
+function marketBreadOpen(w){return Number.isSafeInteger(w?.marketBreadOpenedAt)&&w.marketBreadOpenedAt>=0&&w.marketBreadOpenedAt<=w.minute}
+function marketBreadRecord(w){
+ const r=w?.marketBreadParcel,id=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000&&x<=w.seq,tm=x=>Number.isSafeInteger(x)&&x>=0&&x<=w.minute;
+ if(!marketBreadOpen(w)||!r||!id(r.loadId)||!tm(r.loadedAt)||r.loadedAt<=w.marketBreadOpenedAt||r.loadedAt%1440!==1140||r.day!==Math.floor(r.loadedAt/1440)||!["transit","sold","returned"].includes(r.phase)||typeof r.departed!=="boolean")return null;
+ const check=(id,type,at,place,proof)=>{const e=w.events?.find(e=>e.id===id);return !e||e.eventType===type&&e.at===at&&e.placeId===place&&e.itemId==="honeyBread"&&proof(e)};
+ if(!check(r.loadId,"marketBreadLoaded",r.loadedAt,"bakery",e=>e.npcId==="post"&&e.quantity===1))return null;
+ const row={phase:r.phase,day:r.day,loadId:r.loadId,loadedAt:r.loadedAt,departed:r.departed};
+ if(r.arrivalId!==undefined||r.arrivedAt!==undefined){
+  if(!id(r.arrivalId)||r.arrivalId<=r.loadId||!tm(r.arrivedAt)||r.arrivedAt<=r.loadedAt||!r.departed||!check(r.arrivalId,"marketBreadArrived",r.arrivedAt,"market",e=>e.npcId==="post"&&e.evidenceIds?.[0]===r.loadId))return null;
+  Object.assign(row,{arrivalId:r.arrivalId,arrivedAt:r.arrivedAt});
+ }
+ if(r.phase==="transit")return !w.events?.some(e=>["marketBreadReturned","npcTrade"].includes(e.eventType)&&e.marketBread===true&&e.evidenceIds?.[0]===r.loadId)&&r.finishId===undefined?row:null;
+ if(!id(r.finishId)||r.finishId<=(r.arrivalId||r.loadId)||!tm(r.finishedAt)||r.finishedAt<(r.arrivedAt??r.loadedAt))return null;
+ if(r.phase==="returned")return check(r.finishId,"marketBreadReturned",r.finishedAt,"bakery",e=>e.npcId==="post"&&e.marketBread===true&&e.evidenceIds?.[0]===r.loadId)?{...row,finishId:r.finishId,finishedAt:r.finishedAt}:null;
+ if(!row.arrivalId||!w.npcs.some(n=>n.id===r.buyerId&&!["post","mi"].includes(n.id))||r.gain!==SATIETY_BREAD_MEAL||!check(r.finishId,"npcTrade",r.finishedAt,"market",e=>e.marketBread===true&&e.buyerId===r.buyerId&&e.sellerId==="mi"&&e.carrierId==="post"&&e.price===3&&e.fee===1&&e.satietyGained===r.gain&&e.evidenceIds?.join("|")===[r.loadId,r.arrivalId].join("|")))return null;
+ return {...row,finishId:r.finishId,finishedAt:r.finishedAt,buyerId:r.buyerId,gain:r.gain};
+}
+function marketBreadView(w){return {opened:marketBreadOpen(w),near:!!w.player&&landmarkNear(w.player,"bakery"),parcel:marketBreadRecord(w),bread:residentMarketView(w.npcs?.find(n=>n.id==="mi")).bread,reserve:NPC_EVENING_BREAD_RESERVE}}
+function marketBreadCargoVisual(w){const r=marketBreadRecord(w),post=w.npcs?.find(n=>n.id==="post");if(r?.phase!=="transit"||!post||!mapPassable(post.x,post.y))return null;const known=w.events?.some(e=>e.id===r.loadId&&e.eventType==="marketBreadLoaded")||post.memory?.some(m=>m.type==="npcTrade"&&m.eventId===r.loadId&&m.at===r.loadedAt&&m.sourceSnapshot?.eventId===r.loadId&&m.sourceSnapshot?.at===r.loadedAt);return known?{phase:"transit",carrierId:"post",item:"honeyBread",icon:"🍞",label:"携带代售面包 ×1",status:r.arrivalId?"已真实到过集市 · 尚未售出":"实际装载 · 尚未抵达",eventId:r.loadId,at:r.loadedAt,charity:false}:null;}
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
 const NPC_LEDGER_FIELDS=["wages","travelerMealPurchases","travelerMealPaid","berriesHarvested","berriesDonated","berriesProcured","bakeryProcurementPaid","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount","marketMealStockedCount","marketMealLoadedCount","marketMealArrivedCount","marketMealReturnedCount","marketMealEatenCount"];
 function npcMarketTotals(w){
- const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+Number(["shelf","transit"].includes(marketMealRecord(w)?.phase))+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
+ const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+Number(["shelf","transit"].includes(marketMealRecord(w)?.phase))+Number(marketBreadRecord(w)?.phase==="transit")+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
 }
 function npcLedgerView(w){
  const now=npcMarketTotals(w),currentDay=Math.floor(w.minute/1440),ledger=Array.isArray(w.npcLedger)?w.npcLedger:[];
@@ -241,7 +263,7 @@ function portableRationView(w){
 }
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
- return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread","orchardFruit"].includes(m.source)?m:null};
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread","marketBread","orchardFruit"].includes(m.source)?m:null};
 }
 
 
@@ -262,6 +284,7 @@ function residentMealVisual(w,n,visual=null,tile=32){
  if(m.source==="home"&&m.portable===true&&e.eventType==="homeMeal"&&e.mealOrigin==="portableRation"&&e.npcId===n.id&&portableRationMeal(w,n)?.eventId===e.id){label="随身简餐";icon="🍱";}
  else if(m.source==="home"&&e.eventType==="homeMeal"&&e.npcId===n.id&&n.location===n.home){label="家中简餐";icon="🍲";}
  else if(["bread","cafeBread"].includes(m.source)&&e.eventType==="npcTrade"&&e.buyerId===n.id&&e.itemId==="honeyBread"&&n.location===(m.source==="bread"?"bakery":"cafe")){label="自主购买蜜果面包";item="honeyBread";}
+ else if(m.source==="marketBread"&&e.eventType==="npcTrade"&&e.marketBread===true&&e.buyerId===n.id&&n.location==="market"&&e.itemId==="honeyBread"){label="夕市自主购买蜜果面包";item="honeyBread";}
  else if(m.source==="orchardFruit"&&e.eventType==="residentFruitMeal"&&e.buyerId===n.id&&e.sellerId==="qing"&&e.itemId==="starberry"&&n.location==="orchard"){label="果园自主星莓简食";item="starberry";}
  else if(m.source==="bakerySelf"&&e.eventType==="bakerySelfMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="自制蜜果面包";item="honeyBread";}
  else if(m.source==="neighborBread"&&e.eventType==="neighborMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="面包坊公益餐";item="honeyBread";}

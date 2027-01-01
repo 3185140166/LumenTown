@@ -3004,6 +3004,8 @@ function recordNPCMarket(w,e){
   s.berriesDelivered+=e.quantity;s.supplyPaid+=e.price;s.supplyCount++;
  }else if(e.eventType==="npcBatch"){
   s.berriesUsed+=e.inputQty;s.breadBaked+=e.outputQty;s.batchCount++;
+ }else if(["marketBreadLoaded","marketBreadArrived","marketBreadReturned"].includes(e.eventType)){
+  // Internal stock transfers are already in the total, not revenue.
  }else if(e.eventType==="npcTrade"){
   s.breadRevenue+=e.price;s.breadEaten++;s.saleCount++;if(e.placeId==="cafe")s.cafeSaleCount=(s.cafeSaleCount||0)+1;
  }else if(["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType)){
@@ -3169,6 +3171,51 @@ function marketMealTick(w){
  const before=residentSatiety(buyer);buyer.satiety=bound(before+TRAVELER_MEALS.honeyBread,0,100);buyer.lastTravelerMealDay=day;
  const e=event(w,"meal",buyer.name+" 在晨曦集市从小邮手中自主领取并实际吃下旅人捐赠的蜜果面包 ×1，饱腹 +"+(buyer.satiety-before)+"（免费）。");Object.assign(e,{eventType:"travelerMeal",mealOrigin:"marketMeal",npcId:buyer.id,carrierId:"post",placeId:"market",itemId:"honeyBread",quantity:1,satietyGained:buyer.satiety-before,mealDay:day,evidenceIds:[r.stockId,r.loadId,r.arrivalId]});
  buyer.lastMeal={source:"travelMeal",itemId:"honeyBread",marketDelivery:true,at:w.minute,eventId:e.id,gained:e.satietyGained};w.marketMealParcel={...r,phase:"eaten",mealId:e.id,mealAt:e.at,recipientId:buyer.id,gain:e.satietyGained};recordNPCMarket(w,e);remember(buyer,e);remember(post,e);
+}
+function marketBreadOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||marketBreadOpen(shared))throw Error("夕市居民面包代售已开放或操作无效。");
+ if(!landmarkNear(w.player,"bakery"))throw Error("请实际走到蜜糖面包坊3个合法通行格内。");
+ shared.marketBreadOpenedAt=shared.minute;return "已开放夕市居民面包代售，等待居民实际库存与邮路。";
+}
+function marketBreadTick(w){
+ if(!marketBreadOpen(w))return;
+ const post=w.npcs.find(n=>n.id==="post"),seller=w.npcs.find(n=>n.id==="mi"),day=Math.floor(w.minute/1440);
+ if(!post||!seller)return;
+ let r=marketBreadRecord(w),shop=residentMarketView(seller);
+ if(w.marketBreadParcel&&!r)return; // Never recreate a lost or invalid escrow.
+ if(r?.phase==="transit"){
+  if(!depotAt(post,"bakery")&&!r.departed)w.marketBreadParcel=r={...r,departed:true};
+  if(depotAt(post,"bakery")&&(r.departed||day>r.day)){
+   if(shop.bread>=NPC_BREAD_CAP)return;
+   npcLedgerDay(w);seller.residentMarket={...shop,bread:shop.bread+1};
+   const e=event(w,"npcMarket","小邮实际返回面包坊，归回未售出的居民蜜果面包 ×1。");
+   Object.assign(e,{eventType:"marketBreadReturned",marketBread:true,npcId:"post",placeId:"bakery",itemId:"honeyBread",quantity:1,evidenceIds:[r.loadId,...(r.arrivalId?[r.arrivalId]:[])]});
+   w.marketBreadParcel={...r,phase:"returned",finishId:e.id,finishedAt:e.at};recordNPCMarket(w,e);remember(post,e);if(depotAt(seller,"bakery"))remember(seller,e);return;
+  }
+  if(!depotAt(post,"market")||post.recovery||post.action==="rest")return;
+  if(!r.arrivalId){
+   const e=event(w,"npcMarket","小邮带着面包坊的一份居民代售面包，实际抵达晨曦集市。");
+   Object.assign(e,{eventType:"marketBreadArrived",marketBread:true,npcId:"post",placeId:"market",itemId:"honeyBread",quantity:1,evidenceIds:[r.loadId]});
+   w.marketBreadParcel=r={...r,departed:true,arrivalId:e.id,arrivedAt:e.at};recordNPCMarket(w,e);remember(post,e);
+  }
+  const carrier=residentMarketView(post);
+  if(shop.coins>NPC_WALLET_MAX-2||carrier.coins>=NPC_WALLET_MAX)return;
+  const buyer=w.npcs.filter(n=>n!==post&&n!==seller&&depotAt(n,"market")&&!n.recovery&&["socialize","wander","read"].includes(n.action)&&residentHungry(n)&&residentMarketView(n).coins>=3&&residentMarketView(n).lastPurchaseDay!==day&&n.lastMeal?.at!==w.minute).sort((a,b)=>residentSatiety(a)-residentSatiety(b)||a.id.localeCompare(b.id))[0];if(!buyer)return;
+  npcLedgerDay(w);const purse=residentMarketView(buyer),before=residentSatiety(buyer);buyer.satiety=bound(before+SATIETY_BREAD_MEAL,0,100);
+  const e=event(w,"npcMarket",buyer.name+" 在晨曦集市购买并食用小邮顺路代售的一份蜜果面包，实际支付3星币（蜜芽2、小邮1），饱腹 +"+(buyer.satiety-before)+"。");
+  Object.assign(e,{eventType:"npcTrade",marketBread:true,buyerId:buyer.id,sellerId:"mi",carrierId:"post",fee:1,placeId:"market",itemId:"honeyBread",quantity:1,price:3,satietyGained:buyer.satiety-before,evidenceIds:[r.loadId,r.arrivalId]});
+  buyer.residentMarket={...purse,coins:purse.coins-3,lastPurchaseDay:day,lastTradeEventId:e.id};seller.residentMarket={...shop,coins:shop.coins+2};post.residentMarket={...carrier,coins:carrier.coins+1};
+  buyer.lastMeal={source:"marketBread",at:w.minute,eventId:e.id,gained:e.satietyGained};w.marketBreadParcel={...r,phase:"sold",finishId:e.id,finishedAt:e.at,buyerId:buyer.id,gain:e.satietyGained};
+  recordNPCMarket(w,e);remember(buyer,e);remember(post,e);return;
+ }
+ const charity=marketMealRecord(w);
+ if(r?.day===day||w.minute<=w.marketBreadOpenedAt||w.minute%1440!==1140||shop.bread<=NPC_EVENING_BREAD_RESERVE||["shelf","transit"].includes(charity?.phase)||!depotAt(post,"bakery")||post.recovery||post.energy<35)return;
+ const routine=rulesDecisions(w).find(d=>d.id==="post"),path=pathTo(post,PLACES.market);
+ if(routine?.destination!=="market"||!freePlan(routine)||!path?.length||path.length>15||remainingBlock(w,post)<Math.ceil(path.length/NPC_STEP_TILES)+1)return;
+ npcLedgerDay(w);seller.residentMarket={...shop,bread:shop.bread-1};
+ const e=event(w,"npcMarket","小邮在面包坊实际装载居民库存的一份余量蜜果面包，随晚间邮路代售（尚未抵达）。");
+ Object.assign(e,{eventType:"marketBreadLoaded",npcId:"post",placeId:"bakery",itemId:"honeyBread",quantity:1});
+ w.marketBreadParcel={phase:"transit",day,loadId:e.id,loadedAt:e.at,departed:false};recordNPCMarket(w,e);remember(post,e);
 }
 // One bakery-owned loaf follows Lan's existing noon route; never changes a
 // resident's plans. It remains in transit until an actual depot arrival.
@@ -4100,7 +4147,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  if(benchPlan?.mode==="cancel")residentBenchCancel(w,benchPlan);
  for(const d of plans){const n=w.npcs.find(n=>n.id===d.id),notTalking=!w.conversation?.participants.some(p=>p.id===n.id),wasAt=professionAt(n,professionSpec(n))&&notTalking,wasPostalPlace=notTalking?postalStationAt(n):null;traces.set(n.id,benchPlan?.npcId===n.id&&benchPlan.mode!=="cancel"?residentBenchMove(w,n,benchPlan):moveNPC(w,n,d,fallbackIds.includes(d.id)?"rule":source,n.id===homeLunchId,n.id===pantry.id));professionTick(w,n,wasAt,previousMinute,wasPostalPlace,protectedWorkIds.includes(n.id));residentSupplementBake(w,n,wasAt,previousMinute);residentHomeMeal(w,n,n.id===homeLunchId)}
  trackResidentFootsteps(w,traces,previousMinute);trackResidentWalkDays(w,previousMinute);streetCareTick(w,traces,previousMinute);
- residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);marketMealTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
+ residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);marketMealTick(w);marketBreadTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
  harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);residentPatrolReportTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});

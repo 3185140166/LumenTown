@@ -10538,3 +10538,53 @@ test("optional portable ration stories share only actual consumed meals in real 
  }
  assert.equal(shares.size,4);assert.equal(work,84);assert.equal(homeMeals,86);assert.equal(packs,15);assert.equal(portable,7);assert.equal(zero,582);assert.equal(socialZero,1516);assert.equal(w.player.coins,30);assert.ok(first);
 });
+
+test("evening resident consignment moves actual bread, conserves resident coins, and improves remote evening hunger",async()=>{
+ const {marketBreadOpenAction,marketBreadRecord,marketBreadCargoVisual,marketBreadTick}=await import('../worker/index.js');
+ const control=initialWorld(),w=structuredClone(control);assert.throws(()=>marketBreadOpenAction(w,{operation:"open"}),/面包坊/);
+ movePlayer(control,{x:28,y:15});movePlayer(w,{x:28,y:15});const player=structuredClone(w.player);marketBreadOpenAction(w,{operation:"open"});assert.deepEqual(w.player,player);assert.throws(()=>marketBreadOpenAction(w,{operation:"open"}),/已开放/);
+ const hunger=[{},{}],loads=new Map(),arrivals=new Map();let sold=0;
+ for(let i=0;i<1344;i++){
+  for(const [index,world] of [control,w].entries()){
+   const seq=world.seq;advanceLife(world,1000+i*7000);
+   for(const n of world.npcs)hunger[index][n.id]=(hunger[index][n.id]||0)+Number(residentSatiety(n)===0);
+   if(!index)continue;
+   for(const e of world.events.filter(e=>e.id>seq)){
+    if(e.eventType==="marketBreadLoaded"){
+     assert.equal(e.at%1440,1140);assert.ok(residentMarketView(w.npcs.find(n=>n.id==="mi")).bread>=4);assert.equal(w.npcs.find(n=>n.id==="post").location,"bakery");loads.set(e.id,e);
+     assert.equal(marketBreadCargoVisual(w)?.eventId,e.id);assert.equal(marketBreadCargoVisual(w)?.charity,false);
+    }
+    if(e.eventType==="marketBreadArrived"){assert.ok(loads.has(e.evidenceIds[0]));assert.equal(w.npcs.find(n=>n.id==="post").location,"market");arrivals.set(e.id,e);}
+    if(e.eventType==="npcTrade"&&e.marketBread){
+     assert.ok(loads.has(e.evidenceIds[0])&&arrivals.has(e.evidenceIds[1]));assert.equal(e.price,3);assert.equal(e.fee,1);assert.equal(e.satietyGained,40);const buyer=w.npcs.find(n=>n.id===e.buyerId);assert.equal(buyer.location,"market");assert.equal(buyer.lastMeal.source,"marketBread");assert.equal(buyer.memory.find(m=>m.eventId===e.id).mealProof.source,"marketBread");
+     assert.equal(residentMarketView(buyer).lastPurchaseDay,Math.floor(e.at/1440));assert.equal(marketBreadRecord(w).finishId,e.id);assert.equal(marketBreadCargoVisual(w),null);assert.equal(marketBreadRecord(JSON.parse(JSON.stringify(w))).finishId,e.id);sold++;
+     const before=structuredClone(w);marketBreadTick(w);assert.deepEqual(w,before);
+    }
+   }
+   assert.ok(npcLedgerView(w).days.every(d=>d.balanced||d.partial));
+  }
+ }
+ assert.ok(sold>=2);assert.ok(hunger[1].hui<hunger[0].hui);assert.ok(Object.values(hunger[1]).reduce((a,b)=>a+b,0)<Object.values(hunger[0]).reduce((a,b)=>a+b,0));assert.deepEqual(w.player,player);assert.equal(marketBreadRecord(control),null);
+});
+test("evening consignment open is revision-safe shared policy with a separate private save and zero model usage",async()=>{
+ const {marketBreadOpen}=await import('../worker/index.js'),{call}=cadenceFixture(),state=async(id,world='public')=>(await call('/api/state?world='+world,id)).j,act=(id,s,type,extra={})=>call('/api/action',id,{world:'public',type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=await state('owner');await state('guest');a=(await act('owner',a,'move',{x:28,y:15})).j;const coins=a.world.player.coins,inventory=a.world.player.inventory;
+ const rs=await Promise.all([act('owner',a,'marketBreadOpen',{operation:'open'}),act('owner',a,'marketBreadOpen',{operation:'open'})]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);
+ const shared=await state('guest'),own=await state('owner'),priv=await state('owner','private');assert.ok(marketBreadOpen(shared.world));assert.ok(!marketBreadOpen(priv.world));assert.equal(own.world.player.coins,coins);assert.deepEqual(own.world.player.inventory,inventory);assert.equal(own.model.globalUsed,0);
+});
+
+test("evening consignment prioritizes an actual charity loaf and preserves unsold escrow until real depot capacity",async()=>{
+ const {marketBreadOpenAction,marketBreadRecord,marketBreadTick,marketMealDonate,marketMealRecord}=await import('../worker/index.js');
+ const w=initialWorld();movePlayer(w,{x:28,y:15});marketBreadOpenAction(w,{operation:"open"});
+ let before=null,step=0;for(let i=0;i<48*28;i++){if(w.minute%1440===1110)before=structuredClone(w);advanceLife(w,1000+i*7000);if(marketBreadRecord(w)?.phase==="transit"){step=i;break}}
+ const loaded=marketBreadRecord(w);assert.ok(loaded&&before);
+ const charity=structuredClone(before);charity.player.inventory.honeyBread=1;marketMealDonate(charity,{day:Math.floor(charity.minute/1440),item:"honeyBread",quantity:1});advanceLife(charity,1000+step*7000);assert.equal(marketMealRecord(charity).phase,"transit");assert.equal(marketBreadRecord(charity),null);
+ const post=w.npcs.find(n=>n.id==="post"),seller=w.npcs.find(n=>n.id==="mi");
+ const invalid=structuredClone(w);invalid.marketBreadParcel.loadId=invalid.seq+1;assert.equal(marketBreadRecord(invalid),null);const invalidBefore=structuredClone(invalid);marketBreadTick(invalid);assert.deepEqual(invalid,invalidBefore);
+ // Isolate the unsold branch after a genuinely loaded parcel. No buyer at the
+ // market and no available slot at the bakery means the same loaf stays held.
+ Object.assign(post,{x:29,y:8,location:"market",action:"wander",destination:null,recovery:null});w.minute+=30;for(const n of w.npcs.filter(n=>n!==post))n.satiety=100;
+ marketBreadTick(w);const arrived=marketBreadRecord(w);assert.ok(arrived.arrivalId);assert.equal(arrived.phase,"transit");assert.equal(arrived.loadId,loaded.loadId);
+ Object.assign(post,{x:28,y:15,location:"bakery",action:"work",destination:null});w.minute+=30;seller.residentMarket={...residentMarketView(seller),bread:12};marketBreadTick(w);assert.equal(marketBreadRecord(w).phase,"transit");assert.equal(residentMarketView(seller).bread,12);
+ seller.residentMarket.bread=11;const total=npcLedgerView(w).now.bread;marketBreadTick(w);const returned=marketBreadRecord(w);assert.equal(returned.phase,"returned");assert.equal(returned.loadId,loaded.loadId);assert.equal(residentMarketView(seller).bread,12);assert.equal(npcLedgerView(w).now.bread,total);const snapshot=structuredClone(w);marketBreadTick(w);assert.deepEqual(w,snapshot);
+});
