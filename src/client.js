@@ -3769,6 +3769,7 @@ if(typeof ruinsSurveyPavingRects==="function")for(let x=68;x<=74;x++)for(let y=1
 for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
  if(mapPassable(x,y)&&adventureZoneAt({x,y}))continue;
  const xx=x*T,yy=y*T;
+ if(y>=40&&mapPassable(x,y)){const bridge=x===71&&y<=43;rect(ctx,xx,yy,T,T,bridge?"#967552":"#d9c8a6");if(bridge){for(let k=0;k<32;k+=8)rect(ctx,xx+1,yy+k,T-2,2,"#755a48");rect(ctx,xx+1,yy,3,T,"#e3bc80");rect(ctx,xx+T-4,yy,3,T,"#e3bc80")}else{rect(ctx,xx+5,yy+12,4,2,"#b29f83");rect(ctx,xx+19,yy+21,3,2,"#f7e4b3")}continue}
  if(y>=40){rect(ctx,xx,yy,T,T,"#43869a");rect(ctx,xx+2+Math.floor(rnd(x,y)*8),yy+4,20,2,"#80b7bf");if(rnd(x,y)>.6)rect(ctx,xx+6,yy+18,13,2,"#80b7bf");continue}
  if(y>=38){rect(ctx,xx,yy,T,T,["#d5bc87","#cfb67d","#dcc592"][Math.floor(rnd(x,y)*3)]);if(rnd(x,y)>.55)rect(ctx,xx+5,yy+18,5,2,"#a89169")}
  if(y===38&&x>=10&&x<=48){rect(ctx,xx,yy+3,T,T-6,"#a4815c");for(let k=0;k<32;k+=8)rect(ctx,xx+k,yy+3,2,T-6,"#755a48");rect(ctx,xx+3,yy+5,T-6,2,"#d5b17d")}

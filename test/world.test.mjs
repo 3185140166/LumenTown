@@ -4,6 +4,7 @@ import {mapResidentDistance} from "../worker/index.js";
 import {bayShelterOpen,bayShelterOpenAction} from "../worker/index.js";
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {createHash} from "node:crypto";
 import vm from "node:vm";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync} from "node:fs";
@@ -1351,9 +1352,9 @@ test("ten defaults plus three custom residents retain all gift discovery and sta
  }finally{globalThis.fetch=origin}
 });
 
-test("76x42 map retains the old collision map, 23 passport destinations, new rain shelter and five bridges",()=>{
+test("76x52 map retains the old collision map, 23 passport destinations, new rain shelter and five bridges",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.map=MAP_CONFIG;this.pass=mapPassable;this.route=mapRoute;",ctx);
- assert.equal(ctx.map.width,76);assert.equal(ctx.map.height,42);assert.equal(Object.keys(ctx.map.places).length,24);assert.deepEqual([ctx.map.places.bayShelter.x,ctx.map.places.bayShelter.y],[26,25]);assert.equal(explorationView(initialWorld()).total,23);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53,62]);
+ assert.equal(ctx.map.width,76);assert.equal(ctx.map.height,52);assert.equal(Object.keys(ctx.map.places).length,24);assert.deepEqual([ctx.map.places.bayShelter.x,ctx.map.places.bayShelter.y],[26,25]);assert.equal(explorationView(initialWorld()).total,23);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53,62]);
  const oldBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],[26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],[1,21,10,22],[14,21,26,22],[30,21,38,22]];
  for(let y=1;y<=28;y++)for(let x=1;x<=38;x++){
   const expected=!oldBlocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
@@ -9392,7 +9393,7 @@ test("personal walk atlas records only actual legal movement, deduplicates cells
  const w=initialWorld(),a=walkAtlasView(w);assert.equal(a.visited,0);assert.equal(a.steps,0);assert.equal(a.startedAt,null);assert.equal(a.areas.reduce((t,r)=>t+r.total,0),a.total);
  movePlayer(w,{x:12,y:12});assert.equal(w.player.walkAtlas,undefined);
  const trace=movePlayerPath(w,{steps:[{x:12,y:13},{x:12,y:14}]});assert.equal(trace.length,2);
- let v=walkAtlasView(w);assert.equal(v.steps,2);assert.equal(v.visited,3);assert.deepEqual(v.points,[{x:12,y:12},{x:12,y:13},{x:12,y:14}]);assert.equal(v.areas.find(r=>r.id==="center").visited,3);assert.equal(w.player.walkAtlas.mask.length,798);
+ let v=walkAtlasView(w);assert.equal(v.steps,2);assert.equal(v.visited,3);assert.deepEqual(v.points,[{x:12,y:12},{x:12,y:13},{x:12,y:14}]);assert.equal(v.areas.find(r=>r.id==="center").visited,3);assert.equal(w.player.walkAtlas.mask.length,988);
  movePlayerPath(w,{steps:[{x:12,y:13},{x:12,y:12}]});v=walkAtlasView(w);assert.equal(v.steps,4);assert.equal(v.visited,3);
  const before=structuredClone(w.player.walkAtlas);assert.throws(()=>movePlayerPath(w,{steps:[{x:12,y:13},{x:2,y:2}]}),/不可通行/);assert.deepEqual(w.player.walkAtlas,before);
  const path=movePlayer(w,{x:17,y:25}),seen=new Set([...v.points,...path].map(p=>p.x+","+p.y));v=walkAtlasView(w);assert.equal(v.steps,4+path.length);assert.equal(v.visited,seen.size);assert.ok(v.areas.find(r=>r.id==="bridges").visited>0);assert.equal(v.areas.reduce((t,r)=>t+r.visited,0),v.visited);assert.deepEqual(walkAtlasView(JSON.parse(JSON.stringify(w))),v);
@@ -10587,4 +10588,19 @@ test("evening consignment prioritizes an actual charity loaf and preserves unsol
  marketBreadTick(w);const arrived=marketBreadRecord(w);assert.ok(arrived.arrivalId);assert.equal(arrived.phase,"transit");assert.equal(arrived.loadId,loaded.loadId);
  Object.assign(post,{x:28,y:15,location:"bakery",action:"work",destination:null});w.minute+=30;seller.residentMarket={...residentMarketView(seller),bread:12};marketBreadTick(w);assert.equal(marketBreadRecord(w).phase,"transit");assert.equal(residentMarketView(seller).bread,12);
  seller.residentMarket.bread=11;const total=npcLedgerView(w).now.bread;marketBreadTick(w);const returned=marketBreadRecord(w);assert.equal(returned.phase,"returned");assert.equal(returned.loadId,loaded.loadId);assert.equal(residentMarketView(seller).bread,12);assert.equal(npcLedgerView(w).now.bread,total);const snapshot=structuredClone(w);marketBreadTick(w);assert.deepEqual(w,snapshot);
+});
+
+test("star island bridge is the sole new access, old map and all landmark route lengths keep their exact baseline",()=>{
+ const c=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.map=MAP_CONFIG;this.pass=mapPassable;this.route=mapRoute;",c);
+ let a="";for(let y=0;y<42;y++)for(let x=0;x<76;x++)if(!(x===71&&(y===40||y===41)))a+=c.pass(x,y)?"1":"0";
+ const hash=s=>createHash("sha256").update(s).digest("hex");
+ assert.equal(hash(a),"10a96e0474e33dad7959d22dd6e8a67a0d903f397d4d58d16fa5880b967daa34");
+ const lengths=[];for(const p of Object.values(c.map.places))for(const q of Object.values(c.map.places))lengths.push(c.route(p,q)?.length??-1);
+ assert.equal(hash(JSON.stringify(lengths)),"c92dac978432d6c183195e2bcd9d036e6be7b6f9e219760e3cba187442d54306");
+ for(const p of [{x:60,y:46},{x:68,y:46},{x:73,y:49}]){const route=Array.from(c.route(c.map.places.plaza,p));for(const y of [40,41])assert.deepEqual([route.find(q=>q.y===y).x,y],[71,y]);}
+ for(let y=42;y<=50;y++)for(let x=1;x<=55;x++)assert.equal(c.pass(x,y),false);
+ const w=initialWorld(),width=76,height=42,bytes=new Uint8Array(Math.ceil(width*height/8));for(const p of [{x:12,y:12},{x:71,y:39}]){const i=p.y*width+p.x;bytes[i>>3]|=1<<(i&7)}
+ w.player.walkAtlas={width,height,mask:Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""),steps:1,startedAt:480,lastAt:480};
+ assert.equal(walkAtlasView(w).visited,2);assert.equal(walkAtlasView(w).areas.find(z=>z.id==="starIsle").visited,0);
+ const path=movePlayer(w,{x:71,y:44});assert.ok(path.some(p=>p.x===71&&p.y===41));assert.equal(w.player.walkAtlas.height,52);assert.ok(walkAtlasView(w).areas.find(z=>z.id==="starIsle").visited>=5);assert.ok(walkAtlasView(w).points.some(p=>p.x===71&&p.y===39));
 });

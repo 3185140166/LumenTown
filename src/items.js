@@ -626,9 +626,9 @@ function travelerJourneyView(w){
 // Compact personal walk coverage. Coordinates come only from accepted paths,
 // not sight radius, route suggestions, map clicks or reconstructed old saves.
 const WALK_ATLAS_AREAS=Object.freeze([
- {id:"center",name:"旧城生活区"},{id:"east",name:"东部生活区"},{id:"bridges",name:"五桥通行带"},{id:"south",name:"南部花径"},{id:"coast",name:"南境潮岸"},{id:"forest",name:"东境森林"},{id:"farEast",name:"远东溪谷"},{id:"ruins",name:"云廊遗迹东境"}
+ {id:"center",name:"旧城生活区"},{id:"east",name:"东部生活区"},{id:"bridges",name:"五桥通行带"},{id:"south",name:"南部花径"},{id:"coast",name:"南境潮岸"},{id:"forest",name:"东境森林"},{id:"farEast",name:"远东溪谷"},{id:"ruins",name:"云廊遗迹东境"},{id:"starIsle",name:"星潮群岛"}
 ].map(Object.freeze));
-function walkAtlasArea(x,y){return y>=21&&y<=22?"bridges":x>=67?"ruins":x>=61?"farEast":x>=49?"forest":y>=36?"coast":y>=23?"south":x<=24?"center":"east"}
+function walkAtlasArea(x,y){return y>=40?"starIsle":y>=21&&y<=22?"bridges":x>=67?"ruins":x>=61?"farEast":x>=49?"forest":y>=36?"coast":y>=23?"south":x<=24?"center":"east"}
 function walkAtlasRead(w){
  const r=w?.player?.walkAtlas,width=MAP_CONFIG.width,height=MAP_CONFIG.height,bytes=new Uint8Array(Math.ceil(width*height/8));
  const good=r&&Number.isInteger(r.width)&&r.width>0&&r.width<=256&&Number.isInteger(r.height)&&r.height>0&&r.height<=256&&typeof r.mask==="string"&&r.mask.length===2*Math.ceil(r.width*r.height/8)&&/^[0-9a-f]+$/.test(r.mask)&&Number.isSafeInteger(r.steps)&&r.steps>0&&Number.isSafeInteger(r.startedAt)&&r.startedAt>=0&&Number.isSafeInteger(r.lastAt)&&r.lastAt>=r.startedAt&&r.lastAt<=w.minute;

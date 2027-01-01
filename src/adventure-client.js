@@ -538,7 +538,7 @@ function workshopMaterialShelfRects(model){
  const out=[],add=(x,y,w,h,color,kind="shelf")=>out.push({x,y,w,h,color,kind});
  if(!model||!Array.isArray(model.slots))return out;
  add(0,0,54,26,"#33454b");add(2,2,50,22,"#9b805b");add(3,3,48,20,"#414d4b");add(3,22,48,2,"#e0ba83");
- const colors={mossGel:"#80d4a6",wing:"#d7b8ec",shard:"#8ce1e7",windCore:"#e9ce7a",mirrorPearl:"#e9f9ef"};
+ const colors={mossGel:"#80d4a6",wing:"#d7b8ec",shard:"#8ce1e7",windCore:"#e9ce7a",mirrorPearl:"#e9f9ef",starOre:"#ffe1a0"};
  const slots=Math.min(5,model.slots.length),step=slots>4?9:11;for(let i=0;i<slots;i++){
   const q=model.slots[i],x=5+i*step;add(x,5,step-1,15,"#25383b","slot");
   if(q?.phase==="complete"&&Object.hasOwn(colors,q.item)){add(x+1,8,step-3,8,colors[q.item],"sample");add(x+3,9,2,3,"#f8f0c5","sample");add(x+1,17,step-3,1,"#bad0b4","sample")}
@@ -680,7 +680,7 @@ function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  if(!m.alive)return {text:mode+" · 等待重生",detail:"不可攻击已击败的目标。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(m.behavior==="returning")return {text:mode+" · 等待归位",detail:"目标正在返回领地，不能攻击。"+(locked?"按 X 或点击 × 解锁。":"")};
  if(v.level<m.level)return {text:mode+" · 需 Lv."+m.level,detail:"等级不足，换一个符合等级的目标。"};
- if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"雾纹咒灵可在3格内锁定你的当前位置；冷却结束时若贴身会尝试后撤，落印不会追踪。":wide?"注意："+(m.kind==="moonKeeper"?"月潮震荡":"回响震荡")+"可攻击2格内的标记区域。":"")};
+ if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"雾纹咒灵可在3格内锁定你的当前位置；冷却结束时若贴身会尝试后撤，落印不会追踪。":wide?"注意："+(ADVENTURE_RHYTHMS[m.kind].attack)+"可攻击2格内的标记区域。":"")};
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
  if(m.shellBreakReady)return {text:"✦ 晶壳破招 · 蓄力 K",detail:"当前蓄力命中将使晶壳守卫首次降至半血，实际中断本次预警；消耗3战意，不增加伤害。若错过则按正常战斗处理。"};
  if(m.id==="guardian"&&m.currentHP*2>m.hp&&m.powerDamage<m.currentHP){
@@ -1397,7 +1397,8 @@ function adventureTerrainRects(x,y,season,road=false){
   reef:{base:["#ccb994","#d3c19e","#c7b69a"],shade:"#91a6a0",light:"#83b9ba",bright:"#c8e6d9",winter:"#c3d1ca"},
   highland:{base:["#8e91a6","#9294a5","#9994ac"],shade:"#696980",light:"#baaccd",bright:"#eee0bd",winter:"#c9cbdc"},
   ruins:{base:["#839ba6","#8c9fa9","#77929f"],shade:"#526b7e",light:"#b5cdd0",bright:"#b7f0e6",winter:"#c5d5df"},
-  mirrorCoast:{base:["#6b9aaa","#7da9b8","#6f93af"],shade:"#456980",light:"#b2d8dc",bright:"#f4edcf",winter:"#c4d6e1"}
+  mirrorCoast:{base:["#6b9aaa","#7da9b8","#6f93af"],shade:"#456980",light:"#b2d8dc",bright:"#f4edcf",winter:"#c4d6e1"},
+  starIsle:{base:["#c9bfa2","#d8cba9","#c4baa4"],shade:"#8794a1",light:"#a4cfce",bright:"#ffedb0",winter:"#d0dce2"}
  },theme=themes[z.id];
  if(!road)add("base",0,0,32,32,winter?theme.winter:theme.base[seed%3]);
  // Keep road centers clear. All features are 1–5 pixel ground marks,
@@ -1416,6 +1417,8 @@ function adventureTerrainRects(x,y,season,road=false){
    if(!road&&i%2===0)add("wind-rune",px+2,py-2,4,1,theme.bright);
   }else if(z.id==="mirrorCoast"){
    add("tide-arc",px,py+2,5,1,theme.shade);add("mirror-glint",px+2,py,3,1,theme.light);if(!road&&i%2===0)add("moon-pearl",px+1,py-2,2,2,theme.bright);
+  }else if(z.id==="starIsle"){
+   add("star-sand",px,py+2,5,2,theme.shade);add("frost-crystal",px+1,py-1,3,3,theme.light);if(!road&&i%2===0){add("star-glint",px+2,py-3,1,5,theme.bright);add("star-glint",px,py-1,5,1,theme.bright)}
   }else if(z.id==="ruins"){
    add("chipped-brick",px,py,5,3,theme.shade);add("chipped-brick",px,py,4,1,theme.light);
    if(!road&&i%2===0){add("echo-rune",px+1,py-2,3,1,theme.bright);add("echo-rune",px+2,py-3,1,3,theme.bright)}
@@ -1431,7 +1434,7 @@ function adventureTerrainRects(x,y,season,road=false){
 // deadline we wait for the actual pulse instead of predicting a hit.
 function adventureWarningPose(threat,m,now,reduced=false){
  if(!m?.alive||!Object.hasOwn(ADVENTURE_RHYTHMS,m.kind)||!threat||threat.id!==m.id||threat.phase!=="windup"||m.behavior==="returning"||!Number.isSafeInteger(threat.lastAt)||!Number.isSafeInteger(threat.nextAt)||threat.nextAt<=threat.lastAt||threat.nextAt-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
- const pose=adventureTideLine(m,threat)?"潮光直刺蓄势":threat.cross&&m.id==="moonKeeper"?"月潮十字聚能":adventureRuneCaster(m)?"雾纹定印":threat.fury&&m.kind==="skyWarden"?"狂岚聚能":{slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能",fox:"岚尾蓄势",skyWarden:"岚核凝聚",wisp:"聚雾生火",ruinSentinel:"共鸣环蓄能",mirrorScuttler:"镜甲张钳",tidePhantom:"潮光聚势",moonKeeper:"月潮聚能"}[m.kind];
+ const pose=adventureTideLine(m,threat)?"潮光直刺蓄势":threat.cross&&m.id==="moonKeeper"?"月潮十字聚能":adventureRuneCaster(m)?"雾纹定印":threat.fury&&m.kind==="skyWarden"?"狂岚聚能":{slime:"压身蓄跳",bat:"展翼俯冲",crab:"张钳蓄力",guardian:"晶核聚能",fox:"岚尾蓄势",skyWarden:"岚核凝聚",wisp:"聚雾生火",ruinSentinel:"共鸣环蓄能",mirrorScuttler:"镜甲张钳",tidePhantom:"潮光聚势",moonKeeper:"月潮聚能",frostSnail:"霜壳蓄势",starShade:"星砂聚势",starColossus:"星汐聚能"}[m.kind];
  if(!Number.isFinite(now))return {id:m.id,kind:m.kind,rune:adventureRuneCaster(m),pose,progress:1,amount:1,remaining:null,waiting:false,label:"同步中"};
  if(now<threat.lastAt||now-threat.lastAt>ADVENTURE_PULSE_GAP_MS)return null;
  const progress=adventureThreatProgress(threat,now),remaining=Math.max(0,threat.nextAt-now),amount=reduced?1:.35+.65*progress;
@@ -1451,7 +1454,7 @@ function drawAdventureWarningClock(g,x,y,warning,player=null){
  if(!warning||mapView!=="follow")return;
  const text=warning.label;
  g.save();g.font="bold 12px sans-serif";g.textAlign="center";g.textBaseline="middle";const ww=Math.ceil(g.measureText(text).width)+12;
- const point=adventureWarningClockPoint(x,y,ww,["ruinSentinel","moonKeeper"].includes(warning.kind)||warning.rune,player,camera,canvas.width);if(!point){g.restore();return}
+ const point=adventureWarningClockPoint(x,y,ww,["ruinSentinel","moonKeeper","starColossus"].includes(warning.kind)||warning.rune,player,camera,canvas.width);if(!point){g.restore();return}
  const xx=Math.round(point.x),yy=Math.round(point.y);
  g.fillStyle="#523b34";g.fillRect(xx-ww/2,yy-9,ww,18);g.strokeStyle=warning.guarded?"#abedc8":warning.waiting?"#f7cf8c":"#ffa88b";g.lineWidth=1;g.strokeRect(xx-ww/2,yy-9,ww,18);
  g.fillStyle="#ffdfb4";g.fillText(text,xx,yy);g.restore();
@@ -1462,7 +1465,7 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
  const charge=warning?.amount||0;
  rect(g,-11,10,22,3,"#38534075");g.save();g.translate(0,bob);
  if(warning&&m.kind==="slime"){g.translate(0,Math.round(charge*5));g.scale(1+charge*.24,1-charge*.32)}
- if(warning&&(m.kind==="guardian"||m.kind==="skyWarden"||m.kind==="ruinSentinel"||m.kind==="moonKeeper"))g.translate(0,Math.round(charge*3));
+ if(warning&&(m.kind==="guardian"||m.kind==="skyWarden"||m.kind==="ruinSentinel"||m.kind==="moonKeeper"||m.kind==="starColossus"))g.translate(0,Math.round(charge*3));
  if(m.kind==="slime"){
   rect(g,-10,-2,20,11,"#36594d");rect(g,-8,-7,16,15,"#70a95f");rect(g,-6,-9,12,4,"#9bc974");rect(g,-10,2,20,5,"#83c36b");rect(g,-5,-3,3,4,"#243e43");rect(g,3,-3,3,4,"#243e43");rect(g,-4,-3,1,1,"#f4ffe4");rect(g,4,-3,1,1,"#f4ffe4");rect(g,-2,3,4,2,"#d3e2ab");
  }else if(m.kind==="bat"){
@@ -1482,6 +1485,12 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
   const arc=Math.round(charge*4),core=warning?"#ffeeaf":"#c7fff3";rect(g,-6,-14,12,21,"#526b94");rect(g,-4,-17,8,9,"#a5d8dc");rect(g,-10,-8-arc,5,12,"#75b6c5");rect(g,5,-8-arc,5,12,"#75b6c5");rect(g,-3,-8,6,8,core);rect(g,-9,7,4,3,"#aecfd2");rect(g,5,7,4,3,"#aecfd2");rect(g,-1,-14,2,3,"#38516f");
  }else if(m.kind==="moonKeeper"){
   const arm=Math.round(charge*6),core=warning?"#fff0bc":"#baf8ef";rect(g,-12,-12,24,21,"#405c7b");rect(g,-9,-16,18,15,"#7295b6");rect(g,-16,-10-arm,7,17,"#679cb7");rect(g,9,-10-arm,7,17,"#679cb7");rect(g,-10,7,7,8,"#3d587a");rect(g,3,7,7,8,"#3d587a");rect(g,-5,-4,10,10,"#31566a");rect(g,-3,-8,6,13,core);rect(g,-7,-3,14,4,core);rect(g,-8,-17,16,3,"#e3e9d7");rect(g,-8,-13,4,3,"#e8eadd");rect(g,4,-13,4,3,"#e8eadd");
+ }else if(m.kind==="frostSnail"){
+  const h=Math.round(charge*4);rect(g,-12,4,24,7,"#647d86");rect(g,-11,-7,18,12,"#587f92");rect(g,-8,-12,14,17,"#b0dfe4");rect(g,-5,-13,7,4,"#f3ffe7");rect(g,-6,-8,8,7,"#749fb2");rect(g,-4,-6,4,3,warning?"#ffdc89":"#d4f1e4");rect(g,7,-3-h,7,10+h,"#93c7b7");rect(g,8,-6-h,2,5,"#dcf9d6");rect(g,12,-5-h,2,4,"#dcf9d6");rect(g,10,1-h,2,2,"#405264");
+ }else if(m.kind==="starShade"){
+  const lift=Math.round(charge*5),core=warning?"#ffdd8d":"#fff2b8";rect(g,-8,-11,16,14,"#60668c");rect(g,-5,-17,10,18,"#9291b4");rect(g,-12,-5-lift,5,12,"#b8a9c9");rect(g,7,-5-lift,5,12,"#b8a9c9");rect(g,-3,-8,6,6,core);rect(g,-1,-11,2,12,core);rect(g,-6,4,3,7,"#7386a3");rect(g,3,4,3,7,"#7386a3");rect(g,-1,-15,2,2,"#fcf6d4");
+ }else if(m.kind==="starColossus"){
+  const arm=Math.round(charge*6),core=warning?"#fff1ae":"#ffda91";rect(g,-13,-13,26,24,"#6c6487");rect(g,-10,-17,20,15,"#9caabd");rect(g,-17,-9-arm,7,19,"#8899aa");rect(g,10,-9-arm,7,19,"#8899aa");rect(g,-10,9,8,6,"#575d77");rect(g,2,9,8,6,"#575d77");rect(g,-6,-7,12,13,"#575d77");rect(g,-2,-10,4,18,core);rect(g,-7,-2,14,4,core);rect(g,-11,-17,22,3,"#fff1cc");rect(g,-9,-12,4,3,core);rect(g,5,-12,4,3,core);
  }else if(m.kind==="ruinSentinel"){
   const arm=Math.round(charge*5),core=warning?"#fff0bd":"#a9eee8";rect(g,-12,-10,24,19,"#415467");rect(g,-9,-14,18,16,"#718d9b");rect(g,-11,-15,22,4,"#a7c2c7");rect(g,-16,-7-arm,7,14,"#526c80");rect(g,9,-7-arm,7,14,"#526c80");rect(g,-15,-8-arm,5,3,core);rect(g,10,-8-arm,5,3,core);rect(g,-10,6,7,8,"#405b6c");rect(g,3,6,7,8,"#405b6c");rect(g,-5,-6,10,10,"#30465d");rect(g,-3,-8,6,14,core);rect(g,-7,-1,14,4,core);rect(g,-1,-3,2,8,"#ecfff3");rect(g,-8,-12,4,2,"#d2edf1");rect(g,4,-12,4,2,"#d2edf1");
  }else{
@@ -1523,7 +1532,7 @@ function adventureContactLayout(player,visual,monsters,positions,follow,tile=32)
  if(!follow||!player||!visual)return none;
  // A tall boss also overlaps the traveler portrait on vertically adjacent
  // cells. Keep the same bounded visual spread, only when feet settle.
- const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y)||monsters.find(m=>m.alive&&m.x===player.x&&Math.abs(m.y-player.y)===1&&["guardian","skyWarden","ruinSentinel","moonKeeper"].includes(m.kind));
+ const m=monsters.find(m=>m.alive&&m.x===player.x&&m.y===player.y)||monsters.find(m=>m.alive&&m.x===player.x&&Math.abs(m.y-player.y)===1&&["guardian","skyWarden","ruinSentinel","moonKeeper","starColossus"].includes(m.kind));
  if(!m)return none;
  const pos=positions[m.id],cx=(player.x+.5)*tile,cy=(player.y+.5)*tile,mx=(m.x+.5)*tile,my=(m.y+.5)*tile;
  if(!pos)return none;
@@ -1555,9 +1564,9 @@ function currentAdventureStrikePose(w,pose,now){
 // Original pixel layers; lengths and silhouettes distinguish the actual items.
 function drawAdventureArmorPixels(g,armor,facing){
  if(armor==="cloth")return;
- const mirror=armor==="mirrorArmor",echo=armor==="echoArmor",storm=armor==="skyArmor",wind=armor==="windVest",crystal=armor==="crystalArmor"||storm||echo||wind||mirror,side=facing==="east"||facing==="west",back=facing==="north";
+ const star=armor==="starArmor",mirror=armor==="mirrorArmor",echo=armor==="echoArmor",storm=armor==="skyArmor",wind=armor==="windVest",crystal=armor==="crystalArmor"||storm||echo||wind||mirror||star,side=facing==="east"||facing==="west",back=facing==="north";
  if(!crystal&&armor!=="leather")return;
- const dark=mirror?"#355c80":echo?"#36566c":storm?"#54486e":wind?"#416c48":crystal?"#315b66":"#654835",main=mirror?"#7ab9dc":echo?"#9cbfc8":storm?"#a699c9":wind?"#96c779":crystal?"#79b7b7":"#b18b59",light=mirror?"#e5fff0":echo?"#d3fff1":storm?"#eadff8":wind?"#e2f5b4":crystal?"#c8f0de":"#e4bf83";
+ const dark=star?"#5c597d":mirror?"#355c80":echo?"#36566c":storm?"#54486e":wind?"#416c48":crystal?"#315b66":"#654835",main=star?"#b4bacf":mirror?"#7ab9dc":echo?"#9cbfc8":storm?"#a699c9":wind?"#96c779":crystal?"#79b7b7":"#b18b59",light=star?"#ffedb5":mirror?"#e5fff0":echo?"#d3fff1":storm?"#eadff8":wind?"#e2f5b4":crystal?"#c8f0de":"#e4bf83";
  g.save();if(facing==="west")g.scale(-1,1);
  rect(g,side?-3:-5,0,side?8:10,5,dark);rect(g,side?-2:-4,0,side?6:8,4,main);
  rect(g,side?-2:-5,0,side?6:10,1,light);
@@ -1567,12 +1576,13 @@ function drawAdventureArmorPixels(g,armor,facing){
  rect(g,-3,4,6,1,dark);g.restore();
 }
 function drawAdventureWeaponPixels(g,weapon){
- const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:weapon==="tideGuardBlade"?{length:11,blade:"#6aacc2",edge:"#d1f7f4",guard:"#d4bc81",width:5}:weapon==="stormBlade"?{length:16,blade:"#9686c6",edge:"#f3e1ff",guard:"#dcc692",width:4}:weapon==="echoBlade"?{length:18,blade:"#81bac6",edge:"#d5fff2",guard:"#b2a6dd",width:5}:weapon==="mirrorBlade"?{length:19,blade:"#76a9d1",edge:"#f4fff1",guard:"#c2e7de",width:5}:null;
+ const look=weapon==="woodSword"?{length:7,blade:"#bb8e5c",edge:"#e9c692",guard:"#b78a5b",width:3}:weapon==="ironSword"?{length:10,blade:"#a4b6c0",edge:"#eef4e7",guard:"#d3aa68",width:3}:weapon==="forestBlade"?{length:13,blade:"#67a990",edge:"#c5f5bf",guard:"#e2c77e",width:4}:weapon==="tideGuardBlade"?{length:11,blade:"#6aacc2",edge:"#d1f7f4",guard:"#d4bc81",width:5}:weapon==="stormBlade"?{length:16,blade:"#9686c6",edge:"#f3e1ff",guard:"#dcc692",width:4}:weapon==="echoBlade"?{length:18,blade:"#81bac6",edge:"#d5fff2",guard:"#b2a6dd",width:5}:weapon==="mirrorBlade"?{length:19,blade:"#76a9d1",edge:"#f4fff1",guard:"#c2e7de",width:5}:weapon==="starBlade"?{length:20,blade:"#9aaec8",edge:"#ffefb7",guard:"#e0c686",width:5}:null;
  if(!look)return;
  const {length,blade,edge,guard,width}=look;
  rect(g,-1,-1,3,5,"#654639");rect(g,-1,3,3,1,guard);rect(g,-3,-3,7,2,guard);
  rect(g,-1,-length-3,width,length,blade);rect(g,0,-length-3,1,length,edge);rect(g,0,-length-5,1,2,edge);
  if(weapon==="tideGuardBlade"){rect(g,-5,-4,3,3,"#93d3d6");rect(g,4,-4,3,3,"#93d3d6")}
+ if(weapon==="starBlade"){rect(g,-5,-8,4,5,"#ffe097");rect(g,4,-8,4,5,"#ffe097");rect(g,-2,-20,6,2,edge)}
  if(weapon==="mirrorBlade"){rect(g,-5,-7,3,4,"#d3eecb");rect(g,4,-7,3,4,"#d3eecb");rect(g,-1,-19,4,2,edge)}
  if(weapon==="echoBlade"){rect(g,-4,-7,3,4,"#b5e1e1");rect(g,4,-7,3,4,"#b5e1e1");rect(g,-2,-16,1,6,edge);rect(g,3,-12,1,6,edge)}
  if(weapon==="stormBlade"){rect(g,-4,-6,2,2,"#b7a5dc");rect(g,4,-6,2,2,"#b7a5dc");rect(g,-2,-12,1,4,edge)}
