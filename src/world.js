@@ -331,6 +331,20 @@ function shareMealAction(w,data,shared=w){
  const own=w.npcs.find(n=>n.id===data.npc),n=shared.npcs.find(n=>n.id===data.npc),id=data.item;
  if(!n||!own||typeof id!=="string"||!Object.hasOwn(TRAVELER_MEALS,id)||(data.quantity!==undefined&&data.quantity!==1))throw Error("分享餐食或居民无效。");
  const v=shareMealView({...shared,player:w.player},n,id),item=ITEMS[id];
+ if(data.mode==="purchase"){
+  if(id!=="riverSoup")throw Error("当前仅收购暖湾鱼汤。");
+  const purchase=mealPurchaseView({...shared,player:w.player},n);if(!purchase.saleEligible)throw Error(purchase.reason||"当前无法收购。");
+  const ledger=npcLedgerDay(shared),stock=residentMarketView(n),day=Math.floor(shared.minute/1440),bag={...w.player.inventory};
+  if(--bag[id]===0)delete bag[id];recordCollection(w.player);w.player.inventory=bag;w.player.coins+=purchase.price;
+  n.residentMarket={...stock,coins:stock.coins-purchase.price};n.satiety=purchase.satiety+purchase.gain;n.lastTravelerMealDay=day;shared.lastTravelerMealPurchaseDay=day;
+  const meal=event(shared,"meal",n.name+" 向一位旅人实付 "+purchase.price+" 星币购买并食用暖湾鱼汤 ×1，饱腹 +"+purchase.gain+"。");
+  Object.assign(meal,{eventType:"travelerMeal",npcId:n.id,itemId:id,mealOrigin:"paidTraveler",price:purchase.price,satietyGained:purchase.gain,mealDay:day});
+  n.lastMeal={source:"travelMeal",itemId:id,paid:true,price:purchase.price,at:shared.minute,eventId:meal.id,gained:purchase.gain};remember(n,meal);
+  recordNPCMarket(shared,meal);ledger.end=npcMarketTotals(shared);progressResidentAspirations(shared,[meal]);
+  const receipt="你把暖湾鱼汤 ×1 售给"+n.name+"，居民实际支付 +"+purchase.price+" 星币并用餐（不计入赠礼）。",e=event(w,"economy",receipt);
+  Object.assign(e,{eventType:"mealPurchaseReceipt",npcId:n.id,itemId:id,price:purchase.price,satietyGained:purchase.gain,evidenceIds:[meal.id]});
+  return receipt;
+ }
  if(!v.nearby)throw Error("请走到需要帮助的居民附近。");
  if(!v.stationary)throw Error("请等居民实际停下再分享餐食。");
  if(v.served)throw Error("这位居民今日已收到旅人餐食。");
@@ -2918,6 +2932,8 @@ function recordNPCMarket(w,e){
   s.berriesProcured=(s.berriesProcured||0)+e.quantity;s.bakeryProcurementPaid=(s.bakeryProcurementPaid||0)+e.price;
  }else if(e.eventType==="cafePantryStocked"){
   if(e.itemId==="honeyBread")s.breadDonated=(s.breadDonated||0)+e.quantity;else s.pantryCookedDonated=(s.pantryCookedDonated||0)+e.quantity;
+ }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="paidTraveler"){
+  s.travelerMealPurchases=(s.travelerMealPurchases||0)+1;s.travelerMealPaid=(s.travelerMealPaid||0)+e.price;
  }else if(e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"){
   if(e.itemId==="honeyBread")s.breadEaten++;else s.pantryCookedEaten=(s.pantryCookedEaten||0)+1;s.pantryMealCount=(s.pantryMealCount||0)+1;
  }else if(e.eventType==="npcSupply"){
@@ -4428,7 +4444,7 @@ function ruleReply(w,n,q){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.paid===true?"向旅人支付8星币购买并吃了":v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(/月湾午休|午休短谈|问候续谈/.test(q)){
   if(!HARBOR_BREAK_IDS.includes(n.id))return {reply:"月湾午休短谈是汐舟与夜铃的真实交流，请问他们本人。",evidenceIds:[]};
