@@ -2,6 +2,7 @@
 // residents keep their existing life loop; combat neither calls nor trusts AI.
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
 const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000,ADVENTURE_DODGE_MS=1800,ADVENTURE_GUARD_WINDOW_MS=900;
+const ADVENTURE_PRECISION_GUARD_MS=450;
 const ADVENTURE_DODGE_DIRECTIONS=Object.freeze({north:[0,-1],west:[-1,0],east:[1,0],south:[0,1]});
 // Enemy-specific rhythms; only the next real action time is persisted.
 // Slime retains the introductory timing. Heavy creatures are slower but
@@ -53,6 +54,12 @@ function adventureCreateThreat(m,phase,now,hp=m.currentHP,aim=null){
 }
 function adventureGuardWindow(t,id,now){
  return !!t&&t.id===id&&t.phase==="windup"&&!Number.isSafeInteger(t.guardAt)&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt&&t.nextAt-now<=ADVENTURE_GUARD_WINDOW_MS;
+}
+// A certified apprentice may fully block a basic melee attack at the final
+// 0.45 seconds. The same guard cost/time and actual resolution still apply.
+// Bosses, fixed-area magic and other attack patterns keep ordinary guards.
+function adventurePrecisionGuard(s,m,t,at){
+ return !!s?.tactics?.completionEventId&&["slime","bat","crab"].includes(m?.kind)&&t?.id===m.id&&t.phase==="windup"&&Number.isFinite(at)&&at>=t.lastAt&&at<t.nextAt&&t.nextAt-at<=ADVENTURE_PRECISION_GUARD_MS&&Math.floor(Math.max(1,m.attack-adventureStats(s).defense)/2)>0;
 }
 // An opening is earned by an actual resolved shockwave miss, not by input.
 // It rewards at most one adjacent attack in the existing boss recovery.
@@ -1021,7 +1028,8 @@ function adventureView(w,now=Date.now()){
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
   const counterBonus=available?adventureRecoveryBonus(s.wildThreat,m.id,now,Math.max(1,stats.attack-m.defense)):0;
   const powerDamage=Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),shellBreakReady=available&&near&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX&&adventureShellBreakWindow({...m,currentHP:hp},s.wildThreat,now,powerDamage);
-  return {...m,...position,...(r?.groupWaiting?{groupWaiting:true}:{}),...(shellBreakReady?{shellBreakReady:true}:{}),...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureRuneReposition(m,position,w.player)?{skirmishReady:true}:{}),...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureFoxRetreat(m,position,w.player,hp)?{foxRetreatReady:true}:{}),...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m,s.wildThreat)?{dangerNear:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross||adventureTideLine(m,s.wildThreat))||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross||adventureTideLine(m,s.wildThreat))||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage,damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  const precisionGuardArmed=adventurePrecisionGuard(s,m,s.wildThreat,s.wildThreat?.guardAt),precisionGuardReady=available&&near&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&adventurePrecisionGuard(s,m,s.wildThreat,now);
+  return {...m,...position,...(precisionGuardArmed?{precisionGuardArmed:true}:{}),...(precisionGuardReady?{precisionGuardReady:true}:{}),...(r?.groupWaiting?{groupWaiting:true}:{}),...(shellBreakReady?{shellBreakReady:true}:{}),...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureRuneReposition(m,position,w.player)?{skirmishReady:true}:{}),...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureFoxRetreat(m,position,w.player,hp)?{foxRetreatReady:true}:{}),...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m,s.wildThreat)?{dangerNear:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross||adventureTideLine(m,s.wildThreat))||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross||adventureTideLine(m,s.wildThreat))||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:precisionGuardArmed?0:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage,damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));const variant=g.variantFrom?{sourceOwned:s.owned.includes(g.variantFrom),proof:!!s.bestiary[g.proofKind]}:null;return {...g,owned,equipped,materials,...(variant?{variant}:{}),canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&(variant?variant.sourceOwned&&variant.proof: w.player.coins>=g.price&&materials.every(m=>m.held>=m.count))}});
@@ -1077,14 +1085,14 @@ function adventurePulse(w,s,v,now){
   set("windup");return commit(m.name+"准备攻击，注意闪避！")
  }
  const guarded=Number.isSafeInteger(active.guardAt)&&active.guardAt>=active.lastAt&&active.guardAt<active.nextAt&&active.nextAt-active.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
- const raw=Math.min(s.hp,m.retaliation),damage=Math.min(s.hp,guarded?m.guardCounter:m.retaliation),blocked=Math.max(0,raw-damage);s.hp-=damage;const effect={target:m.id,x:m.x,y:m.y,damage,defeat:s.hp<=0,...(guarded?{guarded:true,blocked}:{})};
+ const precise=guarded&&adventurePrecisionGuard(s,m,active,active.guardAt),raw=Math.min(s.hp,m.retaliation),damage=Math.min(s.hp,guarded?m.guardCounter:m.retaliation),blocked=Math.max(0,raw-damage);s.hp-=damage;const effect={target:m.id,x:m.x,y:m.y,damage,defeat:s.hp<=0,...(guarded?{guarded:true,blocked}:{}) ,...(precise&&blocked>0?{precisionGuard:true}:{})};
  if(effect.defeat){
   for(const other of Object.values(ADVENTURE_MONSTERS)){const r=s.enemies[other.id];if(r?.hp>0&&(r.hp<other.hp||r.alert||r.groupWaiting))s.enemies[other.id]=adventureReturnRecord(other,r,w.minute)}
   delete s.wildThreat;s.focus=0;s.hp=Math.ceil(v.maxHP/2);p.x=MAP_CONFIG.places.plaza.x;p.y=MAP_CONFIG.places.plaza.y;delete p.restBench;delete p.harborWitnessPending;
   const receipt=m.name+"主动攻击将你击倒，已安全返回星灯广场，保留经验和物品。",e=event(w,"adventure",receipt);Object.assign(e,{eventType:"adventureFaint",monsterId:m.id});
   return commit(receipt,{adventureThreatEffect:effect,relocated:true});
  }
- const proof=guarded&&blocked>0&&adventureTacticsProof(w,s,"guard",m,blocked);set("recover");return commit(m.name+"主动攻击 · 生命 −"+damage+" HP"+(guarded?" · 守势格挡 "+blocked+" HP":"")+(proof?" · 技巧练习：实际格挡 ✓":""),{adventureThreatEffect:effect});
+ const proof=guarded&&blocked>0&&adventureTacticsProof(w,s,"guard",m,blocked);set("recover");return commit(m.name+"主动攻击 · 生命 −"+damage+" HP"+(guarded?(precise?" · 精准格挡 ":" · 守势格挡 ")+blocked+" HP":"")+(proof?" · 技巧练习：实际格挡 ✓":""),{adventureThreatEffect:effect});
 }
 // Same deterministic estimates and legal rest route for map guidance and HUD.
 function adventureNormalRisk(v,m){

@@ -408,7 +408,7 @@ function adventureTrainingPanelHTML(v,locked,story){
  return '<section class="adventure-section" aria-label="冒险训练任务"><h3>⚔ 冒险主线 0/4</h3><div class="adventure-chapters">① 初次训练 · ② 暮影巡护 🔒 · ③ 潮晶守护 🔒 · ④ 岚石守望 🔒</div><div class="adventure-row"><div><b>⚔ '+esc(v.title)+'</b><small>'+esc(adventureTrainingDetail(v))+'</small></div>'+(v.status!=="complete"?'<button type="button" data-adventure-travel="'+target+'" '+(locked||target==="trainer"&&!v.trainer?"disabled":"")+'>'+esc(label)+'</button>':'<span>✓</span>')+'</div><button type="button" data-adventure-track aria-pressed="'+(trackedQuest==="adventure")+'" '+(locked?"disabled":"")+'>'+(trackedQuest==="adventure"?"停止追踪训练":"地图追踪训练")+'</button></section>';
 }
 function adventureTacticsSummary(t){return t?"技巧 "+t.progress+"/3 · "+t.steps.map(x=>(x.id==="power"?"K":x.id==="guard"?"L":"H")+(x.done?"✓":"○")).join(" "):"";}
-function adventureTacticsDetails(t){return t.status==="complete"?"已获得「"+t.badge+"」徽记。":t.status==="ready"?"三项技巧已完成，安全回来向砾石认证。":"自由选择野怪，在真实战斗中完成三项技巧。没有额外星币或属性奖励。";}
+function adventureTacticsDetails(t){return t.status==="complete"?"已获得「"+t.badge+"」徽记。解锁基础近战敌人的精准守势：最后0.45秒按 L，实际接住来击可完全格挡。":t.status==="ready"?"三项技巧已完成，安全回来向砾石认证。":"自由选择野怪，在真实战斗中完成三项技巧。没有额外星币或属性奖励。";}
 function adventureTacticsPanelHTML(t,locked){if(!t)return "";return '<section class="adventure-section" aria-label="实战技巧课"><h3>⚔ '+esc(t.title)+' · '+t.progress+'/3</h3><p>'+esc(adventureTacticsDetails(t))+'</p>'+t.steps.map(x=>'<small>'+esc((x.done?"✓ ":"○ ")+x.key+" · "+x.hint)+'</small>').join("")+(t.status!=="complete"?'<div class="actions"><button data-adventure-travel="trainer" '+(locked?"disabled":"")+'>'+(t.near?"与砾石交谈":"前往砾石")+'</button></div>':"")+'</section>';}
 function quickAdventureTacticsMarkup(w,can){const t=adventureTacticsView(w);if(!t)return "";const op=t.status==="available"?"acceptTactics":t.status==="ready"?"claimTactics":null;return '<section class="quick-context-card" aria-label="砾石的实战技巧课"><b>⚔ '+esc(t.title)+' · '+t.progress+'/3</b><p>'+esc(adventureTacticsDetails(t))+'</p>'+t.steps.map(x=>'<p class="tiny">'+esc((x.done?"✓ ":"○ ")+x.key+" · "+x.hint)+'</p>').join("")+(op?'<button type="button" class="primary" data-quick-adventure-training="'+op+'" '+(!can||!(op==="acceptTactics"?t.canAccept:t.canClaim)?"disabled":"")+'>'+(op==="acceptTactics"?"接取实战技巧课":"认证星灯战术学徒")+'</button>':'')+'</section>';}
 function quickAdventureTrainingMarkup(w,id,can){
@@ -901,7 +901,7 @@ function updateAdventureHUD(){
 function adventureGuardCue(v,m,now){
  const cue=(label,reason,state="idle")=>({label:"🛡 守势 L · "+label,reason,state});
  if(v.level<2)return cue("Lv.2","达到 Lv.2 后解锁");
- if(m.guardArmed)return {label:"🛡 守势已架起",reason:"等待该敌人的实际来击",state:"armed"};
+ if(m.guardArmed)return {label:m.precisionGuardArmed?"🛡 精准守势":"🛡 守势已架起",reason:"等待该敌人的实际来击",state:"armed"};
  if(v.focus<1)return cue("缺战意","需要至少1点战意");
  if(!m.available||!m.alive)return cue("换目标","当前目标不可攻击，按 T 切换");
  if(!m.near)return cue("先靠近","必须实际位于目标相邻格");
@@ -909,7 +909,7 @@ function adventureGuardCue(v,m,now){
  if(t&&t.id!==m.id)return cue("切换 T","当前来袭者不是锁定的目标，按 T 切换");
  if(!t||t.phase!=="windup")return cue("等预警","等待该敌人真实蓄力");
  if(adventureRuneCaster(m)&&!m.dangerNear)return cue("已避开","当前固定落印不会命中你");
- if(m.guardEligible)return cue("时机！","现在可架起守势","ready");
+ if(m.guardEligible)return m.precisionGuardReady?{label:"🛡 精准 L",reason:"认证技巧：现在架起精准守势，实际接住基础近战攻击可完全格挡",state:"ready"}:cue("时机！","现在可架起守势","ready");
  if(!Number.isFinite(now)||now<t.lastAt)return cue("同步中","等待服务器时钟同步");
  if(now>=t.nextAt)return cue("待结算","本次预警已截止");
  if(m.guardWindow&&v.cooldown>0)return cue("冷却 "+(Math.ceil(v.cooldown/100)/10).toFixed(1)+"s","普攻与守势共享攻击冷却");
@@ -1764,7 +1764,7 @@ function adventureImpactFrame(effect,world,now,epoch,mode,reduced=false,hostile=
  const victory=!hostile&&effect.victory===true,duration=victory?1000:hostile?800:700,elapsed=now-effect.start;
  if(elapsed>=duration)return null;
  const progress=elapsed/duration,burst=reduced?.5:Math.min(1,elapsed/340);
- return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:(hostile?effect.guarded===true:!!effect.guard)&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,...(!hostile&&!victory&&effect.power===true&&effect.target==="guardian"&&effect.shellBreak===true?{shellBreak:true}:{}),progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
+ return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:(hostile?effect.guarded===true:!!effect.guard)&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,...(!hostile&&!victory&&effect.power===true&&effect.target==="guardian"&&effect.shellBreak===true?{shellBreak:true}:{}),...(hostile&&effect.precisionGuard===true&&effect.guarded===true&&effect.damage===0&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?{precisionGuard:true}:{}),progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
 }
 function adventurePlayerImpactFrame(strike,hostile,world,now,epoch,mode,reduced=false){
  const attack=adventureImpactFrame(strike,world,now,epoch,mode,reduced),enemy=adventureImpactFrame(hostile,world,now,epoch,mode,reduced,true);
@@ -1797,7 +1797,7 @@ function drawAdventurePlayerImpact(g,x,y,size,now){
  // Feedback below the feet leaves both the target label and traveling name
  // readable, even when the two actors legally share a tile.
  g.font="bold 13px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#362d29";g.fillStyle=shield?"#c6f9ed":"#ffb6a3";
- const label=(shield?"格挡 "+f.blocked+" · ":"")+(f.counter?"−"+f.counter+" HP":"");
+ const label=f.precisionGuard?"精准格挡 "+f.blocked:(shield?"格挡 "+f.blocked+" · ":"")+(f.counter?"−"+f.counter+" HP":"");
  const lx=adventureMealLabelX(x,canvas.width,camera,!$("gameCombatHUD").hidden),ly=y+32+f.lift;
  g.strokeText(label,lx,ly);g.fillText(label,lx,ly);g.restore();
 }
