@@ -1115,7 +1115,8 @@ function updateNearbyHUD(){
 }
 function quickSessionCurrent(s){return !!s&&s.epoch===worldEpoch&&s.mode===worldMode&&s.npc===quickNPC}
 function updateQuickDraftControls(candidate){
- const s=quickSession,h=$("quickDiscard"),recall=$("quickRecall");
+ const s=quickSession,h=$("quickDiscard"),recall=$("quickRecall"),directionChoice=$("quickDirectionChoice");
+ if(directionChoice)directionChoice.disabled=!candidate||!quickSessionCurrent(s)||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked();
  if(recall){const n=W?.npcs?.find(a=>a.id===quickNPC),day=Math.floor((W?.minute??0)/1440)-1;recall.hidden=!s||!n||!diaryHistory(n).some(d=>d.day===day);recall.disabled=!candidate||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked()}
  if(!s||!quickSessionCurrent(s)){h.hidden=true;return}
  if(!candidate)s.interrupted=true;
@@ -4053,6 +4054,15 @@ $("quickInput").addEventListener("input",()=>{
  const candidate=nearbyResidentView(W).some(n=>n.id===quickNPC);
  $("quickSend").disabled=!candidate||!quickSessionCurrent(quickSession)||quickSession.pending||nearbyLocked()||!mapDirectionQuery($("quickInput").value);
 });
+function fillQuickDirection(id){
+ const s=quickSession,input=$("quickInput");
+ if(!Object.hasOwn(MAP_CONFIG.places,id)||!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
+ input.value=MAP_CONFIG.places[id].name+"怎么走？";
+ input.dispatchEvent(new Event("input",{bubbles:true})); // update the regular composer, never submit
+ return true;
+}
+$("quickDirectionChoice").innerHTML='<option value="">🧭 问路 · 免费</option>'+Object.entries(MAP_CONFIG.places).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
+$("quickDirectionChoice").onchange=()=>{const choice=$("quickDirectionChoice"),id=choice.value;choice.value="";fillQuickDirection(id);};
 $("quickDirection").onclick=()=>{
  const s=quickSession,id=quickDirectionPlace(W?.npcs.find(n=>n.id===quickNPC));
  if(!id||!quickSessionCurrent(s)||s.pending||busy||playerTraveling()||heldKeys.size||!$("quickDialog").open)return;

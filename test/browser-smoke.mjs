@@ -39,8 +39,10 @@ try{
   const label=mobile?'mobile':'desktop',c=await ctxFor('resident-directions-'+label,mobile,390),initial=await state(c),n=initial.world.npcs.find(n=>n.id==='bai');
   const before=await action(c,'move',{x:n.x,y:n.y}),path=pathTo(before.world.player,{x:22,y:38}),{page:p,errors}=await openPrivate(c);
   assert.ok(path.length>40);const chip=p.locator('[data-quick-npc="bai"]').first();await expect(chip).toBeVisible();await(mobile?chip.tap():p.keyboard.press('e'));
-  await expect(p.locator('#quickTitle')).toContainText('白曦');await p.locator('#quickInput').fill('星潮灯塔怎么走？');
+  await expect(p.locator('#quickTitle')).toContainText('白曦');const input=p.locator('#quickInput'),choice=p.locator('#quickDirectionChoice');
   let posts=0;p.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/action'))posts++});
+  await expect(choice).toBeVisible();await expect(choice).toBeEnabled();assert.equal(await choice.locator('option').count(),25);
+  await input.fill('保留这条草稿');await expect(choice).toBeDisabled();await expect(input).toHaveValue('保留这条草稿');await input.clear();await expect(choice).toBeEnabled();await choice.selectOption('lighthouse');await expect(input).toHaveValue('星潮灯塔怎么走？');await expect(choice).toBeDisabled();assert.equal(posts,0);await p.screenshot({path:'browser-shots/'+label+'-resident-direction-choice.png'});
   const pending=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='chat');await(mobile?p.locator('#quickSend').tap():p.locator('#quickSend').click());const res=await pending,j=await res.json();assert.equal(res.status(),200,j.error);assert.equal(j.model.used,0);assert.deepEqual(j.world.player,before.world.player);assert.deepEqual(j.world.quest,before.world.quest);assert.match(j.reply,new RegExp(path.length+' 个可通行格'));
   const btn=p.locator('#quickDirection');await expect(btn).toContainText('星潮灯塔');await expect(btn).toBeVisible();await p.screenshot({path:'browser-shots/'+label+'-resident-directions.png'});await(mobile?btn.tap():btn.click());
   await expect(p.locator('#quickDialog')).toBeHidden();await expect(p.locator('#destinationRouteTitle')).toContainText('星潮灯塔');await expect(p.locator('#destinationRouteDetail')).toContainText(path.length+' 个合法步行格');

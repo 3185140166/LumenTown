@@ -1051,3 +1051,13 @@ test("mobile destination preview reserves the upper map margin, wraps long text 
  assert.match(html,/#fishingHUD:not\(\[hidden\]\)\{top:78px;bottom:auto/);
  assert.match(client,/const panel=\$\("destinationRouteHUD"\),v=currentDestinationPreview\(\);if\(!panel\)return;panel.hidden=!destinationKey\|\|!W/);
 });
+
+
+test("quick direction chooser only fills one valid question in the current nearby chat and never submits",()=>{
+ const input={value:"",dispatchEvent(){seen++}},dialog={open:true},session={npc:"bai",pending:false,epoch:1},calls=[];let seen=0;
+ const c=vm.createContext({quickSession:session,quickSessionCurrent:s=>s===session&&s.epoch===1,MAP_CONFIG:{places:{lighthouse:{name:"星潮灯塔"}}},W:{},nearbyResidentView:()=>[{id:"bai"}],nearbyLocked:()=>false,$:id=>id==="quickInput"?input:dialog,Event:class{},act:(...a)=>calls.push(a)});
+ vm.runInContext(piece("function fillQuickDirection(", '$("quickDirectionChoice").innerHTML='),c);
+ assert.equal(c.fillQuickDirection("fake"),false);input.value="我的话";assert.equal(c.fillQuickDirection("lighthouse"),false);assert.equal(input.value,"我的话");
+ input.value="";assert.equal(c.fillQuickDirection("lighthouse"),true);assert.equal(input.value,"星潮灯塔怎么走？");assert.equal(seen,1);assert.deepEqual(calls,[]);
+ input.value="";session.epoch=2;assert.equal(c.fillQuickDirection("lighthouse"),false);assert.equal(input.value,"");
+});
