@@ -1093,8 +1093,8 @@ function adventureDodgePlan(w,v,direction){
  if(direction!=="away")return route(direction);
  if(!threat)return null;
  const t=v.wildThreat,mark=adventureRuneCaster(threat)&&t?.phase==="windup"&&Number.isSafeInteger(t.aimX)&&Number.isSafeInteger(t.aimY)?{x:t.aimX,y:t.aimY}:threat;
- return Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).map(c=>({...c,distance:adventureDistance(c.path.at(-1),mark)}))
-  .filter(c=>c.distance>adventureDistance(p,mark)||adventureTideLine(threat,t)&&!adventureThreatHits(c.path.at(-1),threat,threat,t)).sort((a,b)=>{
+ const options=Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).map(c=>({...c,distance:adventureDistance(c.path.at(-1),mark)}));
+ const preferred=options.filter(c=>c.distance>adventureDistance(p,mark)||adventureTideLine(threat,t)&&!adventureThreatHits(c.path.at(-1),threat,threat,t)).sort((a,b)=>{
   const line=adventureTideLine(threat,t),marked=t?.cross||line;
   const danger=marked?Number(adventureThreatHits(a.path.at(-1),threat,threat,t))-Number(adventureThreatHits(b.path.at(-1),threat,threat,t)):0;
   if(danger)return danger;
@@ -1107,6 +1107,17 @@ function adventureDodgePlan(w,v,direction){
   }
   return b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face)
  })[0]||null;
+ // Automatic H/touch must prefer a real safe landing that retains the
+ // fight. The former furthest-distance heuristic could step into a marked
+ // tile or reset a wounded enemy despite another legal safe direction.
+ // Directional dodges are unchanged; this only corrects an unsafe or
+ // unnecessarily disengaging automatic choice during a real windup.
+ if(t?.phase!=="windup"||!adventureThreatHits(p,threat,threat,t))return preferred;
+ const base=ADVENTURE_MONSTERS[threat.id],safe=c=>!!c&&!adventureThreatHits(c.path.at(-1),threat,threat,t),stays=c=>!!c&&c.path.every(q=>adventureLeash(base,q,threat));
+ if(safe(preferred)&&stays(preferred))return preferred;
+ const alternatives=options.filter(safe).sort((a,b)=>Number(stays(b))-Number(stays(a))||b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face));
+ const best=alternatives[0];
+ return best&&(!safe(preferred)||stays(best))?best:preferred;
 }
 function adventureDodge(w,s,v,data,now){
  if(!Number.isSafeInteger(now)||now<0)throw Error("闪避时刻无效。");

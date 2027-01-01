@@ -372,8 +372,18 @@ try{
    const counter=await requestFromInput(p,'strike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(counter.adventureEffect.target,'ruinSentinel');assert.equal(counter.adventureEffect.recoveryBonus,opportunity.bonus);assert.equal(counter.adventureEffect.damage,opportunity.base+opportunity.bonus);assert.equal(counter.world.player.coins,opportunity.coins);assert.equal(view(counter).xp,opportunity.xp);await expect(p.locator('#combatThreatStatus')).not.toHaveAttribute('data-counter-open','true');await p.screenshot({path:'browser-shots/'+label+'-counter-hit.png'});
    assert.deepEqual(errors,[]);console.log('COUNTER LATENCY '+JSON.stringify({label,artificialPostDelayMs:extraDelay,uiToHitMs:Date.now()-start,remainingAtCueMs:opportunity.deadline-start,actualDamage:counter.adventureEffect.damage,bonus:counter.adventureEffect.recoveryBonus,actualHP:view(counter).hp}));await p.unroute(origin+'/api/action');await p.close();
   }
-  await actualWideDodge(c,false,'desktop');await c.close();
-  const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');
+  async function actualBoundaryDodge(context,mobile,label){
+   let j=await recover(context),m=view(j).monsters.find(q=>q.id==='ruinSentinel');
+   for(let n=0;n<16&&(!m.alive||m.behavior==='returning'||m.y!==3);n++){j=await action(context,'ruleStep',{});m=view(j).monsters.find(q=>q.id==='ruinSentinel')}
+   assert.ok(m.available&&m.y===3);const start={x:m.x-1,y:m.y};await action(context,'move',start);
+   const {page:p,errors}=await openPrivate(context);await p.waitForFunction(()=>{const v=adventureView(W,adventureControlNow()),t=v.wildThreat,m=v.monsters.find(q=>q.id==='ruinSentinel');return t?.id===m.id&&t.phase==='windup'&&t.nextAt-adventureControlNow()>1500&&m.dangerNear&&!v.dodgeCooldown},null,{timeout:15000});
+   const at=await p.evaluate(()=>{const v=adventureView(W,adventureControlNow()),m=v.monsters.find(q=>q.id==='ruinSentinel');return {hp:v.hp,xp:v.xp,coins:W.player.coins,enemyHP:m.currentHP,threat:v.wildThreat,north:adventureDodgePlan(W,v,'north'),safe:adventureDodgePlan(W,v,'away')}});assert.equal(at.north.path.at(-1).y,1);assert.notEqual(at.safe.face,'north');
+   await ready(p,'combatDodge');const d=await requestFromInput(p,'dodge',()=>mobile?p.locator('#combatDodge').tap():p.keyboard.press('h'));assert.equal(d.dodge.escaped,true);assert.deepEqual(d.path,at.safe.path);assert.deepEqual(view(d).wildThreat,at.threat);assert.equal(view(d).monsters.find(m=>m.id==='ruinSentinel').currentHP,at.enemyHP);
+   await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-safe-mark','true');await p.screenshot({path:'browser-shots/'+label+'-ruins-boundary-dodge.png'});await expect(p.locator('#combatThreatStatus')).toHaveAttribute('data-counter-open','true',{timeout:6000});
+   j=await state(context);assert.equal(view(j).hp,at.hp);assert.equal(view(j).xp,at.xp);assert.equal(j.world.player.coins,at.coins);assert.deepEqual(errors,[]);console.log('PASS true '+label+' boundary automatic dodge '+JSON.stringify({start,end:d.dodge.to,north:at.north.path.at(-1),hp:at.hp,enemyHP:at.enemyHP}));await p.close();
+  }
+  await actualWideDodge(c,false,'desktop');await actualBoundaryDodge(c,false,'desktop');await c.close();
+  const touch=await ctxFor(id,true,390);await actualWideDodge(touch,true,'mobile');await actualBoundaryDodge(touch,true,'mobile');
   const win=await defeat(touch,'ruinSentinel');assert.ok(win.adventureEffect.victory);assert.equal(view(win).loot.echoShard,3);
   const done=await gear(touch,'echoArmor','forge');assert.equal(view(done).gear.armor,'echoArmor');assert.equal(view(done).loot.echoShard,0);assert.equal(done.model.configured,false);console.log('PASS genuine sentinel victory and echo armor, zero model');
   // v2.8: the same real synthetic traveler now has a genuine boss proof.

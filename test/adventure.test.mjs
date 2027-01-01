@@ -1117,6 +1117,26 @@ test("short dodge is legal, bounded, retains progress, and cancels a genuine win
  if(v(101100).zone)assert.throws(()=>adventureAction(w,{operation:"dodge",direction:"east"},101100),/冷却/);
 });
 
+test("automatic dodge avoids unnecessary sentinel boundary reset while retaining exact directional input",()=>{
+ const w=initialWorld(),id="ruinSentinel",time=100000;w.player.adventure={...adventureState(w),xp:672,hp:78,owned:["woodSword","cloth","echoBlade"],gear:{weapon:"echoBlade",armor:"cloth"}};
+ movePlayer(w,{x:71,y:3});strike(w,id,time);
+ const v=adventureView(w,time),m=v.monsters.find(q=>q.id===id),t=structuredClone(v.wildThreat),before=structuredClone(w),explicit=adventureDodgePlan(w,v,"north"),automatic=adventureDodgePlan(w,v,"away");
+ assert.equal(t.id,id);assert.ok(m.currentHP<m.hp);assert.deepEqual(explicit.path,[{x:71,y:2},{x:71,y:1}]);assert.notEqual(automatic.face,"north");assert.deepEqual(w,before);
+ const old=structuredClone(w),manual=adventureAction(old,{operation:"dodge",direction:"north"},time+500);assert.deepEqual(manual.path,explicit.path);assert.equal(adventureState(old).wildThreat,undefined);
+ const d=adventureAction(w,{operation:"dodge",direction:"away"},time+500);assert.deepEqual(d.path,automatic.path);assert.equal(d.dodge.escaped,true);assert.ok(d.path.every(q=>q.y>=ADVENTURE_ZONES.ruins.minY&&q.y<=ADVENTURE_ZONES.ruins.maxY));
+ assert.deepEqual(adventureState(w).wildThreat,t);const next=adventureView(w,time+500);assert.equal(next.monsters.find(q=>q.id===id).currentHP,m.currentHP);assert.equal(next.monsters.find(q=>q.id===id).dangerNear,false);
+ const hp=next.hp,coins=w.player.coins,p=adventureAction(w,{operation:"pulse"},t.nextAt);assert.match(p.receipt,/未受到伤害/);assert.equal(adventureState(w).wildThreat.counterReady,true);assert.equal(adventureState(w).hp,hp);assert.equal(adventureState(w).xp,v.xp);assert.equal(w.player.coins,coins);
+});
+
+test("automatic dodge prioritizes true escape over retaining a fight when only the boundary is safe",()=>{
+ const w=initialWorld(),id="ruinSentinel",time=100000;w.player.adventure={...adventureState(w),xp:672,hp:78,owned:["woodSword","cloth","echoBlade"],gear:{weapon:"echoBlade",armor:"cloth"}};
+ movePlayer(w,{x:72,y:3});strike(w,id,time);const v=adventureView(w,time),m=v.monsters.find(q=>q.id===id),t=v.wildThreat;
+ assert.ok(adventureThreatHits(w.player,m,m,t));const explicit=adventureDodgePlan(w,v,"east"),automatic=adventureDodgePlan(w,v,"away");assert.ok(adventureThreatHits(explicit.path.at(-1),m,m,t));assert.deepEqual(automatic.path,[{x:72,y:2},{x:72,y:1}]);
+ const manual=structuredClone(w);adventureAction(manual,{operation:"dodge",direction:"east"},time+500);const hit=adventureAction(manual,{operation:"pulse"},t.nextAt);assert.ok(hit.adventureThreatEffect.damage>0);
+ const d=adventureAction(w,{operation:"dodge",direction:"away"},time+500);assert.equal(d.dodge.escaped,true);assert.equal(adventureState(w).wildThreat,undefined);assert.equal(adventureState(w).hp,v.hp);assert.equal(adventureState(w).xp,v.xp);
+ assert.equal(adventureAction(w,{operation:"pulse"},t.nextAt).adventureThreatEffect,undefined);assert.equal(adventureState(w).hp,v.hp);
+});
+
 test("dodge route never crosses a blocked tile or live monster; invalid direction and cooldown mutate nothing",()=>{
  const w=initialWorld();movePlayer(w,{x:53,y:26});let v=adventureView(w,100000);
  for(const dir of ["north","east","south","west"]){
