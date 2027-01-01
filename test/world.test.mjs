@@ -1,4 +1,4 @@
-import {mapDirectionQuery,mapDirectionAdvice} from "../worker/index.js";
+import {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance} from "../worker/index.js";
 import {mapResidentDistance} from "../worker/index.js";
 import {bayShelterOpen,bayShelterOpenAction} from "../worker/index.js";
 import assert from "node:assert/strict";
@@ -10486,7 +10486,7 @@ test("directions resolve only explicit single public landmarks with actual legal
  const actual=mapDirectionAdvice(w.player,"lighthouse"),path=pathTo(w.player,{x:22,y:38});
  assert.equal(actual.distance,path.length);const detour=mapDirectionAdvice({x:12,y:14},"pond");assert.equal(detour.distance,pathTo({x:12,y:14},{x:12,y:16}).length);assert.ok(detour.distance>2);assert.ok(actual.bridge!==null);assert.ok(actual.first.steps>0);
  const before={memory:structuredClone(n.memory),relationship:n.relationships.player,coins:w.player.coins,quest:structuredClone(w.quest)};
- const answer=ruleReply(w,n,"星潮灯塔怎么走？");assert.match(answer.reply,new RegExp(actual.distance+" 个可通行格"));assert.equal(answer.directionPlace,"lighthouse");
+ const answer=ruleReply(w,n,"星潮灯塔怎么走？");assert.match(answer.reply,new RegExp(actual.distance+" 个可通行格"));assert.equal(answer.directionPlace,"lighthouse");assert.match(answer.reply,/先向东走 4 格，路线经过银杏桥/);assert.doesNotMatch(answer.reply,/横坐标/);
  for(let k=0;k<3;k++)recordChat(w,n,answer,"星潮灯塔怎么走？","rule");
  assert.deepEqual(n.memory,before.memory);assert.equal(n.relationships.player,before.relationship);assert.equal(w.player.coins,before.coins);assert.deepEqual(w.quest,before.quest);assert.equal(n.chat.at(-1).directionPlace,"lighthouse");
  assert.equal(mapDirectionAdvice({x:22,y:38},"lighthouse").distance,0);assert.equal(mapDirectionAdvice({x:10,y:21},"lighthouse").distance,null);
@@ -10508,4 +10508,13 @@ test("private and public explicit direction chats in AI mode cost zero, preserve
   assert.equal(reload.world.npcs.find(n=>n.id==="bai").chat.at(-1).directionPlace,"lighthouse");assert.equal(b.world.npcs.find(n=>n.id==="bai").chat.length,0);
   const ordinary=await act("chat",{mode:"ai",npc:n.id,message:"你好"});assert.notEqual(ordinary.status,200);
  }
+});
+
+
+test("route next-leg guidance recomputes from the actual player step and identifies the original bridge lane",()=>{
+ const a={x:5,y:7},b={x:6,y:7},goal={x:22,y:38};
+ const first=mapRouteGuidance(a,pathTo(a,goal)),next=mapRouteGuidance(b,pathTo(b,goal));
+ assert.deepEqual(first.first,{dir:"东",steps:4});assert.deepEqual(next.first,{dir:"东",steps:3});
+ assert.equal(first.bridgeIndex,0);assert.equal(next.bridgeIndex,0);assert.equal(first.bridge,13);
+ assert.equal(mapRouteGuidance(a,[{x:22,y:38}]).first,null);assert.equal(mapRouteGuidance(goal,[]).first,null);
 });

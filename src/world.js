@@ -4220,7 +4220,7 @@ function ruleReply(w,n,q){
  const direction=mapDirectionQuery(q);
  if(direction){
   const r=mapDirectionAdvice(w.player,direction);
-  const reply=r.distance===null?"从你现在的位置，我找不到通往"+r.name+"的合法路线。":r.distance===0?"你已经站在"+r.name+"啦。":"从你现在的位置，到"+r.name+"要走 "+r.distance+" 个可通行格。先向"+r.first.dir+"走 "+r.first.steps+" 格"+(r.bridge!==null?"，路线经过横坐标 "+r.bridge+" 的桥":"")+"。可以在地图上预览整条路，再自己决定是否前往。";
+  const reply=r.distance===null?"从你现在的位置，我找不到通往"+r.name+"的合法路线。":r.distance===0?"你已经站在"+r.name+"啦。":"从你现在的位置，到"+r.name+"要走 "+r.distance+" 个可通行格。先向"+r.first.dir+"走 "+r.first.steps+" 格"+(r.bridgeIndex>=0?"，路线经过"+BRIDGE_WALK_NAMES[r.bridgeIndex]:"")+"。可以在地图上预览整条路，再自己决定是否前往。";
   return {reply,directionPlace:r.id,evidenceIds:[]};
  }
  if(patrolReportIntent(q))return patrolReportReply(w,n,q);

@@ -75,15 +75,22 @@ function mapDirectionQuery(question){
  const ids=Object.entries(MAP_CONFIG.places).filter(([id,p])=>p.name===match[1]||MAP_DIRECTION_ALIASES[id]===match[1]).map(([id])=>id);
  return ids.length===1?ids[0]:null;
 }
+// Route guidance is derived from the already-computed legal path; no extra
+// BFS is needed when the map preview updates after a real walking step.
+function mapRouteGuidance(player,path){
+ if(!Array.isArray(path)||!path.length||!mapPassable(player?.x,player?.y))return {first:null,bridge:null,bridgeIndex:-1};
+ const first=path[0],dx=first.x-player.x,dy=first.y-player.y;
+ if(Math.abs(dx)+Math.abs(dy)!==1)return {first:null,bridge:null,bridgeIndex:-1};
+ const dir=dx>0?"东":dx<0?"西":dy>0?"南":"北";
+ let steps=1;while(steps<path.length&&path[steps].x-path[steps-1].x===dx&&path[steps].y-path[steps-1].y===dy)steps++;
+ const bridge=path.find(p=>(p.y===21||p.y===22)&&MAP_CONFIG.bridges.some(x=>p.x>=x&&p.x<x+3));
+ const bridgeIndex=bridge?MAP_CONFIG.bridges.findIndex(x=>bridge.x>=x&&bridge.x<x+3):-1;
+ return {first:{dir,steps},bridge:bridge?.x??null,bridgeIndex};
+}
 function mapDirectionAdvice(player,id){
  if(!Object.hasOwn(MAP_CONFIG.places,id))return null;
  const place=MAP_CONFIG.places[id],path=mapRoute(player,place);
- if(!path)return {id,name:place.name,distance:null,first:null,bridge:null};
- if(!path.length)return {id,name:place.name,distance:0,first:null,bridge:null};
- const first=path[0],dx=first.x-player.x,dy=first.y-player.y,dir=dx>0?"东":dx<0?"西":dy>0?"南":"北";
- let steps=1;while(steps<path.length&&path[steps].x-path[steps-1].x===dx&&path[steps].y-path[steps-1].y===dy)steps++;
- const bridge=path.find(p=>(p.y===21||p.y===22)&&MAP_CONFIG.bridges.some(x=>p.x>=x&&p.x<x+3));
- return {id,name:place.name,distance:path.length,first:{dir,steps},bridge:bridge?.x??null};
+ return {id,name:place.name,distance:path?.length??null,...mapRouteGuidance(player,path)};
 }
 
 // Shared shortest-path search. No straight-line fallback across blocked tiles.

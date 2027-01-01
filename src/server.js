@@ -281,4 +281,4 @@ export {ADVENTURE_DAILY_PATROLS,adventureDailyPatrolView,adventureDailyPatrolFor
 
 export {prepareStateSections,compactStateResponse,expandStateResponse};
 
-export {mapDirectionQuery,mapDirectionAdvice};
+export {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance};

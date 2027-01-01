@@ -4079,6 +4079,10 @@ function currentDestinationPreview(){
 function updateDestinationHUD(){
  const panel=$("destinationRouteHUD"),v=currentDestinationPreview();if(!panel)return;panel.hidden=!destinationKey||!W;if(panel.hidden)return;
  let title=v?"🧭 路线预览："+v.name:"目的地暂不可用",detail=!v?"目标已经离开当前小镇。":playerTraveling()?"正在沿合法路线步行 · 不自动追赶目标":v.path===null?"当前位置无可通行路径":!v.path.length?"已到达 "+(v.kind==="resident"?"居民3个可通行格内":"目的地")+" · 清除后恢复任务路线":"目标位置 ("+v.x+", "+v.y+") · "+v.distance+" 个合法步行格 · 紫色虚线（原任务保留）";
+ if(v?.kind==="place"&&v.path?.length&&!playerTraveling()){
+  const guidance=mapRouteGuidance(W.player,v.path);
+  if(guidance.first)detail+=" · 先向"+guidance.first.dir+guidance.first.steps+"格"+(guidance.bridgeIndex>=0?" · 经"+BRIDGE_WALK_NAMES[guidance.bridgeIndex]:"");
+ }
  const meet=$("destinationRouteMeet"),option=v?.kind==="resident"?residentMeetingOption(W,v.id):null;
  if(v?.kind==="meeting"){
   title="🧭 提前会合："+v.name;
