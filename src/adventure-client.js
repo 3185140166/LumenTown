@@ -1354,7 +1354,7 @@ function updateAdventureMiniMap(g,w,mw,mh,worldWidth,worldHeight,tile){
  if(image&&image.getAttribute("aria-label")!==label)image.setAttribute("aria-label",label);
 }
 function adventureLabelEntries(){
- return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24})),...Array.from(ruinsSurveyLabels,([id,el])=>({id:"ruins:"+id,el,priority:38})),...(typeof starCampLabel!=="undefined"&&starCampLabel?[{id:"starCamp",el:starCampLabel,priority:42}]:[])].filter(a=>!a.el.hidden);
+ return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24})),...Array.from(ruinsSurveyLabels,([id,el])=>({id:"ruins:"+id,el,priority:38})),...(typeof starCampLabel!=="undefined"&&starCampLabel?[{id:"starCamp",el:starCampLabel,priority:starCampLabel.classList.contains("selected")?86:42}]:[])].filter(a=>!a.el.hidden);
 }
 function adventureMapPosition(el,x,y,margin=10){
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
@@ -1781,6 +1781,18 @@ function drawAdventureTideOutline(g,now){
  g.save();g.lineJoin="round";g.lineCap="round";
  for(const [color,width] of [["#563b22",3.4],["#ffe0a3",1.8]]){g.strokeStyle=color;g.lineWidth=width;for(const segment of segments){g.beginPath();g.moveTo(segment.points[0].x,segment.points[0].y);for(const q of segment.points.slice(1))g.lineTo(q.x,q.y);g.stroke()}}
  g.restore();
+}
+// Keep the interactive camp sign close to its true map anchor when the
+// player nameplate or a real HUD would otherwise make it disappear.
+function starCampLabelPlacement(r,width,height,reserved){
+ const w=r.right-r.left,h=r.bottom-r.top;if(w<=0||h<=0||w>width-12||h>height-12)return null;
+ const dx=Math.max(w+8,40),dy=Math.max(h+12,32);
+ for(const [x,y] of [[0,0],[0,-dy],[dx,0],[-dx,0],[0,dy],[dx,-dy],[-dx,-dy],[dx,dy],[-dx,dy],[0,-2*dy],[0,2*dy]]){
+  const left=Math.max(6,Math.min(width-w-6,r.left+x)),top=r.top+y,box={left,top,right:left+w,bottom:top+h};
+  if(top<6||box.bottom>height-6||!readableMapLabels([{...box,id:"camp",priority:1}],width,height,reserved).length)continue;
+  return {x:left-r.left,y:top-r.top,box};
+ }
+ return null;
 }
 function drawStarCamp(g,v){
  const c=STAR_ISLAND_CAMP,x=c.x*T+16,y=c.y*T+16,ready=!!v?.campView?.repaired;

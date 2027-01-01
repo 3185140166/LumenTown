@@ -2661,3 +2661,13 @@ test("star camp route and compact interaction use legal adjacent arrival and rej
  await c.travelStarCamp();assert.deepEqual(calls,[["close"],["move",path.at(-1).x,path.at(-1).y]]);assert.deepEqual([w.player.x,w.player.y],[12,12]);movePlayer(w,path.at(-1));assert.equal(await c.travelStarCamp(),true);assert.deepEqual(calls.slice(-2),[["close"],["open",true]]);
  const html=c.adventureCampHTML(adventureView(w),false);assert.match(html,/星潮营地/);assert.match(html,/生命 36\/36/);assert.match(html,/data-adventure-op="repairStarCamp" disabled/);assert.doesNotMatch(html,/装备方案|冒险主线|adventureGearSection/);
 });
+
+test("camp sign placement keeps the true anchor close and avoids player name and HUD",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),nav=readFileSync("src/navigation.js","utf8"),c=vm.createContext({});
+ vm.runInContext(nav.slice(nav.indexOf("function readableMapLabels("),nav.indexOf("// Classification of recorded events"))+source.slice(source.indexOf("function starCampLabelPlacement("),source.indexOf("function drawStarCamp(")),c);
+ const r={left:140,top:114,right:250,bottom:136},name={left:165,top:112,right:220,bottom:134},hud={left:0,top:0,right:180,bottom:104};
+ const fit=c.starCampLabelPlacement(r,320,700,[name,hud]);assert.ok(fit);assert.notEqual(fit.x===0&&fit.y===0,true);
+ assert.deepEqual([...c.readableMapLabels([{...fit.box,id:"camp",priority:1}],320,700,[name,hud])],["camp"]);
+ const clean=c.starCampLabelPlacement(r,390,700,[]);assert.equal(clean.x,0);assert.equal(clean.y,0);
+ assert.equal(c.starCampLabelPlacement(r,320,700,[{left:0,top:0,right:320,bottom:700}]),null);
+});

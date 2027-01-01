@@ -4302,10 +4302,17 @@ function layoutMapLabels(now){
  const host=$("mapLabels"),box=host.getBoundingClientRect(),labels=[];
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
- if(typeof adventureLabelEntries==="function")for(const l of adventureLabelEntries())labels.push({...l,...bounds(l.el)});
+ if(typeof adventureLabelEntries==="function")for(const l of adventureLabelEntries()){if(l.id==="starCamp")l.el.style.translate="";labels.push({...l,...bounds(l.el)})}
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("adventure-trainer-cue")?74:el.classList.contains("meal-cue")?73:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
  const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),...Object.values(farmLabels),basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
+ const camp=labels.find(l=>l.id==="starCamp");
+ if(camp&&smartLabels&&typeof starCampLabelPlacement==="function"){
+  const blockers=[...reserve,...mapConversationHUDRects(box),...labels.filter(l=>l!==camp&&l.priority>=camp.priority)];
+  const fit=starCampLabelPlacement(camp,box.width,box.height,blockers);
+  if(fit){camp.el.style.translate=fit.x+"px "+fit.y+"px";Object.assign(camp,fit.box)}
+  else{camp.right=camp.left} // no legal free label slot; nearby F/chip still works
+ }
  const shown=new Set(smartLabels?readableMapLabels(labels,box.width,box.height,reserve):labels.map(l=>l.id));
  for(const l of labels)l.el.classList.toggle("collision-hidden",!shown.has(l.id));
  const msg=smartLabels?"标签 "+shown.size+"/"+labels.length+" · 自动避让":"标签 "+labels.length+" · 全部显示";
