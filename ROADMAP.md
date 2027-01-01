@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.1.3 居民餐食操作精简**：参考 [Xbox 界面可操作上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。7.1.2 双端实际居民档案中，背包没有食物却显示六个禁用分享按钮，占据窄屏主要区域。只展示实际持有的食物，空背包明确提示购买或烹饪；保留真实距离、当日限制和分享规则，双端验证从空背包到实际买入、分享和扣除。
+
 **v7.1.2 居民用餐来源一致性**：参考 [AI Town 的结构化事件与对话记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。实际规则仿真显示绘溪的果园星莓 #496 和夕市面包 #1080 均被当前饱腹问答误称为家中简餐，居民档案还错误标记夕市与有偿旅人餐。共享权威餐源描述，支持自然「你饿了吗」，对话与居民档案一致，保留真实事件证据及所有经济规则。
 
 **v7.1.1 格挡演练可操作提示**：参考 [Xbox UI 上下文可访问性](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114) 和 [非颜色单一提示](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/103)。真实桌面及手机演练完成后，入口灰色但未说明缺少练习战意。以当前真实状态直接提示按 J 命中恢复、冷却和可开始，守势时明确实时窗口；保持服务器时钟与资源判定不变。
