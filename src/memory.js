@@ -129,7 +129,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"commission",requestId:e.requestId,requestDay:e.requestDay,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[]});
  }else if(e.eventType==="aiAgendaMilestone"){
   Object.assign(m,{type:"agenda",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
- }else if((e.eventType==="npcTrade"||e.eventType==="residentFruitMeal"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType))){
+ }else if((e.eventType==="npcTrade"||e.eventType==="residentFruitMeal"||e.eventType==="npcSupply"||e.eventType==="npcBatch"||e.eventType==="bakeryIngredientDonation"||e.eventType==="bakeryIngredientPurchase"||["cafeDispatch","cafeDelivery","cafeReturn"].includes(e.eventType))){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(e.eventType==="portableRationPacked"){
   Object.assign(m,{type:"rationPack",placeId:e.placeId,sourceSnapshot:eventSnapshot(e)});
