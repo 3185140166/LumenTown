@@ -3631,7 +3631,8 @@ function waterSurfaceTiles(){
  const out=[];for(const [a,b,c,d] of MAP_CONFIG.river)for(let y=b;y<=d;y++)for(let x=a;x<=c;x++)out.push({kind:"river",x,y});
  for(let y=14;y<=16;y++)for(let x=10;x<=14;x++)if(!(y===14&&x<11||y===16&&x===14))out.push({kind:"pond",x,y});
  for(let y=6;y<=8;y++)for(let x=53;x<=56;x++)out.push({kind:"spring",x,y});
- for(let y=40;y<=41;y++)for(let x=1;x<=C-2;x++)out.push({kind:"sea",x,y});return out;
+ for(let y=40;y<=41;y++)for(let x=1;x<=C-2;x++)out.push({kind:"sea",x,y});
+ for(let y=42;y<R;y++)for(let x=0;x<C;x++)if(!mapPassable(x,y))out.push({kind:"sea",x,y});return out;
 }
 function buildWaterSurfaceAnchors(pixels,width,height){
  const inks=Object.fromEntries(Object.entries(WATER_INKS).map(([kind,colors])=>[kind,new Set(colors.map(c=>parseInt(c.slice(1),16)))])),out=[];
@@ -3776,6 +3777,8 @@ for(let x=1;x<C-1;x++)for(let y=35;y<R;y++){
  if(x>=40&&x<=47&&y>=36&&y<=37){rect(ctx,xx,yy,T,T,"#487f88");rect(ctx,xx+4,yy+7,22,3,"#8cbdb0");for(let k=0;k<3;k++){rect(ctx,xx+6+k*9,yy+10+(k%2)*4,2,17,"#496e50");rect(ctx,xx+5+k*9,yy+7+(k%2)*4,4,6,"#a89156")}}
  if(y===39&&rnd(x,y)>.8){rect(ctx,xx+9,yy+17,6,4,"#eae0c1");rect(ctx,xx+10,yy+16,4,2,"#f5ebd2")}
 }
+// Draw collision-readable coast after static trees and land layers.
+if(typeof starIslandShoreRects==="function")for(let y=42;y<R;y++)for(let x=0;x<C;x++)for(const r of starIslandShoreRects(x,y))rect(ctx,x*T+r.x,y*T+r.y,r.w,r.h,r.color);
 house(...MAP_CONFIG.buildings.find(b=>b[7]==="lighthouse"));
 // Original low, open-sided shelter: roof above the north edge of the tile,
 // posts at the sides, clear path at ground level. Decorative only.

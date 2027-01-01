@@ -1072,3 +1072,17 @@ test("evening commercial action is distinct and never displaces the primary or c
 test("evening resident sale receipt separates real outcome, payment and event evidence",()=>{
  const receipt={phase:"sold",loadId:1065,arrivalId:1079,finishId:1080,finishedAt:11310,buyerId:"hui",gain:40};const c=vm.createContext({marketBreadView:()=>({opened:true,parcel:receipt}),busy:false,playerTraveling:()=>false,heldKeys:new Set(),esc:x=>String(x),dt:x=>"第8天 20:30"});vm.runInContext(piece("function marketBreadHTML(","function placeGuideHTML("),c);const html=c.marketBreadHTML({npcs:[{id:"hui",name:"绘溪"}]},"market");assert.match(html,/<b>绘溪 实际买下并用餐<\/b><span class="market-bread-gain">饱腹 \+40 · 实付3星币<\/span>/);assert.match(html,/<small>装载 #1065 · 抵达 #1079<\/small><small>成交 #1080 · 第8天 20:30<\/small>/);assert.doesNotMatch(html,/data-market-bread-open/);
 });
+
+test("star island shore uses real collision, hides non-walkable outer columns, preserves bridge and animates only real new sea",()=>{
+ const width=76*32,height=52*32,pixels=new Uint8Array(width*height*4),ctx=vm.createContext({T:32,C:76,R:52,ctx:{},pixels,width,height,
+ rect:(_g,x,y,w,h,color)=>{const rgb=/^#[a-f0-9]{6}$/i.test(color)?parseInt(color.slice(1),16):0;for(let yy=Math.max(0,Math.floor(y));yy<Math.min(height,Math.ceil(y+h));yy++)for(let xx=Math.max(0,Math.floor(x));xx<Math.min(width,Math.ceil(x+w));xx++){const i=(yy*width+xx)*4;pixels[i]=rgb>>16;pixels[i+1]=(rgb>>8)&255;pixels[i+2]=rgb&255;pixels[i+3]=255;}}
+ });
+ const ac=readFileSync("src/adventure-client.js","utf8");vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/adventure.js","utf8")+"\n"+ac.slice(ac.indexOf("function adventureTerrainRects("),ac.indexOf("function drawAdventureMonster("))+"\n"+piece("function rnd(","\n")+"\n"+piece("const LAND_PALETTES=","const ground=document.createElement"),ctx);
+ const run=code=>vm.runInContext(code,ctx);run("mapArtSeason='spring';mapBase()");
+ assert.equal(run("starIslandShoreRects(71,42).length"),0);assert.equal(run("starIslandShoreRects(71,43).length"),0);assert.equal(run("starIslandShoreRects(71,41).length"),0);
+ const sample=(x,y,px=16,py=16)=>{const i=((y*32+py)*width+x*32+px)*4;return (pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]};
+ for(const x of [0,75])for(let y=42;y<52;y++){assert.equal(run("mapPassable("+x+","+y+")"),false);assert.ok([0x43869a,0x80b7bf,0x9dcbd0].includes(sample(x,y)))}
+ assert.equal(run("starIslandShoreRects(75,47).some(r=>r.kind==='foam')"),true);assert.equal(run("starIslandShoreRects(74,47).some(r=>r.kind==='wet-sand')"),true);assert.notEqual(sample(71,42),0x43869a);
+ const a=run("buildWaterSurfaceAnchors(pixels,width,height)").filter(p=>p.kind==="sea"&&p.y>=42*32);assert.ok(a.length>100);for(const p of a)assert.equal(run("mapPassable("+Math.floor(p.x/32)+","+Math.floor(p.y/32)+")"),false);
+ const colors=[60,65,73].map(x=>run("adventureTerrainRects("+x+",46,'spring')[0].color"));assert.equal(new Set(colors).size,3);
+});

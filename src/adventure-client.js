@@ -1404,11 +1404,11 @@ function adventureTerrainRects(x,y,season,road=false){
   ruins:{base:["#839ba6","#8c9fa9","#77929f"],shade:"#526b7e",light:"#b5cdd0",bright:"#b7f0e6",winter:"#c5d5df"},
   mirrorCoast:{base:["#6b9aaa","#7da9b8","#6f93af"],shade:"#456980",light:"#b2d8dc",bright:"#f4edcf",winter:"#c4d6e1"},
   starIsle:{base:["#c9bfa2","#d8cba9","#c4baa4"],shade:"#8794a1",light:"#a4cfce",bright:"#ffedb0",winter:"#d0dce2"}
- },theme=themes[z.id];
+ },theme=z.id==="starIsle"?(x<=63?{base:["#aebdbd","#bac7c5","#a9b6bf"],shade:"#82969d",light:"#bbdcdb",bright:"#e9f5df",winter:"#cddce1"}:x>=70?{base:["#a09fb1","#b0aebb","#aba4b5"],shade:"#79788f",light:"#c0b9d6",bright:"#ffdda7",winter:"#d0d0e2"}:themes.starIsle):themes[z.id];
  if(!road)add("base",0,0,32,32,winter?theme.winter:theme.base[seed%3]);
  // Keep road centers clear. All features are 1–5 pixel ground marks,
  // not large trees, boulders, pickup icons, or collision geometry.
- const count=road?2:4;
+ const count=road?2:z.id==="starIsle"?2+seed%2:4;
  for(let i=0;i<count;i++){
   const px=road?(i?24:3):3+(seed+i*11)%24,py=3+(seed*3+i*7)%24;
   if(z.id==="grove"){
@@ -1423,7 +1423,7 @@ function adventureTerrainRects(x,y,season,road=false){
   }else if(z.id==="mirrorCoast"){
    add("tide-arc",px,py+2,5,1,theme.shade);add("mirror-glint",px+2,py,3,1,theme.light);if(!road&&i%2===0)add("moon-pearl",px+1,py-2,2,2,theme.bright);
   }else if(z.id==="starIsle"){
-   add("star-sand",px,py+2,5,2,theme.shade);add("frost-crystal",px+1,py-1,3,3,theme.light);if(!road&&i%2===0){add("star-glint",px+2,py-3,1,5,theme.bright);add("star-glint",px,py-1,5,1,theme.bright)}
+   add("star-sand",px,py+2,5,2,theme.shade);add("frost-crystal",px+1,py-1,3,3,theme.light);if(!road&&i===0&&seed%3===0){add("star-glint",px+2,py-3,1,5,theme.bright);add("star-glint",px,py-1,5,1,theme.bright)}
   }else if(z.id==="ruins"){
    add("chipped-brick",px,py,5,3,theme.shade);add("chipped-brick",px,py,4,1,theme.light);
    if(!road&&i%2===0){add("echo-rune",px+1,py-2,3,1,theme.bright);add("echo-rune",px+2,py-3,1,3,theme.bright)}
@@ -1433,6 +1433,29 @@ function adventureTerrainRects(x,y,season,road=false){
   }
   if(winter)add("frost",px,Math.max(0,py-2),2,1,"#e6ebdf");
  }
+ return out;
+}
+// South island coast art follows the exact collision boundary. Every
+// blocked tile is sea, including outer map columns, never decorative land.
+function starIslandShoreRects(x,y){
+ if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=MAP_CONFIG.width||y<42||y>=MAP_CONFIG.height)return [];
+ const walk=mapPassable(x,y),bridge=walk&&x===71&&y<=43,seed=(x*17+y*29)%97,out=[];
+ if(bridge)return out;
+ const add=(kind,x,y,w,h,color)=>out.push({kind,x,y,w,h,color});
+ if(!walk){
+  add("sea",0,0,32,32,"#43869a");
+  if(seed%3!==0)add("wave",3+seed%7,5+seed%7,16,2,"#80b7bf");
+  if(seed%5===0)add("wave",7,21,12,2,"#9dcbd0");
+ }
+ // Tile-local wet strand / foam only on a genuine land-sea interface.
+ const edge=(dx,dy,rect,inner)=>{
+  if(x+dx<0||x+dx>=MAP_CONFIG.width||y+dy<40||y+dy>=MAP_CONFIG.height)return;
+  const adjacent=mapPassable(x+dx,y+dy);
+  if(adjacent===walk)return;
+  if(walk){add("wet-sand",...rect,"#c6b390");add("sand-rim",...inner,"#ead5aa")}
+  else{add("foam",...rect,"#9dcbd0");if(seed%2===0)add("foam",...inner,"#80b7bf")}
+ };
+ edge(-1,0,[0,0,2,32],[2,4,1,24]);edge(1,0,[30,0,2,32],[29,4,1,24]);edge(0,-1,[0,0,32,2],[4,2,24,1]);edge(0,1,[0,30,32,2],[4,29,24,1]);
  return out;
 }
 // Only the latest authoritative threat phase can animate a windup. At the
