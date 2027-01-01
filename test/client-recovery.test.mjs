@@ -1068,3 +1068,7 @@ test("evening commercial action is distinct and never displaces the primary or c
  const charity=[rows[0],{entry:'market-meal:bakery'}];assert.equal(c.marketBreadRows(w,charity),charity);
  meal={near:false,nearMarket:true};assert.equal(c.marketBreadRows(w,rows),rows);bread={opened:true};result=c.marketBreadRows(w,rows);assert.equal(result[1].id,"market-bread-market");assert.equal(result.length,2);
 });
+
+test("evening resident sale receipt separates real outcome, payment and event evidence",()=>{
+ const receipt={phase:"sold",loadId:1065,arrivalId:1079,finishId:1080,finishedAt:11310,buyerId:"hui",gain:40};const c=vm.createContext({marketBreadView:()=>({opened:true,parcel:receipt}),busy:false,playerTraveling:()=>false,heldKeys:new Set(),esc:x=>String(x),dt:x=>"第8天 20:30"});vm.runInContext(piece("function marketBreadHTML(","function placeGuideHTML("),c);const html=c.marketBreadHTML({npcs:[{id:"hui",name:"绘溪"}]},"market");assert.match(html,/<b>绘溪 实际买下并用餐<\/b><span class="market-bread-gain">饱腹 \+40 · 实付3星币<\/span>/);assert.match(html,/<small>装载 #1065 · 抵达 #1079<\/small><small>成交 #1080 · 第8天 20:30<\/small>/);assert.doesNotMatch(html,/data-market-bread-open/);
+});
