@@ -1036,7 +1036,19 @@ function adventureDodgePlan(w,v,direction){
  if(!threat)return null;
  const t=v.wildThreat,mark=adventureRuneCaster(threat)&&t?.phase==="windup"&&Number.isSafeInteger(t.aimX)&&Number.isSafeInteger(t.aimY)?{x:t.aimX,y:t.aimY}:threat;
  return Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).map(c=>({...c,distance:adventureDistance(c.path.at(-1),mark)}))
-  .filter(c=>c.distance>adventureDistance(p,mark)||adventureTideLine(threat,t)&&!adventureThreatHits(c.path.at(-1),threat,threat,t)).sort((a,b)=>((t?.cross||adventureTideLine(threat,t))?Number(adventureThreatHits(a.path.at(-1),threat,threat,t))-Number(adventureThreatHits(b.path.at(-1),threat,threat,t)):0)||b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face))[0]||null;
+  .filter(c=>c.distance>adventureDistance(p,mark)||adventureTideLine(threat,t)&&!adventureThreatHits(c.path.at(-1),threat,threat,t)).sort((a,b)=>{
+  const line=adventureTideLine(threat,t),marked=t?.cross||line;
+  const danger=marked?Number(adventureThreatHits(a.path.at(-1),threat,threat,t))-Number(adventureThreatHits(b.path.at(-1),threat,threat,t)):0;
+  if(danger)return danger;
+  // H/touch is a dodge, not the separate retreat action. Prefer equally
+  // safe sidesteps that stay in this encounter; explicit directional input
+  // and all other enemies keep their old behavior.
+  if(line&&!adventureThreatHits(a.path.at(-1),threat,threat,t)){
+   const base=ADVENTURE_MONSTERS[threat.id],stays=c=>c.path.every(q=>adventureLeash(base,q,threat)),lateral=c=>{const d=ADVENTURE_DODGE_DIRECTIONS[c.face],axis=ADVENTURE_DODGE_DIRECTIONS[t.line];return d[0]*axis[0]+d[1]*axis[1]===0};
+   const prefer=Number(stays(b))-Number(stays(a))||Number(lateral(b))-Number(lateral(a));if(prefer)return prefer;
+  }
+  return b.distance-a.distance||b.path.length-a.path.length||a.face.localeCompare(b.face)
+ })[0]||null;
 }
 function adventureDodge(w,s,v,data,now){
  if(!Number.isSafeInteger(now)||now<0)throw Error("闪避时刻无效。");
