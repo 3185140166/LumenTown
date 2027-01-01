@@ -339,6 +339,26 @@ function mapConversationBubble(w,positions,camera,width,height,tileSize=32){
  const excerpt=Array.from(line.text.trim()),speaker=residents[ids.indexOf(line.id)];
  return {id:c.id,speakerId:speaker.id,speaker:speaker.name,source:line.source,text:excerpt.slice(0,44).join("")+(excerpt.length>44?"…":""),x:points[ids.indexOf(line.id)].x,y:points[ids.indexOf(line.id)].y};
 }
+// A just-completed ordinary greeting is a historical utterance, not a
+// live session. Only same-tick, actual co-location and fully arrived
+// visible sprites permit the local map excerpt; passing encounters remain
+// in the history because the participants may already be elsewhere.
+function mapGreetingBubble(w,positions,camera,width,height,tile=32){
+ if(!w||!camera||camera.scale<.6||!Number.isSafeInteger(w.minute))return null;
+ const active=new Set(w.conversation?.participants?.map(p=>p.id)||[]);
+ const events=(w.events||[]).filter(e=>e.kind==="greeting"&&e.eventType==="neighborGreeting"&&e.source==="rule"&&e.at===w.minute&&!e.encounter&&Number.isSafeInteger(e.id)&&e.id>0&&e.id<1000000000).slice(-4).reverse();
+ for(const e of events){
+  const ids=e.participants;if(!Array.isArray(ids)||ids.length!==2||ids[0]===ids[1]||ids.some(id=>active.has(id))||!Array.isArray(e.dialogue)||e.dialogue.length!==2||!ids.every(id=>e.dialogue.some(l=>l.id===id&&l.at===e.at&&l.source==="rule"&&typeof l.text==="string"&&l.text.trim())))continue;
+  const ns=ids.map(id=>w.npcs?.find(n=>n.id===id)),points=ids.map(id=>positions?.[id]);
+  if(!mapSocialReach(...ns)||ns.some(n=>n.lastSocial?.eventId!==e.id||n.lastSocial.at!==e.at)||points.some((p,i)=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x-(ns[i].x*tile+tile/2))+Math.abs(p.y-(ns[i].y*tile+tile/2))>tile/2+2))continue;
+  if(Math.abs(points[0].x-points[1].x)+Math.abs(points[0].y-points[1].y)>2*tile+4)continue;
+  const screen=points.map(p=>({x:camera.ox+(p.x-camera.x)*camera.scale,y:camera.oy+(p.y-camera.y)*camera.scale}));
+  if(screen.some(p=>p.x<8||p.x>width-8||p.y<8||p.y>height-8))continue;
+  const line=e.dialogue[0],idx=ids.indexOf(line.id),chars=Array.from(line.text.trim());
+  return {id:e.id,greeting:true,speakerId:line.id,speaker:ns[idx].name,other:ns[1-idx].name,source:"rule",text:chars.slice(0,44).join("")+(chars.length>44?"…":""),x:screen[idx].x,y:screen[idx].y};
+ }
+ return null;
+}
 // Keep the excerpt away from controls and nameplates; if neither side fits, omit it.
 function speechBubblePlacement(anchor,width,height,bw,bh,reserved=[]){
  if(![anchor.x,anchor.y,width,height,bw,bh].every(Number.isFinite)||bw>width-12||bh>height-12)return null;

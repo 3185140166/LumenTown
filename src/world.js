@@ -2712,7 +2712,13 @@ function neighborGreeting(w,traces){
  const {a,b,key,encounter}=choice,nearby=LOCS.find(k=>distance(encounter?.a||a,PLACES[k])<=2&&distance(encounter?.b||b,PLACES[k])<=2),place=nearby?PLACES[nearby].name:"小镇街道";
  const time=w.minute%1440/60,hello=time<11?"早上好":time<18?"你好":"晚上好";
  const fair=!encounter?fairExchangeCandidate(w,a,b,nearby):null;
- const lines=fair?fairExchangeLines(a,b,fair).map(l=>({...l,name:w.npcs.find(n=>n.id===l.id).name,source:"rule",at:w.minute})):[{id:a.id,name:a.name,text:hello+"，"+b.name+"！见到你真好。",source:"rule",at:w.minute},{id:b.id,name:b.name,text:hello+"，"+a.name+"！今天也顺利呀。",source:"rule",at:w.minute}];
+ const helloLine=(n,other,first)=>{
+  // The utterance reflects actual current need, without promising a
+  // meeting, inventing a task or adding extra relationship rewards.
+  const low=residentSocialNeed(n),alone=residentSocialLevel(n)<=10;
+  return first?hello+"，"+other.name+"！"+(alone?"今天有点想找人聊聊，见到你真好。":low?"正想和邻居说说话，见到你真好。":"见到你真好。"):hello+"，"+other.name+"！"+(alone?"我也想找人聊聊，碰到你真好。":low?"和你打个招呼，心里暖洋洋的。":residentSocialNeed(other)?"见到你也很开心，有空再聊。":"今天也顺利呀。");
+ };
+ const lines=fair?fairExchangeLines(a,b,fair).map(l=>({...l,name:w.npcs.find(n=>n.id===l.id).name,source:"rule",at:w.minute})):[{id:a.id,name:a.name,text:socialLine(helloLine(a,b,true)),source:"rule",at:w.minute},{id:b.id,name:b.name,text:socialLine(helloLine(b,a,false)),source:"rule",at:w.minute}];
  const e=event(w,"greeting",a.name+" 与"+b.name+"在"+place+(encounter?"途中擦肩":"碰面")+"并互相问候。");
  Object.assign(e,{eventType:"neighborGreeting",participants:[a.id,b.id],location:nearby||null,locationLabel:place,dialogue:lines,source:"rule",socialGains:[],...(encounter?{encounter}: {})});
  if(fair){

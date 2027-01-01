@@ -600,7 +600,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyGameInteractionView,nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,travelerJourneyGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyGameInteractionView,nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,travelerJourneyGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,mapGreetingBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3673,6 +3673,15 @@ test("map conversation excerpt follows the last actual NPC line, requires visibl
  cam.scale=.4;assert.equal(get(),null);cam.scale=1;cam.x=364;assert.equal(get(),null);cam.x=224;
  w.conversation.dialogue.push({id:"private-player",text:"not public",source:"rule"});assert.equal(get(),null);w.conversation.dialogue.pop();w.turn=5;assert.equal(get(),null);w.turn=3;delete w.conversation;assert.equal(get(),null);
 });
+test("short real neighbor greeting has a truthful map excerpt and never acts as a live conversation",()=>{
+ const {mapGreetingBubble:view,mapConversationBubble:live}=navigationFixture(),w=initialWorld(),[a,b]=w.npcs;w.npcs=[a,b];for(const n of w.npcs)Object.assign(n,{x:19,y:7,location:"cafe",action:"socialize",socialLevel:5});
+ const before=[a.relationships[b.id]||0,b.relationships[a.id]||0];neighborGreeting(w);const e=w.events.find(e=>e.eventType==="neighborGreeting");assert.ok(e);assert.match(e.dialogue[0].text,/想找人聊聊/);assert.match(e.dialogue[1].text,/想找人聊聊/);assert.deepEqual([a.relationships[b.id]||0,b.relationships[a.id]||0],before);
+ const pos={[a.id]:{x:624,y:240},[b.id]:{x:624,y:240}},cam={x:480,y:120,ox:0,oy:0,scale:1},get=x=>view(x,pos,cam,320,240);
+ assert.equal(live(w,pos,cam,320,240),null);const v=get(w);assert.equal(v.id,e.id);assert.equal(v.greeting,true);assert.equal(v.text,e.dialogue[0].text);assert.equal(v.speaker,a.name);
+ for(const mutate of [q=>q.minute+=30,q=>q.events.find(x=>x.id===e.id).id=1000000001,q=>q.events.find(x=>x.id===e.id).encounter={step:1},q=>q.npcs[1].lastSocial.eventId++,q=>q.events.find(x=>x.id===e.id).dialogue[1].id="player",q=>q.conversation={participants:[{id:a.id},{id:"other"}]}]){const q=structuredClone(w);mutate(q);assert.equal(get(q),null)}
+ pos[b.id].x+=70;assert.equal(get(w),null);pos[b.id].x-=70;cam.scale=.4;assert.equal(get(w),null);
+});
+
 test("map conversation placement uses actual box size, avoids important markers and safely falls back below",()=>{
  const {speechBubblePlacement:place}=navigationFixture(),a={x:150,y:150};
  let p=place(a,320,260,130,55);assert.equal(p.below,false);assert.equal(p.left,85);assert.equal(p.bottom,101);

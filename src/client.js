@@ -3277,7 +3277,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";mapConversationPreview=null;W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";mapConversationPreview=null;updateNearbyGreetingCue(null);W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -4341,16 +4341,21 @@ function mapConversationHUDRects(box){
  const elements=[$("gameInteraction"),$("gamePlayerHUD"),$("gameCombatHUD"),$("gameCombatControls"),$("touchControls"),$("gameFarmPanel"),$("gameFishPanel"),$("gameCookPanel"),$("gameAdventurePanel"),$("destinationRouteHUD"),$("fishingHUD"),$("miniPanel"),$("sameRouteReplay"),$("gameHint"),...document.querySelectorAll(".map-hud .hud,.map-hud button")];
  return elements.filter(el=>el&&!el.hidden&&el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return {left:Math.max(0,r.left-box.left),top:Math.max(0,r.top-box.top),right:Math.min(box.width,r.right-box.left),bottom:Math.min(box.height,r.bottom-box.top)}}).filter(r=>r.right>r.left&&r.bottom>r.top);
 }
+function updateNearbyGreetingCue(view){
+ const e=$("nearbyGreetingCue");if(!e)return;const visible=!!view?.greeting&&gameShellActive()&&!conversationObservation(W);
+ e.hidden=!visible;if(!visible){delete e.dataset.greetingId;return}
+ const text="👋 刚刚问候 · "+view.speaker+"："+view.text;if(e.textContent!==text)e.textContent=text;e.title=view.speaker+" ↔ "+view.other+" · "+view.text;e.dataset.greetingId=String(view.id);
+}
 function updateMapConversationBubble(box,reserved){
- const el=$("mapConversation"),view=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T);
- if(!view||!box.width||!box.height){el.hidden=true;setMapConversationPreview(null);return null}
- const speaker=el.firstElementChild,body=el.lastElementChild,label="💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");
+ const el=$("mapConversation"),view=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T)||mapGreetingBubble(W,renderPos,camera,canvas.width,canvas.height,T);
+ if(!view||!box.width||!box.height){el.hidden=true;delete el.dataset.greetingId;updateNearbyGreetingCue(null);setMapConversationPreview(null);return null}
+ const speaker=el.firstElementChild,body=el.lastElementChild,label=view.greeting?"👋 "+view.speaker+" · 刚刚问候":"💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");el.dataset.greeting=String(!!view.greeting);if(view.greeting)el.dataset.greetingId=String(view.id);else delete el.dataset.greetingId;
  if(speaker.textContent!==label)speaker.textContent=label;
  if(body.textContent!==view.text)body.textContent=view.text;
  el.hidden=false;
  const a={x:view.x/canvas.width*box.width,y:view.y/canvas.height*box.height},r=el.getBoundingClientRect(),place=speechBubblePlacement(a,box.width,box.height,r.width,r.height,[...reserved,...mapConversationHUDRects(box)]);
- if(!place){el.hidden=true;setMapConversationPreview(view);return null}
- setMapConversationPreview(null);
+ if(!place){el.hidden=true;updateNearbyGreetingCue(view.greeting?view:null);setMapConversationPreview(view.greeting?null:view);return null}
+ updateNearbyGreetingCue(null);setMapConversationPreview(null);
  el.style.left=place.left+"px";el.style.top=place.top+"px";el.style.setProperty("--tail",Math.max(8,Math.min(r.width-13,a.x-place.left))+"px");el.classList.toggle("below",place.below);
  return place;
 }
