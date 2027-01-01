@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.1.2 居民用餐来源一致性**：参考 [AI Town 的结构化事件与对话记忆](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。实际规则仿真显示绘溪的果园星莓 #496 和夕市面包 #1080 均被当前饱腹问答误称为家中简餐，居民档案还错误标记夕市与有偿旅人餐。共享权威餐源描述，支持自然「你饿了吗」，对话与居民档案一致，保留真实事件证据及所有经济规则。
+
 **v7.1.1 格挡演练可操作提示**：参考 [Xbox UI 上下文可访问性](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114) 和 [非颜色单一提示](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/103)。真实桌面及手机演练完成后，入口灰色但未说明缺少练习战意。以当前真实状态直接提示按 J 命中恢复、冷却和可开始，守势时明确实时窗口；保持服务器时钟与资源判定不变。
 
 **v7.1 安全格挡演练**：沿用原地图木桩，明确启动模拟 1.5 秒预警，最后 0.9 秒守势，实战认证后最后 0.45 秒精准；依据实际结算独立记录，绝无真实战斗收益。双端真实输入并验证真实 HP、XP、战意不变。

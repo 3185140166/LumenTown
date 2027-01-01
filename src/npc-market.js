@@ -315,6 +315,24 @@ function residentPantryMeals(w,n){
  return out.slice(0,5);
 }
 function travelerMealName(m){return Object.hasOwn(TRAVELER_MEALS,m?.itemId)?ITEMS[m.itemId].name:ITEMS.honeyBread.name}
+// The same recorded meal source drives resident dialogue and profile text.
+// No source silently falls back to a different food or transaction type.
+function residentLastMealDescription(m){
+ if(!m)return "";
+ if(m.source==="home")return m.portable===true?"闲暇时吃了实际打包的随身简餐":"吃了家中简餐";
+ if(m.source==="bread")return "吃了购买的蜜果面包";
+ if(m.source==="bakerySelf")return "吃了自己烘焙的蜜果面包";
+ if(m.source==="neighborBread")return "吃了面包房提供的公益蜜果面包";
+ if(m.source==="cafeBread")return "吃了咖啡馆代售的蜜果面包";
+ if(m.source==="marketBread")return "在夕市购买并吃了小邮代售的蜜果面包";
+ if(m.source==="orchardFruit")return "在果园购买并吃了青禾的星莓简食";
+ if(m.source==="travelMeal"){
+  if(!Object.hasOwn(TRAVELER_MEALS,m.itemId))return "实际用了一份旅人餐食，具体食物记录不完整";
+  return (m.paid===true?"向旅人支付8星币购买并吃了":m.marketDelivery===true?"在集市吃了小邮送达的旅人捐赠的":m.pantry===true?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(m);
+ }
+ return "实际用餐，来源记录不完整";
+}
+
 function shareMealView(w,n,id="honeyBread"){
  const valid=Object.hasOwn(TRAVELER_MEALS,id),satiety=residentSatiety(n),held=valid&&Number.isSafeInteger(w?.player?.inventory?.[id])?Math.max(0,w.player.inventory[id]):0;
  const day=Math.floor((w?.minute||0)/1440),served=n?.lastTravelerMealDay===day;

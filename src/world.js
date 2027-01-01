@@ -4766,8 +4766,8 @@ function ruleReply(w,n,q){
  if(/^(?:你)?(?:今天|今日)(?:的)?(?:工作(?:完成了吗|做完了吗|进展如何|怎么样)|职业活动(?:完成了吗|进展如何|怎么样))[？?。!！]*$/.test(q)){
   const v=professionView(w,n);if(v.postal&&!(v.complete&&v.postal.count<2)){const stops=v.postal.stops;return {reply:v.complete?"今天我在"+stops.map(s=>PLACES[s.place].name).join("和")+"各实际完成了半小时邮路工作。":"今天已实际完成 "+v.postal.count+"/2 个邮路站点"+(stops.length?"："+stops.map(s=>PLACES[s.place].name).join("、"):"")+"。",evidenceIds:[...stops.map(s=>s.eventId),...(v.complete?[v.eventId]:[])].filter(id=>n.memory.some(m=>m.eventId===id))};}return {reply:v.complete?"今天我在"+PLACES[v.place].name+"完成了连续一小时的"+v.label+"。":"今天的"+v.label+"目前记录了 "+v.minutes+"/60 分钟，还没有完成。",...(v.complete&&n.memory.some(m=>m.eventId===v.eventId)?{evidenceIds:[v.eventId]}:{})};
  }
- if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
-  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.paid===true?"向旅人支付8星币购买并吃了":v.lastMeal.marketDelivery?"在集市吃了小邮送达的旅人捐赠的":v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
+ if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饿了吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
+  const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+residentLastMealDescription(v.lastMeal)+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
  if(harborNoteIntent(q))return harborNoteReply(w,n,q);
  if(/月湾午休|午休短谈|问候续谈/.test(q)){
