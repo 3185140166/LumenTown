@@ -1,6 +1,6 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
-const ADVENTURE_PRACTICE_DUMMY=Object.freeze({id:"practiceDummy",name:"齿轮工坊练习木桩",x:38,y:9,defense:0});
+const ADVENTURE_PRACTICE_DUMMY=Object.freeze({id:"practiceDummy",name:"齿轮工坊练习木桩",x:39,y:9,defense:0});
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
 const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000,ADVENTURE_DODGE_MS=1800,ADVENTURE_GUARD_WINDOW_MS=900;
 const ADVENTURE_PRECISION_GUARD_MS=450;
