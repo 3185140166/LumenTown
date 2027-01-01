@@ -624,6 +624,20 @@ try{
   await expect(p.locator('#hudPlayerLevel')).toContainText('坚守');await p.screenshot({path:'browser-shots/'+name+'-stance-ward.png'});
   assert.deepEqual(errors,[]);await p.close();({page:p,errors}=await openPrivate(c));await expect(p.locator('#hudPlayerLevel')).toContainText('坚守');assert.equal(view(await state(c)).stanceView.current,'ward');
   assert.deepEqual(errors,[]);console.log('PASS '+name+' earned Lv.'+base.level+' stance, attack/defense '+base.attack+'/'+base.defense+' > '+a.attack+'/'+a.defense+' > '+d.attack+'/'+d.defense+', no resource cost, saved HUD');await p.close();
+  // Opt-in multi-foe patrol: real workshop click, then two server-clock
+  // attacks from separate crabs without damage at the handoff itself.
+  {
+   const open=await openPrivate(c),pg=open.page;await pg.locator('#adventureOpen').click();
+   const enable=pg.getByRole('button',{name:'启用多怪轮攻'});await enable.scrollIntoViewIfNeeded();await expect(enable).toBeEnabled();
+   const enabled=await requestFromInput(pg,'setGroupCombat',()=>mobile?enable.tap():enable.click());assert.equal(view(enabled).groupView.enabled,true);assert.equal(enabled.world.player.coins,before.world.player.coins);await pg.screenshot({path:'browser-shots/'+name+'-group-combat-mode.png'});await pg.close();assert.deepEqual(open.errors,[]);
+   await action(c,'move',{x:12,y:10});const town=view(await state(c));if(town.hp<town.maxHP)await adv('rest');
+   const encounter=await action(c,'move',{x:65,y:36});const start=view(encounter);assert.ok(start.monsters.find(m=>m.id==='crab1').near&&start.monsters.find(m=>m.id==='crab2').near);
+   const live=await openPrivate(c),arena=live.page;await expect(arena.locator('#combatThreatStatus')).toContainText('另1只可参战',{timeout:7000});
+   const swapped=await arena.waitForFunction(()=>{const s=adventureView(W,adventureControlNow()),t=s.wildThreat,m=s.monsters.find(m=>m.id==='crab1');return t?.id==='crab2'&&t.phase==='windup'&&m?.groupWaiting?{hp:s.hp,from:m.currentHP,at:t.lastAt,due:t.nextAt}:null},null,{timeout:10000});
+   const second=await swapped.jsonValue();assert.equal(second.from,32);assert.ok(second.hp<start.hp);assert.equal(second.due-second.at,1500);await arena.screenshot({path:'browser-shots/'+name+'-group-combat-handoff.png'});
+   const settled=await arena.waitForFunction(prev=>{const s=adventureView(W,adventureControlNow());return s.wildThreat?.id==='crab2'&&s.wildThreat.phase==='recover'&&s.hp<prev?{hp:s.hp}:null},second.hp,{timeout:6500});const afterSecond=await settled.jsonValue();assert.ok(afterSecond.hp<second.hp);await arena.close();assert.deepEqual(live.errors,[]);
+   await action(c,'move',{x:12,y:10});assert.equal(view(await state(c)).wildThreat,undefined);if(view(await state(c)).hp<view(await state(c)).maxHP)await adv('rest');await action(c,'move',{x:36,y:8});await adv('setGroupCombat',{enabled:false});assert.equal(view(await state(c)).groupView.enabled,false);console.log('PASS real '+name+' opt-in two-crab alternating warnings and HP '+start.hp+' → '+second.hp+' → '+afterSecond.hp);
+  }
   // v4.6 uses earned original equipment plus real bestiary proof, not a
   // random drop or XP injection. Both routes are playable on each device.
   const restUp=async()=>{await action(c,'move',{x:12,y:10});const q=view(await state(c));if(q.hp<q.maxHP)await adv('rest')},forgeAt=async item=>{await action(c,'move',{x:36,y:8});await adv('forge',{item});await adv('equip',{item})};

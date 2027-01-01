@@ -2091,6 +2091,32 @@ test("combat stances require proven training and safe workshop; actual attack an
  assert.throws(()=>set("invalid"),/请选择/);
 });
 
+test("optional group patrol alternates real small enemies after complete recovery without healing or overlapping attacks",()=>{
+ const w=initialWorld(),t=100000,shi=w.npcs.find(n=>n.id==="shi");
+ assert.equal(adventureView(w,t).groupView.enabled,false);assert.throws(()=>adventureAction(w,{operation:"setGroupCombat",enabled:true},t),/初次训练/);
+ movePlayer(w,shi);adventureAction(w,{operation:"acceptTraining"},t);let now=defeat(w,"moss1",t);movePlayer(w,shi);adventureAction(w,{operation:"claimTraining"},now);
+ movePlayer(w,{x:36,y:8});adventureAction(w,{operation:"buy",item:"ironSword"},now);adventureAction(w,{operation:"equip",item:"ironSword"},now);
+ for(const id of ["moss2","moss3","bat1","bat2"]){movePlayer(w,{x:12,y:10});if(adventureView(w,now).hp<adventureView(w,now).maxHP)adventureAction(w,{operation:"rest"},now);now=defeat(w,id,now)}
+ movePlayer(w,{x:12,y:10});if(adventureView(w,now).hp<adventureView(w,now).maxHP)adventureAction(w,{operation:"rest"},now);
+ movePlayer(w,{x:36,y:8});const normal=structuredClone(w),before=adventureView(w,now),coins=w.player.coins;assert.equal(before.groupView.canChange,true);
+ adventureAction(w,{operation:"setGroupCombat",enabled:true},now);assert.equal(adventureView(w,now).groupView.enabled,true);assert.equal(w.player.coins,coins);
+ const enabled=JSON.parse(JSON.stringify(w));assert.equal(adventureState(enabled).groupCombat,true);assert.equal(adventureState(normal).groupCombat,undefined);
+ for(const q of [enabled,normal])movePlayer(q,{x:65,y:36});now+=10000;
+ const a=adventureAction(enabled,{operation:"pulse"},now),b=adventureAction(normal,{operation:"pulse"},now);assert.equal(adventureState(enabled).wildThreat.id,"crab1");assert.equal(adventureState(normal).wildThreat.id,"crab1");assert.equal(a.adventureThreatEffect,undefined);assert.equal(b.adventureThreatEffect,undefined);
+ assert.equal(adventureView(enabled,now).groupView.next.id,"crab2");assert.throws(()=>adventureAction(enabled,{operation:"setGroupCombat",enabled:false},now),/安全切换/);
+ const strikeResult=strike(enabled,"crab1",now+550),hp1=find(enabled,"crab1",now+550).currentHP;assert.ok(strikeResult.adventureEffect.damage>0&&hp1<32);
+ const due=adventureState(enabled).wildThreat.nextAt;for(const q of [enabled,normal]){const hit=adventureAction(q,{operation:"pulse"},due);assert.equal(hit.adventureThreatEffect.target,"crab1")}
+ const recover=adventureState(enabled).wildThreat.nextAt,playerHP=adventureState(enabled).hp;
+ assert.equal(adventureAction(enabled,{operation:"pulse"},recover-1).skipped,"敌人行动冷却中");assert.equal(adventureState(enabled).wildThreat.id,"crab1");
+ const rotated=adventureAction(enabled,{operation:"pulse"},recover);assert.match(rotated.receipt,/轮攻换手/);assert.equal(rotated.adventureThreatEffect,undefined);assert.equal(adventureState(enabled).hp,playerHP);
+ adventureAction(normal,{operation:"pulse"},recover);assert.equal(adventureState(normal).wildThreat.id,"crab1");
+ const state=adventureState(JSON.parse(JSON.stringify(enabled)));assert.equal(state.enemies.crab1.hp,hp1);assert.equal(state.enemies.crab1.groupWaiting,true);assert.equal(state.wildThreat.id,"crab2");assert.equal(state.wildThreat.nextAt-recover,ADVENTURE_RHYTHMS.crab.windup);
+ const hit2=adventureAction(enabled,{operation:"pulse"},state.wildThreat.nextAt);assert.equal(hit2.adventureThreatEffect.target,"crab2");assert.equal(adventureState(enabled).hp,playerHP-hit2.adventureThreatEffect.damage);
+ const next=adventureState(enabled).wildThreat.nextAt;adventureAction(enabled,{operation:"pulse"},next);assert.equal(adventureState(enabled).wildThreat.id,"crab1");assert.equal(find(enabled,"crab1",next).currentHP,hp1);
+ movePlayer(enabled,{x:12,y:10});assert.equal(adventureState(enabled).wildThreat,undefined);assert.equal(adventureState(enabled).enemies.crab1.groupWaiting,undefined);assert.equal(adventureState(enabled).enemies.crab2.groupWaiting,undefined);
+ movePlayer(enabled,{x:36,y:8});adventureAction(enabled,{operation:"setGroupCombat",enabled:false},next);assert.equal(adventureState(enabled).groupCombat,undefined);assert.equal(adventureView(enabled,next).groupView.enabled,false);
+});
+
 test("mobile combat intel excludes dangerous forecasts and blocked rewards from optional disclosure",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),nodes={},c=vm.createContext({esc:x=>String(x),$:id=>nodes[id]??=( {dataset:{},textContent:"",setAttribute(k,v){this[k]=v}} )});
  vm.runInContext(source.slice(source.indexOf("function adventureCombatIntelHTML("),source.indexOf("function updateAdventureHUD(")),c);

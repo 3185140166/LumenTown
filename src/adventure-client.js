@@ -282,10 +282,11 @@ async function runAdventureAction(c,op,id,quantity){
  if(op==="repairStarCamp"&&!v.campView?.canRepair)return false;
  if(op==="eatMeal"&&!v.meals?.choices.some(m=>m.id===id&&m.canEat))return false;
  if(op==="setStance"&&!v.stanceView?.choices.some(t=>t.id===id&&t.canSelect))return false;
+ if(op==="setGroupCombat"&&(!v.groupView?.canChange||!["on","off"].includes(id)||(id==="on")===v.groupView.enabled))return false;
  if(["saveLoadout","applyLoadout"].includes(op)&&!v.loadoutView?.some(l=>l.id===id&&(op==="saveLoadout"?l.canSave:l.canApply)))return false;
- if(!["strike","powerStrike","guardStrike","buy","forge","unlockVariant","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance","saveLoadout","applyLoadout","repairStarCamp"].includes(op))return false;
+ if(!["strike","powerStrike","guardStrike","buy","forge","unlockVariant","equip","potion","buyPotion","rest","sellLoot","sellSurplus","eatMeal","setStance","setGroupCombat","saveLoadout","applyLoadout","repairStarCamp"].includes(op))return false;
  const pending={...c,op};let focusOwned=false;adventurePending=pending;updateAdventureHUD();
- try{const ok=await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","unlockVariant","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:["saveLoadout","applyLoadout"].includes(op)?{loadout:id}:{ }),...(op==="sellSurplus"?{quantity}:{})});if(ok&&["buy","forge","unlockVariant"].includes(op)&&c.gearFilter==="ready"&&adventurePanelContext===c){c.gearFilter="owned";focusOwned=true}return ok}
+ try{const ok=await act("adventure",{operation:op,...(["strike","powerStrike","guardStrike"].includes(op)?{target:id}:["buy","forge","unlockVariant","equip","sellLoot","sellSurplus","eatMeal"].includes(op)?{item:id}:op==="setStance"?{stance:id}:op==="setGroupCombat"?{enabled:id==="on"}:["saveLoadout","applyLoadout"].includes(op)?{loadout:id}:{ }),...(op==="sellSurplus"?{quantity}:{})});if(ok&&["buy","forge","unlockVariant"].includes(op)&&c.gearFilter==="ready"&&adventurePanelContext===c){c.gearFilter="owned";focusOwned=true}return ok}
  finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD();if(focusOwned&&adventurePanelContext===c&&adventurePanelOpen){const b=[...$("adventurePanelBody").querySelectorAll('[data-adventure-op="equip"]')].find(e=>e.dataset.adventureItem===id&&!e.disabled);b?.scrollIntoView({block:"nearest"});b?.focus({preventScroll:true})}}
 }
 async function runAdventureExpeditionEquip(c,expedition,item){
@@ -607,13 +608,17 @@ async function runWorkshopMaterial(c,item){
  const pending={...c,op:"workshopMaterial"};adventurePending=pending;updateAdventureHUD();
  try{return await act("workshopMaterial",{operation:"deposit",item,quantity:1})}finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
 }
+function adventureGroupHTML(v,locked){
+ const q=v.groupView;if(!q?.unlocked)return "";
+ return '<section class="adventure-section" aria-label="巡护战斗模式"><h3>⚔ 巡护模式 · '+(q.enabled?"多怪轮攻":"单怪巡护")+'</h3><small>可选难度：史莱姆、蝙蝠、潮晶蟹会轮流接近并攻击。每次仍有完整预警；单次伤害与掉落不变。</small>'+(v.nearWorkshop?'<button type="button" data-adventure-op="setGroupCombat" data-adventure-item="'+(q.enabled?"off":"on")+'" '+(!q.canChange||locked?"disabled":"")+'>'+(q.enabled?"恢复单怪巡护":"启用多怪轮攻")+'</button>':'<small>在齿轮工坊安全切换。</small>')+'</section>';
+}
 function adventureStanceHTML(v,locked){
  const q=v.stanceView;if(!q)return "";
  const heading='<section class="adventure-section" aria-label="战斗流派"><h3>⚔ 战斗流派 · '+esc(q.name)+'</h3><small>'+esc(q.detail)+'</small>';
- if(!q.unlocked||!v.nearWorkshop)return heading+(q.unlocked&&!v.nearWorkshop?'<button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>前往齿轮工坊调整</button>':"")+'</section>';
+ if(!q.unlocked||!v.nearWorkshop)return heading+(q.unlocked&&!v.nearWorkshop?'<button type="button" data-adventure-travel="workshop" '+(locked?"disabled":"")+'>前往齿轮工坊调整</button>':"")+'</section>'+adventureGroupHTML(v,locked);
  const delta=n=>n>0?"+"+n:String(n);
  const rows=q.choices.map(t=>'<div class="adventure-row"><div><b>'+esc(t.icon+" "+t.name+(t.active?" · ✓":""))+'</b><small>'+esc(t.detail)+'</small><small>'+esc("攻击 "+t.attack+" ("+delta(t.attackDelta)+") · 防御 "+t.defense+" ("+delta(t.defenseDelta)+")")+'</small></div><button type="button" data-adventure-op="setStance" data-adventure-item="'+esc(t.id)+'" '+(!t.canSelect||locked?"disabled":"")+'>'+ (t.active?"使用中":"切换")+'</button></div>').join("");
- return heading+rows+'</section>';
+ return heading+rows+'</section>'+adventureGroupHTML(v,locked);
 }
 const ADVENTURE_GEAR_FILTERS=Object.freeze({all:"全部",owned:"已拥有",ready:"工坊可获取"});
 function adventureGearList(v,filter="all"){
@@ -840,7 +845,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,groupNext=v.groupView?.next,threatText=(t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"")+(groupNext?" · 另1只可参战":"");if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -1882,7 +1887,7 @@ function drawAdventureMap(now){
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
   const patrolTarget=trackedQuest==="dailyPatrol"&&adventureDailyPatrolTarget(v.dailyPatrolView,m);
-  const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
+  const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.groupWaiting?" ↻":m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.groupWaiting?" · 等待轮攻":m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
   const trialName=m.trialShield?"回响试炼 · 封印 "+(3-m.trialSeals)+"/3":name,trialAria=m.trialShield?"选择野外小怪 回响试炼 ruinSentinel · 已破封印 "+(3-m.trialSeals)+"/3":aria;
   if(el.textContent!==trialName)el.textContent=trialName;if(el.getAttribute("aria-label")!==trialAria)el.setAttribute("aria-label",trialAria);
   const health=m.trialShield?null:adventureNameplateHealth(m,v.zone,mapView==="follow",adventureRenderedTarget),risk=health?.risk||"none",percent=health?health.percent+"%":"";
