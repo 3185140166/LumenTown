@@ -4,7 +4,7 @@ const ADVENTURE_SWING_MS=420;
 const ADVENTURE_TAP_BUFFER_MS=300;
 let adventureKeyboardHeld=new Map(),adventureKeyboardTap=null,adventureShiftIntent=null,adventureQuickDodge=null;
 let adventureFreeSwing=null,adventureHeldAttack=null,adventureMobileBias=0,adventureDodgeEffect=null,adventurePotionEffect=null;
-const adventureMapLabels=new Map(),adventureZoneLabels=new Map();let starCampLabel=null;
+const adventureMapLabels=new Map(),adventureZoneLabels=new Map();let starCampLabel=null;const islandChartMapLabels=new Map();let islandChartMapWorld=null,islandChartMapView=null;
 const ruinsSurveyLabels=new Map();let ruinsSurveyMapWorld=null,ruinsSurveyMapView=null,ruinsSurveyMapTrial=null;
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
@@ -1310,7 +1310,7 @@ function captureAdventureEffect(j){
   adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
 }
 function clearAdventureMapLabels(){
- for(const el of [...adventureMapLabels.values(),...adventureZoneLabels.values(),...ruinsSurveyLabels.values()])el.hidden=true;if(typeof starCampLabel!=="undefined"&&starCampLabel)starCampLabel.hidden=true;
+ for(const el of [...adventureMapLabels.values(),...adventureZoneLabels.values(),...ruinsSurveyLabels.values(),...islandChartMapLabels.values()])el.hidden=true;if(typeof starCampLabel!=="undefined"&&starCampLabel)starCampLabel.hidden=true;
 }
 // The optional minimap uses the same current personal adventure snapshot
 // as combat, not decorative spawn points or other travelers' encounters.
@@ -1354,7 +1354,7 @@ function updateAdventureMiniMap(g,w,mw,mh,worldWidth,worldHeight,tile){
  if(image&&image.getAttribute("aria-label")!==label)image.setAttribute("aria-label",label);
 }
 function adventureLabelEntries(){
- return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24})),...Array.from(ruinsSurveyLabels,([id,el])=>({id:"ruins:"+id,el,priority:38})),...(typeof starCampLabel!=="undefined"&&starCampLabel?[{id:"starCamp",el:starCampLabel,priority:starCampLabel.classList.contains("selected")?86:42}]:[])].filter(a=>!a.el.hidden);
+ return [...Array.from(adventureMapLabels,([id,el])=>({id:"monster:"+id,el,priority:el.classList.contains("selected")?76:54})),...Array.from(adventureZoneLabels,([id,el])=>({id:"wild:"+id,el,priority:24})),...Array.from(ruinsSurveyLabels,([id,el])=>({id:"ruins:"+id,el,priority:38})),...Array.from(islandChartMapLabels,([id,el])=>({id:"islandChart:"+id,el,priority:el.classList.contains("selected")?84:41})),...(typeof starCampLabel!=="undefined"&&starCampLabel?[{id:"starCamp",el:starCampLabel,priority:starCampLabel.classList.contains("selected")?86:42}]:[])].filter(a=>!a.el.hidden);
 }
 function adventureMapPosition(el,x,y,margin=10){
  const sx=camera.ox+(x-camera.x)*camera.scale,sy=camera.oy+(y-camera.y)*camera.scale;
@@ -1794,6 +1794,17 @@ function starCampLabelPlacement(r,width,height,reserved){
  }
  return null;
 }
+function drawIslandChart(g,w){
+ if(islandChartMapWorld!==w){islandChartMapWorld=w;islandChartMapView=islandChartView(w)}
+ for(const p of islandChartMapView.points){
+  const x=p.x*T,y=p.y*T;rect(g,x+5,y+20,22,8,"#8a7961");rect(g,x+9,y+8,3,15,"#655d50");rect(g,x+21,y+8,3,15,"#655d50");rect(g,x+6,y+5,20,11,p.record?"#54998c":"#c7ad76");rect(g,x+9,y+8,14,3,p.record?"#b1e4cc":"#fff1c2");
+  let el=islandChartMapLabels.get(p.id);if(!el){el=document.createElement("button");el.type="button";el.id="islandChartMap-"+p.id;el.className="actor-name ruins-survey-label";el.onclick=e=>{e.stopPropagation();if(el.hidden||el.classList.contains("collision-hidden")||nearbyLocked())return;const row=islandChartView(W).points.find(r=>r.id===p.id);if(row?.record)return;if(row?.near)runIslandChart(p.id);else if(row&&mapRoute(W.player,row)?.length)act("move",{x:row.x,y:row.y})};$("mapLabels").append(el);islandChartMapLabels.set(p.id,el)}
+  const label=(p.record?"✓ ":"◈ ")+p.name+(p.near&&!p.record?" · F":"");if(el.textContent!==label)el.textContent=label;
+  el.setAttribute("aria-label",p.record?p.name+"已记录":p.near?"记录"+p.name+"海图":"前往"+p.name);el.classList.toggle("selected",p.near&&!p.record);
+  // The F chip remains available even when a map label cannot fit.
+  const anchor=ruinsSurveyLabelPoint(p,w.player,camera,canvas.width,T);adventureMapPosition(el,anchor.x,anchor.y,12);if(mapView!=="follow")el.hidden=true;
+ }
+}
 function drawStarCamp(g,v){
  const c=STAR_ISLAND_CAMP,x=c.x*T+16,y=c.y*T+16,ready=!!v?.campView?.repaired;
  rect(g,x-12,y+6,24,4,"#83755b");rect(g,x-10,y-6,3,14,"#795f4a");rect(g,x+7,y-6,3,14,"#795f4a");
@@ -1817,7 +1828,7 @@ function drawAdventureMap(now){
   }
   adventureMapWorld=W;adventureMapView=next;adventureMoveReceipt=null;
  }
- const v=adventureMapView;if(!v)return;drawStarCamp(ctx,v);drawAdventureDodgeTrail(ctx,now);
+ const v=adventureMapView;if(!v)return;drawStarCamp(ctx,v);drawIslandChart(ctx,W);drawAdventureDodgeTrail(ctx,now);
  const positions=Object.fromEntries(v.monsters.map(m=>[m.id,adventureRenderPosition(m,now)]));
  const player=keyPosition||W.player,pVisual=renderPos.player||{x:player.x*T+16,y:player.y*T+16};
  adventureContactFrame={world:W,...adventureContactLayout(player,pVisual,v.monsters,positions,mapView==="follow",T)};

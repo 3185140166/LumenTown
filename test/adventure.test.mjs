@@ -2671,3 +2671,35 @@ test("camp sign placement keeps the true anchor close and avoids player name and
  const clean=c.starCampLabelPlacement(r,390,700,[]);assert.equal(clean.x,0);assert.equal(clean.y,0);
  assert.equal(c.starCampLabelPlacement(r,320,700,[{left:0,top:0,right:320,bottom:700}]),null);
 });
+
+test("island chart observes real exact tiles, anonymous publication and genuine library reading",async()=>{
+ const {ISLAND_CHART_POINTS,islandChartView,islandChartObserve,islandChartSubmit,islandChartReaders,islandChartBoard}=await import("../worker/index.js");
+ const w=initialWorld(),old=structuredClone(w),coins=w.player.coins;assert.equal(islandChartView(w).count,0);assert.deepEqual(w,old);
+ assert.throws(()=>islandChartObserve(w,{id:"west",minute:w.minute}),/实际望台/);
+ for(const p of ISLAND_CHART_POINTS){movePlayer(w,p);assert.throws(()=>islandChartObserve(w,{id:p.id,minute:w.minute-30}),/重新同步/);islandChartObserve(w,{id:p.id,minute:w.minute});assert.throws(()=>islandChartObserve(w,{id:p.id,minute:w.minute}),/实际望台/)}
+ const evidenceIds=islandChartView(w).points.map(p=>p.record.eventId);
+ assert.throws(()=>islandChartSubmit(w,{evidenceIds}),/亲自到图书馆/);movePlayer(w,{x:5,y:7});
+ assert.throws(()=>islandChartSubmit(w,{evidenceIds:[-1,evidenceIds[1]]}),/两个实际/);islandChartSubmit(w,{evidenceIds});assert.deepEqual(Object.keys(islandChartBoard(w)).sort(),["at","eventId","weather"]);assert.equal(islandChartReaders(w).length,0);assert.throws(()=>islandChartSubmit(w,{evidenceIds}),/尚未提交/);
+ for(let i=0;i<48;i++)advanceLife(w,1);
+ assert.ok(islandChartReaders(w).some(n=>n.id==="bai"));assert.equal(w.player.coins,coins);
+ const reply=ruleReply(w,w.npcs.find(n=>n.id==="bai"),"星潮群岛实地海图看过吗");assert.match(reply.reply,/没有亲自去过群岛/);assert.equal(reply.evidenceIds.length,1);
+ const other=w.npcs.find(n=>n.id==="shi");assert.match(ruleReply(w,other,"星潮海图看过吗").reply,/还没有亲自研读/);
+ for(let i=0;i<48;i++)advanceLife(w,1);assert.equal(w.npcs.find(n=>n.id==="bai").memory.filter(m=>m.type==="islandChartRead").length,1);
+});
+test("public island chart publication is atomic and does not leak personal observation evidence",async()=>{
+ const {ISLAND_CHART_POINTS,islandChartView,islandChartBoard,islandChartReaders}=await import("../worker/index.js"),env={DB:mkDB()},orig=Date.now;let now=orig();Date.now=()=>now;
+ const call=async(uid,body,mode="public")=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+mode),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:mode})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,j,type,data={})=>call(uid,{type,revision:j.revision,playerRevision:j.playerRevision,...data});
+ try{
+  let a=(await call("island-a")).j,b=(await call("island-b")).j;
+  const coins=a.world.player.coins,expectOK=async(p)=>{const r=await p;assert.equal(r.status,200,JSON.stringify(r.j));return r.j};
+  for(const p of ISLAND_CHART_POINTS){a=await expectOK(act("island-a",a,"move",{x:p.x,y:p.y}));a=await expectOK(act("island-a",a,"islandChartObserve",{id:p.id,minute:a.world.minute}))}
+  assert.equal(islandChartView(a.world).count,2);assert.equal(islandChartView((await call("island-b")).j.world).count,0);
+  const ids=islandChartView(a.world).points.map(p=>p.record.eventId);assert.ok(ids.every(id=>id>=1e9));
+  a=await expectOK(act("island-a",a,"move",{x:5,y:7}));
+  const parallel=await Promise.all([act("island-a",a,"islandChartSubmit",{evidenceIds:ids}),act("island-a",a,"islandChartSubmit",{evidenceIds:ids})]);assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409]);
+  a=(await call("island-a")).j;b=(await call("island-b")).j;assert.equal(a.world.player.coins,coins);assert.equal(islandChartView(a.world).count,2);assert.equal(islandChartView(b.world).count,0);assert.ok(islandChartBoard(b.world));assert.equal(islandChartReaders(b.world).length,0);assert.ok(!b.world.events.some(e=>["islandChartObserved","islandChartReceipt"].includes(e.eventType)));assert.ok(b.world.visitors.every(v=>!v.islandChartNotes));assert.ok(!JSON.stringify(b.world.islandChartBoardRecord).includes(String(ids[0])));assert.equal(islandChartBoard((await call("island-a",null,"private")).j.world),null);
+  for(let i=0;i<14;i++){now+=7100;b=await expectOK(act("island-b",b,"ruleStep"))}
+  assert.ok(islandChartReaders(b.world).some(n=>n.id==="bai"));assert.equal(b.model.used,0);
+ }finally{Date.now=orig}
+});

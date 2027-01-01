@@ -897,5 +897,23 @@ try{
    }}
   await peer.close();for(const c of contexts)await c.close();
  }
+ // A new public traveler actually visits both island viewpoints. A peer
+ // sees the anonymous library chart only after explicit publication.
+ {
+  const pub=async c=>{const r=await c.request.get(origin+'/api/state?world=public');assert.equal(r.status(),200);return r.json()},post=async(c,type,data={})=>{const a=await pub(c),r=await c.request.post(origin+'/api/action',{data:{world:'public',revision:a.revision,playerRevision:a.playerRevision,type,...data}});assert.equal(r.status(),200,await r.text());return r.json()};
+  const input=async(p,type,trigger)=>{const response=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type===type,{timeout:12000});await trigger();const r=await response,j=await r.json();assert.equal(r.status(),200,JSON.stringify(j));return j};
+  async function openPublic(c){const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/');await p.waitForFunction(()=>W&&worldMode==="public"&&!busy,null,{timeout:20000});await p.locator('#gameFollow').click();return {p,errors}}
+  const id='island-chart-real',desk=await ctxFor(id),peer=await ctxFor('island-chart-peer',true);const original=await pub(desk);
+  await post(desk,'move',{x:65,y:43});const {p,errors}=await openPublic(desk),first=p.locator('[data-nearby-landmark="island-chart-west"]');await expect(first).toBeVisible();await p.screenshot({path:'browser-shots/desktop-star-isle-chart-west.png'});
+  const a=await input(p,'islandChartObserve',()=>p.keyboard.press('f'));assert.equal(a.world.player.islandChartNotes.length,1);assert.equal(a.world.player.islandChartNotes[0].x,65);assert.equal(a.world.player.coins,original.world.player.coins);
+  const next=p.locator('[data-nearby-landmark="island-chart-next"]');await expect(next).toBeVisible();const move=await input(p,'move',()=>next.click());assert.deepEqual(move.path,pathTo(a.world.player,{x:73,y:43}));await p.waitForFunction(()=>!busy&&!playerTraveling(),null,{timeout:45000});assert.equal(move.world.player.islandChartNotes.length,1);assert.deepEqual(errors,[]);await desk.close();
+  const phone=await ctxFor(id,true,390),mobile=await openPublic(phone),q=mobile.p,second=q.locator('[data-nearby-landmark="island-chart-east"]');await expect(second).toBeVisible();await q.screenshot({path:'browser-shots/mobile-star-isle-chart-east.png'});
+  const b=await input(q,'islandChartObserve',()=>second.tap());assert.equal(b.world.player.islandChartNotes.length,2);assert.equal(b.world.player.islandChartNotes[1].x,73);
+  const peerBefore=await pub(peer);assert.equal(peerBefore.world.player.islandChartNotes,undefined);assert.equal(peerBefore.world.islandChartBoardRecord,undefined);
+  const back=q.locator('[data-nearby-landmark="island-chart-next"]');await expect(back).toBeVisible();const arrived=await input(q,'move',()=>back.tap());assert.deepEqual(arrived.path,mapLegalRadiusRoute(b.world.player,{x:5,y:7},3));await q.waitForFunction(()=>!busy&&!playerTraveling(),null,{timeout:50000});
+  const entry=q.locator('[data-nearby-landmark="island-chart-library"]');await expect(entry).toBeVisible();await entry.tap();const submit=q.locator('[data-island-chart-submit]');await expect(submit).toBeEnabled();await q.screenshot({path:'browser-shots/mobile-star-isle-chart-submit.png'});
+  const published=await input(q,'islandChartSubmit',()=>submit.tap());assert.ok(published.world.islandChartBoardRecord);assert.equal(published.world.player.coins,original.world.player.coins);await expect(q.locator('#islandChartPanel')).toContainText('匿名提交');await q.screenshot({path:'browser-shots/mobile-star-isle-chart-published.png'});
+  const peerAfter=await pub(peer);assert.equal(peerAfter.world.player.islandChartNotes,undefined);assert.deepEqual(peerAfter.world.islandChartBoardRecord,published.world.islandChartBoardRecord);assert.ok(!peerAfter.world.events.some(e=>e.eventType==='islandChartObserved'||e.eventType==='islandChartReceipt'));assert.equal(peerAfter.model.used,0);assert.deepEqual(mobile.errors,[]);await phone.close();await peer.close();console.log('PASS desktop F and mobile touch island chart, legal route, anonymous publication and personal isolation zero model');
+ }
  console.log('All isolated Chromium checks completed; no production identities or model configured.');
 }finally{if(browser)await browser.close();if(child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r))}}

@@ -1776,6 +1776,41 @@ function coastTide(minute){
 // fictional town tide and actual resident state; it is not real boating advice.
 // An actual two-phase comparative survey at one safe tile. Unlike the
 // resident's tide quiz, this records the player's physical field observations.
+// Original safe north-shore viewpoints. A report is a deliberate anonymous
+// contribution, not disclosure of the traveler's personal expedition history.
+const ISLAND_CHART_POINTS=Object.freeze([Object.freeze({id:"west",name:"霜岸望台",x:65,y:43}),Object.freeze({id:"east",name:"星砂望台",x:73,y:43})]);
+const ISLAND_CHART_TITLE="星潮群岛实地海图";
+function islandChartRecords(w){
+ const rows=[],seen=new Set();
+ for(const r of Array.isArray(w?.player?.islandChartNotes)?w.player.islandChartNotes.slice(0,2):[]){
+  const p=ISLAND_CHART_POINTS.find(p=>p.id===r?.id);
+  if(!p||seen.has(r.id)||r.x!==p.x||r.y!==p.y||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||r.weather!==climateAt(r.at).weather||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>w.seq||rows.length&&r.eventId<=rows.at(-1).eventId)break;
+  const e=w.events?.find(e=>e.id===r.eventId);if(e&&(e.eventType!=="islandChartObserved"||e.at!==r.at||e.pointId!==r.id||e.x!==r.x||e.y!==r.y||e.weather!==r.weather))break;
+  rows.push({id:r.id,x:r.x,y:r.y,at:r.at,weather:r.weather,eventId:r.eventId});seen.add(r.id);
+ }
+ return rows;
+}
+function islandChartBoard(w){
+ const r=w?.islandChartBoardRecord;
+ if(!r||!Number.isSafeInteger(r.eventId)||r.eventId<=0||r.eventId>=1000000000||!Number.isSafeInteger(r.at)||r.at<0||r.at>w.minute||!Array.isArray(r.weather)||r.weather.length!==2||!r.weather.every(v=>["clear","cloud","rain","snow"].includes(v)))return null;
+ const e=w.events?.find(e=>e.id===r.eventId);
+ if(e&&(e.eventType!=="islandChartPublished"||e.at!==r.at||e.placeId!=="library"||e.weather?.join("|")!==r.weather.join("|")||e.text!==islandChartBoardText(r)))return null;
+ return {at:r.at,eventId:r.eventId,weather:r.weather.slice()};
+}
+function islandChartBoardText(r){const names={clear:"晴",cloud:"多云",rain:"雨",snow:"雪"};return "一位旅人匿名提交"+ISLAND_CHART_TITLE+"：西侧霜岸望台(65,43) "+names[r.weather[0]]+"；东侧星砂望台(73,43) "+names[r.weather[1]]+"。两处均在北岸安全步道。";}
+function islandChartIntent(q){return /星潮[^。！？]{0,16}海图|群岛[^。！？]{0,12}海图/.test(q)}
+function islandChartReadText(){return "我在月影图书馆实际研读了匿名星潮群岛实地海图半小时；它来自旅人的两个岸边观测，我没有亲自去过群岛，也不知道旅人身份。";}
+function islandChartReaders(w){
+ const board=islandChartBoard(w);if(!board)return [];
+ return (w.npcs||[]).filter(n=>n.memory?.some(m=>{
+  if(m.type!=="islandChartRead"||m.placeId!=="library"||m.text!==islandChartReadText()||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||m.sourceSnapshot.text!==n.name+" "+islandChartReadText()||m.evidenceIds?.length!==1||m.evidenceIds[0]!==board.eventId||!Number.isSafeInteger(m.eventId)||m.eventId<=board.eventId||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<board.at+30||m.at>w.minute)return false;
+  const e=w.events?.find(e=>e.id===m.eventId);return !e||e.eventType==="residentIslandChartRead"&&e.npcId===n.id&&e.at===m.at&&e.placeId==="library"&&e.minutes===30&&e.evidenceIds?.[0]===board.eventId;
+ })).map(n=>({id:n.id,name:n.name}));
+}
+function islandChartView(w){
+ const records=islandChartRecords(w),board=islandChartBoard(w),p=w.player,nearLibrary=landmarkNear(p,"library");
+ return {board,readers:islandChartReaders(w),records,count:records.length,nearLibrary,canSubmit:records.length===2&&nearLibrary&&!board&&!p?.islandChartReceipt,points:ISLAND_CHART_POINTS.map(s=>({...s,record:records.find(r=>r.id===s.id)||null,near:!!p&&mapPassable(p.x,p.y)&&p.x===s.x&&p.y===s.y}))};
+}
 const TIDE_SURVEY_POINT=Object.freeze({x:45,y:38,placeId:"reedbank"}),TIDE_SURVEY_REWARD=8;
 const TIDE_SURVEY_NOTES=Object.freeze({low:"浅滩露出，潮音贝可在安全岸边采集。",high:"潮水覆盖浅滩，芦苇滩钓点开放。"});
 function tideSurveyView(w,withRoutes=true){
