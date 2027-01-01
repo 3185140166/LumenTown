@@ -1,3 +1,4 @@
+import {harborNoteStage} from "../worker/index.js";
 import {harborNoteOpenAction,harborNoteView,harborNoteHistory,harborNoteReply,harborNotesOpen} from "../worker/index.js";
 import {portableRationShareView,portableRationHeardReply} from "../worker/index.js";
 import {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance} from "../worker/index.js";
@@ -10663,4 +10664,8 @@ test("harbor notes public opening checks both revisions, stays separate from per
  assert.equal((await act("note-a",initial,"harborNoteOpen",{operation:"open"})).status,400);const moved=await act("note-a",initial,"move",{x:17,y:25});assert.equal(moved.status,200);const requests=await Promise.all([act("note-a",moved.j,"harborNoteOpen",{operation:"open"}),act("note-a",moved.j,"harborNoteOpen",{operation:"open"})]);assert.deepEqual(requests.map(r=>r.status).sort(),[200,409]);
  const shared=(await call("note-b")).j,personal=(await call("note-a","private")).j;assert.equal(harborNotesOpen(shared.world),true);assert.equal(harborNotesOpen(personal.world),false);assert.equal(shared.world.player.coins,30);assert.equal(shared.model.used,0);
  const xi=shared.world.npcs.find(n=>n.id==="xi"),b=await act("note-b",shared,"move",{x:xi.x,y:xi.y});assert.equal(b.status,200);const answer=await act("note-b",b.j,"chat",{npc:"xi",mode:"ai",message:"月湾留言簿"});assert.equal(answer.status,200,JSON.stringify(answer.j));assert.equal(answer.j.model.used,0);assert.match(answer.j.reply?.text??answer.j.reply??"",/没有实际留言/);
+});
+
+test("harbor note stage never advertises an expired reply or unread note as still pending",()=>{
+ const w={minute:690},r={day:0,at:600,id:1};assert.equal(harborNoteStage(w,r).active,true);w.minute=870;assert.equal(harborNoteStage(w,r).short,"未回已过期");r.replyId=2;assert.equal(harborNoteStage(w,r).short,"回信待读");w.minute=1410;assert.equal(harborNoteStage(w,r).active,true);w.minute=1440+660;assert.equal(harborNoteStage(w,r).active,true);w.minute+=30;assert.equal(harborNoteStage(w,r).short,"未读已过期");r.readId=3;assert.equal(harborNoteStage(w,r).short,"已读回信");assert.equal(harborNoteStage(w,r).active,false);
 });
