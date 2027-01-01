@@ -757,6 +757,14 @@ function adventureMarkEscaped(v,t,enemy){
 // A directional hint describes only the current real marked attack and
 // planned legal landing. It is advisory; H/touch still revalidates on the
 // server and held direction input always has priority.
+// Distinguish same-name foes by actual relative coordinates, not by any
+// inferred direction from the sprite's visual spacing or camera offset.
+function adventureGroupDirections(w,v){
+ const active=v?.wildThreat&&v.monsters?.find(m=>m.id===v.wildThreat.id),next=v?.groupView?.next&&v.monsters?.find(m=>m.id===v.groupView.next.id),p=w?.player;
+ if(!p||!active?.alive||!next?.alive||!next.available||next.id===active.id||!Number.isInteger(p.x)||!Number.isInteger(p.y)||[active,next].some(m=>!Number.isInteger(m.x)||!Number.isInteger(m.y)))return null;
+ const dir=m=>{const x=m.x-p.x,y=m.y-p.y;return x===0&&y===0?"本格":(x<0?"西":x>0?"东":"")+(y<0?"北":y>0?"南":"")+"侧"};
+ return {active:dir(active),next:dir(next),activeId:active.id,nextId:next.id};
+}
 function adventureDodgeCue(w,v,now,manual=false){
  const t=v?.wildThreat,m=t&&v.monsters?.find(q=>q.id===t.id);
  if(manual||!w?.player||!v?.zone||v.dodgeCooldown>0||t?.phase!=="windup"||!Number.isFinite(now)||now<t.lastAt||now>=t.nextAt||!m?.alive||!m.available||!adventureThreatHits(w.player,m,m,t))return null;
@@ -845,7 +853,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,groupNext=v.groupView?.next,threatText=(t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"")+(groupNext?" · 另1只可参战":"");if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,groupDirections=adventureGroupDirections(W,v),threatText=(groupDirections?groupDirections.active+" · ":"")+(t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"")+(groupDirections?" · "+groupDirections.next+"另1只":"");if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -1886,8 +1894,8 @@ function drawAdventureMap(now){
   }}else{rect(ctx,x-8,y+5,16,5,"#57766b");rect(ctx,x-5,y+3,10,3,"#9dbdb0");rect(ctx,x-1,y+1,2,2,"#d4eadd")}
   let el=adventureMapLabels.get(m.id);
   if(!el){el=document.createElement("button");el.type="button";el.className="actor-name adventure-map-label";el.onclick=e=>{e.stopPropagation();if(!el.hidden&&!el.classList.contains("collision-hidden"))focusAdventureMonster(m.id)};$("mapLabels").append(el);adventureMapLabels.set(m.id,el)}
-  const patrolTarget=trackedQuest==="dailyPatrol"&&adventureDailyPatrolTarget(v.dailyPatrolView,m);
-  const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.groupWaiting?" ↻":m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.groupWaiting?" · 等待轮攻":m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
+  const patrolTarget=trackedQuest==="dailyPatrol"&&adventureDailyPatrolTarget(v.dailyPatrolView,m),groupNext=v.groupView?.next?.id===m.id;
+  const name=m.alive?(patrolTarget?"◆ ":"")+m.name+" · Lv."+m.level+(m.groupWaiting?" ↻":groupNext?" ◇":m.behavior==="engaged"?" ⚔":m.behavior==="pursuing"?" · 追击":m.behavior==="returning"?" · 归位":""):m.name+" · 重生 "+m.remaining+"分",aria=m.alive?"选择野外小怪 "+m.name+" "+m.id+" · Lv."+m.level+" · 生命 "+m.currentHP+"/"+m.hp+(patrolTarget?" · 巡护目标":"")+(m.groupWaiting?" · 等待轮攻":groupNext?" · 可参战":m.behavior==="pursuing"?" · 追击中":m.behavior==="returning"?" · 归位中":""):"查看"+m.name+"重生 "+m.remaining+"分";
   const trialName=m.trialShield?"回响试炼 · 封印 "+(3-m.trialSeals)+"/3":name,trialAria=m.trialShield?"选择野外小怪 回响试炼 ruinSentinel · 已破封印 "+(3-m.trialSeals)+"/3":aria;
   if(el.textContent!==trialName)el.textContent=trialName;if(el.getAttribute("aria-label")!==trialAria)el.setAttribute("aria-label",trialAria);
   const health=m.trialShield?null:adventureNameplateHealth(m,v.zone,mapView==="follow",adventureRenderedTarget),risk=health?.risk||"none",percent=health?health.percent+"%":"";

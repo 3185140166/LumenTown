@@ -929,9 +929,22 @@ function adventureCampView(w,s,v){
 // preserved; only like-species small monsters take turns after real recovery.
 const ADVENTURE_GROUP_KINDS=Object.freeze(["slime","bat","crab"]);
 function adventureGroupEnabled(s){return s.groupCombat===true&&adventureStanceUnlocked(s)}
+// A one-step approach is not sufficient at a territory boundary. Follow
+// the exact deterministic chase for at most the legal aggro radius to
+// confirm this candidate can actually reach melee range at this instant.
+function adventureGroupReach(w,m){
+ const base=ADVENTURE_MONSTERS[m.id],player=w.player;let pos=m;
+ for(let i=0;i<=ADVENTURE_AGGRO_RADIUS;i++){
+  if(!adventureLeash(base,player,pos))return false;
+  if(adventureThreatInRange(player,base,pos))return true;
+  if(i===ADVENTURE_AGGRO_RADIUS)return false;
+  pos=adventureChaseStep(base,pos,player);if(!pos)return false;
+ }
+ return false;
+}
 function adventureGroupOpponent(w,v,active){
  if(!adventureGroupEnabled(v)||!active||!ADVENTURE_GROUP_KINDS.includes(active.kind)||v.zone?.id!==active.zone)return null;
- return v.monsters.filter(m=>m.id!==active.id&&m.kind===active.kind&&m.zone===active.zone&&m.available&&m.behavior!=="returning"&&!!adventureThreatCandidate(w,{...v,monsters:[m],wildThreat:null})).sort((a,b)=>Number(b.groupWaiting===true)-Number(a.groupWaiting===true)||a.id.localeCompare(b.id))[0]||null;
+ return v.monsters.filter(m=>m.id!==active.id&&m.kind===active.kind&&m.zone===active.zone&&m.available&&m.behavior!=="returning"&&!!adventureThreatCandidate(w,{...v,monsters:[m],wildThreat:null})&&adventureGroupReach(w,m)).sort((a,b)=>Number(b.groupWaiting===true)-Number(a.groupWaiting===true)||a.id.localeCompare(b.id))[0]||null;
 }
 function adventureGroupView(w,s,v){
  const enabled=adventureGroupEnabled(s),unlocked=adventureStanceUnlocked(s),canChange=unlocked&&v.nearWorkshop&&!v.zone&&!v.engaged.length&&!s.wildThreat,active=s.wildThreat&&v.monsters.find(m=>m.id===s.wildThreat.id),next=enabled&&active?adventureGroupOpponent(w,{...v,...s},active):null;

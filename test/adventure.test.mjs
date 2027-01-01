@@ -2117,6 +2117,45 @@ test("optional group patrol alternates real small enemies after complete recover
  movePlayer(enabled,{x:36,y:8});adventureAction(enabled,{operation:"setGroupCombat",enabled:false},next);assert.equal(adventureState(enabled).groupCombat,undefined);assert.equal(adventureView(enabled,next).groupView.enabled,false);
 });
 
+test("actual public group mode and alternating enemy state are isolated from peer and private save",async()=>{
+ const env={DB:mkDB()},old=Date.now;let now=old();Date.now=()=>now;
+ const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const read=async(uid,world="public")=>(await call(uid,world)).j;
+ const act=async(uid,state,type,data)=>call(uid,"public",{revision:state.revision,playerRevision:state.playerRevision,type,...data});
+ try{
+  const uid="group-a",peer="group-b";let a=await read(uid);await read(peer);
+  const action=async(type,data)=>{a=await read(uid);const r=await act(uid,a,type,data);assert.equal(r.status,200,JSON.stringify(r.j));a=r.j;return a};
+  const adv=(operation,data={})=>action("adventure",{operation,...data}),move=(x,y)=>action("move",{x,y});
+  const trainer=async()=>{a=await read(uid);const s=a.world.npcs.find(n=>n.id==="shi");return move(s.x,s.y)};
+  const kill=async(id)=>{a=await read(uid);const m=find(a.world,id,now);await move(m.x,m.y);for(let i=0;i<12;i++){now+=600;const r=await adv("strike",{target:id});if(r.adventureEffect?.victory)return}assert.fail("monster not defeated")};
+  await trainer();await adv("acceptTraining");await move(36,8);await adv("buy",{item:"ironSword"});await adv("equip",{item:"ironSword"});await kill("moss1");await trainer();await adv("claimTraining");
+  for(const id of ["moss2","moss3","bat1","bat2"]){await move(12,10);const v=adventureView(a.world,now);if(v.hp<v.maxHP)await adv("rest");await kill(id)}
+  await move(36,8);const previous=a;const paired=await Promise.all([act(uid,previous,"adventure",{operation:"setGroupCombat",enabled:true}),act(uid,previous,"adventure",{operation:"setGroupCombat",enabled:true})]);assert.deepEqual(paired.map(r=>r.status).sort(),[200,409]);
+  a=await read(uid);assert.equal(adventureView(a.world,now).groupView.enabled,true);assert.equal(a.world.player.coins,previous.world.player.coins);
+  await move(12,10);if(adventureView(a.world,now).hp<adventureView(a.world,now).maxHP)await adv("rest");await move(65,36);const pos={x:65,y:36};let b=await read(peer);const moved=await act(peer,b,"move",pos);assert.equal(moved.status,200);
+  now+=5000;await adv("pulse");const first=adventureState(a.world).wildThreat;assert.equal(first.id,"crab1");now=first.nextAt;await adv("pulse");now=adventureState(a.world).wildThreat.nextAt;await adv("pulse");assert.equal(adventureState(a.world).wildThreat.id,"crab2");assert.equal(adventureState(a.world).enemies.crab1.groupWaiting,true);
+  const other=await read(peer),privateState=await read(uid,"private");for(const q of [other,privateState]){const v=adventureView(q.world,now);assert.equal(v.groupView.enabled,false);assert.equal(v.wildThreat,undefined);assert.ok(!v.monsters.some(m=>m.groupWaiting));assert.equal(v.hp,36);assert.equal(v.xp,0);assert.ok(q.world.visitors?.every(v=>!("adventure" in v))??true)}
+  assert.equal(a.model.used,0);
+ }finally{Date.now=old}
+});
+
+test("group patrol does not promise an impossible territory crossing and a reachable rival actually approaches and strikes",()=>{
+ const setup=(x,y)=>{const w=initialWorld();w.seq=3;w.minute=480;Object.assign(w.player,{x,y,adventure:{xp:72,training:{id:"first-adventure",acceptedAt:0,acceptedEventId:1,monsterId:"moss1",defeatEventId:2,defeatedAt:0,completionEventId:3,completedAt:0},groupCombat:true}});return w};
+ const blocked=setup(54,24);let at=10000;adventureAction(blocked,{operation:"pulse"},at);assert.equal(adventureState(blocked).wildThreat.id,"moss1");assert.equal(adventureView(blocked,at).groupView.next,null);
+ for(let i=0;i<7;i++){at=adventureState(blocked).wildThreat.nextAt;adventureAction(blocked,{operation:"pulse"},at);assert.equal(adventureState(blocked).wildThreat.id,"moss1");assert.equal(adventureView(blocked,at).groupView.next,null);assert.equal(adventureState(blocked).enemies.moss2,undefined)}
+ const legal=setup(55,26),hits=new Set(),paths=[];at=10000;let switched=false;
+ for(let i=0;i<12;i++){const before=adventureState(legal).hp,r=adventureAction(legal,{operation:"pulse"},at),v=adventureView(legal,at);if(r.receipt?.startsWith("轮攻换手")){assert.equal(v.hp,before);switched=true}if(r.adventureThreatEffect)hits.add(r.adventureThreatEffect.target);for(const [id,steps] of Object.entries(r.adventureMovement?.routes||{}))for(const p of steps){assert.ok(adventureTerritory(ADVENTURE_MONSTERS[id],p));paths.push(id)}at=v.wildThreat.nextAt}
+ assert.equal(switched,true);assert.deepEqual([...hits].sort(),["moss1","moss3"]);assert.ok(paths.includes("moss1"));
+});
+
+test("same-species group combat directions use authoritative position, swap with active enemy, and vanish on stale candidates",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),context=vm.createContext({});vm.runInContext(source.slice(source.indexOf("function adventureGroupDirections("),source.indexOf("function adventureDodgeCue(")),context);
+ const w={player:{x:65,y:36}},a={id:"crab1",x:64,y:36,alive:true,available:true},b={id:"crab2",x:66,y:36,alive:true,available:true},v={wildThreat:{id:a.id},groupView:{next:{id:b.id}},monsters:[a,b]};
+ const view=()=>JSON.parse(JSON.stringify(context.adventureGroupDirections(w,v)));
+ assert.deepEqual(view(),{active:"西侧",next:"东侧",activeId:a.id,nextId:b.id});v.wildThreat.id=b.id;v.groupView.next.id=a.id;assert.deepEqual(view(),{active:"东侧",next:"西侧",activeId:b.id,nextId:a.id});
+ w.player.y=35;assert.equal(view().active,"东南侧");a.available=false;assert.equal(view(),null);a.available=true;v.groupView.next=null;assert.equal(view(),null);
+});
+
 test("mobile combat intel excludes dangerous forecasts and blocked rewards from optional disclosure",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),nodes={},c=vm.createContext({esc:x=>String(x),$:id=>nodes[id]??=( {dataset:{},textContent:"",setAttribute(k,v){this[k]=v}} )});
  vm.runInContext(source.slice(source.indexOf("function adventureCombatIntelHTML("),source.indexOf("function updateAdventureHUD(")),c);
