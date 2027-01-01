@@ -44,6 +44,11 @@ function adventureLockCandidates(w,v){
 }
 function adventureCycleChoice(w,v,selectedId){
  const choices=adventureLockCandidates(w,v);if(!choices.length)return null;
+ // During a real two-foe rotation, T focuses the incoming foe first,
+ // then toggles this pair even if their attack order swaps. Other enemies
+ // remain explicitly selectable on the map; X/free swings are unchanged.
+ const current=v.wildThreat&&choices.find(c=>c.m.id===v.wildThreat.id),rival=v.groupView?.next&&choices.find(c=>c.m.id===v.groupView.next.id);
+ if(current&&rival&&current.m.id!==rival.m.id)return selectedId===current.m.id?rival.m:current.m;
  const index=choices.findIndex(c=>c.m.id===selectedId);
  return choices[(index+1)%choices.length].m;
 }
@@ -848,7 +853,7 @@ function updateAdventureHUD(){
  if(cue){dodge.dataset.dodgeFace=cue.face;dodge.setAttribute("aria-label",cue.text+"（当前安全落点提示，实际按键后核验）")}else{delete dodge.dataset.dodgeFace;dodge.removeAttribute("aria-label")}
  buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":cue?.text||"闪避 · H",dodgeUnavailable,()=>adventureRequestDodge());
  if(!m)return;
- $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;cycle.textContent=(adventureSelected?"切换":"锁定")+" T";
+ $("combatZone").textContent=ADVENTURE_ZONES[m.zone].name+" · "+({patrolling:"巡逻中",engaged:"交战中",pursuing:"追击中",returning:"归位中",respawning:"重生等待"}[m.behavior]||"野外 PvE");$("combatDismiss").hidden=!adventureSelected;const lockCount=adventureLockCandidates(W,v).length;const cycle=$("combatCycle");cycle.disabled=actionLocked||!lockCount||!!adventureStrideAttack;const pair=adventureGroupDirections(W,v),pairSwitch=pair&&adventureCycleChoice(W,v,adventureSelected),pairTarget=pairSwitch?.id===pair?.activeId?pair?.active:pairSwitch?.id===pair?.nextId?pair?.next:null;cycle.textContent=pairTarget?(pairSwitch.id===pair.activeId?"锁来击":"换方向")+" T":(adventureSelected?"切换":"锁定")+" T";cycle.setAttribute("aria-label",pairTarget?"切换锁定至"+pairTarget+"敌人 T":"切换锁定目标 T");cycle.title=pairTarget?"只锁定"+pairTarget+"敌人，不自动攻击；X 解锁":"切换锁定目标 T";
  const activeTactics=v.tacticsView?.status==="active"?v.tacticsView:null;
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
@@ -865,7 +870,7 @@ function updateAdventureHUD(){
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.id==="moonKeeper"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.cross?"月潮十字浪":"下一轮十字预警")+'</div>':m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
- const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+(m.trialShield?adventureProgress(3-m.trialSeals,3,"monster","已破封印")+'<div class="combat-detail">回响封印 '+(3-m.trialSeals)+'/3 · 敌攻 '+m.retaliation+' HP</div>':adventureProgress(m.currentHP,m.hp,m.id==="guardian"?"monster shell-threshold":"monster",m.id==="guardian"?"晶壳守卫生命，半血线 "+Math.floor(m.hp/2):"小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div>')+'<div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
+ const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name+(groupDirections&&m.id===groupDirections.activeId?' · '+groupDirections.active:groupDirections&&m.id===groupDirections.nextId?' · '+groupDirections.next:''))+'</b><span>Lv.'+m.level+'</span></div>'+(m.trialShield?adventureProgress(3-m.trialSeals,3,"monster","已破封印")+'<div class="combat-detail">回响封印 '+(3-m.trialSeals)+'/3 · 敌攻 '+m.retaliation+' HP</div>':adventureProgress(m.currentHP,m.hp,m.id==="guardian"?"monster shell-threshold":"monster",m.id==="guardian"?"晶壳守卫生命，半血线 "+Math.floor(m.hp/2):"小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div>')+'<div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}

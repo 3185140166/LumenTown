@@ -2148,6 +2148,14 @@ test("group patrol does not promise an impossible territory crossing and a reach
  assert.equal(switched,true);assert.deepEqual([...hits].sort(),["moss1","moss3"]);assert.ok(paths.includes("moss1"));
 });
 
+test("two-foe T lock prioritizes current attacker then alternates only the legal pair across attack order changes",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),context=vm.createContext({mapLegalRadiusRoute:()=>[]});vm.runInContext(source.slice(source.indexOf("function adventureTargetModel("),source.indexOf("function cycleAdventureTarget(")),context);
+ const w={player:{x:65,y:36}},a={id:"crab1",x:64,y:36,alive:true,available:true,zone:"reef"},b={id:"crab2",x:66,y:36,alive:true,available:true,zone:"reef"},c={id:"guardian",x:65,y:38,alive:true,available:true,zone:"reef"},v={zone:{id:"reef"},wildThreat:{id:a.id},groupView:{next:{id:b.id}},monsters:[a,b,c]};
+ const pick=id=>context.adventureCycleChoice(w,v,id)?.id;assert.equal(pick(null),a.id);assert.equal(pick(a.id),b.id);assert.equal(pick(b.id),a.id);assert.equal(pick(c.id),a.id);
+ v.wildThreat.id=b.id;v.groupView.next.id=a.id;assert.equal(pick(null),b.id);assert.equal(pick(a.id),b.id);assert.equal(pick(b.id),a.id);a.available=false;assert.notEqual(pick(b.id),a.id);
+ a.available=true;v.groupView.next=null;assert.equal(context.adventureLockCandidates(w,v).length,3);assert.equal(pick(c.id),b.id);
+});
+
 test("same-species group combat directions use authoritative position, swap with active enemy, and vanish on stale candidates",()=>{
  const source=readFileSync("src/adventure-client.js","utf8"),context=vm.createContext({});vm.runInContext(source.slice(source.indexOf("function adventureGroupDirections("),source.indexOf("function adventureDodgeCue(")),context);
  const w={player:{x:65,y:36}},a={id:"crab1",x:64,y:36,alive:true,available:true},b={id:"crab2",x:66,y:36,alive:true,available:true},v={wildThreat:{id:a.id},groupView:{next:{id:b.id}},monsters:[a,b]};
