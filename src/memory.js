@@ -2,7 +2,7 @@
 // A public merge has distinct event-id namespaces; keep its retention tiers
 // separate so shared observations cannot evict one player's private evidence.
 const MEMORY_PERSONAL_EVENT_BASE=1000000000;
-const MEMORY_LIMITS={routine:40,islandChartRead:1,patrolNotice:7,workshopMaterial:Object.keys(WORKSHOP_MATERIAL_SAMPLES).length,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,greetingProof:16,arrivalProof:36,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
+const MEMORY_LIMITS={routine:40,islandChartRead:1,islandChartRelay:1,patrolNotice:7,workshopMaterial:Object.keys(WORKSHOP_MATERIAL_SAMPLES).length,lampSpectator:7,quest:4,adventureTraining:2,adventureExpedition:2,session:12,daily:8,story:4,profession:7,aspiration:3,fair:4,trail:6,garden:6,aquarium:5,pantryMeal:5,mealProof:16,greetingProof:16,arrivalProof:36,firefly:2,retail:4,bakeryRetail:4,forest:2,coast:4,gift:4,giftTart:2,giftTea:2,giftShell:2,giftOther:4,friendship:1,hobbyCompanion:1,libraryDiscussion:3,libraryNewsDiscussion:1,professionReport:1,tideLesson:1,fishTour:1,courier:3,artistStudy:6,artistPainting:7,artistExhibited:7,residentArtViewed:7,residentStarObserved:4,residentAtlasAnnotated:4,flowerStandStudy:1,parkSeason:4,bakeryLab:7,orchardWeather:4,residentLibraryNews:1,residentClubBookRead:3,valleySketch:1,farmStudy:1,harborSampling:4,postalReview:1};
 const BOOK_ID="starlight-book";
 const LEGACY_BOOK_ACCEPTED="白曦借出《星光故事集》，委托旅行者交给橙璃。";
 const LEGACY_BOOK_COMPLETE=new Set(["旅行者把《星光故事集》送给了橙璃，获得 20 星币。","旅行者完成了我委托的送书任务。","旅行者把白曦的《星光故事集》送给了我。","听说旅行者把《星光故事集》送给了橙璃。"]);
@@ -58,6 +58,7 @@ function arrivalProof(m,residentId){
  return m?.type==="arrival"&&Number.isSafeInteger(m.eventId)&&m.eventId>0&&m.eventId<MEMORY_PERSONAL_EVENT_BASE&&Number.isSafeInteger(m.at)&&m.at>=0&&typeof m.arrivalResidentId==="string"&&(residentId===undefined||residentId===m.arrivalResidentId)&&Object.hasOwn(PLACES,m.placeId);
 }
 function memoryTier(m){
+ if(m?.type==="chat"&&m.islandChartRelay?.listenerId&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "islandChartRelay";
  if(m?.type==="islandChartRead"&&m.placeId==="library"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "islandChartRead";
  if(patrolReportMemory(m))return "patrolNotice";
  if(m?.type==="workshopMaterial"&&Object.hasOwn(WORKSHOP_MATERIAL_SAMPLES,m.itemId)&&m.placeId==="workshop"&&m.sourceSnapshot?.eventId===m.eventId&&m.eventId<MEMORY_PERSONAL_EVENT_BASE)return "workshopMaterial";
@@ -246,6 +247,7 @@ function remember(n,e,summary){
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
   if(e.bulletinExchange&&["post",e.bulletinExchange.listenerId].includes(n.id))m.bulletinExchange={...e.bulletinExchange};
   if(e.hobbyShare&&[e.hobbyShare.npcId,e.hobbyShare.listenerId].includes(n.id))m.hobbyShare=structuredClone(e.hobbyShare);
+  if(e.islandChartRelay&&e.islandChartRelay.listenerId===n.id)m.islandChartRelay=structuredClone(e.islandChartRelay);
   if(e.patrolNoticeShare&&[e.patrolNoticeShare.speakerId,e.patrolNoticeShare.listenerId].includes(n.id))m.patrolNoticeShare=structuredClone(e.patrolNoticeShare);
   if(e.portableRationShare&&[e.portableRationShare.speakerId,e.portableRationShare.listenerId].includes(n.id))m.portableRationShare=structuredClone(e.portableRationShare);
   if(e.starShare&&["ye",e.starShare.listenerId].includes(n.id))m.starShare={...e.starShare};

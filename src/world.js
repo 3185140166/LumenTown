@@ -909,6 +909,25 @@ function islandChartReadingCandidates(w){
  const old=new Set(islandChartReaders(w).map(r=>r.id)),p=PLACES.library;
  return w.npcs.filter(n=>!old.has(n.id)&&n.x===p.x&&n.y===p.y&&n.location==="library"&&n.action==="read"&&!n.destination&&!n.recovery&&!w.conversation?.participants.some(r=>r.id===n.id)).map(n=>({id:n.id,boardId:board.eventId}));
 }
+function islandChartRelayLines(r){
+ return [{id:r.speakerId,text:"我在月影图书馆读过星潮群岛的匿名海图，两处都是北岸安全步道。"},{id:r.listenerId,text:"原来如此，我是听你讲的，还没有亲自研读那张海图。"},{id:r.speakerId,text:"海图是旅人实地记录的，我没有去过群岛，也不知道是谁提交的。"},{id:r.listenerId,text:"谢谢，我会记住消息的来源，不把它当成我的亲历。"}];
+}
+function islandChartRelayCandidate(w,session,a,b){
+ const board=islandChartBoard(w);if(!board||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule")||["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion","hobbyShare","parkSeasonShare","starShare","workshopMaterialShare","workshopMaterialRelay","portableRationShare","patrolNoticeShare"].some(k=>session[k]))return null;
+ return [a,b].flatMap(n=>{
+  const other=n===a?b:a;if(!n||!other||other.memory?.some(m=>islandChartReadProof(w,other,m,board))||islandChartHeard(w,other))return [];
+  return (n.memory||[]).filter(m=>islandChartReadProof(w,n,m,board)&&m.at<=session.openedAt&&session.openedAt-m.at<=7*1440&&m.eventId>(n.lastIslandChartSharedEventId??0)).map(m=>({speakerId:n.id,listenerId:other.id,readId:m.eventId,boardId:board.eventId,readAt:m.at,read:m.sourceSnapshot,board:{eventId:board.eventId,at:board.at,text:islandChartBoardText(board)}}));
+ }).sort((a,b)=>a.readId-b.readId)[0]||null;
+}
+function recordIslandChartRelay(w,session,e){
+ const r=session.islandChartRelay;if(!r||e.source!=="rule"||session.dialogue.length!==4||e.at-session.openedAt>60)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=islandChartRelayCandidate(w,session,a,b);
+ if(!actual||actual.speakerId!==r.speakerId||actual.listenerId!==r.listenerId||actual.readId!==r.readId||actual.boardId!==r.boardId||!islandChartRelayLines(r).every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.source==="rule"&&(i>=2?session.dialogue[i].at===session.openedAt+30&&session.dialogue[i].at<=e.at:session.dialogue[i].at===session.openedAt)))return;
+ const {read,board,...facts}=actual,speaker=w.npcs.find(n=>n.id===facts.speakerId);speaker.lastIslandChartSharedEventId=facts.readId;e.islandChartRelay=facts;
+ e.evidenceIds=[facts.readId,facts.boardId,...e.evidenceIds.filter(id=>id!==facts.readId&&id!==facts.boardId)].slice(0,3);
+ e.evidenceSnapshots=[read,board,...e.evidenceSnapshots.filter(s=>s.eventId!==facts.readId&&s.eventId!==facts.boardId)].slice(0,3);
+}
 function islandChartReadTick(w,before,previousMinute,traces){
  if(!before.length||w.minute!==previousMinute+30)return;
  const board=islandChartBoard(w),after=islandChartReadingCandidates(w);
@@ -2323,6 +2342,7 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.islandChartRelay)return islandChartRelayLines(session.islandChartRelay).slice(2);
  if(session.patrolNoticeShare)return [{id:session.patrolNoticeShare.speakerId,text:"公告只有匿名进度，我没见到战斗，也不知道旅人身份。"},{id:session.patrolNoticeShare.listenerId,text:"谢谢你分享，我会记得这是你实际阅读后告诉我的消息。"}];
  if(session.portableRationShare)return [{id:session.portableRationShare.speakerId,text:"那是原本每天的一份简餐，并不是多吃一份。"}, {id:session.portableRationShare.listenerId,text:"谢谢你告诉我，我会记得这是你说过的经历。"}];
  if(session.workshopMaterialRelay)return [{id:session.workshopMaterialRelay.senderId,text:"如果想核实试片，还是到工坊问砾石吧。"},{id:session.workshopMaterialRelay.receiverId,text:"好，我会区分听来的消息和自己的经历。"}];
@@ -2436,7 +2456,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordPatrolNoticeShare(w,session,e);recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordIslandChartRelay(w,session,e); recordPatrolNoticeShare(w,session,e);recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2529,6 +2549,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
   const r=patrolNoticeShareCandidate(w,session,a,b);
   if(r){const {lines:spoken,...facts}=r;session.patrolNoticeShare=facts;session.topic={...session.topic,label:"聊聊共同巡护公告",evidenceIds:[...new Set([r.readId,r.reportId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const r=islandChartRelayCandidate(w,session,a,b);
+  if(r){const {read,board,...facts}=r;session.islandChartRelay=facts;session.topic={...session.topic,label:"聊聊群岛实地海图",evidenceIds:[...new Set([r.readId,r.boardId,...session.topic.evidenceIds])].slice(0,3)};lines=islandChartRelayLines(facts).slice(0,2);}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -4382,7 +4406,11 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);if(!direction)changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
- if(islandChartIntent(q)){const board=islandChartBoard(w),read=board&&islandChartReaders(w).some(r=>r.id===n.id)&&n.memory.find(m=>m.type==="islandChartRead"&&m.evidenceIds?.[0]===board.eventId);return read?{reply:islandChartReadText(),evidenceIds:[read.eventId]}:{reply:"我还没有亲自研读这份海图，不能把旅人的记录说成自己的经历。",evidenceIds:[]}}
+ if(islandChartIntent(q)){const board=islandChartBoard(w),read=board&&n.memory.find(m=>islandChartReadProof(w,n,m,board)),heard=islandChartHeard(w,n);
+  if(read&&(!heard||!/听|转述|谁/.test(q)))return {reply:islandChartReadText(),evidenceIds:[read.eventId]};
+  if(heard){const sender=w.npcs.find(a=>a.id===heard.speakerId);return {reply:"我在"+clockDisplay(heard.at)+"听"+sender.name+"说，星潮群岛海图来自两个北岸安全步道的观测点。这是邻里转述，不是我亲自观测或亲自研读的经历；我不知道旅人身份。",evidenceIds:[heard.eventId]}}
+  return {reply:"我还没有亲自研读这份海图，不能把旅人的记录说成自己的经历。",evidenceIds:[]}}
+
  if(portableRationHeardIntent(q))return portableRationHeardReply(w,n);
  const direction=mapDirectionQuery(q);
  if(direction){

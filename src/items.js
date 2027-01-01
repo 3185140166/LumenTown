@@ -1800,16 +1800,33 @@ function islandChartBoard(w){
 function islandChartBoardText(r){const names={clear:"晴",cloud:"多云",rain:"雨",snow:"雪"};return "一位旅人匿名提交"+ISLAND_CHART_TITLE+"：西侧霜岸望台(65,43) "+names[r.weather[0]]+"；东侧星砂望台(73,43) "+names[r.weather[1]]+"。两处均在北岸安全步道。";}
 function islandChartIntent(q){return /星潮[^。！？]{0,16}海图|群岛[^。！？]{0,12}海图/.test(q)}
 function islandChartReadText(){return "我在月影图书馆实际研读了匿名星潮群岛实地海图半小时；它来自旅人的两个岸边观测，我没有亲自去过群岛，也不知道旅人身份。";}
+function islandChartReadProof(w,n,m,board=islandChartBoard(w)){
+ if(!board||!n||!m||m.type!=="islandChartRead"||m.placeId!=="library"||m.text!==islandChartReadText()||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||m.sourceSnapshot.text!==n.name+" "+islandChartReadText()||m.evidenceIds?.length!==1||m.evidenceIds[0]!==board.eventId||!Number.isSafeInteger(m.eventId)||m.eventId<=board.eventId||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<board.at+30||m.at>w.minute)return null;
+ const e=w.events?.find(e=>e.id===m.eventId);return !e||e.eventType==="residentIslandChartRead"&&e.npcId===n.id&&e.at===m.at&&e.placeId==="library"&&e.minutes===30&&e.evidenceIds?.[0]===board.eventId?m:null;
+}
 function islandChartReaders(w){
  const board=islandChartBoard(w);if(!board)return [];
- return (w.npcs||[]).filter(n=>n.memory?.some(m=>{
-  if(m.type!=="islandChartRead"||m.placeId!=="library"||m.text!==islandChartReadText()||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||m.sourceSnapshot.text!==n.name+" "+islandChartReadText()||m.evidenceIds?.length!==1||m.evidenceIds[0]!==board.eventId||!Number.isSafeInteger(m.eventId)||m.eventId<=board.eventId||m.eventId>=1000000000||!Number.isSafeInteger(m.at)||m.at<board.at+30||m.at>w.minute)return false;
-  const e=w.events?.find(e=>e.id===m.eventId);return !e||e.eventType==="residentIslandChartRead"&&e.npcId===n.id&&e.at===m.at&&e.placeId==="library"&&e.minutes===30&&e.evidenceIds?.[0]===board.eventId;
- })).map(n=>({id:n.id,name:n.name}));
+ return (w.npcs||[]).filter(n=>n.memory?.some(m=>islandChartReadProof(w,n,m,board))).map(n=>({id:n.id,name:n.name}));
 }
+// One attributable, completed conversation is retained independently of
+// routine chatter. Hearing is never equivalent to reading or visiting.
+function islandChartHeard(w,n){
+ const board=islandChartBoard(w);if(!board||!n)return null;
+ for(const m of n.memory||[]){
+  const r=m.islandChartRelay,sender=r&&w.npcs.find(a=>a.id===r.speakerId);
+  if(!r||m.type!=="chat"||!sender||sender===n||r.listenerId!==n.id||r.boardId!==board.eventId||!Number.isSafeInteger(r.readId)||r.readId<=r.boardId||r.readId>=m.eventId||!Number.isSafeInteger(r.readAt)||r.readAt<board.at+30||r.readAt>m.at||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=1000000000||m.at>w.minute||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||m.sharedConversation?.ids?.length!==2||!m.sharedConversation.ids.includes(n.id)||!m.sharedConversation.ids.includes(sender.id)||!m.evidenceIds?.includes(r.readId)||!m.evidenceIds.includes(r.boardId))continue;
+  const read=m.evidenceSnapshots?.find(s=>s.eventId===r.readId),source=m.evidenceSnapshots?.find(s=>s.eventId===r.boardId);
+  if(read?.at!==r.readAt||read.text!==sender.name+" "+islandChartReadText()||source?.at!==board.at||source.text!==islandChartBoardText(board))continue;
+  const raw=w.events?.find(e=>e.id===m.eventId),actualRead=w.events?.find(e=>e.id===r.readId);
+  if(raw&&(raw.kind!=="social"||raw.source!=="rule"||raw.dialogue?.length!==4||raw.islandChartRelay?.speakerId!==r.speakerId||raw.islandChartRelay?.listenerId!==r.listenerId||raw.islandChartRelay?.readId!==r.readId||raw.islandChartRelay?.boardId!==r.boardId)||actualRead&&(actualRead.eventType!=="residentIslandChartRead"||actualRead.npcId!==sender.id||actualRead.at!==r.readAt||actualRead.evidenceIds?.[0]!==r.boardId))continue;
+  return {speakerId:r.speakerId,listenerId:r.listenerId,readId:r.readId,boardId:r.boardId,readAt:r.readAt,eventId:m.eventId,at:m.at};
+ }
+ return null;
+}
+function islandChartRelays(w){return (w.npcs||[]).map(n=>islandChartHeard(w,n)).filter(Boolean).sort((a,b)=>a.eventId-b.eventId);}
 function islandChartView(w){
  const records=islandChartRecords(w),board=islandChartBoard(w),p=w.player,nearLibrary=landmarkNear(p,"library");
- return {board,readers:islandChartReaders(w),records,count:records.length,nearLibrary,canSubmit:records.length===2&&nearLibrary&&!board&&!p?.islandChartReceipt,points:ISLAND_CHART_POINTS.map(s=>({...s,record:records.find(r=>r.id===s.id)||null,near:!!p&&mapPassable(p.x,p.y)&&p.x===s.x&&p.y===s.y}))};
+ return {board,readers:islandChartReaders(w),relays:islandChartRelays(w),records,count:records.length,nearLibrary,canSubmit:records.length===2&&nearLibrary&&!board&&!p?.islandChartReceipt,points:ISLAND_CHART_POINTS.map(s=>({...s,record:records.find(r=>r.id===s.id)||null,near:!!p&&mapPassable(p.x,p.y)&&p.x===s.x&&p.y===s.y}))};
 }
 const TIDE_SURVEY_POINT=Object.freeze({x:45,y:38,placeId:"reedbank"}),TIDE_SURVEY_REWARD=8;
 const TIDE_SURVEY_NOTES=Object.freeze({low:"浅滩露出，潮音贝可在安全岸边采集。",high:"潮水覆盖浅滩，芦苇滩钓点开放。"});

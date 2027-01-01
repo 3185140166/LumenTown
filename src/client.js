@@ -925,9 +925,13 @@ function runIslandChart(id){
  const p=v.points.find(p=>p.id===id);if(!p||p.record||!p.near)return false;
  return act("islandChartObserve",{id,minute:W.minute});
 }
+function islandChartRelaySummary(w,v=islandChartView(w)){
+ const name=id=>w.npcs.find(n=>n.id===id)?.name||"居民";
+ return v.relays.length?esc(v.relays.map(r=>name(r.speakerId)+" → "+name(r.listenerId)).join("、")):"暂无";
+}
 function islandChartHTML(w){
  const v=islandChartView(w);if(!v.count&&!v.board)return "";
- return '<section class="quest story-card" id="islandChartPanel"><h3>📜 星潮群岛实地海图 · '+v.count+'/2</h3><small>两处岸边实测，返回图书馆后可匿名入藏。居民需实际研读半小时，不会自动知道。</small><div class="actions">'+v.points.map(p=>'<button type="button" data-island-chart-go="'+p.id+'" '+(busy||playerTraveling()?"disabled":"")+'>'+(p.record?"✓ ":"前往 ")+esc(p.name)+'</button>').join("")+'</div>'+(v.board?'<p>'+esc(islandChartBoardText(v.board))+'</p><p>已实际研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"尚无人研读")+'</p>':'<button data-island-chart-submit type="button" '+(!v.canSubmit||busy||playerTraveling()?"disabled":"")+'>匿名提交海图</button>')+'</section>';
+ return '<section class="quest story-card" id="islandChartPanel"><h3>📜 星潮群岛实地海图 · '+v.count+'/2</h3><small>两处岸边实测，返回图书馆后可匿名入藏。居民需实际研读半小时，不会自动知道。</small><div class="actions">'+v.points.map(p=>'<button type="button" data-island-chart-go="'+p.id+'" '+(busy||playerTraveling()?"disabled":"")+'>'+(p.record?"✓ ":"前往 ")+esc(p.name)+'</button>').join("")+'</div>'+(v.board?'<p>'+esc(islandChartBoardText(v.board))+'</p><p>已实际研读：'+(v.readers.length?esc(v.readers.map(r=>r.name).join("、")):"尚无人研读")+'</p><p data-island-chart-relays>邻里转述：'+islandChartRelaySummary(w,v)+'（听说并非亲历）</p>':'<button data-island-chart-submit type="button" '+(!v.canSubmit||busy||playerTraveling()?"disabled":"")+'>匿名提交海图</button>')+'</section>';
 }
 function currentNearbyInteraction(){if(!gameShellActive())return nearbyInteractionView(W);let rows=bakerySurplusRows(W,bakeryProcurementRows(W,withPantrySceneStatus(W,nearbyGameInteractionView(W))));if(typeof adventureWorkshopRows==="function")rows=adventureWorkshopRows(W,rows);if(typeof ruinsSurveyRows==="function")rows=ruinsSurveyRows(W,rows);if(typeof lanternStationRows==="function")rows=lanternStationRows(W,rows);if(typeof adventureMarketRows==="function")rows=adventureMarketRows(W,rows);if(typeof adventureRestRows==="function")rows=adventureRestRows(W,rows);if(typeof adventureCampRows==="function")rows=adventureCampRows(W,rows);rows=islandChartRows(W,rows);if(typeof adventureMealRows==="function")rows=adventureMealRows(W,rows);rows=portableRationRows(W,harborBreakRows(W,marketBreadRows(W,marketMealRows(W,rows))));return patrolReportRows(W,typeof adventureBreadRows==="function"?adventureBreadRows(W,rows,trackedQuest==="adventure"):rows)}
 // In-world farming uses the same validated plot-specific server actions as

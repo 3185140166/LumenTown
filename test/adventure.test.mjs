@@ -2714,3 +2714,37 @@ test("library island chart compact panel validates context and never submits aut
  assert.equal(await c.runAdventureChart({chart:true},"submit"),false);assert.deepEqual(calls,[]);assert.equal(await c.runAdventureChart(context,"submit"),true);assert.equal(calls[0][0],"islandChartSubmit");assert.deepEqual([...calls[0][1].evidenceIds],islandChartView(w).points.map(p=>p.record.eventId));assert.equal(islandChartBoard(w),null);
  islandChartSubmit(w,calls[0][1]);assert.match(c.adventureIslandChartHTML(w,false),/真实研读/);assert.equal(await c.runAdventureChart(context,"submit"),false);assert.equal(calls.length,1);
 });
+
+test("real island chart relay requires completed dialogue, only actual readers speak, evidence survives 28 days",async()=>{
+ const {islandChartView,islandChartObserve,islandChartSubmit,islandChartReaders,islandChartRelays,islandChartHeard}=await import("../worker/index.js"),w=initialWorld();
+ for(const p of islandChartView(w).points){movePlayer(w,p);islandChartObserve(w,{id:p.id,minute:w.minute})}movePlayer(w,{x:5,y:7});islandChartSubmit(w,{evidenceIds:islandChartView(w).points.map(p=>p.record.eventId)});
+ const seen=new Set(),completed=[];let abort=0;
+ for(let i=0;i<48*28;i++){
+  advanceLife(w,1);
+  for(const e of w.events.filter(e=>e.topicLabel==="聊聊群岛实地海图"&&!seen.has(e.id))){
+   seen.add(e.id);
+   if(e.dialogue?.length<4){abort++;assert.equal(e.islandChartRelay,undefined)}
+   else if(e.islandChartRelay){const r=e.islandChartRelay;assert.equal(e.source,"rule");assert.equal(e.dialogue.length,4);assert.deepEqual(e.dialogue.map(d=>d.id),[r.speakerId,r.listenerId,r.speakerId,r.listenerId]);assert.deepEqual(e.evidenceIds.slice(0,2),[r.readId,r.boardId]);assert.ok(r.boardId<r.readId&&r.readId<e.id);completed.push(r)}
+  }
+ }
+ assert.ok(abort>0);assert.equal(completed.length,2);const read=new Set(islandChartReaders(w).map(n=>n.id)),heard=islandChartRelays(w);assert.equal(heard.length,2);
+ assert.equal(new Set(heard.map(r=>r.speakerId)).size,2);assert.ok(heard.every(r=>read.has(r.speakerId)&&!read.has(r.listenerId)));
+ for(const r of heard){const n=w.npcs.find(n=>n.id===r.listenerId),sender=w.npcs.find(n=>n.id===r.speakerId);assert.equal(islandChartHeard(w,n).eventId,r.eventId);const reply=ruleReply(w,n,"星潮群岛海图听说过吗");assert.match(reply.reply,new RegExp("听"+sender.name+"说"));assert.match(reply.reply,/不是我亲自观测或亲自研读/);assert.deepEqual(reply.evidenceIds,[r.eventId]);const forged=structuredClone(w),m=forged.npcs.find(n=>n.id===r.listenerId).memory.find(m=>m.eventId===r.eventId);m.evidenceSnapshots[0].text="没有真实来源";assert.equal(islandChartHeard(forged,forged.npcs.find(n=>n.id===r.listenerId)),null)}
+});
+
+test("public island chart relay hearsay is shared evidence, private chats and personal records stay isolated",async()=>{
+ const {ISLAND_CHART_POINTS,islandChartView,islandChartRelays,islandChartBoard}=await import("../worker/index.js"),env={DB:mkDB()},orig=Date.now;let now=orig();Date.now=()=>now;
+ const call=async(uid,body,mode="public")=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+mode),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world:mode})}:{})}),env);assert.equal(r.status,200,await r.clone().text());return r.json()};
+ const act=(uid,j,type,data={})=>call(uid,{type,revision:j.revision,playerRevision:j.playerRevision,...data});
+ try{
+  let a=await call("chart-relay-a"),b=await call("chart-relay-b");
+  for(const p of ISLAND_CHART_POINTS){a=await act("chart-relay-a",a,"move",{x:p.x,y:p.y});a=await act("chart-relay-a",a,"islandChartObserve",{id:p.id,minute:a.world.minute})}
+  a=await act("chart-relay-a",a,"move",{x:5,y:7});a=await act("chart-relay-a",a,"islandChartSubmit",{evidenceIds:islandChartView(a.world).points.map(p=>p.record.eventId)});b=await call("chart-relay-b");
+  let share;for(let i=0;i<180&&!share;i++){now+=7100;b=await act("chart-relay-b",b,"ruleStep");share=islandChartRelays(b.world)[0]}
+  assert.ok(share);assert.equal(share.boardId,islandChartBoard(b.world).eventId);assert.equal(islandChartView(b.world).count,0);const hearing=b.world.npcs.find(n=>n.id===share.listenerId),speaker=b.world.npcs.find(n=>n.id===share.speakerId);assert.ok(hearing.memory.some(m=>m.eventId===share.eventId));assert.ok(speaker.memory.some(m=>m.eventId===share.readId));b=await act("chart-relay-b",b,"move",{x:hearing.x,y:hearing.y});
+  // Specific factual query is answered from real receipts even if AI mode
+  // is selected, without spending the user's model quota or inventing a visit.
+  b=await act("chart-relay-b",b,"chat",{npc:hearing.id,message:"星潮群岛海图听说过吗",mode:"ai"});const answer=b.world.npcs.find(n=>n.id===hearing.id).chat.at(-1);assert.match(answer.text,new RegExp("听"+speaker.name+"说"));assert.deepEqual(answer.evidenceIds,[share.eventId]);assert.equal(b.model.used,0);
+  a=await call("chart-relay-a");assert.equal(a.world.npcs.find(n=>n.id===hearing.id).chat.length,0);assert.equal(islandChartView(a.world).count,2);assert.equal(islandChartBoard((await call("chart-relay-b",null,"private")).world),null);assert.deepEqual(islandChartRelays(a.world),islandChartRelays(b.world));
+ }finally{Date.now=orig}
+});
