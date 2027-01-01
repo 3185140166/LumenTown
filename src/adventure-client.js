@@ -683,6 +683,12 @@ function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"雾纹咒灵可在3格内锁定你的当前位置；冷却结束时若贴身会尝试后撤，落印不会追踪。":wide?"注意："+(m.kind==="moonKeeper"?"月潮震荡":"回响震荡")+"可攻击2格内的标记区域。":"")};
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
  if(m.shellBreakReady)return {text:"✦ 晶壳破招 · 蓄力 K",detail:"当前蓄力命中将使晶壳守卫首次降至半血，实际中断本次预警；消耗3战意，不增加伤害。若错过则按正常战斗处理。"};
+ if(m.id==="guardian"&&m.currentHP*2>m.hp&&m.powerDamage<m.currentHP){
+  const base="破招只在真实敌攻预警中由非致死蓄力首次跨越半血触发，可继续普通攻击、守势或闪避，不强制破招。";
+  if(v.focus<3)return {text:"破招需满战意 · "+v.focus+"/3",detail:base+"普攻可以积累战意，但不要为了破招强行承伤。"};
+  if((m.currentHP-m.powerDamage)*2>m.hp)return {text:"保留 K · 尚不能跨半血",detail:base+"当前蓄力伤害不足以到达半血。"};
+  return {text:"保留 K · 等预警/冷却",detail:base+"当前蓄力伤害足够，等待实际预警和攻击冷却结束。"};
+ }
  return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(rune?"固定落印标记。冷却结束贴身时可能后撤一步。":wide?"2格标记范围。":"相邻范围。")};
 }
 // Mobile disclosure hides only optional forecasts and high-health meals;
@@ -790,7 +796,7 @@ function updateAdventureHUD(){
  const text=!m.alive?"已击败 · "+m.remaining+" 游戏分钟后重生":m.behavior==="returning"?"已脱战 · "+m.returnRemaining+"分后恢复巡逻":v.level<m.level?"需要 Lv."+m.level+"（当前 Lv."+v.level+"）":!m.near?"走到小怪相邻的合法格再挑战":m.eligible?"攻击 "+m.damage+" · 敌攻 "+m.retaliation:"攻击冷却中";
  const estimate=adventureCombatForecast(v,m),reward=adventureRewardForecast(W,v,m);
  const bossPhase=m.id==="moonKeeper"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.cross?"月潮十字浪":"下一轮十字预警")+'</div>':m.kind==="skyWarden"&&m.alive&&m.currentHP*2<=m.hp?'<div class="combat-detail adventure-danger">阶段二 · '+(t?.id===m.id&&t.fury?"狂岚节奏":"下一轮预警提速")+'</div>':"";
- const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+(m.trialShield?adventureProgress(3-m.trialSeals,3,"monster","已破封印")+'<div class="combat-detail">回响封印 '+(3-m.trialSeals)+'/3 · 敌攻 '+m.retaliation+' HP</div>':adventureProgress(m.currentHP,m.hp,"monster","小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div>')+'<div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
+ const instruction=adventureCombatInstruction(v,m,adventureSelected,defeatedLock),stats=$("combatStats"),markup='<div class="combat-name"><b>'+esc(m.name)+'</b><span>Lv.'+m.level+'</span></div>'+(m.trialShield?adventureProgress(3-m.trialSeals,3,"monster","已破封印")+'<div class="combat-detail">回响封印 '+(3-m.trialSeals)+'/3 · 敌攻 '+m.retaliation+' HP</div>':adventureProgress(m.currentHP,m.hp,m.id==="guardian"?"monster shell-threshold":"monster",m.id==="guardian"?"晶壳守卫生命，半血线 "+Math.floor(m.hp/2):"小怪生命")+'<div class="combat-detail">小怪 HP '+m.currentHP+'/'+m.hp+' · '+esc(text)+'</div>')+'<div id="combatLockText" title="'+esc(instruction.detail)+'" aria-label="'+esc(instruction.text+"。"+instruction.detail)+'">'+esc(instruction.text)+'</div>' +bossPhase+adventureCombatIntelHTML(estimate,reward);
  if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
  const focus=$("combatFocus"),focusMarkup=[1,2,3].map(i=>'<i class="'+(i<=v.focus?"charged":"")+'"></i>').join("")+'<span>'+v.focus+'/3</span>';
  if(focus.renderedHTML!==focusMarkup){focus.renderedHTML=focusMarkup;focus.innerHTML=focusMarkup;focus.setAttribute("aria-label","战意 "+v.focus+"/3")}

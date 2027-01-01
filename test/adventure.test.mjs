@@ -2493,3 +2493,11 @@ test("crystal guardian charged threshold break interrupts an actual pending warn
  const normal=make();pulse(normal,100000);strike(normal,"guardian",100100);strike(normal,"guardian",100700);assert.ok(find(normal,"guardian",100700).currentHP<=24);assert.equal(adventureState(normal).wildThreat.phase,"windup");assert.equal(adventureState(normal).wildThreat.nextAt,pending.nextAt);assert.equal(find(normal,"guardian",101300).shellBreakReady,undefined);
  const other=make();movePlayer(other,find(other,"crab1"));pulse(other,100000);assert.equal(find(other,"crab1",100600).shellBreakReady,undefined);
 });
+
+test("guardian preparation guidance uses real HP threshold, focus, computed power and active warning without new attacks",()=>{
+ const c=vm.createContext({adventureThreatRadius,adventureRuneCaster}),source=readFileSync("src/adventure-client.js","utf8");vm.runInContext(source.slice(source.indexOf("function adventureCombatInstruction("),source.indexOf("function adventureCombatIntelHTML(")),c);
+ const w=initialWorld();w.player.adventure={xp:144,hp:54,focus:1,owned:["forestBlade"],gear:{weapon:"forestBlade",armor:"cloth"}};go(w,"guardian");
+ const cue=(override={})=>{const v=adventureView(w,100600),m={...v.monsters.find(m=>m.id==="guardian"),...override};return c.adventureCombatInstruction(v,m,null)};
+ assert.match(cue().text,/破招需满战意 · 1\/3/);assert.match(cue().detail,/不强制破招/);w.player.adventure.focus=3;assert.match(cue({powerDamage:10}).text,/尚不能跨半血/);assert.match(cue().text,/等预警\/冷却/);assert.match(cue({near:false}).text,/靠近后攻击/);assert.match(cue({powerDamage:50}).text,/长按 J/);assert.match(cue({currentHP:24}).text,/长按 J/);
+ adventureAction(w,{operation:"pulse"},100000);const before=structuredClone(w);assert.match(cue().text,/晶壳破招 · 蓄力 K/);assert.deepEqual(w,before);
+});
