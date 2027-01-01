@@ -1,5 +1,6 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
+const ADVENTURE_PRACTICE_DUMMY=Object.freeze({id:"practiceDummy",name:"齿轮工坊练习木桩",x:38,y:9,defense:0});
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
 const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000,ADVENTURE_DODGE_MS=1800,ADVENTURE_GUARD_WINDOW_MS=900;
 const ADVENTURE_PRECISION_GUARD_MS=450;
@@ -1022,6 +1023,21 @@ function adventureMealView(w,v){
  const preferred=choices.filter(c=>c.canEat).sort((a,b)=>b.gain-a.gain||a.hp-b.hp||a.id.localeCompare(b.id))[0]||null;
  return {choices,preferred,held:choices.reduce((n,c)=>n+c.held,0),outside,missing};
 }
+// A passive, real map target for warm-up. Practice has its own receipt,
+ // focus and cooldown; no combat stats, loot, quests or NPC memories change.
+function adventurePracticeView(w,s=adventureState(w),now=Date.now()){
+ if(!w?.player||!s)return null;const day=Math.floor(w.minute/1440),raw=w.player.adventurePractice,stats=adventureStats(s);
+ const record=raw?.day===day&&Number.isSafeInteger(raw.hits)&&raw.hits>=1&&raw.hits<=9999&&Number.isSafeInteger(raw.powerHits)&&raw.powerHits>=0&&raw.powerHits<=raw.hits&&Number.isSafeInteger(raw.totalDamage)&&raw.totalDamage>=raw.hits&&raw.totalDamage<=9999999&&Number.isSafeInteger(raw.focus)&&raw.focus>=0&&raw.focus<=3&&Number.isSafeInteger(raw.lastAt)&&raw.lastAt>=0&&Number.isSafeInteger(raw.lastDamage)&&raw.lastDamage>0&&raw.lastDamage<=raw.totalDamage?raw:{day,hits:0,powerHits:0,totalDamage:0,focus:0,lastAt:null,lastDamage:0};
+ const near=adventureNear(w.player,ADVENTURE_PRACTICE_DUMMY,1),safe=near&&!adventureZoneAt(w.player)&&!s.wildThreat&&!Object.values(s.enemies).some(r=>r.hp>0&&r.alert&&!r.returnMinute),cooldown=Number.isSafeInteger(record.lastAt)?Math.max(0,Math.min(ADVENTURE_ATTACK_MS,record.lastAt+ADVENTURE_ATTACK_MS-now)):0,normalDamage=Math.max(1,stats.attack-ADVENTURE_PRACTICE_DUMMY.defense),powerDamage=Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-ADVENTURE_PRACTICE_DUMMY.defense),ready=safe&&cooldown===0&&record.hits<9999&&record.totalDamage+Math.max(normalDamage,powerDamage)<=9999999;
+ return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,canStrike:ready,canPower:ready&&stats.level>=2&&record.focus===3};
+}
+function adventurePracticeAction(w,s,op,now){
+ if(!Number.isSafeInteger(now)||now<0)throw Error("练习时刻无效。");const v=adventurePracticeView(w,s,now),power=op==="practicePower";
+ if(!v.safe)throw Error("请实际站到齿轮工坊练习木桩相邻的安全格。");
+ if(!(power?v.canPower:v.canStrike))throw Error(power?"练习蓄力需要Lv.2、3点练习战意及冷却结束。":"练习挥剑冷却中或今日记录已满。");
+ const damage=power?v.powerDamage:v.normalDamage,r={day:v.day,hits:v.hits+1,powerHits:v.powerHits+Number(power),totalDamage:v.totalDamage+damage,focus:power?0:Math.min(3,v.focus+1),lastAt:now,lastDamage:damage};w.player.adventurePractice=r;
+ return {receipt:(power?"练习蓄力 ":"练习普攻 ")+"命中木桩 · "+damage+" · 无冒险奖励",adventurePracticeEffect:{x:v.dummy.x,y:v.dummy.y,damage,power,hits:r.hits,focus:r.focus}};
+}
 function adventureView(w,now=Date.now()){
  const s=adventureState(w);if(!s)return null;
  const trial=echoTrialRecord(w),trialActive=!!trial&&!trial.completedId&&!trial.pausedId;
@@ -1044,7 +1060,7 @@ function adventureView(w,now=Date.now()){
  });
  const meals=adventureMealView(w,{...stats,hp:s.hp,zone,engaged});
  const campView=adventureCampView(w,s,{...stats,zone,engaged});
- return {...s,...stats,meals,campView,groupView:adventureGroupView(w,s,{...stats,nearWorkshop,zone,engaged,monsters}),loadoutView:adventureLoadoutView(w,s,{zone,engaged}),echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest:nearRest||campView.canRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
+ return {...s,...stats,practice:adventurePracticeView(w,s,now),meals,campView,groupView:adventureGroupView(w,s,{...stats,nearWorkshop,zone,engaged,monsters}),loadoutView:adventureLoadoutView(w,s,{zone,engaged}),echoTrial:echoTrialView(w,trial,{zone,engaged,wildThreat:s.wildThreat,monsters}),stanceView:adventureStanceView(w,s,{...stats,nearWorkshop,zone,engaged}),trainingView:adventureTrainingView(w,s.training),tacticsView:adventureTacticsView(w,s),expeditionView:adventureExpeditionView(w,s),dailyPatrolView:adventureDailyPatrolView(w,s),bestiaryView:adventureBestiaryView(w,s.bestiary),zone,nearWorkshop,nearMarket,nearRest:nearRest||campView.canRest,cooldown,dodgeCooldown,monsters,engaged,retreatPath:zone&&engaged.length?adventureRetreatPath(w.player):null,gearChoices:gear,sellChoices};
 }
 // Proactive combat is personal and online: only one level-eligible creature
 // at a time can notice a player, with legal range/territory and a visible windup.
@@ -1209,6 +1225,7 @@ function adventureAction(w,data,now=Date.now()){
  if(!w?.player||!Number.isSafeInteger(w.player.coins)||w.player.coins<0||!Number.isSafeInteger(w.minute)||w.minute<0)throw Error("冒险存档无效。");
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
+ if(op==="practiceStrike"||op==="practicePower")return adventurePracticeAction(w,s,op,now);
  if(["startEchoTrial","pauseEchoTrial","resumeEchoTrial","cancelEchoTrial"].includes(op))return echoTrialAction(w,s,v,op);
  if(op==="setGroupCombat"){
   if(typeof data.enabled!=="boolean"||!v.groupView.canChange||data.enabled===v.groupView.enabled)throw Error("完成初次训练并达到 Lv.3 后，在齿轮工坊安全切换巡护模式。");
