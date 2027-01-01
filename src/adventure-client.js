@@ -784,7 +784,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?enemy.name+" · 退步蓄势，准备回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -1496,13 +1496,14 @@ function drawAdventureMonster(g,m,x,y,now,warning=null){
 // Same-cell contact is legal in legacy saves. Separate the two sprite
 // anchors within that cell, without moving either authoritative position.
 // Fade in as their rendered feet reach the shared cell; overview stays exact.
-function adventureCombatCameraBias(previous,width,active,reduced=false,wide=false){
+function adventureCombatCameraBias(previous,width,active,reduced=false,wide=false,fox=false){
  // Narrow touch screens need extra clearance for same-tile contact spread.
- const target=active&&width<=680?(width<=480?(wide?80:52):(wide?36:24)):0,delta=target-previous;
+ const target=active&&width<=680?(width<=480?(fox?96:wide?80:52):(wide||fox?36:24)):0,delta=target-previous;
  return reduced||Math.abs(delta)<.5?target:previous+delta*.2;
 }
 function adventureCombatCameraAnchor(p,zoom,width,cssWidth,active,threat=null){
- adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches,adventureCommittedThreat({id:adventureRenderedTarget},threat));
+ const fox=threat?.id==="fox2"&&Number.isSafeInteger(W?.player?.adventure?.enemies?.fox2?.hp)&&W.player.adventure.enemies.fox2.hp>0&&W.player.adventure.enemies.fox2.hp*2<=ADVENTURE_MONSTERS.fox2.hp;
+ adventureMobileBias=adventureCombatCameraBias(adventureMobileBias,cssWidth,active,reducedMotion.matches,adventureCommittedThreat({id:adventureRenderedTarget},threat),fox);
  return {...p,x:p.x-adventureMobileBias*width/Math.max(1,cssWidth)/zoom};
 }
 // Actual committed enemy coordinate, not a forecast or an invented camera target.

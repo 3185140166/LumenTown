@@ -2575,3 +2575,9 @@ test("half-health eastern fox uses a timed legal retreat, no damage or movement 
  assert.equal(pulse(103699).adventureMovement,undefined);const pounce=pulse(103700),warning=adventureView(w,103700);assert.equal(pounce.adventureThreatEffect,undefined);assert.equal(warning.wildThreat.foxRetreat,undefined);assert.equal(warning.wildThreat.phase,'windup');assert.equal(warning.wildThreat.nextAt-warning.wildThreat.lastAt,1200);assert.equal(warning.hp,hp);assert.equal(pounce.adventureMovement.routes.fox2.length,1);
  const stale=adventureAction(beforeRetreat,{operation:'pulse'},108000);assert.equal(stale.adventureReposition,undefined);assert.equal(adventureView(beforeRetreat,108000).hp,hp);
 });
+
+test("half-health eastern fox camera clearance is stable on narrow screens without moving the actual traveler",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({W:{player:{adventure:{enemies:{fox2:{hp:21}}}}},ADVENTURE_MONSTERS:{fox2:{hp:65}},adventureMobileBias:0,adventureRenderedTarget:"fox2",adventureCommittedThreat:()=>false,reducedMotion:{matches:true}});
+ vm.runInContext(source.slice(source.indexOf("function adventureCombatCameraBias("),source.indexOf("// Actual committed enemy coordinate")),c);
+ const p={x:2000,y:200};for(const phase of ["approach","windup","recover"]){const a=c.adventureCombatCameraAnchor(p,1,390,390,true,{id:"fox2",phase});assert.equal(a.x,1904);assert.equal(a.y,200)}assert.deepEqual(p,{x:2000,y:200});assert.equal(c.adventureCombatCameraAnchor(p,1,390,390,false,{id:"fox2"}).x,2000);assert.equal(c.adventureCombatCameraAnchor(p,1,320,320,true,{id:"fox2"}).x,1904);c.W.player.adventure.enemies.fox2.hp=40;assert.equal(c.adventureCombatCameraAnchor(p,1,390,390,true,{id:"fox2"}).x,1948);
+});
