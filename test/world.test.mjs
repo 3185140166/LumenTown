@@ -600,7 +600,7 @@ test("public economy has separate old-player bag, private events and one atomic 
 });
 
 function navigationFixture(){
- const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyGameInteractionView,nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,travelerJourneyGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,mapGreetingBubble,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
+ const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\n"+readFileSync("src/climate.js","utf8")+"\n"+readFileSync("src/items.js","utf8")+"\n"+readFileSync("src/navigation.js","utf8")+"\nthis.nav={nearbyGameInteractionView,nearbyInteractionView,nearbyLandmarkView,gatherTravelView,gatherOpenWindow,benchPairJourney,currentLightPuzzleMap,currentCoopSignals,residentMeetingPlan,residentMeetingOption,destinationFinderChoices,destinationFinderPlan,mapActorLabelTarget,questTarget,questRoute,advancedStoryGuide,travelerJourneyGuide,mapLegalRadiusRoute,residentObservation,residentTravelLayer,surveyCamera,surveyZoomStep,minimapTarget,minimapViewport,mapRoute,mapPassable,visualTravel,actorMotion,actorWeatherGear,advanceActorVisual,conversationObservation,mapConversationBubble,mapGreetingBubble,mapGreetingPlayback,greetingBubblePlacement,speechBubblePlacement,readableMapLabels,lifeEventFeed,lifeEventParticipants,classifyLifeEvent,lifeEventSite,eventSiteRoute,residentTodayTimeline,placeGuide,placeBuildingAt}",ctx);return ctx.nav;
 }
 test("quest tracking uses actual moving resident and all private fruit stages, none after completion",()=>{
  const nav=navigationFixture(),w=initialWorld();delete w.player.fruitErrand;
@@ -3680,6 +3680,23 @@ test("short real neighbor greeting has a truthful map excerpt and never acts as 
  assert.equal(live(w,pos,cam,320,240),null);const v=get(w);assert.equal(v.id,e.id);assert.equal(v.greeting,true);assert.equal(v.text,e.dialogue[0].text);assert.equal(v.speaker,a.name);
  for(const mutate of [q=>q.minute+=30,q=>q.events.find(x=>x.id===e.id).id=1000000001,q=>q.events.find(x=>x.id===e.id).encounter={step:1},q=>q.npcs[1].lastSocial.eventId++,q=>q.events.find(x=>x.id===e.id).dialogue[1].id="player",q=>q.conversation={participants:[{id:a.id},{id:"other"}]}]){const q=structuredClone(w);mutate(q);assert.equal(get(q),null)}
  pos[b.id].x+=70;assert.equal(get(w),null);pos[b.id].x-=70;cam.scale=.4;assert.equal(get(w),null);
+});
+
+test("completed real greeting displays its two recorded lines once, with no stale replay across state or mode",()=>{
+ const {mapGreetingPlayback:play}=navigationFixture(),a={id:42,greeting:true,text:"第一句"},b={id:42,greeting:true,text:"第二句"};a.response=b;
+ const first=play(null,a,100,1,"public");assert.equal(first.view.text,"第一句");
+ assert.equal(play(first.state,a,2499,1,"public").view.text,"第一句");assert.equal(play(first.state,a,2500,1,"public").view.text,"第二句");
+ assert.equal(play(first.state,null,3000,1,"public").view,null);assert.equal(play(first.state,a,4900,1,"public").view,null);
+ assert.equal(play(first.state,a,4900,2,"private").view.text,"第一句");assert.equal(play(first.state,null,4900,2,"private").state,null);
+ const newer={...a,id:43,response:{...b,id:43}};assert.equal(play(first.state,newer,5000,1,"public").view.id,43);const long={...a,id:44,text:"甲".repeat(44),response:{...b,id:44,text:"乙".repeat(44)}};const l=play(null,long,100,1,"public");assert.equal(play(l.state,long,3499,1,"public").view.text,long.text);assert.equal(play(l.state,long,3500,1,"public").view.text,long.response.text);assert.equal(play(l.state,long,6900,1,"public").view,null);
+});
+
+test("greeting popup uses side breathing room only after vertical slots collide",()=>{
+ const {greetingBubblePlacement:place}=navigationFixture(),a={x:270,y:150},blocks=[{left:190,right:350,top:40,bottom:100},{left:190,right:350,top:170,bottom:240}];
+ const r=place(a,540,270,145,55,blocks);assert.equal(r.side,"right");assert.ok(r.left>=a.x+38);assert.ok(r.right<=534);
+ const l=place(a,540,270,145,55,[...blocks,{left:308,right:530,top:70,bottom:180}]);assert.equal(l.side,"left");assert.ok(l.right<=a.x-38);
+ assert.equal(place(a,540,270,145,55,[...blocks,{left:0,right:540,top:0,bottom:270}]),null);
+ const top=place(a,540,270,145,55);assert.equal(top.side,undefined);assert.equal(top.below,false);
 });
 
 test("map conversation placement uses actual box size, avoids important markers and safely falls back below",()=>{

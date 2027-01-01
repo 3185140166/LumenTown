@@ -354,12 +354,39 @@ function mapGreetingBubble(w,positions,camera,width,height,tile=32){
   if(Math.abs(points[0].x-points[1].x)+Math.abs(points[0].y-points[1].y)>2*tile+4)continue;
   const screen=points.map(p=>({x:camera.ox+(p.x-camera.x)*camera.scale,y:camera.oy+(p.y-camera.y)*camera.scale}));
   if(screen.some(p=>p.x<8||p.x>width-8||p.y<8||p.y>height-8))continue;
-  const line=e.dialogue[0],idx=ids.indexOf(line.id),chars=Array.from(line.text.trim());
-  return {id:e.id,greeting:true,speakerId:line.id,speaker:ns[idx].name,other:ns[1-idx].name,source:"rule",text:chars.slice(0,44).join("")+(chars.length>44?"…":""),x:screen[idx].x,y:screen[idx].y};
+  const row=line=>{const idx=ids.indexOf(line.id),chars=Array.from(line.text.trim());return {id:e.id,greeting:true,speakerId:line.id,speaker:ns[idx].name,other:ns[1-idx].name,source:"rule",text:chars.slice(0,44).join("")+(chars.length>44?"…":""),x:screen[idx].x,y:screen[idx].y}};
+  return {...row(e.dialogue[0]),response:row(e.dialogue[1])};
  }
  return null;
 }
+// Local, once-per-visible-event playback of two already recorded lines.
+// The world clock determines validity; monotonic UI time only determines
+// which genuine excerpt to display, never creates dialogue or a new event.
+function mapGreetingPlayback(prior,view,now,epoch,mode){
+ const current=prior?.epoch===epoch&&prior?.mode===mode?prior:null;
+ if(!view?.greeting||!view.response||!Number.isFinite(now))return {state:current,view:null};
+ const state=current?.id===view.id&&now>=current.started?current:{epoch,mode,id:view.id,started:now};
+ const elapsed=now-state.started;
+ // A longer Chinese utterance must stay readable. Original world events
+ // remain accessible in history; this is only the ephemeral map excerpt.
+ const readTime=line=>Math.min(3400,Math.max(2400,900+Array.from(line.text||"").length*90));
+ const first=readTime(view),second=readTime(view.response);
+ return {state,view:elapsed<first?view:elapsed<first+second?view.response:null};
+}
 // Keep the excerpt away from controls and nameplates; if neither side fits, omit it.
+// A short, completed greeting can use side space around neighboring
+// sprites if the usual speech placement is blocked by a player nameplate.
+// Existing live-conversation positioning and priority are unchanged.
+function greetingBubblePlacement(anchor,width,height,bw,bh,reserved=[]){
+ const vertical=speechBubblePlacement(anchor,width,height,bw,bh,reserved);if(vertical)return vertical;
+ if(![anchor.x,anchor.y,width,height,bw,bh].every(Number.isFinite)||bw>width-12||bh>height-12)return null;
+ const top=Math.max(6,Math.min(height-bh-6,anchor.y-bh/2-18));
+ const overlap=(a,b)=>a.left<b.right+3&&a.right>b.left-3&&a.top<b.bottom+3&&a.bottom>b.top-3;
+ for(const side of ["right","left"]){const left=side==="right"?anchor.x+38:anchor.x-38-bw,box={left,top,right:left+bw,bottom:top+bh};
+  if(left>=6&&box.right<=width-6&&!reserved.some(r=>overlap(box,r)))return {...box,side,below:false};
+ }
+ return null;
+}
 function speechBubblePlacement(anchor,width,height,bw,bh,reserved=[]){
  if(![anchor.x,anchor.y,width,height,bw,bh].every(Number.isFinite)||bw>width-12||bh>height-12)return null;
  const left=Math.max(6,Math.min(width-bw-6,anchor.x-bw/2));

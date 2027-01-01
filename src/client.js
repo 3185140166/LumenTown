@@ -3277,7 +3277,7 @@ $("retryWorld").onclick=()=>loadPendingWorld({manual:true});
 async function switchWorld(next){
  if(busy||keyPosition||!["public","private"].includes(next))return;
  if(next===worldMode){if(!W)return loadPendingWorld({manual:true});return}
- resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";mapConversationPreview=null;if(typeof updateNearbyGreetingCue==="function")updateNearbyGreetingCue(null);W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
+ resetWorldLoad();gameFollowBottomPad=0;releaseKeys();stopAuto();autoBlocked=false;clearLifeEvent();clearDestinationFinder(true);clearSameRoute();clearHouseMove();clearFarmRainMode();journalResident="all";closeGameFarm();if(typeof closeGameFish==="function")closeGameFish();if(typeof closeGameCook==="function")closeGameCook();gameFarmFX=null;clearQuickDrafts();if(typeof resetAdventureUI==="function")resetAdventureUI();worldEpoch++;presenceData=null;publicMessages=[];chatFetchTime=0;clearVisitorMeetup();worldMode=next;mode="rule";mapConversationPreview=null;mapGreetingPlaybackState=null;if(typeof updateNearbyGreetingCue==="function")updateNearbyGreetingCue(null);W=null;const oldPlan=$("planResult");if(oldPlan){oldPlan.hidden=true;oldPlan.textContent=""}clearEmoteEffects();model={};draft="";bookmarkDraft="";if(mapView==="resident")setView("overview");trackedQuest=loadQuestTracking();navKey="";navCache=null;wasWalking=false;renderPos={};walkRoutes={};updateNavigation();$("content").innerHTML="";$("residentLocate").disabled=true;$("locateResident").disabled=true;setControls();
  return loadPendingWorld();
 }
 $("worldPublic").onclick=()=>switchWorld("public");
@@ -4098,7 +4098,7 @@ function observedRoute(){
  const key=[n.id,n.x,n.y,n.destination,n.location,n.action,n.goal].join("|");
  if(key!==observerKey){observerKey=key;observerCache=residentObservation(W,n.id)}return observerCache;
 }
-let mapConversationPreview=null;
+let mapConversationPreview=null,mapGreetingPlaybackState=null;
 function updateMapConversationCue(current,pair,preview=null){
  const button=$("viewConversation"),focused=document.activeElement===button;
  button.hidden=!current;button.setAttribute("aria-pressed",String(!!pair));button.classList.toggle("active",!!pair);
@@ -4347,16 +4347,17 @@ function updateNearbyGreetingCue(view){
  const text="👋 刚刚问候 · "+view.speaker+"："+view.text;if(e.textContent!==text)e.textContent=text;e.title=view.speaker+" ↔ "+view.other+" · "+view.text;e.dataset.greetingId=String(view.id);
 }
 function updateMapConversationBubble(box,reserved){
- const el=$("mapConversation"),view=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T)||mapGreetingBubble(W,renderPos,camera,canvas.width,canvas.height,T);
+ const el=$("mapConversation"),live=mapConversationBubble(W,renderPos,camera,canvas.width,canvas.height,T);let view=live;
+ if(!live){const playback=mapGreetingPlayback(mapGreetingPlaybackState,mapGreetingBubble(W,renderPos,camera,canvas.width,canvas.height,T),performance.now(),worldEpoch,worldMode);mapGreetingPlaybackState=playback.state;view=playback.view;}
  if(!view||!box.width||!box.height){el.hidden=true;delete el.dataset.greetingId;updateNearbyGreetingCue(null);setMapConversationPreview(null);return null}
  const speaker=el.firstElementChild,body=el.lastElementChild,label=view.greeting?"👋 "+view.speaker+" · 刚刚问候":"💬 "+view.speaker+" · "+(view.source==="ai"?"AI":"规则");el.dataset.greeting=String(!!view.greeting);if(view.greeting)el.dataset.greetingId=String(view.id);else delete el.dataset.greetingId;
  if(speaker.textContent!==label)speaker.textContent=label;
  if(body.textContent!==view.text)body.textContent=view.text;
  el.hidden=false;
- const a={x:view.x/canvas.width*box.width,y:view.y/canvas.height*box.height},r=el.getBoundingClientRect(),place=speechBubblePlacement(a,box.width,box.height,r.width,r.height,[...reserved,...mapConversationHUDRects(box)]);
+ const a={x:view.x/canvas.width*box.width,y:view.y/canvas.height*box.height},r=el.getBoundingClientRect(),place=(view.greeting?greetingBubblePlacement:speechBubblePlacement)(a,box.width,box.height,r.width,r.height,[...reserved,...mapConversationHUDRects(box)]);
  if(!place){el.hidden=true;updateNearbyGreetingCue(view.greeting?view:null);setMapConversationPreview(view.greeting?null:view);return null}
  updateNearbyGreetingCue(null);setMapConversationPreview(null);
- el.style.left=place.left+"px";el.style.top=place.top+"px";el.style.setProperty("--tail",Math.max(8,Math.min(r.width-13,a.x-place.left))+"px");el.classList.toggle("below",place.below);
+ el.style.left=place.left+"px";el.style.top=place.top+"px";el.style.setProperty("--tail",Math.max(8,Math.min(r.width-13,a.x-place.left))+"px");el.classList.toggle("below",place.below);el.classList.toggle("greeting-right",place.side==="right");el.classList.toggle("greeting-left",place.side==="left");if(place.side)el.style.setProperty("--tail-y",Math.max(5,Math.min(r.height-9,a.y-place.top))+"px");
  return place;
 }
 // Reserve quest marker and farm information. Smart mode never changes sprites or hit targets.
