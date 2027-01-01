@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,adventureRuneReposition,adventureFoxRetreat,ADVENTURE_MONSTERS,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
+import {adventureView,adventureAction,adventureRuneReposition,adventureFoxRetreat,ADVENTURE_MONSTERS,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {mapResidentDistance,mapLegalRadiusRoute,pathTo} from '../worker/index.js';
@@ -297,7 +297,12 @@ try{
     if(enemy.dangerNear&&!enemy.near&&adventureThreatCandidate(w,vv)?.id==='wisp2'){
      const tt={id:'wisp2',phase:'windup',lastAt:Date.now(),nextAt:Date.now()+2200,aimX:x,aimY:y};
      const plan=adventureDodgePlan(w,{...vv,wildThreat:tt},'away'),dest=plan?.path.at(-1);
-     if(dest&&dest.x>=68&&dest.x<=74&&dest.y>=2&&dest.y<=8&&Math.abs(dest.x-x)+Math.abs(dest.y-y)>1)choices.push(point);
+     if(dest&&dest.x>=68&&dest.x<=74&&dest.y>=2&&dest.y<=8&&Math.abs(dest.x-x)+Math.abs(dest.y-y)>1){
+      // For this fixed-mark persistence scenario the actual dodge must stay
+      // within the engagement leash. Leaving it legitimately clears the mark.
+      const sim=structuredClone(w),at=Date.now()+2000;
+      try{adventureAction(sim,{operation:'pulse'},at);const d=adventureAction(sim,{operation:'dodge',direction:'away'},at+1),after=adventureView(sim,at+1);if(d.dodge?.escaped&&d.path.length===2&&after.wildThreat?.id==='wisp2'&&after.wildThreat.aimX===x&&after.wildThreat.aimY===y)choices.push(point);}catch{}
+     }
     }
    }
    assert.ok(choices.length,'legal ranged firing position with in-zone escape');
