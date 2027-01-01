@@ -4431,7 +4431,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
  // Do not turn questions about the current plan or memory recalls into
  // another semantic memory. Real messages and evidence IDs remain in chat.
- if(!direction&&!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)){
+ if(!direction&&!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)&&!residentNeedReflectionIntent(question)){
   const utterance=sText(question,160);
   if(utterance&&!/^(?:你好|您好|嗨|谢谢|早上好|晚上好)[！!。？?\s]*$/u.test(utterance)&&!n.memory.some(m=>m.type==="playerChat"&&dialogueQueryText(playerChatUtterance(m))===dialogueQueryText(utterance))){
    remember(n,e,(playerChatIsQuestion(utterance)?"旅行者曾问：":"旅行者曾说：")+utterance);
@@ -4442,6 +4442,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);if(!direction)changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(residentNeedReflectionIntent(q))return residentNeedReflectionReply(w,n);
  if(islandChartIntent(q)){const board=islandChartBoard(w),read=board&&n.memory.find(m=>islandChartReadProof(w,n,m,board)),heard=islandChartHeard(w,n);
   if(read&&(!heard||!/听|转述|谁/.test(q)))return {reply:islandChartReadText(),evidenceIds:[read.eventId]};
   if(heard){const sender=w.npcs.find(a=>a.id===heard.speakerId);return {reply:"我在"+clockDisplay(heard.at)+"听"+sender.name+"说，星潮群岛海图来自两个北岸安全步道的观测点。这是邻里转述，不是我亲自观测或亲自研读的经历；我不知道旅人身份。",evidenceIds:[heard.eventId]}}

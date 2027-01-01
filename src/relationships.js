@@ -93,6 +93,35 @@ const SOCIAL_NEED_INITIAL=90,SOCIAL_NEED_LOW=35;
 // Game-only mood is a slow readout of real needs after an authoritative
 // half-hour. It neither invents experiences nor changes rule-plan selection.
 const MOOD_SAMPLE_LIMIT=8;
+// Last three completed game days, plus the current partial day. Each
+// observation is a real 30-minute settlement, not an inferred duration.
+const NEED_DAY_HISTORY_LIMIT=4;
+function residentNeedDayHistory(w,n){
+ const day=Math.floor(w.minute/1440),int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max,seen=new Set(),keys=["energyLow","satietyLow","socialLow"];
+ return (Array.isArray(n?.needDayHistory)?n.needDayHistory:[]).filter(r=>r&&int(r.day,Math.max(0,day-3),day)&&int(r.samples,1,48)&&int(r.firstAt,r.day*1440+30,(r.day+1)*1440)&&r.firstAt%30===0&&r.lastAt===r.firstAt+30*(r.samples-1)&&r.lastAt<=Math.min(w.minute,(r.day+1)*1440)&&keys.every(k=>int(r[k],0,r.samples))).sort((a,b)=>b.day-a.day).filter(r=>{if(seen.has(r.day))return false;seen.add(r.day);return true}).slice(0,NEED_DAY_HISTORY_LIMIT);
+}
+function recordResidentNeedDay(w,n,previousMinute,needs){
+ if(!Number.isSafeInteger(previousMinute)||previousMinute<0||previousMinute%30!==0||w.minute!==previousMinute+30)return;
+ const day=Math.floor(previousMinute/1440),history=residentNeedDayHistory(w,n),old=history.find(r=>r.day===day);
+ if(old&&old.lastAt>=w.minute)return;
+ const r=old&&old.lastAt===previousMinute?{...old}:{day,firstAt:w.minute,lastAt:w.minute,samples:0,energyLow:0,satietyLow:0,socialLow:0};
+ if(r.samples>=48)return;
+ r.lastAt=w.minute;r.samples++;r.energyLow+=Number(needs.energy<=35);r.satietyLow+=Number(needs.satiety<=45);r.socialLow+=Number(needs.social<=35);
+ n.needDayHistory=[r,...history.filter(q=>q.day!==day)].slice(0,NEED_DAY_HISTORY_LIMIT);
+}
+function residentNeedReflection(w,n){
+ const day=Math.floor(w.minute/1440),rows=residentNeedDayHistory(w,n).filter(r=>r.day<day),sum=k=>rows.reduce((total,r)=>total+r[k],0),samples=sum("samples"),completeDays=rows.filter(r=>r.samples===48).length;
+ const factors=[{label:"体力偏低",count:sum("energyLow")},{label:"饱腹偏低",count:sum("satietyLow")},{label:"社交满足偏低",count:sum("socialLow")}],most=samples?Math.max(...factors.map(f=>f.count)):0;
+ return {rows,samples,completeDays,factors,priority:most?factors.filter(f=>f.count===most).map(f=>f.label):[]};
+}
+function residentNeedReflectionIntent(q){return /^(?:请问)?(?:你)?(?:最近|近|过去)(?:三|3)(?:个)?(?:游戏)?天(?:生活怎么样|过得怎么样|需求回顾|需求怎么样|生活回顾)[？?。！!]*$/u.test(q)}
+function residentNeedReflectionReply(w,n){
+ const r=residentNeedReflection(w,n);
+ if(!r.samples)return {reply:"最近三个已结束的游戏日还没有我的实际需求观察记录。旧日不会凭空补记，下一次生活推进才开始记录。"};
+ const parts=r.factors.map(f=>f.label+" "+f.count+"/"+r.samples+" 次");
+ return {reply:"最近三个已结束的游戏日，我有 "+r.samples+" 次实际需求观察，覆盖 "+r.rows.length+" 天（"+r.completeDays+" 天完整记录）。"+parts.join("，")+"。"+(r.priority.length?"在这些记录中最常出现的是"+r.priority.join("和")+"，接下来值得多留意。":"这些记录中的需求都较平稳。")+"每次是实际生活节拍的采样，并不代表连续时长；没有记录的时间不作推断。"};
+}
+
 function moodMeter(v,fallback=75){return Number.isSafeInteger(v)?Math.max(0,Math.min(100,v)):fallback}
 function residentMoodNeeds(n){return {energy:moodMeter(n?.energy,85),satiety:residentSatiety(n),social:residentSocialLevel(n)}}
 function residentMoodTarget({energy,satiety,social}){
@@ -113,7 +142,7 @@ function residentMoodTick(w,previousMinute){
  for(const n of w.npcs||[]){
   const history=residentMoodHistory(w,n);if(history[0]?.at===w.minute)continue;
   const before=moodMeter(n.mood),needs=residentMoodNeeds(n),target=residentMoodTarget(needs),after=residentMoodNext(before,target);
-  n.mood=after;n.moodHistory=[{at:w.minute,before,after,target,...needs},...history].slice(0,MOOD_SAMPLE_LIMIT);
+  n.mood=after;n.moodHistory=[{at:w.minute,before,after,target,...needs},...history].slice(0,MOOD_SAMPLE_LIMIT);recordResidentNeedDay(w,n,previousMinute,needs);
  }
 }
 function residentSocialLevel(n){return Number.isSafeInteger(n?.socialLevel)?Math.max(0,Math.min(100,n.socialLevel)):SOCIAL_NEED_INITIAL}

@@ -10695,3 +10695,22 @@ test("harbor note follow-up is a real subsequent greeting with independent memor
  const absent=structuredClone(pre);absent.npcs.find(n=>n.id==="xi").memory=absent.npcs.find(n=>n.id==="xi").memory.filter(m=>m.eventId!==oldRow.readId);advanceLife(absent,10000+((pre.minute-480)/30)*1000);
  const ordinary=absent.events.find(e=>e.id===ack.id);assert.equal(ordinary.eventType,"neighborGreeting");assert.equal(ordinary.harborNoteFollowup,undefined);assert.deepEqual(ordinary.socialGains,ack.socialGains);assert.equal(absent.player.coins,w.player.coins);
 });
+
+test("three-day resident need reflection uses actual distinct settled samples, bounded partial days and no fabricated old observations",async()=>{
+ const {residentNeedDayHistory,residentNeedReflection}=await import("../worker/index.js"),w=initialWorld(),facts=new Map();
+ assert.equal(residentNeedReflection(w,w.npcs[0]).samples,0);assert.match(ruleReply(w,w.npcs[0],"最近三天生活怎么样？").reply,/还没有/);
+ for(let i=0;i<48*7;i++){const previous=w.minute;advanceLife(w,1000+i*7000);for(const n of w.npcs){const d=Math.floor(previous/1440),key=n.id+"|"+d,r=facts.get(key)||{day:d,firstAt:w.minute,lastAt:w.minute,samples:0,energyLow:0,satietyLow:0,socialLow:0};r.lastAt=w.minute;r.samples++;r.energyLow+=Number(n.energy<=35);r.satietyLow+=Number(residentSatiety(n)<=45);r.socialLow+=Number(residentSocialLevel(n)<=35);facts.set(key,r);
+ const rows=residentNeedDayHistory(w,n);assert.ok(rows.length<=4);assert.deepEqual(rows[0],r);const ref=residentNeedReflection(w,n),prior=rows.filter(q=>q.day<Math.floor(w.minute/1440));assert.deepEqual(prior,ref.rows);assert.equal(ref.samples,prior.reduce((a,b)=>a+b.samples,0));assert.equal(ref.completeDays,prior.filter(q=>q.samples===48).length);
+ if(i===31){assert.equal(ref.samples,32);assert.equal(ref.completeDays,0);assert.match(ruleReply(w,n,"你最近三天生活怎么样？").reply,/32 次实际需求观察/);}
+ }}
+ const n=w.npcs.find(x=>x.id==="ye"),before=structuredClone(w),ref=residentNeedReflection(w,n);assert.equal(ref.samples,144);assert.equal(ref.completeDays,3);assert.ok(ref.priority.includes("社交满足偏低"));assert.deepEqual(ref.rows,[6,5,4].map(d=>facts.get(n.id+"|"+d)));assert.match(ruleReply(w,n,"过去三天需求回顾").reply,/144 次实际需求观察/);assert.deepEqual(w,before);
+ residentMoodTick(w,w.minute-30);assert.deepEqual(w,before);
+ const saved=JSON.parse(JSON.stringify(w));assert.deepEqual(residentNeedReflection(saved,saved.npcs.find(x=>x.id===n.id)),ref);const old=saved.npcs.find(x=>x.id===n.id);delete old.needDayHistory;assert.equal(residentNeedReflection(saved,old).samples,0);advanceLife(saved,70000000);assert.equal(residentNeedDayHistory(saved,old)[0].samples,1);assert.equal(residentNeedReflection(saved,old).samples,0);
+});
+
+test("explicit three-day need review in private and public AI mode is deterministic, zero model and no semantic memory injection",async()=>{
+ const {db,call}=cadenceFixture(),original=globalThis.fetch;globalThis.fetch=async()=>{throw Error("No model call for factual need review")};
+ try{for(const world of ["private","public"]){let s=(await call("/api/state?world="+world,"owner")).j;const body=(type,extra)=>({type,world,revision:s.revision,playerRevision:s.playerRevision,...extra});let r=await call("/api/action","owner",body("move",{x:5,y:7}));assert.equal(r.status,200);s=r.j;const n=s.world.npcs.find(n=>n.id==="bai"),memory=structuredClone(n.memory);r=await call("/api/action","owner",body("chat",{npc:"bai",message:"你最近三天生活怎么样？",mode:"ai"}));assert.equal(r.status,200,JSON.stringify(r.j));assert.match(r.j.reply,/还没有我的实际需求观察记录/);assert.equal(r.j.model.used,0);const after=r.j.world.npcs.find(n=>n.id==="bai");assert.equal(after.chat.at(-1).source,"rule");assert.deepEqual(after.memory,memory);}
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+ }finally{globalThis.fetch=original}
+});
