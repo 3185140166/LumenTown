@@ -2181,7 +2181,7 @@ test("optional ruins route is explicitly opt-in from the completed handbook and 
 });
 
 test("public patrol board requires two different real daily completions, a legal plaza visit, and explicit anonymous reporting",async()=>{
- const env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;
+ const env={DB:mkDB()},origNow=Date.now,oldFetch=globalThis.fetch;let now=origNow(),providerCalls=0;Date.now=()=>now;globalThis.fetch=async()=>{providerCalls++;throw Error("public notice must stay free")};
  const call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
  const request=(uid,s,type,data,world="public")=>call(uid,world,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
  const state=async uid=>(await call(uid)).j;
@@ -2218,10 +2218,14 @@ test("public patrol board requires two different real daily completions, a legal
   const visited=await request("report-observer",c,"move",{x:reader.x,y:reader.y});assert.equal(visited.status,200,visited.j.error);c=visited.j;
   const chat=await request("report-observer",c,"chat",{npc:reader.id,message:"共同巡护公告",mode:"ai"});assert.equal(chat.status,200,chat.j.error);assert.match(chat.j.reply,/没有亲眼见到战斗/);assert.equal(chat.j.usage,undefined);assert.deepEqual(chat.j.world.npcs.find(n=>n.id===reader.id).chat.at(-1).evidenceIds,[m.eventId]);
   assert.ok(!JSON.stringify(chat.j.world.patrolReport).includes(a.world.player.publicId));
+  c=chat.j;for(let i=0;i<16&&!c.world.patrolReport.relays?.length;i++){now+=8000;const tick=await request("report-observer",c,"ruleStep",{});assert.equal(tick.status,200,tick.j.error);c=tick.j;}
+  const relay=c.world.patrolReport.relays[0];assert.ok(relay&&relay.reportId<relay.readId&&relay.readId<relay.eventId);const hearer=c.world.npcs.find(n=>n.id===relay.listenerId),sourceReader=c.world.npcs.find(n=>n.id===relay.speakerId);assert.ok(hearer.memory.some(m=>m.eventId===relay.eventId&&m.patrolNoticeShare?.readId===relay.readId));assert.ok(sourceReader.memory.some(m=>m.eventId===relay.readId&&m.type==="patrolNotice"));assert.ok(!JSON.stringify(c.world.patrolReport).includes(a.world.player.publicId)&&!JSON.stringify(c.world.patrolReport).includes(b.world.player.publicId));
+  Object.assign(env,{LLM_PUBLIC_AI:"true",LLM_PER_USER_CAP:"50",LLM_GLOBAL_CAP:"500",LLM_API_KEY:"test-only",LLM_ENDPOINT:"https://api.siliconflow.cn/v1/chat/completions",LLM_MODEL:"test-model"});const approach=await request("report-observer",c,"move",{x:hearer.x,y:hearer.y});assert.equal(approach.status,200);const heard=await request("report-observer",approach.j,"chat",{npc:hearer.id,message:"听谁说过共同巡护公告？",mode:"ai"});assert.equal(heard.status,200,heard.j.error);assert.match(heard.j.reply,/听来的消息，不是我亲自看见公告或战斗/);assert.deepEqual(heard.j.world.npcs.find(n=>n.id===hearer.id).chat.at(-1).evidenceIds,[relay.eventId]);assert.equal(heard.j.model.globalUsed,0);assert.equal(heard.j.usage,undefined);
   const personal=(await call("report-a","private")).j;assert.equal(personal.world.patrolReport,undefined);assert.equal((await request("report-a",personal,"patrolReport",{operation:"report",day:0},"private")).status,400);
   await env.DB.prepare("UPDATE public_worlds SET state_json=json_set(state_json,'$.minute',1440) WHERE id=1").bind().run();
   a=await state("report-a");assert.equal(a.world.patrolReport.day,1);assert.equal(a.world.patrolReport.count,0);assert.equal(a.world.patrolReport.qualified,false);assert.equal((await report("report-a",a,{day:0})).status,409);
- }finally{Date.now=origNow}
+ assert.equal(providerCalls,0);
+ }finally{Date.now=origNow;globalThis.fetch=oldFetch}
 });
 
 test("residents acquire anonymous patrol notice only from legal actual traces after verifiable public completion",async()=>{
@@ -2500,4 +2504,15 @@ test("guardian preparation guidance uses real HP threshold, focus, computed powe
  const cue=(override={})=>{const v=adventureView(w,100600),m={...v.monsters.find(m=>m.id==="guardian"),...override};return c.adventureCombatInstruction(v,m,null)};
  assert.match(cue().text,/破招需满战意 · 1\/3/);assert.match(cue().detail,/不强制破招/);w.player.adventure.focus=3;assert.match(cue({powerDamage:10}).text,/尚不能跨半血/);assert.match(cue().text,/等预警\/冷却/);assert.match(cue({near:false}).text,/靠近后攻击/);assert.match(cue({powerDamage:50}).text,/长按 J/);assert.match(cue({currentHP:24}).text,/长按 J/);
  adventureAction(w,{operation:"pulse"},100000);const before=structuredClone(w);assert.match(cue().text,/晶壳破招 · 蓄力 K/);assert.deepEqual(w,before);
+});
+
+test("anonymous notice travels once from actual reading through a complete natural conversation, never a private or guessed identity",async()=>{
+ const {initialWorld,advanceLife,patrolNoticeShareView,patrolNoticeHeardRecords,patrolNoticeReadProof,patrolNoticeShareCandidate,ruleReply}=await import('../worker/index.js');
+ const w=initialWorld();delete w.player;w.seq=2;w.events.push({id:2,at:480,kind:'festival',eventType:'publicPatrolReportCompleted',day:0,placeId:'plaza',participantsCount:2,text:'两位旅人分别完成了今日野外巡护，星灯广场的共同巡护公告已集齐！'});w.patrolReportRecord={day:0,ids:['fixture-a','fixture-b'],completedEventId:2,completedAt:480};const base=structuredClone(w);for(const n of base.npcs)n.lastPatrolNoticeSharedEventId=Number.MAX_SAFE_INTEGER;
+ let relay=null;for(let i=0;i<20&&!relay;i++){const time=100000+i*8000;advanceLife(w,time);advanceLife(base,time);assert.deepEqual(w.npcs.map(n=>[n.x,n.y,n.action,n.energy,n.satiety,n.social,n.location,n.destination,n.relationships]),base.npcs.map(n=>[n.x,n.y,n.action,n.energy,n.satiety,n.social,n.location,n.destination,n.relationships]));relay=patrolNoticeShareView(w)[0];}
+ assert.ok(relay&&relay.speakerId==='bai'&&relay.listenerId==='post'&&relay.reportId===2);assert.ok(relay.readId<relay.eventId);assert.equal(patrolNoticeShareView(base).length,0);assert.ok(!JSON.stringify(relay).includes('fixture-'));
+ const a=w.npcs.find(n=>n.id===relay.speakerId),b=w.npcs.find(n=>n.id===relay.listenerId),m=b.memory.find(m=>m.eventId===relay.eventId);assert.ok(patrolNoticeReadProof(w,a,a.memory.find(m=>m.eventId===relay.readId)));assert.deepEqual(m.evidenceIds.slice(0,2),[relay.readId,relay.reportId]);assert.equal(m.sharedConversation.ids.length,2);assert.equal(b.memory.some(m=>m.type==='patrolNotice'&&m.reportEventId===relay.reportId),false);assert.equal(a.lastPatrolNoticeSharedEventId,relay.readId);
+ const publicView={...w,player:{name:'fixture'},patrolReport:{complete:true}},reply=ruleReply(publicView,b,'听谁说过共同巡护公告？');assert.match(reply.reply,/听来的消息，不是我亲自看见公告或战斗/);assert.deepEqual(reply.evidenceIds,[relay.eventId]);assert.match(ruleReply({...w,player:{name:'fixture'}},b,'听谁说过共同巡护公告？').reply,/只在公共小镇/);
+ const changed=structuredClone(w);changed.events.find(e=>e.id===relay.eventId).patrolNoticeShare.reportId=999;assert.equal(patrolNoticeHeardRecords(changed,changed.npcs.find(n=>n.id===b.id)).length,0);const rotated=structuredClone(w);rotated.events=[];assert.equal(patrolNoticeHeardRecords(rotated,rotated.npcs.find(n=>n.id===b.id)).length,1);const damaged=rotated.npcs.find(n=>n.id===b.id);damaged.memory.find(m=>m.eventId===relay.eventId).evidenceSnapshots[0].text='虚构';assert.equal(patrolNoticeHeardRecords(rotated,damaged).length,0);
+ const session={openedAt:w.minute,topic:{key:'daily',evidenceIds:[]},dialogue:[]};const c=w.npcs.find(n=>n.id==='xi');assert.equal(patrolNoticeShareCandidate(w,session,b,c),null);assert.equal(patrolNoticeShareCandidate(w,session,a,c),null);
 });

@@ -66,7 +66,8 @@ function patrolReportView(shared,w){
  const qualified=q?.status==="complete"&&q.day===day&&Math.floor(q.record.completedAt/1440)===day;
  const source=patrolReportSource(shared);
  const readers=source?shared.npcs.filter(n=>n.memory?.some(m=>patrolReportMemory(m)&&m.reportEventId===source.id)).map(n=>({id:n.id,name:n.name})):[];
- return {day,count:ids.length,goal:PATROL_REPORT_GOAL,complete:ids.length===PATROL_REPORT_GOAL,joined,qualified:!!qualified,near:landmarkNear(w.player,"plaza"),readers};
+ const relays=source?patrolNoticeShareView(shared).filter(r=>r.reportId===source.id):[];
+ return {day,count:ids.length,goal:PATROL_REPORT_GOAL,complete:ids.length===PATROL_REPORT_GOAL,joined,qualified:!!qualified,near:landmarkNear(w.player,"plaza"),readers,relays};
 }
 function patrolReportAction(w,body,shared){
  if(shared===w||!w.player?.publicId||body.operation!=="report")throw Error("仅公共小镇可以提交巡护。");

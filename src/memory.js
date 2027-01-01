@@ -244,6 +244,7 @@ function remember(n,e,summary){
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
   if(e.bulletinExchange&&["post",e.bulletinExchange.listenerId].includes(n.id))m.bulletinExchange={...e.bulletinExchange};
   if(e.hobbyShare&&[e.hobbyShare.npcId,e.hobbyShare.listenerId].includes(n.id))m.hobbyShare=structuredClone(e.hobbyShare);
+  if(e.patrolNoticeShare&&[e.patrolNoticeShare.speakerId,e.patrolNoticeShare.listenerId].includes(n.id))m.patrolNoticeShare=structuredClone(e.patrolNoticeShare);
   if(e.portableRationShare&&[e.portableRationShare.speakerId,e.portableRationShare.listenerId].includes(n.id))m.portableRationShare=structuredClone(e.portableRationShare);
   if(e.starShare&&["ye",e.starShare.listenerId].includes(n.id))m.starShare={...e.starShare};
  }else if(e.eventType==="starLinkCompleted"){Object.assign(m,{type:"starLink",sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds?.slice(0,1)||[]});

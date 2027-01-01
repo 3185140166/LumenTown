@@ -2290,6 +2290,7 @@ function recordCafeStory(w,session,e){
 }
 function followUp(session,a,b,w){
  const topic=session.topic;
+ if(session.patrolNoticeShare)return [{id:session.patrolNoticeShare.speakerId,text:"公告只有匿名进度，我没见到战斗，也不知道旅人身份。"},{id:session.patrolNoticeShare.listenerId,text:"谢谢你分享，我会记得这是你实际阅读后告诉我的消息。"}];
  if(session.portableRationShare)return [{id:session.portableRationShare.speakerId,text:"那是原本每天的一份简餐，并不是多吃一份。"}, {id:session.portableRationShare.listenerId,text:"谢谢你告诉我，我会记得这是你说过的经历。"}];
  if(session.workshopMaterialRelay)return [{id:session.workshopMaterialRelay.senderId,text:"如果想核实试片，还是到工坊问砾石吧。"},{id:session.workshopMaterialRelay.receiverId,text:"好，我会区分听来的消息和自己的经历。"}];
  if(session.workshopMaterialShare)return [{id:"shi",text:"下一次实际开工时，我还会研究材料架上的新素材。"},{id:session.workshopMaterialShare.listenerId,text:"好，等你真正做好后再告诉我。"}];
@@ -2402,7 +2403,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordPatrolNoticeShare(w,session,e);recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2491,6 +2492,10 @@ function startConversation(w,pair,lines=null){
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
   const r=portableRationShareCandidate(w,session,a,b);
   if(r){const {lines:spoken,...facts}=r;session.portableRationShare=facts;session.topic={...session.topic,label:"聊聊随身简餐",evidenceIds:[...new Set([r.mealId,r.packId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
+ }
+ if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
+  const r=patrolNoticeShareCandidate(w,session,a,b);
+  if(r){const {lines:spoken,...facts}=r;session.patrolNoticeShare=facts;session.topic={...session.topic,label:"聊聊共同巡护公告",evidenceIds:[...new Set([r.readId,r.reportId,...session.topic.evidenceIds])].slice(0,3)};lines=spoken;}
  }
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
@@ -3947,12 +3952,56 @@ function residentPatrolReportTick(w,previousMinute,traces){
   remember(n,e,text);
  }
 }
+// Public notice knowledge travels only through a real resident's own
+// reading receipt and a completed, already permitted rule exchange. The
+// private travelers' identities are never part of this data.
+function patrolNoticeReadProof(w,n,m){
+ if(!patrolReportMemory(m)||m.at>w.minute||m.sourceSnapshot.at!==m.at||!n||m.eventId>w.seq)return null;
+ const suffix="星灯广场的共同巡护公告，看到两位旅人已分别完成当日巡护的匿名登记；我没有亲眼见到战斗，也不知道旅人身份。";
+ if(!["我途经"+suffix,"我在附近活动时经过"+suffix].includes(m.text)||m.sourceSnapshot.text!==n.name+" "+m.text)return null;
+ const raw=w.events?.find(e=>e.id===m.eventId),source=w.events?.find(e=>e.id===m.reportEventId);
+ if(raw&&(raw.eventType!=="residentPatrolNoticeRead"||raw.npcId!==n.id||raw.reportEventId!==m.reportEventId||raw.at!==m.at||raw.text!==m.sourceSnapshot.text)||source&&(source.eventType!=="publicPatrolReportCompleted"||source.day!==m.day||source.participantsCount!==PATROL_REPORT_GOAL||source.text!==PATROL_REPORT_COMPLETED_TEXT||source.at!==m.evidenceSnapshots[0].at))return null;
+ return m;
+}
+function patrolNoticeHeardRecords(w,n){
+ if(!n||w?.player&&!w.patrolReport)return [];
+ return (n.memory||[]).filter(m=>{
+  const r=m.patrolNoticeShare,sender=r&&w.npcs.find(a=>a.id===r.speakerId);
+  if(m.type!=="chat"||!sender||sender===n||r.listenerId!==n.id||!Number.isSafeInteger(m.eventId)||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||m.eventId>w.seq||m.at>w.minute||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||!Number.isSafeInteger(r.readId)||!Number.isSafeInteger(r.reportId)||r.reportId<=0||r.reportId>=r.readId||r.readId>=m.eventId||!Number.isSafeInteger(r.day)||!Number.isSafeInteger(r.readAt)||Math.floor(r.readAt/1440)!==r.day||r.readAt>m.at||!m.sharedConversation?.ids?.includes(n.id)||!m.sharedConversation.ids.includes(sender.id)||!m.evidenceIds?.includes(r.readId)||!m.evidenceIds.includes(r.reportId))return false;
+  const read=m.evidenceSnapshots?.find(s=>s.eventId===r.readId),board=m.evidenceSnapshots?.find(s=>s.eventId===r.reportId);if(!read||read.at!==r.readAt||!board||Math.floor(board.at/1440)!==r.day||board.at>read.at||board.text!==PATROL_REPORT_COMPLETED_TEXT)return false;
+  const suffix="星灯广场的共同巡护公告，看到两位旅人已分别完成当日巡护的匿名登记；我没有亲眼见到战斗，也不知道旅人身份。";
+  if(![sender.name+" 我途经"+suffix,sender.name+" 我在附近活动时经过"+suffix].includes(read.text))return false;
+  const raw=w.events?.find(e=>e.id===m.eventId),actualRead=w.events?.find(e=>e.id===r.readId),actualBoard=w.events?.find(e=>e.id===r.reportId);
+  if(raw&&(raw.kind!=="social"||raw.source!=="rule"||raw.patrolNoticeShare?.speakerId!==r.speakerId||raw.patrolNoticeShare?.listenerId!==r.listenerId||raw.patrolNoticeShare?.readId!==r.readId||raw.patrolNoticeShare?.reportId!==r.reportId)||actualRead&&(actualRead.eventType!=="residentPatrolNoticeRead"||actualRead.npcId!==r.speakerId||actualRead.reportEventId!==r.reportId||actualRead.text!==read.text)||actualBoard&&(actualBoard.eventType!=="publicPatrolReportCompleted"||actualBoard.participantsCount!==PATROL_REPORT_GOAL||actualBoard.day!==r.day||actualBoard.text!==board.text))return false;
+  return true;
+ }).sort((a,b)=>b.eventId-a.eventId);
+}
+function patrolNoticeShareView(w){return (w.npcs||[]).flatMap(n=>patrolNoticeHeardRecords(w,n).map(m=>{const {speakerId,listenerId,readId,reportId,readAt,day}=m.patrolNoticeShare;return {speakerId,listenerId,readId,reportId,readAt,day,eventId:m.eventId,at:m.at}})).sort((a,b)=>b.eventId-a.eventId).slice(0,5)}
+function patrolNoticeShareCandidate(w,session,a,b){
+ if(w.player||!w.patrolReportRecord||session.meetingEventId||session.meetingOrigin||session.topic.meetingTopic||session.topic.weather||session.dialogue.some(l=>l.source!=="rule")||["aquariumExchange","pantryExchange","bulletinExchange","repairExchange","artFeedback","repairFollowup","orchardWeatherShare","cafeFeedback","libraryBookDiscussion","hobbyShare","parkSeasonShare","starShare","workshopMaterialShare","workshopMaterialRelay","portableRationShare"].some(k=>session[k]))return null;
+ const candidates=[a,b].flatMap(n=>{
+  const other=n===a?b:a;
+  return n.memory.filter(m=>patrolNoticeReadProof(w,n,m)&&m.at<=session.openedAt&&session.openedAt-m.at<=2880&&m.eventId>(n.lastPatrolNoticeSharedEventId??0)&&!other.memory.some(q=>patrolNoticeReadProof(w,other,q)&&q.reportEventId===m.reportEventId)&&!patrolNoticeHeardRecords(w,other).some(q=>q.patrolNoticeShare.reportId===m.reportEventId)).map(m=>({speakerId:n.id,listenerId:other.id,readId:m.eventId,reportId:m.reportEventId,readAt:m.at,day:m.day,read:m.sourceSnapshot,board:m.evidenceSnapshots[0],lines:[{id:n.id,text:socialLine("我实际读过第"+(m.day+1)+"天的共同巡护公告，两位旅人的匿名登记已经集齐了。")},{id:other.id,text:socialLine("原来如此，我是听你讲的，并没有亲自看公告或战斗。") }]}));
+ }).sort((x,y)=>x.readAt-y.readAt||x.readId-y.readId);
+ return candidates[0]||null;
+}
+function recordPatrolNoticeShare(w,session,e){
+ const r=session.patrolNoticeShare;if(!r||e.source!=="rule"||session.dialogue.length!==4||e.at-session.openedAt>60)return;
+ const [a,b]=session.participants.map(p=>w.npcs.find(n=>n.id===p.id));if(!a||!b)return;
+ const actual=patrolNoticeShareCandidate(w,session,a,b);
+ if(!actual||actual.speakerId!==r.speakerId||actual.listenerId!==r.listenerId||actual.readId!==r.readId||actual.reportId!==r.reportId||!actual.lines.every((l,i)=>session.dialogue[i]?.id===l.id&&session.dialogue[i]?.text===l.text&&session.dialogue[i]?.at===session.openedAt&&session.dialogue[i]?.source==="rule"))return;
+ const {lines,read,board,...facts}=actual,speaker=w.npcs.find(n=>n.id===facts.speakerId);speaker.lastPatrolNoticeSharedEventId=facts.readId;e.patrolNoticeShare=facts;
+ e.evidenceIds=[facts.readId,facts.reportId,...e.evidenceIds.filter(id=>id!==facts.readId&&id!==facts.reportId)].slice(0,3);
+ e.evidenceSnapshots=[read,board,...e.evidenceSnapshots.filter(s=>s.eventId!==facts.readId&&s.eventId!==facts.reportId)].slice(0,3);
+}
 function patrolReportIntent(q){return /共同巡护|公共巡护|巡护公告/.test(String(q??""))}
 function patrolReportReply(w,n,q){
  if(!w.patrolReport)return {reply:"共同巡护公告只在公共小镇开放。这里的个人每日巡护保持独立。",evidenceIds:[]};
  if(/怎么|如何|在哪|哪里/.test(q))return {reply:"在公共小镇完成并交付今日个人巡护，再到星灯广场实际3个合法格内，自愿匿名登记。两位不同旅人登记后集齐公告，不增加额外战利品。",evidenceIds:[]};
- const today=Math.floor(w.minute/1440),m=n.memory.filter(m=>patrolReportMemory(m)&&(!/今日|今天/.test(q)||m.day===today)).sort(memoryOrder).at(-1);
- return m?{reply:clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有亲自看到这部分共同巡护公告的记录，不能把公告结果说成我的亲历。",evidenceIds:[]};
+ const today=Math.floor(w.minute/1440),m=n.memory.filter(m=>patrolReportMemory(m)&&(!/今日|今天/.test(q)||m.day===today)).sort(memoryOrder).at(-1),heard=patrolNoticeHeardRecords(w,n).find(m=>!/今日|今天/.test(q)||m.patrolNoticeShare.day===today);
+ if(m&&!/听|谁|转述/.test(q))return {reply:clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]};
+ if(heard){const r=heard.patrolNoticeShare,speaker=w.npcs.find(a=>a.id===r.speakerId);return {reply:"我在"+clockDisplay(heard.at)+"听"+speaker.name+"说，自己读过第"+(r.day+1)+"天的共同巡护公告，两位旅人的匿名登记已集齐。这是听来的消息，不是我亲自看见公告或战斗；我不知道旅人身份。",evidenceIds:[heard.eventId]};}
+ return m?{reply:clockDisplay(m.at)+"，"+m.text,evidenceIds:[m.eventId]}:{reply:"我还没有亲自看到这部分共同巡护公告的记录，也没有可核实的邻里转述，不能把公告结果说成我的亲历。",evidenceIds:[]};
 }
 // Observe only actual nearby tiles in an already-executed tick. Day/night
 // sightings are independent (three slots × two conditions), no schedule,

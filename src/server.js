@@ -284,3 +284,5 @@ export {prepareStateSections,compactStateResponse,expandStateResponse};
 export {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance};
 
 export {portableRationShareCandidate,portableRationHeardReply,recordPortableRationShare,portableRationShareView};
+
+export {patrolNoticeReadProof,patrolNoticeHeardRecords,patrolNoticeShareCandidate,recordPatrolNoticeShare,patrolNoticeShareView};

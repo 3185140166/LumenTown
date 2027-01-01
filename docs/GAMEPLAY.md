@@ -967,3 +967,5 @@ Node 24+。执行 `npm run build`、`npm test`、`npm run dev`。本地开发环
 **晶壳守卫蓄力破招（v5.5）**：潮晶荒滩的晶壳守卫首次跨过半血，且当前真实预警尚未结算、相邻、3战意、冷却结束、蓄力非致死时，HUD 提示「破招 K」；实际命中会中断这一轮敌攻并进入原有恢复时间。普通攻击、其他敌人、错过预警和已半血不触发；不额外奖励、不增加伤害、不能凭输入刷战意。参考 [FLARE 敌人阶段能力](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [技能状态](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)，原创玩法。
 
 **破招准备（v5.5.1）**：晶壳守卫的生命条有清楚的半血标记。可根据实际伤害、战意及预警状态选择是否保留蓄力；普通攻击仍然有效，破招不必完成。
+
+**共同巡护公告邻里转述（v5.6）**：公共公告集齐后，实际阅读过的居民可能在两游戏日内的原有自然对话中把匿名登记情况告诉还未知情的居民。一名阅读者对同一次公告只分享一次；真实对话完成才有转述凭证，听者不会自动变成亲历者。公告当前日显示最近一次有效转述，跨日仍可找实际听者问「听谁说过共同巡护公告？」；星币、经历与模型额度不变，私档不出现公共公告。参考 [AI Town](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Veloren rtsim](https://docs.veloren.net/veloren_rtsim/index.html) 的状态和对话分层、持久化、有界规则思路，原创机制。
