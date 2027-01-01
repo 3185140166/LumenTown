@@ -2481,3 +2481,15 @@ test("five real artisan samples retain every receipt and anonymous rumor after t
  assert.equal(workshopMaterialShares(w).length,5);assert.equal(workshopMaterialRelays(w).length,5);
  const restored=JSON.parse(JSON.stringify(w));restored.events=[];v=workshopMaterialView(restored);assert.equal(v.complete,5);assert.ok(v.entries.every(e=>e.contributed));assert.equal(workshopMaterialShares(restored).length,5);assert.equal(workshopMaterialRelays(restored).length,5);
 });
+
+test("crystal guardian charged threshold break interrupts an actual pending warning once, with unchanged damage and rewards",()=>{
+ const make=()=>{const w=initialWorld();w.player.adventure={xp:144,hp:54,focus:3,owned:["forestBlade"],gear:{weapon:"forestBlade",armor:"cloth"}};go(w,"guardian");return w},pulse=(w,t)=>adventureAction(w,{operation:"pulse"},t),power=(w,t)=>adventureAction(w,{operation:"powerStrike",target:"guardian",shellBreak:true,damage:999},t);
+ const w=make(),before=adventureState(w),cash=w.player.coins;assert.equal(find(w,"guardian").shellBreakReady,undefined);
+ pulse(w,100000);const pending=adventureState(w).wildThreat,m=find(w,"guardian",100600);assert.equal(pending.id,"guardian");assert.equal(m.shellBreakReady,true);assert.ok(m.powerDamage>=24&&m.powerDamage<48);
+ const r=power(w,100600),after=adventureState(w);assert.equal(r.adventureEffect.shellBreak,true);assert.equal(r.adventureEffect.damage,m.powerDamage);assert.equal(after.enemies.guardian.hp,48-m.powerDamage);assert.equal(after.focus,0);assert.equal(after.hp,before.hp);assert.equal(after.xp,before.xp);assert.equal(w.player.coins,cash);assert.deepEqual(after.loot,before.loot);assert.equal(after.wildThreat.phase,"recover");assert.equal(after.wildThreat.nextAt,100600+ADVENTURE_RHYTHMS.guardian.recover);
+ const loaded=JSON.parse(JSON.stringify(w));assert.deepEqual(adventureState(loaded),after);assert.equal(pulse(loaded,pending.nextAt).adventureThreatEffect,undefined);assert.equal(adventureState(loaded).hp,before.hp);pulse(loaded,after.wildThreat.nextAt);assert.equal(adventureState(loaded).wildThreat.phase,"windup");assert.equal(find(loaded,"guardian",after.wildThreat.nextAt).shellBreakReady,undefined);
+ const fresh=make(),early=power(fresh,100000);assert.equal(early.adventureEffect.shellBreak,undefined);assert.equal(adventureState(fresh).wildThreat.phase,"windup");
+ const late=make();pulse(late,100000);const due=adventureState(late).wildThreat.nextAt,expired=power(late,due);assert.equal(expired.adventureEffect.shellBreak,undefined);assert.ok(expired.adventureThreatEffect.damage>0);assert.ok(adventureState(late).hp<before.hp);
+ const normal=make();pulse(normal,100000);strike(normal,"guardian",100100);strike(normal,"guardian",100700);assert.ok(find(normal,"guardian",100700).currentHP<=24);assert.equal(adventureState(normal).wildThreat.phase,"windup");assert.equal(adventureState(normal).wildThreat.nextAt,pending.nextAt);assert.equal(find(normal,"guardian",101300).shellBreakReady,undefined);
+ const other=make();movePlayer(other,find(other,"crab1"));pulse(other,100000);assert.equal(find(other,"crab1",100600).shellBreakReady,undefined);
+});

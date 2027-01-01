@@ -44,6 +44,12 @@ function adventureGuardWindow(t,id,now){
 function adventureRecoveryBonus(t,id,now,baseDamage){
  return id==="ruinSentinel"&&t?.id===id&&t.phase==="recover"&&t.counterReady===true&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt?Math.max(2,Math.min(6,Math.floor(baseDamage/4))):0;
 }
+// The crystal guardian can lose its intact shell only when a real charged
+// strike crosses half health while its attack is still warming up. No new
+// saved counter is needed: persistent HP prevents repetition in one fight.
+function adventureShellBreakWindow(m,t,now,damage){
+ return m?.id==="guardian"&&m.currentHP*2>m.hp&&damage>0&&m.currentHP-damage>0&&(m.currentHP-damage)*2<=m.hp&&t?.id===m.id&&t.phase==="windup"&&!Number.isSafeInteger(t.guardAt)&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt;
+}
 function adventureThreatProgress(t,now){
  if(!t||t.phase!=="windup"||t.nextAt<=t.lastAt)return 0;
  return Math.max(0,Math.min(1,(now-t.lastAt)/(t.nextAt-t.lastAt)));
@@ -921,7 +927,8 @@ function adventureView(w,now=Date.now()){
  const monsters=Object.values(ADVENTURE_MONSTERS).map(m=>{
   const r=s.enemies[m.id],hp=r?.hp??m.hp,returning=adventureReturning(m,r,w.minute),position=returning?.position||(r?adventureSavedPosition(m,r):adventurePatrol(m,w.minute)),near=adventureNear(w.player,position),available=hp>0&&!returning&&stats.level>=m.level;
   const counterBonus=available?adventureRecoveryBonus(s.wildThreat,m.id,now,Math.max(1,stats.attack-m.defense)):0;
-  return {...m,...position,...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureRuneReposition(m,position,w.player)?{skirmishReady:true}:{}),...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage:Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
+  const powerDamage=Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-m.defense),shellBreakReady=available&&near&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX&&adventureShellBreakWindow({...m,currentHP:hp},s.wildThreat,now,powerDamage);
+  return {...m,...position,...(shellBreakReady?{shellBreakReady:true}:{}),...(s.wildThreat?.id===m.id&&s.wildThreat.phase==="recover"&&adventureRuneReposition(m,position,w.player)?{skirmishReady:true}:{}),...(trialActive&&m.id==="ruinSentinel"?{trialShield:true,trialSeals:ECHO_TRIAL_SEALS-trial.proofs.length}:{}),...(counterBonus?{counterBonus}:{}),...(adventureCommittedThreat(m)?{dangerNear:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"?adventureThreatHits(w.player,m,position,s.wildThreat):adventureThreatInRange(w.player,m,position)}:{}),behavior:hp===0?"respawning":returning?"returning":r?.chasing?"pursuing":r?"engaged":"patrolling",returnRemaining:returning?.remaining??0,currentHP:hp,alive:hp>0,remaining:r?.respawnAt?Math.max(0,r.respawnAt-w.minute):0,near,available,eligible:near&&available&&cooldown===0,powerEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus===ADVENTURE_FOCUS_MAX,guardWindow:adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardArmed:s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"&&Number.isSafeInteger(s.wildThreat.guardAt)&&now<s.wildThreat.nextAt,guardEligible:near&&available&&cooldown===0&&stats.level>=2&&s.focus>=1&&adventureGuardWindow(s.wildThreat,m.id,now)&&(!(adventureRuneCaster(m)||s.wildThreat?.cross)||adventureThreatHits(w.player,m,position,s.wildThreat)),guardCounter:Math.floor(Math.max(1,m.attack-stats.defense)/2),powerDamage,damage:Math.max(1,stats.attack-m.defense),retaliation:Math.max(1,m.attack-stats.defense)};
  });
  const engaged=monsters.filter(m=>m.behavior==="engaged"||m.behavior==="pursuing").map(m=>m.id);
  const gear=Object.values(ADVENTURE_GEAR).map(g=>{const owned=s.owned.includes(g.id),equipped=s.gear[g.slot]===g.id,materials=Object.entries(g.materials||{}).map(([id,count])=>({id,name:ADVENTURE_LOOT[id].name,count,held:s.loot[id]}));const variant=g.variantFrom?{sourceOwned:s.owned.includes(g.variantFrom),proof:!!s.bestiary[g.proofKind]}:null;return {...g,owned,equipped,materials,...(variant?{variant}:{}),canEquip:owned&&!equipped&&stats.level>=g.level,canAcquire:!owned&&nearWorkshop&&stats.level>=g.level&&(variant?variant.sourceOwned&&variant.proof: w.player.coins>=g.price&&materials.every(m=>m.held>=m.count))}});
@@ -1182,6 +1189,7 @@ function adventureAction(w,data,now=Date.now()){
   }
   if(m.trialShield)return echoTrialStrike(w,s,v,m,now,power,guard,accompanying,prefix);
   const baseDamage=power?m.powerDamage:m.damage,bonus=guard?0:m.counterBonus||0;
+  const shellBreak=power&&m.shellBreakReady===true&&adventureShellBreakWindow(m,s.wildThreat,now,baseDamage);
   if(bonus&&m.currentHP<=baseDamage+bonus&&!adventureVictoryReward(v,m,p.coins)?.canSettle)throw Error("钱包已满，无法结算。");
   let hp=Math.max(0,m.currentHP-baseDamage-bonus),damage=m.currentHP-hp;
   const recoveryBonus=Math.max(0,damage-Math.min(baseDamage,m.currentHP));
@@ -1204,12 +1212,13 @@ function adventureAction(w,data,now=Date.now()){
   }
   // Attacking never inflicts involuntary damage or postpones an existing
   // enemy windup. The first valid surviving target gets a real telegraph.
-  if(!s.wildThreat)s.wildThreat=adventureCreateThreat(m,"windup",now,hp,p);
+  if(shellBreak){s.wildThreat=adventureCreateThreat(m,"recover",now,hp,p);prefix+="晶壳破招！本次敌攻已中断 · ";}
+  else if(!s.wildThreat)s.wildThreat=adventureCreateThreat(m,"windup",now,hp,p);
   const current=s.wildThreat?.id===m.id?s.wildThreat:null;
   s.enemies[m.id]={hp,x:m.x,y:m.y,chasing:false,...(current?{alert:true}:{})};
   const guarded=guard&&adventureGuardWindow(current,m.id,now);
   if(guarded)current.guardAt=now;
-  return commit(prefix+(power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP"+counterText+(guard?(guarded?" · 守势已就绪":" · 尚未接住预警"):""),{...accompanying,adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:false,power,guard,blocked:0,...(recoveryBonus?{recoveryBonus}:{}),...(guarded?{guardArmed:true}:{})}});
+  return commit(prefix+(power?"蓄力斩命中 ":guard?"守势斩命中 ":"命中 ")+m.name+" −"+damage+" HP"+counterText+(guard?(guarded?" · 守势已就绪":" · 尚未接住预警"):""),{...accompanying,adventureEffect:{target:m.id,x:m.x,y:m.y,damage,counter:0,victory:false,power,guard,blocked:0,...(recoveryBonus?{recoveryBonus}:{}),...(guarded?{guardArmed:true}:{}),...(shellBreak?{shellBreak:true}:{})}});
  }
  if(op==="sellLoot"||op==="sellSurplus"){
   const item=typeof data.item==="string"&&v.sellChoices.find(g=>g.id===data.item),batch=op==="sellSurplus";

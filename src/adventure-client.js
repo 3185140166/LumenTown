@@ -682,6 +682,7 @@ function adventureCombatInstruction(v,m,selected,defeatedLock=false){
  if(v.level<m.level)return {text:mode+" · 需 Lv."+m.level,detail:"等级不足，换一个符合等级的目标。"};
  if(!m.near||v.zone?.id!==m.zone)return {text:mode+" · 靠近后攻击",detail:"先走到同一野区的相邻合法格，再按 J 或攻击按钮；点击靠近只移动，不自动攻击。"+(rune?"雾纹咒灵可在3格内锁定你的当前位置；冷却结束时若贴身会尝试后撤，落印不会追踪。":wide?"注意："+(m.kind==="moonKeeper"?"月潮震荡":"回响震荡")+"可攻击2格内的标记区域。":"")};
  if(!m.available)return {text:mode+" · 暂不可攻击",detail:"等待目标恢复可攻击状态。"};
+ if(m.shellBreakReady)return {text:"✦ 晶壳破招 · 蓄力 K",detail:"当前蓄力命中将使晶壳守卫首次降至半血，实际中断本次预警；消耗3战意，不增加伤害。若错过则按正常战斗处理。"};
  return {text:locked?"已锁定 · 长按 J/攻击":"无需锁定 · 长按 J/攻击",detail:(locked?"当前只攻击该目标，按 X 或点击 × 解锁。":"朝向附近野怪，按住 J 或右下攻击按钮连续挥剑，松开停止；T 或点怪可选锁定。")+"敌攻预警时用方向键或闪避按钮实际离开"+(rune?"固定落印标记。冷却结束贴身时可能后撤一步。":wide?"2格标记范围。":"相邻范围。")};
 }
 // Mobile disclosure hides only optional forecasts and high-health meals;
@@ -777,7 +778,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · 闪避/移动":t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":"攻击冷却中")):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+"预警 · "+(enemy.shellBreakReady?"蓄力 K 可破招":"闪避/移动"):t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":"攻击冷却中")):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -800,8 +801,8 @@ function updateAdventureHUD(){
  const approach=$("combatApproach");approach.hidden=!m.available||m.near;
  buttonState("combatApproach","靠近"+m.name,actionLocked||stride||!m.available||m.near,()=>requestAdventureInput(c,"approach",m.id));
  const powerTarget=adventureKeyboardTarget(W,v,adventureSelected,"powerStrike")||m;
- $("combatPower").title="蓄力斩对 "+powerTarget.name+"：消耗3战意，保持当前锁定模式。";
- buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":powerTarget.trialShield?"⚡ 蓄力 K · 封印":"⚡ 蓄力 K · "+(powerTarget.powerDamage+(powerTarget.counterBonus||0)),actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
+ $("combatPower").title="蓄力斩对 "+powerTarget.name+"：消耗3战意，保持当前锁定模式。"+(powerTarget.id==="guardian"?"在当前预警结束前使其首次降至半血，可中断该次敌攻。":"");
+ buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":powerTarget.trialShield?"⚡ 蓄力 K · 封印":powerTarget.shellBreakReady?"✦ 破招 K":"⚡ 蓄力 K · "+(powerTarget.powerDamage+(powerTarget.counterBonus||0)),actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
  const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;
  guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际来击减半。"+guardCue.reason;
  buttonState("combatGuard",guardCue.label,actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
@@ -1649,7 +1650,7 @@ function adventureImpactFrame(effect,world,now,epoch,mode,reduced=false,hostile=
  const victory=!hostile&&effect.victory===true,duration=victory?1000:hostile?800:700,elapsed=now-effect.start;
  if(elapsed>=duration)return null;
  const progress=elapsed/duration,burst=reduced?.5:Math.min(1,elapsed/340);
- return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:(hostile?effect.guarded===true:!!effect.guard)&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
+ return {target:effect.target,x:effect.x,y:effect.y,start:effect.start,damage:effect.damage,counter:hostile?effect.damage:effect.counter,blocked:(hostile?effect.guarded===true:!!effect.guard)&&Number.isSafeInteger(effect.blocked)&&effect.blocked>0?effect.blocked:0,victory,power:!hostile&&!!effect.power,guard:!hostile&&!!effect.guard,...(!hostile&&!victory&&effect.power===true&&effect.target==="guardian"&&effect.shellBreak===true?{shellBreak:true}:{}),progress,burst,alpha:reduced?1:1-progress*.77,lift:reduced?0:Math.round(progress*17),reduced};
 }
 function adventurePlayerImpactFrame(strike,hostile,world,now,epoch,mode,reduced=false){
  const attack=adventureImpactFrame(strike,world,now,epoch,mode,reduced),enemy=adventureImpactFrame(hostile,world,now,epoch,mode,reduced,true);
@@ -1657,7 +1658,7 @@ function adventurePlayerImpactFrame(strike,hostile,world,now,epoch,mode,reduced=
  return candidates.sort((a,b)=>b.start-a.start)[0]||null;
 }
 function drawAdventureImpactPixels(g,x,y,f){
- const p=f.burst,color=f.victory?"#ffcf74":f.guard?"#b4f9da":f.power?"#ffe49b":"#fff1b4",outline="#604a39";
+ const p=f.burst,color=f.shellBreak?"#8ef2f0":f.victory?"#ffcf74":f.guard?"#b4f9da":f.power?"#ffe49b":"#fff1b4",outline="#604a39";
  g.save();g.globalAlpha=f.alpha;g.strokeStyle=outline;g.lineWidth=4;g.beginPath();g.arc(x,y-2,15+6*p,0,Math.PI*2);g.stroke();
  g.strokeStyle=color;g.lineWidth=f.victory?3:2;g.stroke();
  // Original pixel sparks; deterministic offsets, no randomized jitter.
@@ -1666,7 +1667,7 @@ function drawAdventureImpactPixels(g,x,y,f){
   rect(g,xx-1,yy-1,f.victory?4:3,f.victory?4:3,color);
  }
  g.font="bold 15px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#302a24";g.fillStyle=color;
- const label=(f.victory?"击破 ":"")+"−"+f.damage;
+ const label=(f.shellBreak?"破招！ ":f.victory?"击破 ":"")+"−"+f.damage;
  // Stand above the fixed nameplate, rather than underneath its DOM overlay.
  g.strokeText(label,x,y-50-f.lift);g.fillText(label,x,y-50-f.lift);g.restore();
 }

@@ -963,3 +963,5 @@ Node 24+。执行 `npm run build`、`npm test`、`npm run dev`。本地开发环
 到星灯广场3个合法格内，选择居民随身简餐快捷入口，查看实际打包与用餐凭证；原F优先玩法保留。计划自愿开启，原有每日家庭简餐与工作不变。居民在已经自然发生的规则对话中可能分享近期实际用餐的经历；通过「听谁说过随身简餐？」可向实际听者免费核实，听来的消息不等于亲历，不增发餐食。参考 [Veloren 的实时模拟](https://docs.veloren.net/veloren_rtsim/index.html) 分层、持久化与有界行为思路，逻辑原创。
 
 **简餐凭证（v5.4.1）**：实际交流、地点时间与恢复量、交流及用餐编号独立分行，窄屏仍可查看原凭证；不改模拟、规则或模型额度。
+
+**晶壳守卫蓄力破招（v5.5）**：潮晶荒滩的晶壳守卫首次跨过半血，且当前真实预警尚未结算、相邻、3战意、冷却结束、蓄力非致死时，HUD 提示「破招 K」；实际命中会中断这一轮敌攻并进入原有恢复时间。普通攻击、其他敌人、错过预警和已半血不触发；不额外奖励、不增加伤害、不能凭输入刷战意。参考 [FLARE 敌人阶段能力](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference) 和 [技能状态](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)，原创玩法。

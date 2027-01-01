@@ -237,9 +237,19 @@ try{
   await gear(c,'ironSword','buy');await gear(c,'leather','buy');
   for(const id of ['moss1','moss2','moss3','bat1','bat2'])await defeat(c,id);
   await gear(c,'forestBlade','forge');await defeat(c,'crab1');await defeat(c,'crab2');await gear(c,'crystalArmor','forge');
-  for(const id of ['crab1','guardian','crab2','bat1','fox1','fox2'])await defeat(c,id);
+  async function actualGuardianBreak(context,mobile,label){
+   let fresh=await recover(context),m=view(fresh).monsters.find(m=>m.id==='guardian');for(let n=0;(!m.alive||m.behavior==='returning')&&n<16;n++){fresh=await action(context,'ruleStep',{});m=view(fresh).monsters.find(m=>m.id==='guardian')}
+   assert.ok(m.available&&m.currentHP===48&&m.powerDamage>=24&&m.powerDamage<48);assert.equal(view(fresh).focus,3);await position(context,'guardian');const {page:p,errors}=await openPrivate(context);
+   const button=p.locator('#combatPower');await expect(button).toContainText('破招 K',{timeout:18000});await p.waitForFunction(()=>{const v=adventureView(W,adventureControlNow()),g=v.monsters.find(m=>m.id==='guardian');return g.shellBreakReady&&v.wildThreat.nextAt-adventureControlNow()>900&&$('combatPower').getAttribute('aria-disabled')==='false'},null,{timeout:15000});
+   const pre=await p.evaluate(()=>({hp:adventureView(W,adventureControlNow()).hp,coins:W.player.coins,due:W.player.adventure.wildThreat.nextAt}));
+   const result=await requestFromInput(p,'powerStrike',()=>mobile?button.tap():p.keyboard.press('k'));assert.equal(result.adventureEffect.target,'guardian');assert.equal(result.adventureEffect.shellBreak,true);assert.equal(result.adventureEffect.victory,false);assert.equal(view(result).hp,pre.hp);assert.equal(result.world.player.coins,pre.coins);assert.equal(view(result).focus,0);assert.equal(view(result).wildThreat.phase,'recover');assert.ok(view(result).wildThreat.nextAt>pre.due);assert.equal(view(result).monsters.find(m=>m.id==='guardian').shellBreakReady,undefined);
+   await p.waitForFunction(()=>W.player.adventure.wildThreat?.id==='guardian'&&W.player.adventure.wildThreat.phase==='recover');await p.screenshot({path:'browser-shots/'+label+'-guardian-shell-break.png'});await sleep(Math.max(0,pre.due-Date.now()+120));assert.equal(view(await state(context)).hp,pre.hp);assert.deepEqual(errors,[]);console.log('PASS actual crystal guardian shell break '+label+' HP '+pre.hp+'→'+view(result).hp+' damage '+result.adventureEffect.damage);await p.close();return result;
+  }
+  await defeat(c,'crab1');await actualGuardianBreak(c,false,'desktop');let guardianVictory=false;for(let n=0;n<10;n++){await sleep(620);const r=await action(c,'adventure',{operation:'strike',target:'guardian'});if(r.adventureEffect?.victory){guardianVictory=true;break}}assert.equal(guardianVictory,true);
+  for(const id of ['crab2','bat1','fox1','fox2'])await defeat(c,id);
   await gear(c,'stormBlade','forge');await defeat(c,'skyWarden');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
   let j=await state(c);assert.equal(view(j).level,7);
+  await recover(c);await action(c,'adventure',{operation:'equip',item:'forestBlade'});const guardianMobile=await ctxFor(id,true,390);await actualGuardianBreak(guardianMobile,true,'mobile');await recover(guardianMobile);await action(guardianMobile,'adventure',{operation:'equip',item:'stormBlade'});await guardianMobile.close();
   // Real ranged monster from an earned Lv.7 save: approach a valid firing
   // tile, read its windup, and dodge the exact marked cells with H/touch.
   async function runePosition(context){
