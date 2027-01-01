@@ -721,14 +721,14 @@ function receiptsForTrail(p,view){
 // request cannot select an arbitrary coordinate, event ID, reward or time.
 function explorationAction(w,data){
  const id=data.place,player=w.player;
- if(typeof id!=="string"||!Object.hasOwn(PLACES,id))throw Error("未知地标。");
+ if(typeof id!=="string"||!EXPLORATION_AREAS.some(a=>a.places.includes(id)))throw Error("未知印章地标。");
  if(!landmarkNear(player,id))throw Error("请先沿可通行路线走到"+PLACES[id].name+" 3 格内。");
  const history=explorationHistory(player);
  if(history.some(r=>r.id===id))return "已经收集「"+PLACES[id].name+"」印章。";
  const e=event(w,"explore","旅行者收集了「"+PLACES[id].name+"」的地标印章。");
  Object.assign(e,{eventType:"landmarkVisited",placeId:id});
  player.exploration=[...history,{id,at:w.minute,eventId:e.id}];
- return "已收集「"+PLACES[id].name+"」印章！"+player.exploration.length+"/"+Object.keys(PLACES).length;
+ return "已收集「"+PLACES[id].name+"」印章！"+player.exploration.length+"/"+EXPLORATION_AREAS.reduce((sum,a)=>sum+a.places.length,0);
 }
 // The ordered route records actual visits, not existing passport stamps.
 function tourAction(w,data){
@@ -1779,7 +1779,7 @@ function installAIMeeting(w,m,plans){
  w.friendMeeting={...m,key,names,origin:"ai",topicLabel,createdTurn:w.turn,expiresTurn:w.turn+ticks+1,eventId:e.id,phase:"walking"};
  w.lastFriendMeetingTurn=w.turn;
 }
-function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&ACTIONS.includes(d.action)}
+function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&(d.destination!=="bayShelter"||bayShelterOpen(w))&&ACTIONS.includes(d.action)}
 // "walk" is an engine transit state, not an activity to remain in on arrival.
 function settledAction(action){return action==="walk"?"wander":action}
 function cleanPlan(d){return {id:d.id,destination:d.destination,action:settledAction(d.action),goal:sText(d.goal,90),say:sText(d.say,120)}}
@@ -2564,6 +2564,11 @@ function streetCareTick(w,traces,previousMinute){
  // redirect a resident, add a visit, or award a second pickup to that resident.
  choices.sort((a,b)=>a.step-b.step||String(a.n.id).localeCompare(String(b.n.id))||a.s.id.localeCompare(b.s.id));
  for(const c of choices){if(done.has(c.s.id)||used.has(c.n.id))continue;streetCareCollect(w,c.s,c.n,c.step,c.from);done.add(c.s.id);used.add(c.n.id);}
+}
+function bayShelterOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||bayShelterOpen(shared))throw Error("湾畔雨亭已经开放或操作无效。");
+ if(!w.player||!landmarkNear(w.player,"bayShelter"))throw Error("请实际走到湾畔雨亭3个合法通行格内。");
+ shared.bayShelterOpenedAt=shared.minute;return "湾畔雨亭已开放。汐舟和夜铃在雨雪闲暇、需要陪伴时会自主前来；只有真实抵达和交流才记录。";
 }
 function harborBreakOpenAction(w,data,shared=w){
  if(data.operation!=="open"||harborBreakOpen(shared))throw Error("月湾邻里午休已开放或操作无效。");

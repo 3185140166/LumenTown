@@ -1,3 +1,4 @@
+import {bayShelterOpen,bayShelterOpenAction} from "../worker/index.js";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import vm from "node:vm";
@@ -1347,9 +1348,9 @@ test("ten defaults plus three custom residents retain all gift discovery and sta
  }finally{globalThis.fetch=origin}
 });
 
-test("76x42 map retains the exact old interior collision map, all 23 destinations, and five bridges",()=>{
+test("76x42 map retains the old collision map, 23 passport destinations, new rain shelter and five bridges",()=>{
  const ctx=vm.createContext({});vm.runInContext(readFileSync("src/map.js","utf8")+"\nthis.map=MAP_CONFIG;this.pass=mapPassable;this.route=mapRoute;",ctx);
- assert.equal(ctx.map.width,76);assert.equal(ctx.map.height,42);assert.equal(Object.keys(ctx.map.places).length,23);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53,62]);
+ assert.equal(ctx.map.width,76);assert.equal(ctx.map.height,42);assert.equal(Object.keys(ctx.map.places).length,24);assert.deepEqual([ctx.map.places.bayShelter.x,ctx.map.places.bayShelter.y],[26,25]);assert.equal(explorationView(initialWorld()).total,23);assert.deepEqual(Array.from(ctx.map.bridges),[11,27,41,53,62]);
  const oldBlocked=[[2,2,8,5],[16,2,22,5],[2,11,7,13],[10,15,14,15],[26,3,32,6],[34,3,38,6],[25,11,31,13],[30,24,35,27],[1,21,10,22],[14,21,26,22],[30,21,38,22]];
  for(let y=1;y<=28;y++)for(let x=1;x<=38;x++){
   const expected=!oldBlocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
@@ -7116,7 +7117,7 @@ test("butterfly waiting registration expires, is cancelable only by owner and no
 
 test("destination finder searches names services and areas, exact shortest legal routes from one field match server navigation",()=>{
  const nav=navigationFixture(),w=initialWorld(),before=JSON.stringify(w);
- const all=nav.destinationFinderChoices(w);assert.equal(all.length,33);assert.equal(JSON.stringify(w),before);
+ const all=nav.destinationFinderChoices(w);assert.equal(all.length,34);assert.equal(nav.destinationFinderChoices(w,"湾畔雨亭","place")[0].id,"bayShelter");assert.equal(JSON.stringify(w),before);
  assert.ok(all.every((r,i)=>i===0||all[i-1].distance<=r.distance));
  const valley=nav.destinationFinderChoices(w,"远东溪谷","place");assert.deepEqual(Array.from(valley,r=>r.id).sort(),["flowerSlope","waveDeck"]);
  assert.equal(nav.destinationFinderChoices(w,"晴岚花坡","place")[0].id,"flowerSlope");
@@ -10217,4 +10218,18 @@ test("two public travelers race for one resident-funded soup purchase; anonymous
  assert.ok(buyer);for(const uid of ids)await act(uid,await state(uid),'move',{x:buyer.x,y:buyer.y});a=await state(ids[0]);const b=await state(ids[1]),money=residentMarketView(a.world.npcs.find(n=>n.id===buyer.id)).coins;
  const race=await Promise.all([call('/api/action',ids[0],req(a,'shareMeal',{npc:buyer.id,item:'riverSoup',mode:'purchase'})),call('/api/action',ids[1],req(b,'shareMeal',{npc:buyer.id,item:'riverSoup',mode:'purchase'}))]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);const winner=race[0].status===200?ids[0]:ids[1],loser=ids.find(id=>id!==winner),win=await state(winner),lose=await state(loser);assert.equal(win.world.player.coins,38);assert.equal(lose.world.player.coins,30);assert.equal(win.world.player.inventory.riverSoup,undefined);assert.equal(lose.world.player.inventory.riverSoup,1);assert.equal(residentMarketView(win.world.npcs.find(n=>n.id===buyer.id)).coins,money-8);assert.equal(residentMarketView(lose.world.npcs.find(n=>n.id===buyer.id)).coins,money-8);assert.ok(npcLedgerView(win.world).days[0].balanced);
  assert.equal(win.world.events.filter(e=>e.eventType==='mealPurchaseReceipt').length,1);assert.equal(lose.world.events.filter(e=>e.eventType==='mealPurchaseReceipt').length,0);const sale=lose.world.events.find(e=>e.mealOrigin==='paidTraveler');assert.ok(sale);assert.ok(!JSON.stringify(sale).includes(winner));assert.equal((await call('/api/action',loser,req(lose,'shareMeal',{npc:buyer.id,item:'riverSoup',mode:'purchase'}))).status,400);assert.equal((await call('/api/state',winner)).j.world.player.coins,30);assert.equal(win.model.globalUsed,0);
+});
+
+// Optional covered service is not one of the old passport stamps. It changes
+// only real, later wet-weather leisure after explicit local opening.
+test("bay shelter preserves all 23 stamps and closed baseline; opened relief uses real rainy travel without career loss",()=>{
+ const a=initialWorld(),b=initialWorld();assert.equal(explorationView(a).total,23);assert.throws(()=>bayShelterOpenAction(b,{operation:"open"}),/实际走到/);
+ movePlayer(a,{x:26,y:25});movePlayer(b,{x:26,y:25});assert.throws(()=>explorationAction(b,{place:"bayShelter"}),/印章地标/);const before=b.player.coins;bayShelterOpenAction(b,{operation:"open"});assert.equal(b.player.coins,before);assert.throws(()=>bayShelterOpenAction(b,{operation:"open"}),/已经开放/);assert.equal(b.events.filter(e=>e.placeId==="bayShelter").length,0);
+ const tally=w=>({zeroSocial:0,zeroFood:0,works:{},visits:0,dialogues:0});const x=tally(a),y=tally(b);
+ for(let i=0;i<48*28;i++){for(const [w,v] of [[a,x],[b,y]]){const seq=w.seq;advanceLife(w,1000+i*7000);for(const n of w.npcs){if(["xi","ye"].includes(n.id)){v.zeroSocial+=residentSocialLevel(n)===0;v.zeroFood+=residentSatiety(n)===0;}}for(const e of w.events.filter(e=>e.id>seq)){if(e.eventType==="professionComplete")v.works[e.npcId]=(v.works[e.npcId]||0)+1;if(e.eventType==="arrival"&&e.placeId==="bayShelter"){v.visits++;const n=w.npcs.find(n=>n.id===e.npcId);assert.ok(["xi","ye"].includes(n.id));assert.deepEqual([n.x,n.y],[26,25]);assert.ok(["rain","snow"].includes(climateAt(e.at).weather));}if(e.location==="bayShelter"&&e.dialogue?.length>=2){assert.deepEqual([...new Set(e.dialogue.map(l=>l.id))].sort(),["xi","ye"]);v.dialogues++;}}}}
+ assert.equal(x.visits,0);assert.equal(x.zeroSocial,1414);assert.equal(x.zeroFood,368);assert.ok(y.visits>10&&y.dialogues>0&&y.zeroSocial<x.zeroSocial*.65&&y.zeroFood<x.zeroFood*.5);for(const id of Object.keys(x.works))assert.ok(y.works[id]>=x.works[id],id);assert.equal(explorationView(b).total,23);
+});
+test("bay shelter explicit public opening uses local dual-revision CAS and private save stays closed",async()=>{
+ const {call}=cadenceFixture(),state=async(id,world="public")=>(await call("/api/state?world="+world,id)).j,act=(id,s,type,extra={})=>call("/api/action",id,{world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});
+ let a=await state("owner");await state("guest");assert.equal((await act("owner",a,"bayShelterOpen",{operation:"open"})).status,400);a=(await act("owner",a,"move",{x:26,y:25})).j;const rs=await Promise.all([act("owner",a,"bayShelterOpen",{operation:"open"}),act("owner",a,"bayShelterOpen",{operation:"open"})]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);const b=await state("guest"),p=await state("owner","private");assert.equal(bayShelterOpen(b.world),true);assert.equal(bayShelterOpen(p.world),false);assert.equal(b.world.player.coins,30);assert.equal(b.model.globalUsed,0);assert.equal(b.world.events.filter(e=>e.placeId==="bayShelter").length,0);
 });

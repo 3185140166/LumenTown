@@ -663,7 +663,7 @@ const EXPLORATION_AREAS=Object.freeze([
 function explorationHistory(player){
  const entries=Array.isArray(player?.exploration)?player.exploration:[],found=new Map();
  for(const r of entries){
-  if(!r||typeof r.id!=="string"||!Object.hasOwn(MAP_CONFIG.places,r.id)||!Number.isSafeInteger(r.at)||r.at<0||!Number.isSafeInteger(r.eventId)||r.eventId<1||found.has(r.id))continue;
+  if(!r||typeof r.id!=="string"||!EXPLORATION_AREAS.some(a=>a.places.includes(r.id))||!Number.isSafeInteger(r.at)||r.at<0||!Number.isSafeInteger(r.eventId)||r.eventId<1||found.has(r.id))continue;
   found.set(r.id,{id:r.id,at:r.at,eventId:r.eventId});
  }
  return [...found.values()];
