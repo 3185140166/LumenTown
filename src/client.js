@@ -911,6 +911,7 @@ function marketBreadRows(w,rows){
  return rows.length?[rows[0],row,...rows.slice(1,limit-1)]:[row];
 }
 function islandChartRows(w,rows){
+ if(!w?.player)return rows;
  const v=islandChartView(w),p=v.points.find(p=>p.near&&!p.record);
  if(p){const row={kind:"service",id:"island-chart-"+p.id,name:p.name,icon:"◈",distance:0,status:"F 实地记录海图 "+v.count+"/2",entry:"island-chart:"+p.id};return [row,...rows]}
  if(v.count&&w.player.y>=42&&!v.board){const next=v.points.find(p=>!p.record),target=next||sites.library,path=next?mapRoute(w.player,target):mapLegalRadiusRoute(w.player,target,3);if(path?.length){const row={kind:"service",id:"island-chart-next",name:next?next.name:"月影图书馆",icon:"📜",distance:path.length,status:next?"前往下一望台 · "+v.count+"/2":"两处完成 · 返馆提交",entry:"island-chart:next"};return [...rows.slice(0,1),row,...rows.slice(1)]}}
