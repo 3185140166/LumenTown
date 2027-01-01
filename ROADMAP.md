@@ -1,5 +1,9 @@
 # LumenTown 迭代路线图
 
+**v7.1.1 格挡演练可操作提示**：参考 [Xbox UI 上下文可访问性](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114) 和 [非颜色单一提示](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/103)。真实桌面及手机演练完成后，入口灰色但未说明缺少练习战意。以当前真实状态直接提示按 J 命中恢复、冷却和可开始，守势时明确实时窗口；保持服务器时钟与资源判定不变。
+
+**v7.1 安全格挡演练**：沿用原地图木桩，明确启动模拟 1.5 秒预警，最后 0.9 秒守势，实战认证后最后 0.45 秒精准；依据实际结算独立记录，绝无真实战斗收益。双端真实输入并验证真实 HP、XP、战意不变。
+
 **v5.6 巡护公告邻里转述**：在真实阅读（v3.4）和原有自然对话中连接匿名公共活动与居民独立知识。只允许阅读者真实向未知情邻居讲述，证据保留公告及阅读两级，不分享旅人身份；不新增强制会面或资源。
 
 **v5.5 晶壳守卫蓄力破招**：参考 [FLARE 的敌人阶段能力](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，以原有蓄力与敌攻时钟形成一次性真实时机；必须命中且非致死首次跨过半血，普通攻击和逾期不触发。保留原有等级、属性、收益、战意和其他野怪行为。
