@@ -124,6 +124,38 @@ function residentSocialView(n){
 }
 function residentSocialDecay(n){return n.action==="rest"?1:["lan","mi","post","hui"].includes(n.id)?2:1}
 
+// Asynchronous harbor correspondence: a single real note, a distinct
+// later read/reply, then the original writer's actual return read. No
+// automatic relationship score, travel, player inventory or model call.
+const HARBOR_NOTE_GAIN=8;
+const HARBOR_NOTE_TEXT="今天已经完成码头的工作，趁间隙给你留个问候。愿你今天有个安静的午间。";
+const HARBOR_NOTE_REPLY="我在码头散步时读到了你的留言。谢谢你的问候，也祝你下午顺利！";
+function harborNotesOpen(w){return Number.isSafeInteger(w?.harborNotesOpenedAt)&&w.harborNotesOpenedAt>=0&&w.harborNotesOpenedAt<=w.minute}
+function harborNoteHistory(w){
+ if(!harborNotesOpen(w))return [];
+ const validId=x=>Number.isSafeInteger(x)&&x>0&&x<1000000000&&x<=w.seq,validTime=x=>Number.isSafeInteger(x)&&x>=w.harborNotesOpenedAt&&x<=w.minute,days=new Set(),out=[];
+ for(const r of Array.isArray(w.harborNotes)?w.harborNotes:[]){
+  if(!r||!validTime(r.at)||r.day!==Math.floor(r.at/1440)||r.at%1440<570||r.at%1440>690||days.has(r.day)||!validId(r.id)||!validId(r.workId)||r.workId>=r.id||!Number.isSafeInteger(r.workAt)||r.workAt>r.at||Math.floor(r.workAt/1440)!==r.day)continue;
+  const written=w.events?.find(e=>e.id===r.id),work=w.events?.find(e=>e.id===r.workId);if(written&&(written.eventType!=="harborNoteWritten"||written.at!==r.at||written.npcId!=="xi"||written.recipientId!=="ye"||written.placeId!=="harbor"||written.evidenceIds?.[0]!==r.workId)||work&&(work.eventType!=="professionComplete"||work.npcId!=="xi"||work.placeId!=="harbor"||work.at!==r.workAt))continue;
+  const row={id:r.id,day:r.day,at:r.at,workId:r.workId,workAt:r.workAt};
+  if(r.replyId!==undefined){if(!validId(r.replyId)||r.replyId<=r.id||!validTime(r.repliedAt)||r.repliedAt<=r.at||Math.floor(r.repliedAt/1440)!==r.day||r.repliedAt%1440>840||!Number.isSafeInteger(r.yeBefore)||r.yeBefore<0||r.yeBefore>100||r.yeAfter!==Math.min(100,r.yeBefore+HARBOR_NOTE_GAIN))continue;
+   const reply=w.events?.find(e=>e.id===r.replyId);if(reply&&(reply.eventType!=="harborNoteReplied"||reply.npcId!=="ye"||reply.recipientId!=="xi"||reply.placeId!=="harbor"||reply.at!==r.repliedAt||reply.evidenceIds?.[0]!==r.id))continue;Object.assign(row,{replyId:r.replyId,repliedAt:r.repliedAt,yeBefore:r.yeBefore,yeAfter:r.yeAfter});}
+  if(r.readId!==undefined){if(!row.replyId||!validId(r.readId)||r.readId<=r.replyId||!validTime(r.readAt)||r.readAt<=r.repliedAt||!((Math.floor(r.readAt/1440)===r.day&&r.readAt%1440>=900&&r.readAt%1440<=1260)||(Math.floor(r.readAt/1440)===r.day+1&&r.readAt%1440>=480&&r.readAt%1440<=690))||!Number.isSafeInteger(r.xiBefore)||r.xiBefore<0||r.xiBefore>100||r.xiAfter!==Math.min(100,r.xiBefore+HARBOR_NOTE_GAIN))continue;
+   const read=w.events?.find(e=>e.id===r.readId);if(read&&(read.eventType!=="harborNoteRead"||read.npcId!=="xi"||read.placeId!=="harbor"||read.at!==r.readAt||read.evidenceIds?.join("|")!==[r.id,r.replyId].join("|")))continue;Object.assign(row,{readId:r.readId,readAt:r.readAt,xiBefore:r.xiBefore,xiAfter:r.xiAfter});}
+  days.add(row.day);out.push(row);
+ }
+ return out.sort((a,b)=>b.at-a.at).slice(0,7);
+}
+function harborNoteView(w){return {opened:harborNotesOpen(w),near:!!w.player&&landmarkNear(w.player,"harbor"),history:harborNoteHistory(w)}}
+function harborNoteIntent(q){return /^(?:你)?(?:最近|今天|昨天)?(?:月湾|码头|港湾)?(?:邻里)?(?:留言簿|便笺|留言交流)(?:怎么样|有新消息吗|内容|读到了吗|有哪些|说了什么|了吗|吗)?[？?。!！]*$/u.test(String(q||"").trim())}
+function harborNoteReply(w,n){
+ if(!["xi","ye"].includes(n.id))return {reply:"月湾留言簿由汐舟和夜铃自愿使用，我没有亲自写信或读信的记录。",evidenceIds:[]};
+ const rows=harborNoteHistory(w),r=rows.find(q=>n.id==="xi"||q.replyId);if(!r)return {reply:"我还没有实际留言或阅读留言簿的记录。",evidenceIds:[]};
+ const ids=x=>x.filter(id=>n.memory?.some(m=>m.eventId===id));
+ if(n.id==="ye")return {reply:clockDisplay(r.repliedAt)+"，我在月湾码头实际读到汐舟的留言："+HARBOR_NOTE_TEXT+" 我留下了回信："+HARBOR_NOTE_REPLY+" 我没有亲眼看见他读信。",evidenceIds:ids([r.replyId])};
+ if(r.readId)return {reply:clockDisplay(r.at)+"，我在码头留下问候。"+clockDisplay(r.readAt)+"，我实地读到了夜铃的回复："+HARBOR_NOTE_REPLY+" 这是留言交流，不是当面会话。",evidenceIds:ids([r.id,r.readId])};
+ return {reply:clockDisplay(r.at)+"，我在码头实际留下给夜铃的留言："+HARBOR_NOTE_TEXT+" 我还没有亲自读到回复。",evidenceIds:ids([r.id])};
+}
 // A short, physically shared midday break. No additional relationship score.
 const HARBOR_BREAK_IDS=Object.freeze(["xi","ye"]);
 const HARBOR_BREAK_LINES=Object.freeze(["午休时能和你一起听听港湾的水声，真好。","是啊。谢谢你停下来陪我聊聊，下午也一起加油！"]);

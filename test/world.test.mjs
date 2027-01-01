@@ -1,3 +1,4 @@
+import {harborNoteOpenAction,harborNoteView,harborNoteHistory,harborNoteReply,harborNotesOpen} from "../worker/index.js";
 import {portableRationShareView,portableRationHeardReply} from "../worker/index.js";
 import {mapDirectionQuery,mapDirectionAdvice,mapRouteGuidance} from "../worker/index.js";
 import {mapResidentDistance} from "../worker/index.js";
@@ -10639,4 +10640,27 @@ test("star island bridge is the sole new access, old map and all landmark route 
  w.player.walkAtlas={width,height,mask:Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""),steps:1,startedAt:480,lastAt:480};
  assert.equal(walkAtlasView(w).visited,2);assert.equal(walkAtlasView(w).areas.find(z=>z.id==="starIsle").visited,0);
  const path=movePlayer(w,{x:71,y:44});assert.ok(path.some(p=>p.x===71&&p.y===41));assert.equal(w.player.walkAtlas.height,52);assert.ok(walkAtlasView(w).areas.find(z=>z.id==="starIsle").visited>=5);assert.ok(walkAtlasView(w).points.some(p=>p.x===71&&p.y===39));
+});
+
+ test("harbor notes are real asynchronous work, leisure reply and return reading; no fabricated received message",()=>{
+ const w=initialWorld(),peer=structuredClone(w);assert.throws(()=>harborNoteOpenAction(w,{operation:"open"}),/码头3/);movePlayer(w,{x:17,y:25});const coins=w.player.coins;harborNoteOpenAction(w,{operation:"open"});assert.equal(w.player.coins,coins);assert.equal(harborNotesOpen(peer),false);assert.throws(()=>harborNoteOpenAction(w,{operation:"open"}),/已开放/);
+ let done=null,written=false,replied=false;
+ for(let i=0;i<8*48&&!done;i++){
+  const seq=w.seq;advanceLife(w,10000+i*1000);const rows=harborNoteHistory(w),xi=w.npcs.find(n=>n.id==="xi"),ye=w.npcs.find(n=>n.id==="ye");
+  for(const e of w.events.filter(e=>e.id>seq)){
+   if(e.eventType==="harborNoteWritten"){written=true;assert.equal(xi.location,"harbor");assert.equal(xi.action,"work");assert.equal(ye.location==="harbor"&&ye.x===xi.x&&ye.y===xi.y,false);const r=rows.find(q=>q.id===e.id);assert.ok(r&&r.workId<r.id&&!r.replyId);assert.match(harborNoteReply(w,xi).reply,/还没有亲自读到回复/);assert.match(harborNoteReply(w,ye).reply,/没有实际留言或阅读/)}
+   if(e.eventType==="harborNoteReplied"){replied=true;const r=rows.find(q=>q.replyId===e.id);assert.ok(r&&r.id<r.replyId&&!r.readId);assert.equal(ye.location,"harbor");assert.equal(ye.action,"wander");assert.equal(ye.lastSocial.eventId,e.id);assert.equal(r.yeAfter-r.yeBefore,Math.min(8,100-r.yeBefore));assert.match(harborNoteReply(w,xi).reply,/还没有亲自读到回复/);assert.match(harborNoteReply(w,ye).reply,/我没有亲眼看见他读信/)}
+   if(e.eventType==="harborNoteRead"){done=rows.find(q=>q.readId===e.id);assert.ok(done&&done.id<done.replyId&&done.replyId<done.readId);assert.equal(xi.location,"harbor");assert.equal(xi.lastSocial.eventId,e.id);assert.equal(done.xiAfter-done.xiBefore,Math.min(8,100-done.xiBefore));assert.match(harborNoteReply(w,xi).reply,/留言交流，不是当面会话/);assert.deepEqual(e.evidenceIds,[done.id,done.replyId])}
+  }
+ }
+ assert.ok(written&&replied&&done);const own=w.npcs.find(n=>n.id==="xi").memory.find(m=>m.eventId===done.readId);assert.equal(own?.type,"harborNote");assert.equal(own.noteStage,"read");assert.ok(retainMemory([own,...Array.from({length:80},(_,i)=>({eventId:w.seq+i+1,at:w.minute+i+1,text:"日常活动"}))]).some(m=>m.eventId===done.readId));assert.equal(harborNoteView(w).opened,true);assert.equal(w.player.coins,coins);assert.equal(harborNoteHistory(JSON.parse(JSON.stringify(w))).find(r=>r.id===done.id).readId,done.readId);
+ const forged=structuredClone(w);forged.harborNotes.find(r=>r.id===done.id).readAt=done.repliedAt;assert.equal(harborNoteHistory(forged).some(r=>r.id===done.id),false);assert.doesNotMatch(harborNoteReply(w,w.npcs.find(n=>n.id==="bai")).reply,/我实地读到/);
+});
+
+test("harbor notes public opening checks both revisions, stays separate from personal saves and truthful intent is free",async()=>{
+ const env={DB:mkDB()},call=async(uid,world="public",body)=>{const r=await route(new Request("https://example.test"+(body?"/api/action":"/api/state?world="+world),{headers:{"oai-authenticated-user-id":uid,...(body?{"origin":"https://example.test","content-type":"application/json"}:{})},...(body?{method:"POST",body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};
+ const act=(uid,s,type,data)=>call(uid,"public",{revision:s.revision,playerRevision:s.playerRevision,type,...data});let initial=(await call("note-a")).j;await call("note-b");
+ assert.equal((await act("note-a",initial,"harborNoteOpen",{operation:"open"})).status,400);const moved=await act("note-a",initial,"move",{x:17,y:25});assert.equal(moved.status,200);const requests=await Promise.all([act("note-a",moved.j,"harborNoteOpen",{operation:"open"}),act("note-a",moved.j,"harborNoteOpen",{operation:"open"})]);assert.deepEqual(requests.map(r=>r.status).sort(),[200,409]);
+ const shared=(await call("note-b")).j,personal=(await call("note-a","private")).j;assert.equal(harborNotesOpen(shared.world),true);assert.equal(harborNotesOpen(personal.world),false);assert.equal(shared.world.player.coins,30);assert.equal(shared.model.used,0);
+ const xi=shared.world.npcs.find(n=>n.id==="xi"),b=await act("note-b",shared,"move",{x:xi.x,y:xi.y});assert.equal(b.status,200);const answer=await act("note-b",b.j,"chat",{npc:"xi",mode:"ai",message:"月湾留言簿"});assert.equal(answer.status,200,JSON.stringify(answer.j));assert.equal(answer.j.model.used,0);assert.match(answer.j.reply?.text??answer.j.reply??"",/没有实际留言/);
 });

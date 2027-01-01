@@ -2671,6 +2671,32 @@ function bayShelterOpenAction(w,data,shared=w){
  if(!w.player||!landmarkNear(w.player,"bayShelter"))throw Error("请实际走到湾畔雨亭3个合法通行格内。");
  shared.bayShelterOpenedAt=shared.minute;return "湾畔雨亭已开放。汐舟和夜铃在雨雪闲暇、需要陪伴时会自主前来；只有真实抵达和交流才记录。";
 }
+function harborNoteOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||harborNotesOpen(shared))throw Error("月湾留言簿已开放或操作无效。");
+ if(!w.player||(mapRoute(w.player,PLACES.harbor)?.length??Infinity)>3)throw Error("请实际走到月湾码头3个合法通行格内。");
+ shared.harborNotesOpenedAt=shared.minute;return "已开放月湾邻里留言簿。汐舟、夜铃只有实际在码头留言、阅读时才会留下记录。";
+}
+function harborNoteAt(w,n,action){return !!n&&!n.destination&&!n.recovery&&n.location==="harbor"&&distance(n,PLACES.harbor)===0&&n.action===action&&n.energy>=25&&residentSatiety(n)>20&&!w.conversation?.participants.some(p=>p.id===n.id)&&!w.friendMeeting?.ids?.includes(n.id)&&!w.socialInvitation?.ids?.includes(n.id)}
+function harborNoteTick(w,previousMinute,traces){
+ if(!harborNotesOpen(w)||w.minute!==previousMinute+30||Math.floor(previousMinute/1440)!==Math.floor(w.minute/1440))return;
+ const day=Math.floor(w.minute/1440),hour=w.minute%1440,xi=w.npcs.find(n=>n.id==="xi"),ye=w.npcs.find(n=>n.id==="ye"),rows=harborNoteHistory(w),r=rows.find(r=>r.day===day);
+ const stayed=(n,action)=>harborNoteAt(w,n,action)&&traces.get(n.id)?.length===1&&distance(traces.get(n.id)[0],PLACES.harbor)===0&&n.lastSocial?.at!==w.minute;
+ const absent=n=>!n||distance(n,PLACES.harbor)!==0;
+ const apply=(n,other,e)=>{const before=residentSocialLevel(n);n.socialLevel=Math.min(100,before+HARBOR_NOTE_GAIN);n.lastSocial={eventId:e.id,at:e.at,kind:"harborNote",otherId:other.id,gained:n.socialLevel-before};return {before,after:n.socialLevel}};
+ const ready=rows.find(q=>q.replyId&&!q.readId&&(q.day===day&&hour>=900&&hour<=1260||q.day===day-1&&hour>=480&&hour<=690));
+ if(ready&&(stayed(xi,"work")||ready.day===day&&hour>=1200&&stayed(xi,"rest"))&&absent(ye)){
+  const e=event(w,"mail","汐舟后来在月湾码头实际读到夜铃的回复，完成异步邻里通信（不是当面会话）。");Object.assign(e,{eventType:"harborNoteRead",npcId:"xi",placeId:"harbor",evidenceIds:[ready.id,ready.replyId]});const v=apply(xi,ye,e);w.harborNotes=rows.map(q=>q.id===ready.id?{...q,readId:e.id,readAt:e.at,xiBefore:v.before,xiAfter:v.after}:q);remember(xi,e,"我实际读到夜铃在码头留言簿的回复："+HARBOR_NOTE_REPLY);return;
+ }
+ if(!r&&hour>=570&&hour<=690&&stayed(xi,"work")&&absent(ye)&&residentSocialNeed(xi)){
+  const work=professionView(w,xi);if(!work?.complete||work.completedAt>previousMinute||!Number.isSafeInteger(work.eventId)||!w.events.some(e=>e.id===work.eventId&&e.eventType==="professionComplete"&&e.npcId===xi.id&&e.placeId==="harbor"))return;
+  const e=event(w,"mail","汐舟在月湾码头工作间隙实际留下给夜铃的便笺，尚未被阅读。");Object.assign(e,{eventType:"harborNoteWritten",npcId:"xi",recipientId:"ye",placeId:"harbor",evidenceIds:[work.eventId]});
+  w.harborNotes=[{id:e.id,day,at:e.at,workId:work.eventId,workAt:work.completedAt},...rows].slice(0,7);remember(xi,e,"我在实际工作间隙给夜铃留言："+HARBOR_NOTE_TEXT+" 尚未收到回复。");return;
+ }
+ if(r&&!r.replyId&&hour<=840&&stayed(ye,"wander")&&absent(xi)){
+  const e=event(w,"mail","夜铃在月湾码头实际读到汐舟先前留下的便笺，并写下回答；汐舟尚未读到。");Object.assign(e,{eventType:"harborNoteReplied",npcId:"ye",recipientId:"xi",placeId:"harbor",evidenceIds:[r.id]});const v=apply(ye,xi,e);w.harborNotes=rows.map(q=>q.id===r.id?{...q,replyId:e.id,repliedAt:e.at,yeBefore:v.before,yeAfter:v.after}:q);remember(ye,e,"我在月湾码头实际读到了汐舟的留言："+HARBOR_NOTE_TEXT+" 我留言回答："+HARBOR_NOTE_REPLY);return;
+ }
+
+}
 function harborBreakOpenAction(w,data,shared=w){
  if(data.operation!=="open"||harborBreakOpen(shared))throw Error("月湾邻里午休已开放或操作无效。");
  if(!w.player||(mapRoute(w.player,PLACES.harbor)?.length??Infinity)>3)throw Error("请实际走到月湾码头3个合法通行格内。");
@@ -4212,7 +4238,7 @@ function advance(w,decisions,source,exchange,fallbackIds=[],homeLunchId=null,pro
  trackResidentFootsteps(w,traces,previousMinute);trackResidentWalkDays(w,previousMinute);streetCareTick(w,traces,previousMinute);
  residentSupplyTick(w);residentMarketTick(w);if(pantry.id&&w.events.some(e=>e.at===w.minute&&e.npcId===pantry.id&&e.eventType==="arrival"&&e.journeyOrigin==="pantryVisit"))cafePantryTick(w);cafeSupplyTick(w);cafePantryTick(w);residentFruitMealTick(w);marketMealTick(w);marketBreadTick(w);if(w.fruitVisitTrip&&!w.npcs.some(n=>n.id===w.fruitVisitTrip.id&&n.destination==="orchard"&&n.routeOrigin==="fruitVisit"))cancelFruitVisit(w);ledger.end=npcMarketTotals(w);
 for(const n of w.npcs){if(professionFocusEligible(w,n)&&remainingBlock(w,n)<=1){n.professionFocusAt=w.minute;}else delete n.professionFocusAt;}
- harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);islandChartReadTick(w,islandChartBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);residentPatrolReportTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
+ harborBreakComplete(w,harborBreak,traces);socialExchange(w,exchange,source,traces);neighborGreeting(w,traces);harborNoteTick(w,previousMinute,traces);portableRationTick(w,traces);trackResidentNightRest(w,nightBefore,previousMinute);hobbyTick(w,hobbyWasAt,previousMinute);residentStarTick(w,starBefore,previousMinute);residentAtlasTick(w,atlasBefore,previousMinute,traces);islandChartReadTick(w,islandChartBefore,previousMinute,traces);residentFlowerStudyTick(w,flowerStudyBefore,previousMinute,traces);orchardWeatherTick(w,orchardWeatherBefore,previousMinute);libraryNewsTick(w,newsBefore,previousMinute);libraryBookClubTick(w,bookClubBefore,previousMinute);artistStudyTick(w,artistBefore,previousMinute);artistExhibitTick(w,exhibitBefore,previousMinute);residentArtTick(w,artVisitorBefore,previousMinute);residentForestTick(w,forestBefore,previousMinute);residentCoastTick(w,coastBefore,previousMinute);parkSeasonTick(w,parkSeasonBefore,previousMinute,traces);bakeryLabTick(w,previousMinute,traces,bakeryLabBefore);residentAquariumTick(w,aquariumBefore,previousMinute);residentFireflyTick(w,fireflyBefore,previousMinute);fairResidentTick(w,festivalBefore,previousMinute,traces);residentTrailTick(w,previousMinute,traces);residentGardenTick(w,previousMinute,traces);residentPatrolReportTick(w,previousMinute,traces);harborSamplingTick(w,harborSampleBefore,previousMinute);residentLampGameTick(w,previousMinute,traces,residentLampBefore);progressResidentAspirations(w,w.events.filter(e=>e.id>startSeq));residentMoodTick(w,previousMinute);
  const today=climateAt(w.minute);if(today.day!==previous.day){archiveResidentDiaries(w,previous.day);const e=event(w,"weather",(today.season!==previous.season?"小镇进入"+today.seasonName+"！":"新的一天开始了。")+"今日天气："+today.weatherName+"。");Object.assign(e,{eventType:"calendarDay",day:today.day,season:today.season,weather:today.weather});
  const offer=plannedDailyRequest(w,today.day);
  if(offer){const issuer=w.npcs.find(n=>n.id===offer.npc),opened=event(w,"daily","今日 AI 委托开放：「"+offer.name+"」，可以到任务栏接取。");
@@ -4739,6 +4765,7 @@ function ruleReply(w,n,q){
  if(/^(?:你)?(?:现在|目前)?(?:饿不饿|饿吗|饱腹(?:值)?(?:多少|怎么样|如何)|吃饱了吗)[？?。!！]*$/.test(q)){
   const v=residentNeedView(n);return {reply:"我现在饱腹 "+v.satiety+"/100。"+(v.hungry?"有些饿；如果条件允许，我会买面包，或回家休息时吃每日简餐。":"现在还不需要着急找食物。")+(v.lastMeal?" 最近一次实际用餐是"+clockDisplay(v.lastMeal.at)+"，"+(v.lastMeal.source==="bread"?"吃了购买的蜜果面包":v.lastMeal.source==="travelMeal"?(v.lastMeal.paid===true?"向旅人支付8星币购买并吃了":v.lastMeal.marketDelivery?"在集市吃了小邮送达的旅人捐赠的":v.lastMeal.pantry?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(v.lastMeal):v.lastMeal.source==="bakerySelf"?"吃了自己烘焙的蜜果面包":v.lastMeal.source==="neighborBread"?"吃了面包房提供的公益蜜果面包":v.lastMeal.source==="cafeBread"?"吃了咖啡馆代售的蜜果面包":v.lastMeal.portable===true?"闲暇时吃了今天实际打包的随身简餐":"吃了家中简餐")+"。":""),...(v.lastMeal&&n.memory.some(m=>m.eventId===v.lastMeal.eventId)?{evidenceIds:[v.lastMeal.eventId]}:{})};
  }
+ if(harborNoteIntent(q))return harborNoteReply(w,n);
  if(/月湾午休|午休短谈|问候续谈/.test(q)){
   if(!HARBOR_BREAK_IDS.includes(n.id))return {reply:"月湾午休短谈是汐舟与夜铃的真实交流，请问他们本人。",evidenceIds:[]};
   const r=harborBreakHistory(w)[0];
@@ -4755,7 +4782,7 @@ function ruleReply(w,n,q){
  }
  if(/^(?:月湾)?水族(?:馆|展柜)(?:进度|怎么样|有几种鱼|完成了吗)?[？?。!！]*$/.test(q)){const v=aquariumView(w);return {reply:"当前小镇的月湾水族展柜已入驻 "+v.count+"/"+v.total+" 种鱼。"+(v.count?v.entries.filter(e=>e.record).map(e=>ITEMS[e.id].name).join("、")+"。":"还没有展品。")+"旅人可以自愿捐赠实际背包中的鱼获，每种仅需一条，不发额外星币。"};}
  if(/^(?:你)?(?:现在|目前)?(?:孤单吗|寂寞吗|想聊天吗|社交需求(?:如何|怎么样|多少)|社交满足(?:度)?(?:如何|怎么样|多少))[？?。!！]*$/.test(q)){
-  const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(v.lastSocial?.kind==="traveler"?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"与一位旅人互相问候。":other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
+  const v=residentSocialView(n),other=v.lastSocial&&w.npcs.find(a=>a.id===v.lastSocial.otherId);return {reply:"我现在的社交满足度是 "+v.level+"/100。"+(v.needsCompany?"有些想和邻居聊聊天，等双方空闲且路线合适再见面。":"现在不急着找人交流。")+(v.lastSocial?.kind==="traveler"?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"与一位旅人互相问候。":other?" 最近一次实际交流是"+clockDisplay(v.lastSocial.at)+"和"+other.name+(v.lastSocial.kind==="harborNote"?"通过码头留言簿交流。":v.lastSocial.kind==="greeting"?"互相问好。":"聊天。"):""),...(v.lastSocial&&n.memory.some(m=>m.eventId===v.lastSocial.eventId)?{evidenceIds:[v.lastSocial.eventId]}:{})};
  }
  if(/^(?:你的?)?(?:目前|现在)?(?:生活目标|三日目标|长期目标|最近的目标|有什么目标)(?:是什么|完成了吗|进度如何|怎么样)?[？?。!！]*$/.test(q)){
   const v=residentAspiration(w,n);if(!v)return {reply:"我还没有开始新的三日生活目标。"};
