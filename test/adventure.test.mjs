@@ -2559,3 +2559,19 @@ test("tide line edge arrows remain inside exactly marked cells for each cardinal
  for(const dir of ["north","west","east","south"]){const t={id:m.id,phase:"windup",line:dir},actual=adventureThreatTiles(m,t),segments=c.adventureTideOutlineSegments(m,t,32);assert.equal(segments.length,actual.length*2);for(const s of segments){assert.ok(actual.some(q=>q.x===s.cell.x&&q.y===s.cell.y));assert.ok(s.points.every(p=>p.x>s.cell.x*32&&p.x<(s.cell.x+1)*32&&p.y>s.cell.y*32&&p.y<(s.cell.y+1)*32))}}
  assert.equal(c.adventureTideOutlineSegments(m,{id:m.id,phase:"recover",line:"north"},32).length,0);assert.equal(c.adventureTideOutlineSegments(m,{id:m.id,phase:"windup",line:"invalid"},32).length,0);
 });
+
+test("half-health eastern fox uses a timed legal retreat, no damage or movement until real pounce warning",async()=>{
+ const {adventureFoxRetreat,ADVENTURE_MONSTERS}=await import('../worker/index.js'),w=initialWorld();w.player.adventure={xp:504};movePlayer(w,{x:65,y:5});
+ const start=adventureView(w,100000).monsters.find(m=>m.id==='fox2'),base=ADVENTURE_MONSTERS.fox2;
+ assert.equal(adventureFoxRetreat(base,start,w.player,65),null);assert.equal(adventureFoxRetreat(ADVENTURE_MONSTERS.fox1,start,w.player,26),null);
+ for(let i=0;i<3;i++)adventureAction(w,{operation:'strike',target:'fox2'},100000+i*560);
+ assert.equal(adventureView(w,101120).monsters.find(m=>m.id==='fox2').currentHP,26);const expected=adventureFoxRetreat(base,start,w.player,26);assert.ok(expected);
+ const pulse=now=>adventureAction(w,{operation:'pulse'},now);
+ assert.ok(pulse(101200).adventureThreatEffect.damage>0);const recover=adventureView(w,101200),hp=recover.hp,coins=w.player.coins,xp=recover.xp,loot=structuredClone(recover.loot);
+ assert.equal(recover.monsters.find(m=>m.id==='fox2').foxRetreatReady,true);assert.equal(pulse(102649).adventureMovement,undefined);
+ const beforeRetreat=structuredClone(w),shift=pulse(102650),v=adventureView(w,102650);assert.deepEqual(shift.adventureReposition,{target:'fox2',from:{x:start.x,y:start.y},to:expected});assert.deepEqual(shift.adventureMovement.routes.fox2,[expected]);assert.equal(shift.adventureThreatEffect,undefined);assert.equal(v.hp,hp);assert.equal(w.player.coins,coins);assert.equal(v.xp,xp);assert.deepEqual(v.loot,loot);assert.equal(v.wildThreat.foxRetreat,true);assert.equal(v.wildThreat.nextAt-v.wildThreat.lastAt,1050);assert.equal(adventureView(JSON.parse(JSON.stringify(w)),102650).wildThreat.foxRetreat,true);
+ const invalid=structuredClone(w);invalid.player.adventure.wildThreat.nextAt+=1;assert.equal(adventureView(invalid,102650).wildThreat,undefined);
+ const walking=structuredClone(w);movePlayer(walking,{x:66,y:5});assert.deepEqual([adventureView(walking,102700).monsters.find(m=>m.id==='fox2').x,adventureView(walking,102700).monsters.find(m=>m.id==='fox2').y],[expected.x,expected.y]);assert.equal(adventureView(walking,102700).hp,hp);
+ assert.equal(pulse(103699).adventureMovement,undefined);const pounce=pulse(103700),warning=adventureView(w,103700);assert.equal(pounce.adventureThreatEffect,undefined);assert.equal(warning.wildThreat.foxRetreat,undefined);assert.equal(warning.wildThreat.phase,'windup');assert.equal(warning.wildThreat.nextAt-warning.wildThreat.lastAt,1200);assert.equal(warning.hp,hp);assert.equal(pounce.adventureMovement.routes.fox2.length,1);
+ const stale=adventureAction(beforeRetreat,{operation:'pulse'},108000);assert.equal(stale.adventureReposition,undefined);assert.equal(adventureView(beforeRetreat,108000).hp,hp);
+});

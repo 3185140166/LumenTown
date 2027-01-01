@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
-import {adventureView,adventureRuneReposition,ADVENTURE_MONSTERS,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
+import {adventureView,adventureRuneReposition,adventureFoxRetreat,ADVENTURE_MONSTERS,workshopMaterialView,workshopMaterialShares,workshopMaterialRelays,adventureThreatTiles,adventureThreatRadius,adventureThreatCandidate,adventureDodgePlan,ruinsSurveyView,RUINS_SURVEY_SITES,RUINS_SURVEY_CONSOLE,lanternStationView,breadShopView,bakeryDonationView,npcLedgerView,residentMarketView,mealPurchaseView,bakerySurplusView} from '../worker/index.js';
 import {mkdirSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {mapResidentDistance,mapLegalRadiusRoute,pathTo} from '../worker/index.js';
@@ -263,6 +263,27 @@ try{
   for(const id of ['crab2','bat1','fox1','fox2'])await defeat(c,id);
   await gear(c,'stormBlade','forge');await defeat(c,'skyWarden');await gear(c,'skyArmor','forge');await defeat(c,'fox1');
   let j=await state(c);assert.equal(view(j).level,7);
+  async function actualFoxRetreat(context,mobile,label){
+   let fresh=await recover(context),setup=null;
+   for(let i=0;i<20&&!setup;i++){
+    const v=view(fresh),m=v.monsters.find(m=>m.id==='fox2');
+    if(m.available&&m.currentHP===m.hp)for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){
+     const point={x:m.x+dx,y:m.y+dy},w={...fresh.world,player:{...fresh.world.player,...point}},next=adventureFoxRetreat(ADVENTURE_MONSTERS.fox2,m,point,Math.floor(m.hp/2));
+     if(next&&adventureThreatCandidate(w,adventureView(w))?.id==='fox2'){setup={point,next};break;}
+    }
+    if(!setup)fresh=await action(context,'ruleStep',{});
+   }
+   assert.ok(setup,'actual fox has legal adjacent retreat setup');await action(context,'move',setup.point);
+   for(let i=0;i<5;i++){await sleep(620);fresh=await action(context,'adventure',{operation:'strike',target:'fox2'});const m=view(fresh).monsters.find(m=>m.id==='fox2');assert.ok(m.alive&&m.near);if(m.currentHP*2<=m.hp)break;}
+   assert.ok(view(fresh).monsters.find(m=>m.id==='fox2').currentHP*2<=ADVENTURE_MONSTERS.fox2.hp);
+   const {page:p,errors}=await openPrivate(context),status=p.locator('#combatThreatStatus');
+   const response=p.waitForResponse(async r=>{if(!r.url().endsWith('/api/action')||r.request().postDataJSON()?.operation!=='pulse')return false;try{return (await r.json())?.adventureReposition?.target==='fox2'}catch{return false}},{timeout:20000});
+   const re=await response,retreat=await re.json(),v=view(retreat),t=v.wildThreat,m=v.monsters.find(x=>x.id==='fox2');assert.equal(re.status(),200);assert.equal(t.foxRetreat,true);assert.equal(t.nextAt-t.lastAt,1050);assert.equal(m.near,false);assert.equal(retreat.adventureThreatEffect,undefined);assert.equal(retreat.model.used,0);assert.equal(retreat.adventureMovement.routes.fox2.length,1);
+   const next=p.waitForResponse(async r=>{if(!r.url().endsWith('/api/action')||r.request().postDataJSON()?.operation!=='pulse')return false;try{const j=await r.json();return j.world?.player?.adventure?.wildThreat?.id==='fox2'&&j.world.player.adventure.wildThreat.phase==='windup'}catch{return false}},{timeout:5000});await expect(status).toContainText('退步蓄势',{timeout:1500});await p.screenshot({path:'browser-shots/'+label+'-fox-retreat.png'});const nr=await next,pounce=await nr.json(),after=view(pounce);assert.equal(nr.status(),200);assert.equal(after.hp,v.hp);assert.equal(after.wildThreat.nextAt-after.wildThreat.lastAt,1200);assert.equal(pounce.adventureThreatEffect,undefined);await expect(status).toContainText('岚尾横扫');await p.screenshot({path:'browser-shots/'+label+'-fox-return-warning.png'});
+   assert.deepEqual(errors,[]);console.log('PASS actual '+label+' fox legal retreat '+JSON.stringify(retreat.adventureReposition)+' then full 1.2s warning; HP '+v.hp+'→'+after.hp);await p.close();await recover(context);
+  }
+  await actualFoxRetreat(c,false,'desktop');const foxTouch=await ctxFor(id,true,390);await actualFoxRetreat(foxTouch,true,'mobile');await foxTouch.close();
+
   await recover(c);await action(c,'adventure',{operation:'equip',item:'forestBlade'});const guardianMobile=await ctxFor(id,true,390);await actualGuardianBreak(guardianMobile,true,'mobile');await recover(guardianMobile);await action(guardianMobile,'adventure',{operation:'equip',item:'stormBlade'});await guardianMobile.close();
   // Real ranged monster from an earned Lv.7 save: approach a valid firing
   // tile, read its windup, and dodge the exact marked cells with H/touch.
