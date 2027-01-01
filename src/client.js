@@ -4375,7 +4375,21 @@ function layoutMapLabels(now){
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  if(typeof adventureLabelEntries==="function")for(const l of adventureLabelEntries()){if(l.id==="starCamp")l.el.style.translate="";labels.push({...l,...bounds(l.el)})}
  for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("adventure-trainer-cue")?74:el.classList.contains("meal-cue")?73:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
- const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),...Object.values(farmLabels),basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,harborNoteMapPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),...Object.values(farmLabels),basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
+ // The note sign must not cover the real sprites, their nameplates or the
+ // HUD, even when the visitor and a resident stand on the same tile.
+ if(!harborNoteMapPin.hidden){
+  harborNoteMapPin.style.translate="";
+  const r=bounds(harborNoteMapPin),spriteRects=[];
+  for(const [id,el] of actorLabels){const p=hitPos[id];if(el.hidden||!p)continue;
+   const x=(camera.ox+(p.x-camera.x)*camera.scale)/canvas.width*box.width,y=(camera.oy+(p.y-camera.y)*camera.scale)/canvas.height*box.height;
+   const sx=camera.scale*box.width/canvas.width,sy=camera.scale*box.height/canvas.height;
+   spriteRects.push({left:x-18*sx,right:x+18*sx,top:y-31*sy,bottom:y+15*sy});
+  }
+  const fit=typeof starCampLabelPlacement==="function"?starCampLabelPlacement(r,box.width,box.height,[...reserve,...labels,...spriteRects,...mapConversationHUDRects(box)]):null;
+  harborNoteMapPin.classList.toggle("collision-hidden",!fit);
+  if(fit){harborNoteMapPin.style.translate=fit.x+"px "+fit.y+"px";reserve.push(fit.box)}
+ }
  const important=labels.filter(l=>l.priority>=75),bubble=updateMapConversationBubble(box,[...reserve,...important]);if(bubble)reserve.push(bubble);
  const camp=labels.find(l=>l.id==="starCamp");
  if(camp&&smartLabels&&typeof starCampLabelPlacement==="function"){
