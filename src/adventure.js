@@ -1,5 +1,6 @@
 // Optional PvE is personal to each traveler/save. The shared town and its
 // residents keep their existing life loop; combat neither calls nor trusts AI.
+const ADVENTURE_PRACTICE_WINDUP_MS=1500,ADVENTURE_PRACTICE_STALE_MS=5000;
 const ADVENTURE_PRACTICE_DUMMY=Object.freeze({id:"practiceDummy",name:"齿轮工坊练习木桩",x:39,y:9,defense:0});
 const ADVENTURE_LEVEL_MAX=20, ADVENTURE_ATTACK_MS=550, ADVENTURE_RESPAWN_MIN=60, ADVENTURE_FOCUS_MAX=3, ADVENTURE_LEASH=5;
 const ADVENTURE_AGGRO_RADIUS=3,ADVENTURE_PULSE_GAP_MS=5000,ADVENTURE_DODGE_MS=1800,ADVENTURE_GUARD_WINDOW_MS=900;
@@ -343,6 +344,7 @@ function adventureThreatRecord(r,rawEnemy=null){
 // never awards loot/XP or takes player HP. Crossing the leash resets the
 // monster and begins a safe return; future ticks use the shared game clock.
 function adventureAdvanceMovement(w,path,{quick=false}={}){
+ if(w.player?.adventurePracticeDrill?.startedAt!==undefined&&path.some(p=>!adventureNear(p,ADVENTURE_PRACTICE_DUMMY,1)))adventurePracticeCancelDrill(w);
  if(!w.player?.adventure||!path.length)return null;
  const s=adventureState(w),active=Object.values(ADVENTURE_MONSTERS).filter(m=>s.enemies[m.id]?.hp>0&&(s.enemies[m.id].hp<m.hp||s.enemies[m.id].alert||s.enemies[m.id].groupWaiting));
  if(!active.length)return null;
@@ -1025,11 +1027,41 @@ function adventureMealView(w,v){
 }
 // A passive, real map target for warm-up. Practice has its own receipt,
  // focus and cooldown; no combat stats, loot, quests or NPC memories change.
+function adventurePracticeDrillRecord(w){
+ const day=Math.floor(w.minute/1440),r=w.player?.adventurePracticeDrill;
+ const int=n=>Number.isSafeInteger(n)&&n>=0&&n<=9999;
+ if(r?.day!==day||!int(r.attempts)||!int(r.guarded)||!int(r.precise)||!int(r.missed)||r.guarded+r.missed!==r.attempts||r.precise>r.guarded)return {day,attempts:0,guarded:0,precise:0,missed:0};
+ const record={day,attempts:r.attempts,guarded:r.guarded,precise:r.precise,missed:r.missed,...(["guard","precise","miss","cancelled","expired"].includes(r.lastResult)?{lastResult:r.lastResult}:{})};
+ if(Number.isSafeInteger(r.startedAt)&&r.startedAt>=0&&r.dueAt===r.startedAt+ADVENTURE_PRACTICE_WINDUP_MS){record.startedAt=r.startedAt;record.dueAt=r.dueAt;if(Number.isSafeInteger(r.guardAt)&&r.guardAt>=r.startedAt&&r.guardAt<r.dueAt&&r.dueAt-r.guardAt<=ADVENTURE_GUARD_WINDOW_MS)record.guardAt=r.guardAt;}
+ return record;
+}
+function adventurePracticeCancelDrill(w,result="cancelled"){
+ const r=adventurePracticeDrillRecord(w);if(r.startedAt===undefined)return false;
+ delete r.startedAt;delete r.dueAt;delete r.guardAt;r.lastResult=result;w.player.adventurePracticeDrill=r;return true;
+}
+function adventurePracticeDrillView(w,s,now,safe,cooldown,focus,level){
+ const r=adventurePracticeDrillRecord(w),active=r.startedAt!==undefined,remaining=active?Math.max(0,r.dueAt-now):0,stale=active&&(now<r.startedAt||now-r.dueAt>ADVENTURE_PRACTICE_STALE_MS),armed=active&&r.guardAt!==undefined,certified=!!s.tactics?.completionEventId;
+ const ready=safe&&active&&!stale&&!armed&&remaining>0&&remaining<=ADVENTURE_GUARD_WINDOW_MS&&cooldown===0&&focus>=1&&level>=2;
+ return {...r,active,remaining,stale,armed,certified,canStart:safe&&!active&&cooldown===0&&focus>=1&&level>=2&&r.attempts<9999,canGuard:ready,precisionReady:ready&&certified&&remaining<=ADVENTURE_PRECISION_GUARD_MS,canSettle:safe&&active&&(stale||remaining===0)};
+}
+function adventurePracticeDrillAction(w,s,op,now){
+ if(!Number.isSafeInteger(now)||now<0)throw Error("练习时刻无效。");const p=adventurePracticeView(w,s,now),d=p.drill,r=adventurePracticeDrillRecord(w);
+ if(op==="practiceDrillCancel"){if(!d.active||!adventurePracticeCancelDrill(w))throw Error("当前没有格挡演练。");return {receipt:"已取消模拟演练 · 不计失败"}}
+ if(!p.safe)throw Error("请在实际木桩相邻安全格演练。");
+ if(op==="practiceDrillStart"){if(!d.canStart)throw Error("练习格挡需Lv.2、至少1点练习战意及冷却结束。");w.player.adventurePracticeDrill={...r,startedAt:now,dueAt:now+ADVENTURE_PRACTICE_WINDUP_MS};return {receipt:"木桩开始模拟来击 · 最后0.9秒按 L，实际生命不受影响。"}}
+ if(op==="practiceGuard"){if(!d.canGuard)throw Error("请等待模拟预警最后0.9秒，且有1点练习战意。");w.player.adventurePractice={...w.player.adventurePractice,focus:p.focus-1,lastAt:now};w.player.adventurePracticeDrill={...r,guardAt:now};return {receipt:d.precisionReady?"已架起精准练习守势 · 等待模拟来击":"已架起练习守势 · 等待模拟来击"}}
+ if(op!=="practiceDrillSettle"||!d.canSettle)throw Error("模拟来击尚未到达结算时刻。");
+ if(d.stale){adventurePracticeCancelDrill(w,"expired");return {receipt:"模拟演练已过期 · 不计失败"}}
+ const guarded=d.armed,precise=guarded&&d.certified&&r.dueAt-r.guardAt<=ADVENTURE_PRECISION_GUARD_MS,result=precise?"precise":guarded?"guard":"miss";
+ w.player.adventurePracticeDrill={day:r.day,attempts:r.attempts+1,guarded:r.guarded+Number(guarded),precise:r.precise+Number(precise),missed:r.missed+Number(!guarded),lastResult:result};
+ return {receipt:"模拟来击结算 · "+(precise?"精准格挡":guarded?"守势成功":"未接住来击")+" · 真实生命、经验不变",adventurePracticeDrillEffect:{x:p.dummy.x,y:p.dummy.y,result,attempts:r.attempts+1}};
+}
 function adventurePracticeView(w,s=adventureState(w),now=Date.now()){
  if(!w?.player||!s)return null;const day=Math.floor(w.minute/1440),raw=w.player.adventurePractice,stats=adventureStats(s);
  const record=raw?.day===day&&Number.isSafeInteger(raw.hits)&&raw.hits>=1&&raw.hits<=9999&&Number.isSafeInteger(raw.powerHits)&&raw.powerHits>=0&&raw.powerHits<=raw.hits&&Number.isSafeInteger(raw.totalDamage)&&raw.totalDamage>=raw.hits&&raw.totalDamage<=9999999&&Number.isSafeInteger(raw.focus)&&raw.focus>=0&&raw.focus<=3&&Number.isSafeInteger(raw.lastAt)&&raw.lastAt>=0&&Number.isSafeInteger(raw.lastDamage)&&raw.lastDamage>0&&raw.lastDamage<=raw.totalDamage?raw:{day,hits:0,powerHits:0,totalDamage:0,focus:0,lastAt:null,lastDamage:0};
  const near=adventureNear(w.player,ADVENTURE_PRACTICE_DUMMY,1),safe=near&&!adventureZoneAt(w.player)&&!s.wildThreat&&!Object.values(s.enemies).some(r=>r.hp>0&&r.alert&&!r.returnMinute),cooldown=Number.isSafeInteger(record.lastAt)?Math.max(0,Math.min(ADVENTURE_ATTACK_MS,record.lastAt+ADVENTURE_ATTACK_MS-now)):0,normalDamage=Math.max(1,stats.attack-ADVENTURE_PRACTICE_DUMMY.defense),powerDamage=Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-ADVENTURE_PRACTICE_DUMMY.defense),ready=safe&&cooldown===0&&record.hits<9999&&record.totalDamage+Math.max(normalDamage,powerDamage)<=9999999;
- return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,canStrike:ready,canPower:ready&&stats.level>=2&&record.focus===3};
+ const drill=adventurePracticeDrillView(w,s,now,safe,cooldown,record.focus,stats.level);
+ return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,drill,canStrike:ready&&!drill.active,canPower:ready&&!drill.active&&stats.level>=2&&record.focus===3};
 }
 function adventurePracticeAction(w,s,op,now){
  if(!Number.isSafeInteger(now)||now<0)throw Error("练习时刻无效。");const v=adventurePracticeView(w,s,now),power=op==="practicePower";
@@ -1215,7 +1247,7 @@ function lanternStationAction(w,data,now=Date.now()){
  if(!to?.unlocked||to.here||!mapPassable(to.x,to.y)||adventureZoneAt(to))throw Error("目的驿站尚未实地点亮或不可搭乘。");
  // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
  // fabricated. The real personal relocation is atomic in the existing CAS.
- const p=w.player;delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
+ const p=w.player;adventurePracticeCancelDrill(w);delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
  p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
  const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
  Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
@@ -1226,6 +1258,7 @@ function adventureAction(w,data,now=Date.now()){
  const p=w.player,s=adventureState(w),op=data.operation;let v=adventureView(w,now);
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
  if(op==="practiceStrike"||op==="practicePower")return adventurePracticeAction(w,s,op,now);
+ if(["practiceDrillStart","practiceGuard","practiceDrillSettle","practiceDrillCancel"].includes(op))return adventurePracticeDrillAction(w,s,op,now);
  if(["startEchoTrial","pauseEchoTrial","resumeEchoTrial","cancelEchoTrial"].includes(op))return echoTrialAction(w,s,v,op);
  if(op==="setGroupCombat"){
   if(typeof data.enabled!=="boolean"||!v.groupView.canChange||data.enabled===v.groupView.enabled)throw Error("完成初次训练并达到 Lv.3 后，在齿轮工坊安全切换巡护模式。");

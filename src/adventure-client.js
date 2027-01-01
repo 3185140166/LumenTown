@@ -1,5 +1,5 @@
 // Adventure controls are an optional layer on the existing world canvas.
-let adventurePracticeImpact=null,practiceDummyLabel=null;
+let adventurePracticeImpact=null,practiceDummyLabel=null,practiceDrillImpact=null,practiceDrillLastPulse=0;
 let adventurePanelOpen=false,adventureSelected=null,adventureRenderedTarget=null,adventurePending=null,adventureEffect=null,adventureMealEffect=null,adventureHostileEffect=null,adventurePanelContext=null,adventurePulseInFlight=false,adventureQueuedStrike=null,adventureStrideAttack=null,adventureStrideCommit=false;
 const ADVENTURE_SWING_MS=420;
 const ADVENTURE_TAP_BUFFER_MS=300;
@@ -140,7 +140,7 @@ function closeAdventurePanel({focus=false}={}){
  if(focus&&gameShellActive())canvas.focus({preventScroll:true});
 }
 function resetAdventureUI(){
- closeAdventurePanel();cancelAdventureKeyboard();adventureWarningClock=null;adventureFastPulseStamp=null;adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventurePracticeImpact=null;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;adventurePotionEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
+ closeAdventurePanel();cancelAdventureKeyboard();adventureWarningClock=null;adventureFastPulseStamp=null;adventureSelected=null;adventureRenderedTarget=null;adventurePending=null;adventureEffect=null;adventurePracticeImpact=null;practiceDrillImpact=null;practiceDrillLastPulse=0;adventureMealEffect=null;adventureHostileEffect=null;adventurePulseInFlight=false;adventureQueuedStrike=null;adventureStrideAttack=null;adventureStrideCommit=false;adventureMapWorld=null;adventureMapView=null;adventureMoveReceipt=null;adventureContactFrame=null;adventureFreeSwing=null;adventureHeldAttack=null;adventureMobileBias=0;adventureDodgeEffect=null;adventurePotionEffect=null;expeditionCueWorld=null;expeditionCueView=null;adventureMiniWorld=null;adventureMiniData=null;adventureMotion.clear();
  const miniSummary=$("miniAdventureSummary"),mini=$("miniMap");if(miniSummary)miniSummary.textContent="正在同步";if(mini)mini.setAttribute("aria-label","实时全镇小地图，点击或聚焦后按方向键只移动视野");
  const hud=$("gameCombatHUD");if(hud){hud.hidden=true;$("combatBody").renderedHTML=null;$("combatBody").replaceChildren()}const controls=$("gameCombatControls");if(controls){controls.hidden=true;controls.replaceChildren()}if($("gamePlayerHUD"))$("gamePlayerHUD").hidden=true;
  document.body.classList.remove("game-combat-active","game-dodge-active");clearAdventureMapLabels();
@@ -829,7 +829,7 @@ function updateAdventureHUD(){
   controls.innerHTML='<button type="button" id="combatPrimary"></button><button type="button" class="secondary" id="combatPotion"></button><button type="button" class="secondary" id="combatFieldMeal" hidden></button><button type="button" class="combat-power" id="combatPower"></button><button type="button" class="combat-power combat-guard" id="combatGuard"></button><button type="button" id="combatDodge" class="combat-dodge" hidden></button>';wireAdventureAttackButton($("combatPrimary"));$("combatIntelToggle").onclick=()=>setAdventureIntelExpanded(hud.dataset.intelExpanded!=="true");setAdventureIntelExpanded(false);
  }
  controls.hidden=!visible;if(!visible){adventureHeldAttack=null;cancelAdventureKeyboard()}controls.classList.toggle("free-swing-only",!m&&!practice);
- for(const id of ["combatPower","combatGuard"])$(id).hidden=!m; if(practice)$("combatPower").hidden=false;
+ for(const id of ["combatPower","combatGuard"])$(id).hidden=!m; if(practice){$("combatPower").hidden=false;$("combatGuard").hidden=!practice.drill?.active}
  const potion=$("combatPotion"),potionReady=v.hp<v.maxHP&&v.potions>0;
  const quickMeal=adventureQuickMeal(v),fieldMeal=$("combatFieldMeal"),quickMealReady=!m&&!!quickMeal;
  potion.hidden=!m&&!potionReady;fieldMeal.hidden=!quickMealReady;controls.classList.toggle("quick-supply",!m&&(potionReady||quickMealReady));controls.classList.toggle("double-supply",!m&&potionReady&&quickMealReady);document.body.classList.toggle("game-field-meal-active",visible&&quickMealReady);
@@ -842,7 +842,7 @@ function updateAdventureHUD(){
  primary.title=defeatedLock?"已击败：松开后重新按 J / Space 或点击恢复自由挥剑；实际相邻才命中":"J / Space / 点击：按住连续挥剑，松开停止；冷却末0.3秒可缓冲一次短按；实际相邻才命中";
  const attackRemaining=Math.max(v.cooldown,practice?.cooldown||0,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),attackMeter=adventureRecoveryMeter(attackRemaining,ADVENTURE_ATTACK_MS);
  updateAdventureRecoveryMeter(primary,attackMeter);
- buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":practice?"⚔ 练习 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS,e=>{if(e.detail===0)adventureButtonAttackTap()});
+ buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":practice?"⚔ 练习 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS||!!practice?.drill?.active,e=>{if(e.detail===0)adventureButtonAttackTap()});
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
  fieldMeal.title=quickMeal?"食用1份 "+quickMeal.name+"，恢复 "+quickMeal.gain+" HP · R（不消耗药水）":"只在野区脱战、生命未满时食用";
  fieldMeal.setAttribute("aria-label",fieldMeal.title);
@@ -854,10 +854,14 @@ function updateAdventureHUD(){
  if(cue){dodge.dataset.dodgeFace=cue.face;dodge.setAttribute("aria-label",cue.text+"（当前安全落点提示，实际按键后核验）")}else{delete dodge.dataset.dodgeFace;dodge.removeAttribute("aria-label")}
  buttonState("combatDodge",adventureQuickDodge?"闪避已缓冲":dodgeMeter?"闪避 · "+dodgeMeter.seconds+"s":cue?.text||"闪避 · H",dodgeUnavailable,()=>adventureRequestDodge());
  if(practice){
-  $("combatZone").textContent="工坊 · 安全练习";const stats=$("combatStats"),markup='<div class="combat-name"><b>练习木桩</b><span>不还击</span></div><div class="combat-detail">今日命中 '+practice.hits+' · 蓄力 '+practice.powerHits+'</div><div class="combat-detail">总伤害 '+practice.totalDamage+(practice.lastDamage?' · 上次 '+practice.lastDamage:'')+'</div><div class="combat-detail">普攻 '+practice.normalDamage+' · 蓄力 '+practice.powerDamage+'</div><div class="combat-detail">独立练习战意</div>';
+  $("combatZone").textContent="工坊 · 安全练习";const d=practice.drill,resultNames={guard:"守势成功",precise:"精准守势",miss:"未接住",cancelled:"已取消",expired:"已过期"},stats=$("combatStats"),markup='<div class="combat-name"><b>练习木桩</b><span>'+(d.active?"模拟来击":"不还击")+'</span></div><div class="combat-detail">今日命中 '+practice.hits+' · 蓄力 '+practice.powerHits+'</div><div class="combat-detail">总伤害 '+practice.totalDamage+(practice.lastDamage?' · 上次 '+practice.lastDamage:'')+'</div><div class="combat-detail">普攻 '+practice.normalDamage+' · 蓄力 '+practice.powerDamage+'</div><div class="combat-detail">独立练习战意</div>'+(practice.level>=2?'<div class="combat-detail">守势练习 '+d.guarded+'/'+d.attempts+' · 精准 '+d.precise+'</div>'+(d.active?'<div class="practice-drill-warning" data-ready="'+(d.canGuard?"true":"false")+'">'+(d.armed?"守势已架起 · ":d.canGuard?"按 L · ":"模拟来击 · ")+(d.remaining>0?(Math.ceil(d.remaining/100)/10).toFixed(1)+'秒':"待结算")+'</div>':d.lastResult?'<div class="combat-detail">上次：'+esc(resultNames[d.lastResult])+'</div>':""):"");
   if(stats.renderedHTML!==markup){stats.renderedHTML=markup;stats.innerHTML=markup}
   const focus=$("combatFocus"),fm=[1,2,3].map(i=>'<i class="'+(i<=practice.focus?"charged":"")+'"></i>').join("")+'<span>'+practice.focus+'/3</span>';if(focus.renderedHTML!==fm){focus.renderedHTML=fm;focus.innerHTML=fm;focus.setAttribute("aria-label","练习战意 "+practice.focus+"/3")}
   const pb=$("combatPower");pb.title="练习蓄力只消耗练习战意，不影响实战属性。";buttonState("combatPower",practice.level<2?"🔒 练习 K · Lv.2":"⚡ 练习 K · "+practice.focus+"/3",actionLocked||!practice.canPower||attackRemaining>0,()=>requestAdventureInput(c,"practicePower",null));
+  const start=$("combatApproach");start.hidden=practice.level<2;start.title="只模拟预警，不伤害真实生命；无任务、经验或物品奖励。";
+  buttonState("combatApproach",d.active?"取消演练":"开始格挡练习",actionLocked||(!d.active&&!d.canStart),()=>executePracticeDrill(c,d.active?"practiceDrillCancel":"practiceDrillStart"));
+  const gb=$("combatGuard");gb.dataset.guard=d.armed?"armed":d.canGuard?"ready":"idle";gb.dataset.precision=d.precisionReady?"ready":"";gb.style.setProperty("--guard-progress",Math.max(0,Math.min(100,100*(1-d.remaining/ADVENTURE_GUARD_WINDOW_MS)))+"%");gb.title="模拟守势 L · 最后0.9秒消耗1点练习战意，等待真实计时结算；不伤害真实生命。";
+  buttonState("combatGuard",d.armed?"🛡 守势已架起":d.precisionReady?"🛡 精准 L":d.canGuard?"🛡 练习 L":"🛡 等预警 L",actionLocked||!d.canGuard,()=>executePracticeDrill(c,"practiceGuard"));
   return;
  }
  if(!m)return;
@@ -1011,6 +1015,21 @@ async function executeAdventureFreeStrike(c,v,lock){
  if(!m){if(lock&&!c.repeat)adventureInputFeedback(v,"strike",lock);return true}
  return runAdventureAction(c,"strike",m.id);
 }
+async function executePracticeDrill(c,op){
+ if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen||adventureSelected)return false;
+ const v=adventureView(W,adventureControlNow()),d=v.practice?.drill;
+ if(!v.practice?.safe||!d||!(op==="practiceDrillStart"?d.canStart:op==="practiceGuard"?d.canGuard:op==="practiceDrillSettle"?d.canSettle:op==="practiceDrillCancel"?d.active:false))return false;
+ if(op==="practiceDrillStart")cancelAdventureKeyboard();
+ const pending={...c,op};adventurePending=pending;updateAdventureHUD();
+ try{return await act("adventure",{operation:op})}
+ finally{if(adventurePending===pending)adventurePending=null;updateAdventureHUD()}
+}
+function maybePracticeDrillPulse(){
+ if(!W?.player?.adventurePracticeDrill?.startedAt||document.hidden||adventureUILocked()||adventurePanelOpen)return;
+ const now=performance.now();if(now-practiceDrillLastPulse<800)return;
+ const d=adventureView(W,adventureControlNow())?.practice?.drill;if(!d?.canSettle)return;
+ practiceDrillLastPulse=now;return executePracticeDrill({epoch:worldEpoch,mode:worldMode},"practiceDrillSettle");
+}
 async function executeAdventurePractice(c,v,op,alreadySwing=false){
  if(!adventureContextCurrent(c)||adventureUILocked()||adventurePanelOpen||adventureSelected||!(op==="practicePower"?v.practice?.canPower:v.practice?.canStrike))return false;
  const d=v.practice.dummy,p=W.player,now=performance.now();
@@ -1124,6 +1143,7 @@ async function requestAdventureInput(c,op,id){
  if(op==="potion"&&!adventureInputAllowed(v,op,id)){adventureInputFeedback(v,op,id);return false}
  if(op==="dodge"&&(!v.zone||v.dodgeCooldown>0))return false;
  if(op==="practicePower"&&(!v.practice?.canPower||adventureSelected))return false;
+ if(op==="freeStrike"&&v.practice?.safe&&v.practice.drill?.active)return false;
  if(op==="freeStrike"&&(v.cooldown>0||v.practice?.safe&&v.practice.cooldown>0||adventureSwingCooldown(adventureFreeSwing,c,performance.now())))return false;
  // An explicitly valid higher-priority action cancels an unexecuted tap.
  if(typeof adventureKeyboardTap!=="undefined"&&adventureKeyboardTap&&["dodge","potion","retreat","guardStrike","powerStrike","practicePower"].includes(op)&&adventureInputAllowed(v,op,id))adventureKeyboardTap=null;
@@ -1153,6 +1173,7 @@ async function finishAdventureStride(){
 async function adventureKeyboardAction(op){
  const c={epoch:worldEpoch,mode:worldMode},v=adventureView(W,adventureControlNow()),m=adventureKeyboardTarget(W,v,adventureSelected,op);
  if(!m&&op==="powerStrike"&&v.practice?.safe&&!adventureSelected)return requestAdventureInput(c,"practicePower",null);
+ if(!m&&op==="guardStrike"&&v.practice?.safe&&!adventureSelected){if(!v.practice.drill?.active){show("先明确开始格挡演练。");return false}return executePracticeDrill(c,"practiceGuard")}
  if(!m){show("附近没有可攻击目标，进入野区后按 T 锁定。");return false}
  if(op==="strike"&&m.available&&!m.near&&!heldKeys.size&&!keyPosition){adventureSelected=m.id;adventureInputFeedback(v,op,m.id);updateAdventureHUD();return false}
  return requestAdventureInput(c,op,m.id);
@@ -1239,7 +1260,7 @@ function adventureKeyboardAttackTick(){
  // displaced by a repeated sword input.
  if(adventureStridePending()||adventureQueuedStrike||adventurePending||adventureUILocked({allowPulse:true,allowStride:true}))return;
  if(adventureSwingCooldown(adventureFreeSwing,input,now))return;
- const v=adventureView(W,adventureControlNow());if(v.cooldown>0||v.practice?.safe&&v.practice.cooldown>0)return;
+ const v=adventureView(W,adventureControlNow());if(v.cooldown>0||v.practice?.safe&&(v.practice.cooldown>0||v.practice.drill?.active))return;
  const explicit=!!adventureKeyboardTap;adventureKeyboardTap=null;
  const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,keyboardHold:!explicit,repeat:!explicit,facing:explicit?input.facing:adventureSwingFacing(),...(explicit&&input.buttonInput&&input.pointerId!==null?{pointerId:input.pointerId,pointerHold:false}:{})};
  requestAdventureInput(c,"freeStrike",explicit?input.lock:adventureSelected||null);
@@ -1377,7 +1398,7 @@ function captureAdventureEffect(j){
    show("安全脱战 · "+escaped.map(id=>ADVENTURE_MONSTERS[id].name).join("、")+" 正在归位，未获得战斗奖励。");
   }
  }
- if(j.relocated){cancelAdventureKeyboard();adventurePracticeImpact=null;adventurePotionEffect=null;adventureDodgeEffect=null;adventureHeldAttack=null;adventureFreeSwing=null;adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
+ if(j.relocated){cancelAdventureKeyboard();adventurePracticeImpact=null;practiceDrillImpact=null;adventurePotionEffect=null;adventureDodgeEffect=null;adventureHeldAttack=null;adventureFreeSwing=null;adventureSelected=null;adventureEffect=null;adventureMealEffect=null;adventureHostileEffect=null;adventureQueuedStrike=null;adventureStrideAttack=null;closeAdventurePanel()}
  const dodge=j.dodge;
  if(dodge&&dodge.from&&dodge.to&&[dodge.from.x,dodge.from.y,dodge.to.x,dodge.to.y].every(Number.isInteger)&&adventureDistance(dodge.from,dodge.to)>=1&&adventureDistance(dodge.from,dodge.to)<=2&&j.world?.player?.x===dodge.to.x&&j.world?.player?.y===dodge.to.y)adventureDodgeEffect={...dodge,start:performance.now(),epoch:worldEpoch,mode:worldMode};
  const hostile=j.adventureThreatEffect;if(hostile&&!hostile.defeat&&Object.hasOwn(ADVENTURE_MONSTERS,hostile.target)&&Number.isSafeInteger(hostile.damage)&&(hostile.damage>0||hostile.damage===0&&hostile.guarded===true&&Number.isSafeInteger(hostile.blocked)&&hostile.blocked>0)&&Number.isInteger(hostile.x)&&Number.isInteger(hostile.y))adventureHostileEffect={...hostile,epoch:worldEpoch,mode:worldMode,start:performance.now()};
@@ -1385,6 +1406,8 @@ function captureAdventureEffect(j){
  const potion=adventurePotionEffectReceipt(j,worldEpoch,worldMode,performance.now());if(potion)adventurePotionEffect=potion;
  const hit=j.adventurePracticeEffect,d=ADVENTURE_PRACTICE_DUMMY;
  if(hit&&hit.x===d.x&&hit.y===d.y&&Number.isSafeInteger(hit.damage)&&hit.damage>0&&Number.isSafeInteger(hit.hits)&&j.world?.player?.adventurePractice?.hits===hit.hits)adventurePracticeImpact={...hit,fromX:j.world.player.x,fromY:j.world.player.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
+ const drill=j.adventurePracticeDrillEffect,dr=j.world?.player?.adventurePracticeDrill;
+ if(drill&&drill.x===d.x&&drill.y===d.y&&["guard","precise","miss"].includes(drill.result)&&dr?.attempts===drill.attempts&&dr.lastResult===drill.result)practiceDrillImpact={...drill,epoch:worldEpoch,mode:worldMode,start:performance.now()};
  const a=j.adventureEffect; // An explicit lock remains explicit after a kill.
  if(a&&Object.hasOwn(ADVENTURE_MONSTERS,a.target)&&Number.isSafeInteger(a.damage)&&a.damage>=0&&Number.isSafeInteger(a.counter)&&a.counter>=0)
   adventureEffect={...a,fromX:j.world?.player?.x,fromY:j.world?.player?.y,epoch:worldEpoch,mode:worldMode,start:performance.now()};
@@ -1901,6 +1924,12 @@ function drawPracticeDummy(g,v,now){
  rect(g,x-13,y+11,26,4,"#53604980");rect(g,x-11,y+6,22,7,"#75583f");rect(g,x-8,y+6,16,2,"#c49a62");rect(g,x-2,y-16,4,26,"#795538");rect(g,x-12,y-12,24,16,"#885d3d");rect(g,x-10,y-10,20,12,"#d5b47b");rect(g,x-7,y-9,14,10,"#aa664b");rect(g,x-4,y-7,8,6,"#f2d493");rect(g,x-1,y-5,3,3,"#a7463a");rect(g,x-6,y-21,12,8,"#d4bc88");rect(g,x-5,y-20,10,2,"#ebd7a6");g.restore();
  if(!practiceDummyLabel){practiceDummyLabel=document.createElement("span");practiceDummyLabel.className="map-label outdoor";practiceDummyLabel.id="practiceDummyLabel";$("mapLabels").append(practiceDummyLabel)}
  const text=v.practice?.near?(v.practice.level>=2?"练习木桩 · J/K":"练习木桩 · J"):"练习木桩";if(practiceDummyLabel.textContent!==text)practiceDummyLabel.textContent=text;adventureMapPosition(practiceDummyLabel,x,y-27,12);if(mapView!=="follow")practiceDummyLabel.hidden=true;
+ const drill=v.practice?.drill,serverNow=adventureWarningNow();
+ if(v.practice?.safe&&drill?.active&&Number.isFinite(serverNow)&&serverNow>=drill.startedAt&&serverNow<=drill.dueAt+ADVENTURE_PRACTICE_STALE_MS&&mapView==="follow"){
+  const remain=Math.max(0,drill.dueAt-serverNow),color=drill.armed?"#b5f4cb":"#ffab87";
+  g.save();g.strokeStyle=color;g.lineWidth=2;g.beginPath();g.arc(x,y-2,18,0,Math.PI*2);g.stroke();g.font="bold 12px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#49372d";g.fillStyle=color;const label=remain>0?"模拟 "+(Math.ceil(remain/100)/10).toFixed(1)+"s":"模拟·结算";g.strokeText(label,x,y+32);g.fillText(label,x,y+32);g.restore();
+ }
+ const completed=practiceDrillImpact;if(completed&&adventureContextCurrent(completed)&&now>=completed.start&&now-completed.start<750&&mapView==="follow"){g.save();g.globalAlpha=1-(now-completed.start)/1000;g.font="bold 13px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#39312d";g.fillStyle=completed.result==="miss"?"#ffcf99":"#c0fad8";const label=completed.result==="miss"?"模拟·未接住":completed.result==="precise"?"模拟·精准守势":"模拟·守势成功";g.strokeText(label,x,y+32);g.fillText(label,x,y+32);g.restore();}
  const f=adventurePracticeImpact;if(!f||!adventureContextCurrent(f)||now<f.start||now-f.start>=700||mapView!=="follow")return;
  const elapsed=now-f.start,p=Math.min(1,elapsed/340);g.save();g.globalAlpha=1-elapsed/900;g.strokeStyle="#ffdc95";g.lineWidth=2;g.beginPath();g.arc(x,y-2,12+p*8,0,Math.PI*2);g.stroke();g.font="bold 14px sans-serif";g.textAlign="center";g.lineWidth=3;g.strokeStyle="#392c25";g.fillStyle=f.power?"#f9df8c":"#fff4bb";const label=(f.power?"练习蓄力 ":"练习 ")+f.damage,dx=f.fromX>d.x?-26:f.fromX<d.x?26:camera.ox+(x-camera.x)*camera.scale>canvas.width/2?-26:26,lx=x+dx;g.strokeText(label,lx,y-45-p*8);g.fillText(label,lx,y-45-p*8);g.restore();
 }
@@ -1996,5 +2025,5 @@ function adventureHeldAttackTick(){
 function wireAdventure(){
  $("adventureOpen").onclick=()=>adventurePanelOpen?closeAdventurePanel({focus:true}):openAdventurePanel();
  $("adventureClose").onclick=()=>{closeAdventurePanel({focus:true});updateAdventureHUD()};
- $("combatDismiss").onclick=()=>clearAdventureLock();$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&($("combatPrimary")?.getAttribute("aria-disabled")==="true"||$("combatPrimary")?.dataset.recovery==="true"||$("combatPrimary")?.dataset.input==="queued")))updateAdventureHUD();maybeAdventureDeadlinePulse()},180);setInterval(adventureHeldAttackTick,60);setInterval(adventureKeyboardAttackTick,60);setInterval(maybeAdventurePulse,850);
+ $("combatDismiss").onclick=()=>clearAdventureLock();$("combatCycle").onclick=()=>cycleAdventureTarget();$("combatQuestGo").onclick=()=>goTracked();setInterval(()=>{if(W&&gameShellActive()&&(!$("gameCombatHUD").hidden||!$("gameCombatControls").hidden&&($("combatPrimary")?.getAttribute("aria-disabled")==="true"||$("combatPrimary")?.dataset.recovery==="true"||$("combatPrimary")?.dataset.input==="queued")))updateAdventureHUD();maybeAdventureDeadlinePulse();maybePracticeDrillPulse()},180);setInterval(adventureHeldAttackTick,60);setInterval(adventureKeyboardAttackTick,60);setInterval(maybeAdventurePulse,850);
 }

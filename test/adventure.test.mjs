@@ -2425,6 +2425,10 @@ test('certified precision guard requires real basic-melee warning, exact server-
  }
  const late=structuredClone(base);assert.throws(()=>adventureAction(late,{operation:'guardStrike',target:'bat2'},due),/最后0.9秒/);
  const stale=structuredClone(base);adventureAction(stale,{operation:'guardStrike',target:'bat2'},due-200);assert.equal(adventureAction(stale,{operation:'pulse'},due+6000).adventureThreatEffect,undefined);
+ // The same already-certified player can rehearse a precise L in the
+ // workshop without gaining certification again or altering real combat.
+ const practice=structuredClone(base);movePlayer(practice,{x:40,y:9});const normal=adventureState(practice),clock=due+7000;adventureAction(practice,{operation:"practiceStrike"},clock);adventureAction(practice,{operation:"practiceDrillStart"},clock+600);const ready=adventureView(practice,clock+1650).practice.drill;assert.ok(ready.precisionReady);adventureAction(practice,{operation:"practiceGuard"},clock+1650);const completed=adventureAction(practice,{operation:"practiceDrillSettle"},clock+2100);assert.equal(completed.adventurePracticeDrillEffect.result,"precise");assert.deepEqual(adventureState(practice),normal);
+
 });
 test('public tactical apprenticeship uses personal revision and does not share records or award resources',async()=>{
  const {adventureTacticsView}=await import('../worker/index.js'),env={DB:mkDB()},origNow=Date.now;let now=origNow();Date.now=()=>now;const call=async(uid,body,world='public')=>{const r=await route(new Request('https://example.test'+(body?'/api/action':'/api/state?world='+world),{headers:{'oai-authenticated-user-id':uid,...(body?{origin:'https://example.test','content-type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify({...body,world})}:{})}),env);return{status:r.status,j:await r.json()}};const act=(uid,s,type,data)=>call(uid,{revision:s.revision,playerRevision:s.playerRevision,type,...data});const A='tactics-a',B='tactics-b';
@@ -2911,4 +2915,16 @@ test("workshop dummy practice uses actual legal reach and separate authoritative
 test("workshop practice is private even in the shared town and honors personal CAS",async()=>{
  const env={DB:mkDB()},call=async(uid,body,world='public')=>{const r=await route(new Request('https://example.test'+(body?'/api/action':'/api/state?world='+world),{headers:{'oai-authenticated-user-id':uid,...(body?{origin:'https://example.test','content-type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify({...body,world})}:{})}),env);return {status:r.status,j:await r.json()}};const act=(uid,s,type,data)=>call(uid,{revision:s.revision,playerRevision:s.playerRevision,type,...data});
  let a=(await call("practice-a")).j;let b=(await call("practice-b")).j;a=(await act("practice-a",a,"move",{x:40,y:9})).j;const race=await Promise.all([act("practice-a",a,"adventure",{operation:"practiceStrike"}),act("practice-a",a,"adventure",{operation:"practiceStrike"})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);a=race.find(r=>r.status===200).j;b=(await call("practice-b")).j;const priv=(await call("practice-a",null,"private")).j;assert.equal(a.world.player.adventurePractice.hits,1);assert.equal(a.world.player.coins,30);assert.equal(b.world.player.adventurePractice,undefined);assert.equal(priv.world.player.adventurePractice,undefined);assert.equal(a.model.used??0,0);assert.equal(b.model.used??0,0);
+});
+
+test("explicit workshop L drill resolves real 900ms timing, ordinary block, miss, movement cancel and stale expiry without combat changes",()=>{
+ const w=initialWorld();let now=100000;now=defeat(w,'moss1',now);now=defeat(w,'moss2',now);movePlayer(w,{x:40,y:9});now+=600;const real=structuredClone(w.player.adventure),coins=w.player.coins,seq=w.seq;
+ const act=(operation,t)=>adventureAction(w,{operation},t),V=t=>adventureView(w,t).practice;
+ assert.throws(()=>act('practiceDrillStart',now),/练习战意/);act('practiceStrike',now);assert.throws(()=>act('practiceDrillStart',now+549),/冷却/);
+ const start=now+550,due=start+1500;act('practiceDrillStart',start);assert.equal(V(start).drill.active,true);assert.equal(V(start).canStrike,false);assert.throws(()=>act('practiceStrike',start+1));assert.throws(()=>act('practiceGuard',due-901),/最后0.9秒/);assert.throws(()=>act('practiceDrillSettle',due-1),/尚未/);
+ assert.equal(V(due-900).drill.canGuard,true);act('practiceGuard',due-900);assert.equal(V(due-900).focus,0);assert.equal(V(due-900).drill.armed,true);assert.throws(()=>act('practiceGuard',due-1));
+ const guarded=act('practiceDrillSettle',due);assert.equal(guarded.adventurePracticeDrillEffect.result,"guard");assert.equal(V(due).drill.guarded,1);assert.equal(V(due).drill.precise,0);assert.equal(V(due).drill.active,false);assert.throws(()=>act('practiceDrillSettle',due));
+ act('practiceStrike',due+600);act('practiceDrillStart',due+1200);assert.equal(act('practiceDrillSettle',due+2700).adventurePracticeDrillEffect.result,"miss");assert.equal(V(due+2700).drill.missed,1);
+ act('practiceDrillStart',due+3300);movePlayer(w,{x:41,y:9});assert.equal(V(due+3400).drill.lastResult,"cancelled");assert.equal(V(due+3400).drill.attempts,2);movePlayer(w,{x:40,y:9});act('practiceDrillStart',due+4000);assert.equal(act('practiceDrillSettle',due+11000).adventurePracticeDrillEffect,undefined);assert.equal(V(due+11000).drill.lastResult,"expired");assert.equal(V(due+11000).drill.attempts,2);
+ assert.deepEqual(w.player.adventure,real);assert.equal(w.player.coins,coins);assert.equal(w.seq,seq);assert.equal(V(due+11000).hits,2);
 });
