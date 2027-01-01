@@ -62,7 +62,7 @@ try{
  for(const mobile of [false,true]){
   const label=mobile?'mobile':'desktop',c=await ctxFor('portable-story-'+label,mobile,390);
   const before=await action(c,'move',{x:12,y:10}),{page:p,errors}=await openPrivate(c);
-  const row=p.locator('[data-nearby-landmark="portable-ration"]');await expect(row).toBeVisible();assert.equal(await p.evaluate(()=>currentNearbyInteraction()[0].id),await p.evaluate(()=>nearbyGameInteractionView(W)[0].id));if(mobile)assert.ok(await p.locator('#nearbyLandmarkChips button').count()<=2);
+  const row=p.locator('[data-nearby-landmark="portable-ration"]');await expect(row).toBeVisible();assert.deepEqual(await p.evaluate(()=>currentNearbyInteraction().slice(0,2).map(r=>r.id)),["lantern-station","portable-ration"],"keep the existing lantern station F priority, expose the ration as a secondary action");if(mobile)assert.ok(await p.locator('#nearbyLandmarkChips button').count()<=2);
   await(mobile?row.tap():row.click());const card=p.locator('#portableRationPanel');await expect(card).toBeVisible();await expect(card).toContainText('尚未开放');
   const open=card.locator('[data-portable-ration-open]');await expect(open).toBeEnabled();await open.scrollIntoViewIfNeeded();await p.screenshot({path:'browser-shots/'+label+'-ration-plan-open.png'});
   const done=p.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().postDataJSON()?.type==='portableRationOpen');await(mobile?open.tap():open.click());const re=await done;const started=await re.json();assert.equal(re.status(),200,started.error);assert.ok(portableRationView(started.world).opened);assert.equal(started.world.player.coins,before.world.player.coins);await p.close();assert.deepEqual(errors,[]);
