@@ -1129,7 +1129,10 @@ function updateNearbyHUD(){
 function quickSessionCurrent(s){return !!s&&s.epoch===worldEpoch&&s.mode===worldMode&&s.npc===quickNPC}
 function quickPatrolRelayFor(w,id){
  if(!w?.patrolReport||typeof id!=="string")return null;
- const n=w.npcs.find(n=>n.id===id);return n?patrolNoticeHeardRecords(w,n)[0]||null:null;
+ const n=w.npcs.find(n=>n.id===id);
+ // Only the server-validated current public board relay is a shortcut.
+ // The full historical proof and authorization remain server-side.
+ return n?(w.patrolReport.relays||[]).find(r=>r.listenerId===id&&n.memory?.some(m=>m.eventId===r.eventId&&m.patrolNoticeShare?.listenerId===id&&m.patrolNoticeShare?.reportId===r.reportId&&m.patrolNoticeShare?.readId===r.readId))||null:null;
 }
 function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)}
 function fillQuickPatrolRelay(){
@@ -2132,7 +2135,7 @@ async function goTrail(id){
 }
 function patrolRelayDestination(w,eventId){
  const v=w?.patrolReport;if(!v?.complete||!Number.isSafeInteger(eventId))return null;
- const relay=v.relays?.find(r=>r.eventId===eventId),n=relay&&w.npcs.find(n=>n.id===relay.listenerId),heard=n&&patrolNoticeHeardRecords(w,n).find(m=>m.eventId===eventId);
+ const relay=v.relays?.find(r=>r.eventId===eventId),n=relay&&w.npcs.find(n=>n.id===relay.listenerId),heard=n&&quickPatrolRelayFor(w,n.id)?.eventId===eventId;
  if(!n||!heard)return null;const path=mapLegalRadiusRoute(w.player,n,3);return path===null?null:{id:n.id,name:n.name,path};
 }
 async function runPatrolRelayDestination(eventId){

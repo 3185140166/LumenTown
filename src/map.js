@@ -65,6 +65,7 @@ function mapLightAnchors(tile=32){
 function mapPassable(x,y){
  return Number.isInteger(x)&&Number.isInteger(y)&&x>=1&&x<=MAP_CONFIG.width-2&&y>=1&&y<=MAP_CONFIG.height-2&&!MAP_CONFIG.blocked.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 }
+function patrolReportIntent(q){return /共同巡护|公共巡护|巡护公告/.test(String(q??""))}
 // Only explicit, single static public-landmark questions qualify for free directions.
 const MAP_DIRECTION_ALIASES=Object.freeze({plaza:"广场",library:"图书馆",cafe:"咖啡馆",garden:"花园",cottage:"小屋",pond:"池塘",market:"集市",workshop:"工坊",bakery:"面包坊",orchard:"果园",park:"公园",harbor:"码头",observatory:"观星台",atelier:"画室",postoffice:"邮局",meadow:"花径",tea:"茶亭",spring:"松语泉",forest:"林地",lighthouse:"灯塔",reedbank:"芦苇滩",flowerSlope:"花坡",waveDeck:"木台",bayShelter:"雨亭"});
 function mapDirectionQuery(question){

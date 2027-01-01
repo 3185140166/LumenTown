@@ -114,7 +114,7 @@ async function planLife(env,uid,worldMode,automatic){
 async function perform(env,uid,body){
  const db=env.DB;if(!db)throw Object.assign(Error("数据库尚未配置"),{status:503});const type=body.type;
  // Perform authorization BEFORE world lookup, quota reservation, or a provider call.
- if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule"&&!portableRationHeardIntent(sText(body.message,400))&&!mapDirectionQuery(sText(body.message,400))&&!starShareQuery(body.message)&&!flowerStudyQuery(body.message)&&!workshopMaterialIntent(sText(body.message,400))&&!ruinsSurveyIntent(sText(body.message,400)))requireModel(env,uid,"private");
+ if(type==="aiStep"||type==="aiPlan"||type==="chat"&&body.mode!=="rule"&&!portableRationHeardIntent(sText(body.message,400))&&!mapDirectionQuery(sText(body.message,400))&&!patrolReportIntent(sText(body.message,400))&&!starShareQuery(body.message)&&!flowerStudyQuery(body.message)&&!workshopMaterialIntent(sText(body.message,400))&&!ruinsSurveyIntent(sText(body.message,400)))requireModel(env,uid,"private");
  let {world:w,revision:rev,last_step_ms}=await getWorld(db,uid);
  if(type==="aiPlan")return planLife(env,uid,"private",true);
  if(body.revision!==rev&&type==="ruleStep"&&body.automatic===true)return privateResponse(env,uid,{skipped:"个人小镇状态已同步。"});

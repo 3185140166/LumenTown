@@ -3994,7 +3994,6 @@ function recordPatrolNoticeShare(w,session,e){
  e.evidenceIds=[facts.readId,facts.reportId,...e.evidenceIds.filter(id=>id!==facts.readId&&id!==facts.reportId)].slice(0,3);
  e.evidenceSnapshots=[read,board,...e.evidenceSnapshots.filter(s=>s.eventId!==facts.readId&&s.eventId!==facts.reportId)].slice(0,3);
 }
-function patrolReportIntent(q){return /共同巡护|公共巡护|巡护公告/.test(String(q??""))}
 function patrolReportReply(w,n,q){
  if(!w.patrolReport)return {reply:"共同巡护公告只在公共小镇开放。这里的个人每日巡护保持独立。",evidenceIds:[]};
  if(/怎么|如何|在哪|哪里/.test(q))return {reply:"在公共小镇完成并交付今日个人巡护，再到星灯广场实际3个合法格内，自愿匿名登记。两位不同旅人登记后集齐公告，不增加额外战利品。",evidenceIds:[]};
