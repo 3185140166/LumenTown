@@ -390,6 +390,9 @@ body.game-shell #gameCombatControls.free-swing-only.quick-supply:not([hidden]){g
 #gameCombatControls #combatDodge[data-recovery="true"]::after{background:linear-gradient(to right,#a9ecce var(--recovery-progress,0%),#263b33 var(--recovery-progress,0%))}
 #gameCombatControls #combatGuard[data-guard="ready"]{border-color:#f7dc87;box-shadow:inset 0 0 0 1px #f7dc87;color:#fff8c8}
 #gameCombatControls #combatGuard[data-guard="armed"]{border-color:#adf6cb;background:#406d52;opacity:.86;color:#dbffe5}
+#gameCombatControls #combatGuard[data-precision="prepare"],#gameCombatControls #combatGuard[data-precision="ready"]{position:relative;padding-bottom:9px}
+#gameCombatControls #combatGuard[data-precision="prepare"]::after,#gameCombatControls #combatGuard[data-precision="ready"]::after{content:"";position:absolute;height:4px;left:5px;right:5px;bottom:3px;border-radius:2px;pointer-events:none;background:linear-gradient(to right,transparent calc(var(--guard-progress,0%) - 1.5%),#fff8cf calc(var(--guard-progress,0%) - 1.5%) calc(var(--guard-progress,0%) + 1.5%),transparent calc(var(--guard-progress,0%) + 1.5%)),linear-gradient(to right,#d4ae58 0 50%,#8cdbb0 50% 100%)}
+#gameCombatControls #combatGuard[data-precision="ready"]{border-color:#adf6cb;background:#386b59;box-shadow:inset 0 0 0 1px #8cdbb0;color:#e5fff0}
 #combatThreatStatus[data-guarded="true"]{border-color:#b4ebcf;color:#d8ffe5}
 #gameCombatControls #combatDodge{grid-column:1/-1;background:#366766;color:#d9f9e7;border-color:#b4ebcf;min-height:32px;padding:4px}
 #combatQuestSummary{display:flex;align-items:center;gap:5px;font-size:11px;line-height:1.35;color:#d9e7b1;background:#354b40;border:1px solid #779473;border-radius:6px;padding:4px;overflow-wrap:anywhere}

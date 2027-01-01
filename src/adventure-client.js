@@ -883,8 +883,8 @@ function updateAdventureHUD(){
  const powerTarget=adventureKeyboardTarget(W,v,adventureSelected,"powerStrike")||m;
  $("combatPower").title="蓄力斩对 "+powerTarget.name+"：消耗3战意，保持当前锁定模式。"+(powerTarget.id==="guardian"?"在当前预警结束前使其首次降至半血，可中断该次敌攻。":"");
  buttonState("combatPower",v.level<2?"🔒 蓄力 K · Lv.2":powerTarget.trialShield?"⚡ 蓄力 K · 封印":powerTarget.shellBreakReady?"✦ 破招 K":"⚡ 蓄力 K · "+(powerTarget.powerDamage+(powerTarget.counterBonus||0)),actionLocked||!(stride?powerTarget.available&&v.level>=2&&v.focus===ADVENTURE_FOCUS_MAX:powerTarget.powerEligible),()=>requestAdventureInput(c,"powerStrike",powerTarget.id));
- const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;
- guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；实际来击减半。"+guardCue.reason;
+ const guardButton=$("combatGuard"),guardTarget=adventureKeyboardTarget(W,v,adventureSelected,"guardStrike")||m,guardCue=adventureGuardCue(v,guardTarget,adventureWarningNow());guardButton.hidden=false;guardButton.dataset.guard=guardCue.state;guardButton.dataset.precision=guardCue.precision||"";guardButton.style.setProperty("--guard-progress",(guardCue.progress??0)+"%");
+ guardButton.title="守势斩对 "+guardTarget.name+"：消耗1战意，预警最后0.9秒可用；"+(guardTarget.precisionGuardSupported?"最后0.45秒精准守势，实际接住来击可完全格挡；此前普通守势减半。":"实际来击减半。")+guardCue.reason;
  buttonState("combatGuard",guardCue.label,actionLocked||!guardTarget.guardEligible,()=>requestAdventureInput(c,"guardStrike",guardTarget.id));
  const retreat=$("combatRetreat"),retreatLength=v.retreatPath?.length||0;retreat.hidden=!retreatLength;buttonState("combatRetreat","撤出野区 · "+retreatLength+"格",actionLocked||stride||!retreatLength,()=>requestAdventureInput(c,"retreat"));
  const next=adventureNextTarget(W,v,m),nextButton=$("combatNext");nextButton.hidden=!next;
@@ -901,7 +901,7 @@ function updateAdventureHUD(){
 function adventureGuardCue(v,m,now){
  const cue=(label,reason,state="idle")=>({label:"🛡 守势 L · "+label,reason,state});
  if(v.level<2)return cue("Lv.2","达到 Lv.2 后解锁");
- if(m.guardArmed)return {label:m.precisionGuardArmed?"🛡 精准守势":"🛡 守势已架起",reason:"等待该敌人的实际来击",state:"armed"};
+ if(m.guardArmed)return {label:m.precisionGuardArmed?"🛡 精准守势":"🛡 守势已架起",reason:"等待该敌人的实际来击",state:"armed",...(m.precisionGuardArmed?{precision:"armed"}:{})};
  if(v.focus<1)return cue("缺战意","需要至少1点战意");
  if(!m.available||!m.alive)return cue("换目标","当前目标不可攻击，按 T 切换");
  if(!m.near)return cue("先靠近","必须实际位于目标相邻格");
@@ -909,7 +909,14 @@ function adventureGuardCue(v,m,now){
  if(t&&t.id!==m.id)return cue("切换 T","当前来袭者不是锁定的目标，按 T 切换");
  if(!t||t.phase!=="windup")return cue("等预警","等待该敌人真实蓄力");
  if(adventureRuneCaster(m)&&!m.dangerNear)return cue("已避开","当前固定落印不会命中你");
- if(m.guardEligible)return m.precisionGuardReady?{label:"🛡 精准 L",reason:"认证技巧：现在架起精准守势，实际接住基础近战攻击可完全格挡",state:"ready"}:cue("时机！","现在可架起守势","ready");
+ if(m.guardEligible){
+  if(m.precisionGuardSupported&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt){
+   const left=t.nextAt-now,progress=Math.max(0,Math.min(100,100*(1-left/ADVENTURE_GUARD_WINDOW_MS)));
+   if(m.precisionGuardReady)return {label:"🛡 精准 L",reason:"认证技巧：现在架起精准守势，实际接住基础近战攻击可完全格挡",state:"ready",precision:"ready",progress};
+   if(left>ADVENTURE_PRECISION_GUARD_MS)return {label:"🛡 L · "+(Math.ceil((left-ADVENTURE_PRECISION_GUARD_MS)/100)/10).toFixed(1)+"s到精准",reason:"现在普通守势可用；绿段为精准窗口，仍需实际接住来击。",state:"ready",precision:"prepare",progress};
+  }
+  return cue("时机！","现在可架起守势","ready");
+ }
  if(!Number.isFinite(now)||now<t.lastAt)return cue("同步中","等待服务器时钟同步");
  if(now>=t.nextAt)return cue("待结算","本次预警已截止");
  if(m.guardWindow&&v.cooldown>0)return cue("冷却 "+(Math.ceil(v.cooldown/100)/10).toFixed(1)+"s","普攻与守势共享攻击冷却");

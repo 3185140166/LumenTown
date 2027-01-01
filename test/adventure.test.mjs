@@ -1397,7 +1397,7 @@ test("armed guard and active telegraph cannot leak across actual retreat, stale/
 });
 
 test("guard control distinguishes real readiness from wrong lock, distance, countdown, cooldown, stale clock, and armed state",()=>{
- const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_GUARD_WINDOW_MS:900,adventureRuneCaster});
+ const source=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({ADVENTURE_GUARD_WINDOW_MS:900,ADVENTURE_PRECISION_GUARD_MS:450,adventureRuneCaster});
  vm.runInContext(source.slice(source.indexOf("function adventureGuardCue("),source.indexOf("function adventureKeyboardTarget(")),c);
  const base={level:2,focus:2,cooldown:0,wildThreat:{id:"guardian",phase:"windup",lastAt:1000,nextAt:3050}},m={id:"guardian",alive:true,available:true,near:true,guardEligible:false,guardWindow:false},cue=(v=base,target=m,now=1700)=>c.adventureGuardCue(v,target,now);
  assert.match(cue().label,/0.5s后/);
@@ -1411,6 +1411,11 @@ test("guard control distinguishes real readiness from wrong lock, distance, coun
  assert.match(cue({...base,focus:0}).label,/缺战意/);
  assert.match(cue({...base,level:1}).label,/Lv.2/);
  assert.equal(cue(base,{...m,guardArmed:true},2500).state,"armed");
+ const trained={...m,id:"bat2",precisionGuardSupported:true,guardEligible:true,guardWindow:true},v={...base,wildThreat:{id:"bat2",phase:"windup",lastAt:1000,nextAt:1900}};
+ const early=cue(v,trained,1200);assert.equal(early.precision,"prepare");assert.match(early.label,/0.3s到精准/);assert.ok(early.progress<50);assert.equal(early.state,"ready");
+ const ready=cue(v,{...trained,precisionGuardReady:true},1450);assert.equal(ready.precision,"ready");assert.equal(ready.progress,50);assert.equal(ready.label,"🛡 精准 L");
+ assert.equal(cue(v,{...trained,guardArmed:true,precisionGuardArmed:true},1500).precision,"armed");assert.equal(cue(v,{...trained,precisionGuardSupported:false},1500).precision,undefined);
+
  assert.match(cue({...base,wildThreat:null}).label,/等预警/);
 });
 
@@ -2408,7 +2413,7 @@ test('certified precision guard requires real basic-melee warning, exact server-
   const before=adventureState(q),coins=q.player.coins,expected=pick(q,due-offset);
   assert.equal(!!expected.precisionGuardReady,precise);const guard=adventureAction(q,{operation:'guardStrike',target:'bat2'},due-offset);assert.equal(guard.adventureEffect.victory,false);assert.ok(guard.adventureEffect.guardArmed);assert.equal(adventureState(q).focus,before.focus-1);assert.equal(adventureState(q).hp,before.hp);
   const saved=JSON.parse(JSON.stringify(q));assert.equal(!!pick(saved,due-offset).precisionGuardArmed,precise);const expectedLoss=precise?0:expected.guardCounter;
-  const resolved=adventureAction(saved,{operation:'pulse'},due);assert.equal(!!resolved.adventureThreatEffect.precisionGuard,precise);assert.equal(resolved.adventureThreatEffect.damage,expectedLoss);assert.equal(adventureState(saved).hp,before.hp-expectedLoss);assert.equal(saved.player.coins,coins);assert.equal(adventureState(saved).xp,before.xp);assert.deepEqual(adventureState(saved).loot,before.loot);assert.equal(adventureState(saved).wildThreat.phase,'recover');
+  const resolved=adventureAction(saved,{operation:'pulse'},due);assert.equal(!!resolved.adventureThreatEffect.precisionGuard,precise);if(precise)assert.match(resolved.receipt,/精准格挡 .*生命未减少/);assert.equal(resolved.adventureThreatEffect.damage,expectedLoss);assert.equal(adventureState(saved).hp,before.hp-expectedLoss);assert.equal(saved.player.coins,coins);assert.equal(adventureState(saved).xp,before.xp);assert.deepEqual(adventureState(saved).loot,before.loot);assert.equal(adventureState(saved).wildThreat.phase,'recover');
   assert.equal(adventureAction(saved,{operation:'pulse'},due+1).adventureThreatEffect,undefined);
  }
  const late=structuredClone(base);assert.throws(()=>adventureAction(late,{operation:'guardStrike',target:'bat2'},due),/最后0.9秒/);
