@@ -4944,6 +4944,7 @@ const meal=!route.length?residentMealVisual(W,n,p,T):null;const sleepy=nightRest
 const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="social"&&e.dialogue&&e.at===W.minute);
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id],residents=latest.dialogue.slice(0,2).map(l=>W.npcs.find(n=>n.id===l.id));
  if(mapSocialReach(...residents)&&a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
+if(typeof drawAdventureTideOutline==="function")drawAdventureTideOutline(ctx,now);
 ctx.restore();
 drawMiniMap(now);updateNavigation();updateEventMarker();layoutMapLabels(now);
 // Dispatch the queued action on the first rendered frame after the actual

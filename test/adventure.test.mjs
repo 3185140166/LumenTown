@@ -2550,3 +2550,12 @@ test("tide spirit locks its next below-half straight warning; a sideways dodge e
  const dodged=structuredClone(w),dodge=adventureAction(dodged,{operation:"dodge",direction:"away"},now+100);assert.equal(dodge.dodge.escaped,true);assert.deepEqual(adventureState(dodged).wildThreat,line);assert.equal(find(dodged,id,now).dangerNear,false);assert.equal(adventureState(dodged).hp,hp);
  const stale=structuredClone(w);adventureAction(stale,{operation:"pulse"},line.lastAt+6000);assert.equal(adventureState(stale).hp,hp);assert.equal(adventureState(stale).wildThreat.line,"north");
 });
+
+test("tide line edge arrows remain inside exactly marked cells for each cardinal direction",()=>{
+ const src=readFileSync("src/adventure-client.js","utf8"),engine=readFileSync("src/adventure.js","utf8"),c=vm.createContext({adventureTideLine,adventureThreatTiles});
+ vm.runInContext(engine.slice(engine.indexOf("const ADVENTURE_DODGE_DIRECTIONS="),engine.indexOf("// Enemy-specific rhythms")),c);
+ vm.runInContext(src.slice(src.indexOf("function adventureTideOutlineSegments("),src.indexOf("function drawAdventureTideOutline(")),c);
+ const m=ADVENTURE_MONSTERS.tidePhantom;
+ for(const dir of ["north","west","east","south"]){const t={id:m.id,phase:"windup",line:dir},actual=adventureThreatTiles(m,t),segments=c.adventureTideOutlineSegments(m,t,32);assert.equal(segments.length,actual.length*2);for(const s of segments){assert.ok(actual.some(q=>q.x===s.cell.x&&q.y===s.cell.y));assert.ok(s.points.every(p=>p.x>s.cell.x*32&&p.x<(s.cell.x+1)*32&&p.y>s.cell.y*32&&p.y<(s.cell.y+1)*32))}}
+ assert.equal(c.adventureTideOutlineSegments(m,{id:m.id,phase:"recover",line:"north"},32).length,0);assert.equal(c.adventureTideOutlineSegments(m,{id:m.id,phase:"windup",line:"invalid"},32).length,0);
+});

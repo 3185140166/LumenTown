@@ -784,7 +784,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 直线标记，向侧方避开":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":"攻击冷却中")):"";if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,threatText=t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+(adventureTideLine(enemy,t)?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近":counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":"攻击冷却中")):"";if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -1699,6 +1699,26 @@ function adventureNameplateHealth(m,zone,follow,target){
  if(!follow||!zone||m.zone!==zone.id||!m.alive||m.behavior==="returning"||!Number.isSafeInteger(m.hp)||!Number.isSafeInteger(m.currentHP)||m.hp<1||m.currentHP<1||m.currentHP>m.hp)return null;
  if(m.id!==target&&m.currentHP===m.hp&&m.behavior!=="engaged"&&m.behavior!=="pursuing")return null;
  return {percent:Math.max(1,Math.round(m.currentHP/m.hp*100)),risk:m.currentHP*4<=m.hp?"critical":m.currentHP*2<=m.hp?"wounded":"normal"};
+}
+// In the committed tide line, thin edge chevrons remain visible even when
+// the hero's sprite covers the center. All geometry stays inside actual
+// threatened tiles and is painted after sprites, with no extra hit zone.
+function adventureTideOutlineSegments(m,t,tile=32){
+ if(!adventureTideLine(m,t))return [];
+ const [dx,dy]=ADVENTURE_DODGE_DIRECTIONS[t.line],sx=-dy,sy=dx;
+ return adventureThreatTiles(m,t).flatMap(q=>{
+  const x=(q.x+.5)*tile,y=(q.y+.5)*tile,span=tile*.34,tip=tile*.15,wing=tile*.085;
+  return [-1,1].map(side=>{const cx=x+sx*span*side,cy=y+sy*span*side;return {cell:q,points:[{x:cx-dx*tip+sx*wing,y:cy-dy*tip+sy*wing},{x:cx+dx*tip,y:cy+dy*tip},{x:cx-dx*tip-sx*wing,y:cy-dy*tip-sy*wing}]}})
+ });
+}
+function drawAdventureTideOutline(g,now){
+ if(!W||adventureMapWorld!==W||!gameShellActive()||mapView==="resident")return;
+ const v=adventureMapView,t=v?.wildThreat,m=t&&v.monsters.find(m=>m.id===t.id);
+ if(!adventureTideLine(m,t)||!adventureWarningPose(t,m,adventureWarningNow(),reducedMotion.matches))return;
+ const segments=adventureTideOutlineSegments(m,t,T);if(!segments.length)return;
+ g.save();g.lineJoin="round";g.lineCap="round";
+ for(const [color,width] of [["#563b22",3.4],["#ffe0a3",1.8]]){g.strokeStyle=color;g.lineWidth=width;for(const segment of segments){g.beginPath();g.moveTo(segment.points[0].x,segment.points[0].y);for(const q of segment.points.slice(1))g.lineTo(q.x,q.y);g.stroke()}}
+ g.restore();
 }
 function drawAdventureMap(now){
  if(!W||!gameShellActive()||mapView==="resident"){adventureContactFrame=null;clearAdventureMapLabels();return}
