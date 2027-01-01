@@ -223,6 +223,7 @@ function travelerJourneyGuide(w,track="journey",v=travelerJourneyView(w)){
 
 function questTarget(w,track,patrolChoice=null){
  if(!w?.player)return null;
+ if(track==="starAdventure")return typeof adventureStarGuide==="function"?adventureStarGuide(w)?.target||null:null;
  if(track==="mirrorAdventure")return typeof adventureMirrorGuide==="function"?adventureMirrorGuide(w)?.target||null:null;
  if(track==="ruinsAdventure")return typeof adventureRuinsGuide==="function"?adventureRuinsGuide(w)?.target||null:null;
  if(track==="dailyPatrol")return typeof adventureDailyPatrolGuide==="function"?adventureDailyPatrolGuide(w,patrolChoice)?.target||null:null;
