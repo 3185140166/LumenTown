@@ -1170,7 +1170,7 @@ function quickIslandChartFor(w,id){
  const heard=islandChartHeard(w,n),read=n.memory?.find(m=>islandChartReadProof(w,n,m,board));
  return read?{kind:"read",eventId:read.eventId,question:"你亲自研读过星潮群岛海图吗？"}:heard?{kind:"heard",eventId:heard.eventId,question:"你听谁说过星潮群岛海图？"}:null;
 }
-function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)||islandChartIntent(q)}
+function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)||(typeof islandChartIntent==="function"&&islandChartIntent(q))}
 function fillQuickIslandChart(){
  const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
  const proof=quickIslandChartFor(W,s.npc);if(!proof)return false;
