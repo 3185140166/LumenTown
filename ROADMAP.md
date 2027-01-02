@@ -23,6 +23,8 @@
 
 实施优先级：先完成体验层的整体改变，再投入新系统。10分钟检查/开发节奏不等于每10分钟发布；只有主题完整、实际浏览器试玩及回归验证通过后发布。保留全部原玩法和向后兼容。
 
+**v4.0.0 实战技巧课**：参考 [Godot 输入动作与长按区分](https://docs.godotengine.org/en/stable/tutorials/inputs/input_examples.html) 与 [FLARE 的技能范围/冷却设计](https://github.com/flareteam/flare-engine/wiki/Attribute-Reference)，原有战斗动作变成可选的真实练习，避免把按键或战斗事件当作完成证明；通过实际伤害、格挡和合法位移记录单次个人凭证，现场认证，不增加资源。
+
 **v3.9.0 富余原料订单**：参考 [OpenTTD 的实际货物需求及运输容量](https://wiki.openttd.org/en/Manual/Passenger%20and%20cargo%20distribution) 与 [Luanti 的地点库存与交易守恒](https://github.com/minetest-mods/commoditymarket)。28日模拟发现雨亭开放后真实有限面包供应导致部分居民分配退化，但果园星莓库存积压；通过明确可选的实际供货及额外半小时烘焙增加资源，不以降低别处预留作为捷径。多场景比较整体饥饿有所改善，个体行为差异仍存在。
 
 **v3.8.0 湾畔雨亭**：参考 [AI Town 的引擎与对话分层](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)、[Veloren NPC 意图与执行](https://docs.veloren.net/veloren_rtsim/rule/npc_ai/index.html) 和 [FSM-CitySim 需求调度](https://github.com/NicolasCalafiore/FSM-CitySim)，原创可选近程闲暇休息地点；只依据真实天气、饱腹、社交、路程与职业时段，无虚构到达或复制美术。
