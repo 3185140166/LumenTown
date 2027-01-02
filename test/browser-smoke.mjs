@@ -881,9 +881,15 @@ try{
  // A real short J/touch tap during the final cooldown window is buffered exactly once.
  for(const mobile of [false,true]){
   const label=mobile?'mobile':'desktop',c=await ctxFor('practice-buffer-edge-'+label,mobile,390),before=await action(c,'move',{x:40,y:9}),{page:p,errors}=await openPrivate(c);
-  await ready(p,'combatPrimary');const first=await requestFromInput(p,'practiceStrike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(first.adventurePracticeEffect.hits,1);
-  await p.waitForFunction(()=>{const v=adventureView(W,adventureControlNow()),c={epoch:worldEpoch,mode:worldMode},r=Math.max(v.cooldown,v.practice.cooldown,adventureSwingRemaining(adventureFreeSwing,c,performance.now()));return r>=210&&r<=300&&$('combatPrimary').getAttribute('aria-disabled')==='false'},null,{timeout:10000,polling:'raf'});
-  const second=await requestFromInput(p,'practiceStrike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(second.adventurePracticeEffect.hits,2);assert.equal(second.world.player.coins,before.world.player.coins);assert.deepEqual(second.world.player.adventure,before.world.player.adventure);assert.equal(second.model.used,0);
+  await ready(p,'combatPrimary');const box=await p.locator('#combatPrimary').boundingBox();assert.ok(box);
+  // Read the actual cooldown, not a possibly stale 180ms HUD refresh.
+  // Touchscreen coordinates dispatch the same trusted pointer event a player uses.
+  await p.evaluate(mobile=>{window.edgeRecord=[];window.edgeRead=()=>{const v=adventureView(W,adventureControlNow()),c={epoch:worldEpoch,mode:worldMode};return {remaining:Math.max(v.cooldown,v.practice.cooldown,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),hits:v.practice.hits,locked:adventureUILocked(),pending:!!adventurePending}};window.addEventListener(mobile?'pointerdown':'keydown',e=>{if(mobile?e.target.id==='combatPrimary':e.key==='j')window.edgeRecord.push({...window.edgeRead(),trusted:e.isTrusted})},true)},mobile);
+  const first=await requestFromInput(p,'practiceStrike',()=>mobile?p.locator('#combatPrimary').tap():p.keyboard.press('j'));assert.equal(first.adventurePracticeEffect.hits,1);
+  const entering=await p.waitForFunction(()=>{const q=window.edgeRead();return q.hits===1&&q.remaining>=155&&q.remaining<=285&&!q.locked&&!q.pending?q:null},null,{timeout:10000,polling:'raf'});const queuedAt=await entering.jsonValue();console.log('PRACTICE BUFFER WINDOW '+label+' '+JSON.stringify(queuedAt));
+  const second=await requestFromInput(p,'practiceStrike',()=>mobile?p.touchscreen.tap(box.x+box.width/2,box.y+box.height/2):p.keyboard.press('j'));
+  const taps=await p.evaluate(()=>window.edgeRecord);assert.equal(taps.length,2,JSON.stringify(taps));assert.ok(taps[1].trusted&&taps[1].hits===1&&taps[1].remaining>0&&taps[1].remaining<=300,JSON.stringify(taps));console.log('PRACTICE BUFFER TRUSTED '+label+' '+JSON.stringify(taps[1]));
+  assert.equal(second.adventurePracticeEffect.hits,2);assert.equal(second.world.player.coins,before.world.player.coins);assert.deepEqual(second.world.player.adventure,before.world.player.adventure);assert.equal(second.model.used,0);
   await p.waitForTimeout(650);assert.equal((await state(c)).world.player.adventurePractice.hits,2);await p.screenshot({path:'browser-shots/'+label+'-practice-dummy-buffer-edge.png'});assert.deepEqual(errors,[]);await c.close();console.log('PASS actual '+label+' late-window buffered practice tap exactly once, no true combat changes');
  }
  // A fresh resident greeting should not waste 235px before any message exists.
