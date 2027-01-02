@@ -2833,6 +2833,14 @@ test("camp sign placement keeps the true anchor close and avoids player name and
  assert.equal(c.starCampLabelPlacement(r,320,700,[{left:0,top:0,right:320,bottom:700}]),null);
 });
 
+test("harbor note sign extends its local search only when original slots are blocked",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),nav=readFileSync("src/navigation.js","utf8"),c=vm.createContext({});
+ vm.runInContext(nav.slice(nav.indexOf("function readableMapLabels("),nav.indexOf("// Classification of recorded events"))+source.slice(source.indexOf("function starCampLabelPlacement("),source.indexOf("function drawIslandChart(")),c);
+ const r={left:130,top:390,right:255,bottom:416},crowded={left:0,top:313,right:390,bottom:700};
+ assert.equal(c.starCampLabelPlacement(r,390,700,[crowded]),null);const fit=c.harborNoteLabelPlacement(r,390,700,[crowded]);assert.ok(fit);assert.ok(fit.y<0&&fit.y>=-152);assert.ok(fit.box.bottom<crowded.top);assert.deepEqual([...c.readableMapLabels([{...fit.box,id:"note",priority:1}],390,700,[crowded])],["note"]);
+ const clean=c.harborNoteLabelPlacement(r,390,700,[]);assert.equal(clean.x,0);assert.equal(clean.y,0);assert.equal(c.harborNoteLabelPlacement(r,390,700,[{left:0,top:0,right:390,bottom:700}]),null);
+});
+
 test("island chart observes real exact tiles, anonymous publication and genuine library reading",async()=>{
  const {ISLAND_CHART_POINTS,islandChartView,islandChartObserve,islandChartSubmit,islandChartReaders,islandChartBoard}=await import("../worker/index.js");
  const w=initialWorld(),old=structuredClone(w),coins=w.player.coins;assert.equal(islandChartView(w).count,0);assert.deepEqual(w,old);

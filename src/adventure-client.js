@@ -1951,6 +1951,20 @@ function starCampLabelPlacement(r,width,height,reserved){
  }
  return null;
 }
+// At a crowded dock a taller nearby-actions HUD can occupy the original
+// sign slots. Keep the same local anchor and only search a few more nearby
+// slots above it, never over sprites, nameplates or HUDs.
+function harborNoteLabelPlacement(r,width,height,reserved){
+ const preferred=starCampLabelPlacement(r,width,height,reserved);if(preferred)return preferred;
+ const w=r.right-r.left,h=r.bottom-r.top;if(w<=0||h<=0||w>width-12||h>height-12)return null;
+ const dx=Math.max(w+8,40),dy=Math.max(h+12,32);
+ for(const [x,y] of [[dx,-2*dy],[-dx,-2*dy],[0,-3*dy],[dx,-3*dy],[-dx,-3*dy],[0,-4*dy]]){
+  const left=Math.max(6,Math.min(width-w-6,r.left+x)),top=r.top+y,box={left,top,right:left+w,bottom:top+h};
+  if(top<6||box.bottom>height-6||!readableMapLabels([{...box,id:"harbor-note",priority:1}],width,height,reserved).length)continue;
+  return {x:left-r.left,y:top-r.top,box};
+ }
+ return null;
+}
 function drawIslandChart(g,w){
  if(islandChartMapWorld!==w){islandChartMapWorld=w;islandChartMapView=islandChartView(w)}
  for(const p of islandChartMapView.points){

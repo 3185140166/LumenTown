@@ -4474,7 +4474,7 @@ function layoutMapLabels(now){
    const sx=camera.scale*box.width/canvas.width,sy=camera.scale*box.height/canvas.height;
    spriteRects.push({left:x-18*sx,right:x+18*sx,top:y-31*sy,bottom:y+15*sy});
   }
-  const fit=typeof starCampLabelPlacement==="function"?starCampLabelPlacement(r,box.width,box.height,[...reserve,...labels,...spriteRects,...mapConversationHUDRects(box)]):null;
+  const fit=typeof harborNoteLabelPlacement==="function"?harborNoteLabelPlacement(r,box.width,box.height,[...reserve,...labels,...spriteRects,...mapConversationHUDRects(box)]):null;
   harborNoteMapPin.classList.toggle("collision-hidden",!fit);
   if(fit){harborNoteMapPin.style.translate=fit.x+"px "+fit.y+"px";reserve.push(fit.box)}
  }
