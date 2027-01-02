@@ -10762,3 +10762,18 @@ test("private model consumes actual shortlist in a single mock call and creates 
   const tick=await call("/api/action","owner",{type:"ruleStep",world:"private",revision:r.j.revision});assert.equal(tick.status,200);assert.equal(calls,1);assert.ok(tick.j.world.events.some(e=>e.eventType==="aiMeetingIntent"&&e.placeId===chosen.destination));assert.equal(tick.j.model.used,1);
  }finally{globalThis.fetch=old}
 });
+
+test("model destination list follows actual shelter opening and existing validation in each separate world",async()=>{
+ const {modelPlanningPlaces}=await import("../worker/index.js"),w=initialWorld(),before=structuredClone(w);assert.equal(Object.keys(modelPlanningPlaces(w)).length,23);assert.ok(!Object.hasOwn(modelPlanningPlaces(w),"bayShelter"));assert.deepEqual(w,before);
+ const bad={id:"xi",destination:"bayShelter",action:"socialize",goal:"遮雨"};let report={};installLifePlan(w,{decisions:[bad]},"mock",1000,report);assert.equal(report.acceptedResidents,0);
+ movePlayer(w,{x:26,y:25});bayShelterOpenAction(w,{operation:"open"});assert.equal(Object.keys(modelPlanningPlaces(w)).length,24);assert.deepEqual(modelPlanningPlaces(w).bayShelter,{name:"湾畔雨亭",x:26,y:25});report={};installLifePlan(w,{decisions:[bad]},"mock",1000,report);assert.equal(report.acceptedResidents,1);
+ const {db,call}=cadenceFixture(),old=globalThis.fetch,seen=[];
+ try{
+  for(const world of ["private","public"]){let s=(await call("/api/state?world="+world,"owner")).j;const act=async(type,extra)=>call("/api/action","owner",{type,world,revision:s.revision,playerRevision:s.playerRevision,...extra});
+   if(world==="public"){let r=await act("move",{x:26,y:25});assert.equal(r.status,200);s=r.j;r=await act("bayShelterOpen",{operation:"open"});assert.equal(r.status,200);s=r.j;}
+   globalThis.fetch=async(_url,opt)=>{const request=JSON.parse(opt.body),payload=JSON.parse(request.messages[1].content);seen.push(Object.keys(payload.places));return planResult(rulesDecisions(s.world));};
+   const r=await act("aiPlan",{automatic:true});assert.equal(r.status,200,JSON.stringify(r.j));assert.equal(r.j.world.minute,s.world.minute);assert.equal(r.j.model.used,seen.length);assert.equal(seen.at(-1).includes("bayShelter"),world==="public");
+  }
+  assert.equal(seen.length,2);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,2);
+ }finally{globalThis.fetch=old}
+});

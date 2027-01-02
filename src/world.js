@@ -1858,7 +1858,9 @@ function installAIMeeting(w,m,plans){
  w.friendMeeting={...m,key,names,origin:"ai",topicLabel,createdTurn:w.turn,expiresTurn:w.turn+ticks+1,eventId:e.id,phase:"walking"};
  w.lastFriendMeetingTurn=w.turn;
 }
-function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&LOCS.includes(d.destination)&&(d.destination!=="bayShelter"||bayShelterOpen(w))&&ACTIONS.includes(d.action)}
+function modelDestinationAllowed(w,id){return LOCS.includes(id)&&(id!=="bayShelter"||bayShelterOpen(w))}
+function modelPlanningPlaces(w){return Object.fromEntries(Object.entries(PLACES).filter(([id])=>modelDestinationAllowed(w,id)))}
+function validPlan(w,d){return d&&typeof d==="object"&&w.npcs.some(n=>n.id===d.id)&&modelDestinationAllowed(w,d.destination)&&ACTIONS.includes(d.action)}
 // "walk" is an engine transit state, not an activity to remain in on arrival.
 function settledAction(action){return action==="walk"?"wander":action}
 function cleanPlan(d){return {id:d.id,destination:d.destination,action:settledAction(d.action),goal:sText(d.goal,90),say:sText(d.say,120)}}
