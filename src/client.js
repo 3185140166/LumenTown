@@ -1210,9 +1210,14 @@ function fillQuickPatrolRelay(){
  const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc)||!quickPatrolRelayFor(W,s.npc))return false;
  input.value="听谁说过共同巡护公告？";input.dispatchEvent(new Event("input",{bubbles:true}));return true;
 }
+function fillQuickOrchardInitiative(){
+ const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc)||!["hui","qing"].includes(s.npc)||!orchardInitiativeView(W))return false;
+ input.value="果园提议进展？";input.dispatchEvent(new Event("input",{bubbles:true}));return true;
+}
 function updateQuickDraftControls(candidate){
  const s=quickSession,h=$("quickDiscard"),recall=$("quickRecall"),directionChoice=$("quickDirectionChoice");
  const chart=$("quickIslandChart");if(chart){const proof=s&&quickIslandChartFor(W,s.npc);chart.hidden=!proof;chart.disabled=chart.hidden||!candidate||!quickSessionCurrent(s)||!!s.pending||!!$("quickInput").value.trim()||nearbyLocked();if(proof)chart.textContent=proof.kind==="read"?"📜 问亲自研读 · 免费":"📜 问海图转述 · 免费";}
+ const initiative=$("quickOrchardInitiative");if(initiative){initiative.hidden=!s||!["hui","qing"].includes(s.npc)||!orchardInitiativeView(W);initiative.disabled=initiative.hidden||!candidate||!quickSessionCurrent(s)||!!s.pending||!!$("quickInput").value.trim()||nearbyLocked();}
  const relay=$("quickPatrolRelay");if(relay){relay.hidden=!s||!quickPatrolRelayFor(W,s.npc);relay.disabled=relay.hidden||!candidate||!quickSessionCurrent(s)||!!s.pending||!!$("quickInput").value.trim()||nearbyLocked();}
  if(directionChoice)directionChoice.disabled=!candidate||!quickSessionCurrent(s)||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked();
  if(recall){const n=W?.npcs?.find(a=>a.id===quickNPC),day=Math.floor((W?.minute??0)/1440)-1;recall.hidden=!s||!n||!diaryHistory(n).some(d=>d.day===day);recall.disabled=!candidate||!!s?.pending||!!$("quickInput").value.trim()||nearbyLocked()}
@@ -1393,6 +1398,7 @@ $("quickDialog").addEventListener("close",()=>{if(!$("quickDialog").open&&quickS
 $("quickInput").addEventListener("input",()=>updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC)));
 $("quickPatrolRelay").onclick=fillQuickPatrolRelay;
 $("quickIslandChart").onclick=fillQuickIslandChart;
+$("quickOrchardInitiative").onclick=fillQuickOrchardInitiative;
 $("quickRecall").onclick=()=>{const s=quickSession,b=$("quickRecall"),input=$("quickInput");if(!quickSessionCurrent(s)||b.hidden||b.disabled||input.value.trim())return;input.value="昨天过得怎么样？";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC));if(!matchMedia("(pointer: coarse)").matches)input.focus();};
 $("quickDiscard").onclick=()=>{if(!quickSessionCurrent(quickSession)||quickSession.pending)return;quickDrafts.delete(quickNPC);quickSession.interrupted=false;$("quickInput").value="";$("quickStatus").textContent="草稿已丢弃。";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC))};
 $("quickReconnect").onclick=previewQuickReconnect;
@@ -2761,11 +2767,17 @@ function diaryHTML(n){
  if(!d)return '<section class="diary-card"><b>📓 居民生活日记</b><small>午夜根据真实职业、会话和行程归档；暂无已核实的日记。</small></section>';
  return '<section class="diary-card"><div class="row"><b>📓 居民生活日记</b><span class="pill">第 '+(d.day+1)+' 天</span></div>'+d.facts.map(f=>'<div class="diary-fact"><span class="eyebrow">'+esc(DIARY_KINDS[f.kind])+' · '+esc(dt(f.at))+'</span><p>'+esc(f.text)+'</p><small>真实记录 #'+f.eventId+'</small></div>').join("")+'<div class="row"><button data-diary-shift="1" '+(offset+1>=history.length?"disabled":"")+'>更早日记</button><small>'+(offset+1)+'/'+history.length+' 份</small><button data-diary-shift="-1" '+(!offset?"disabled":"")+'>较近日记</button></div><small>只归档实际记录，不包含玩家私聊和私人任务。</small></section>';
 }
+function orchardInitiativeHTML(w){
+ const v=orchardInitiativeView(w);if(!v)return "";
+ const who=id=>w.npcs.find(n=>n.id===id)?.name||"居民";
+ const meal=(r,label)=>r?'<small>'+label+'：'+esc(who(r.buyerId))+' · 饱腹 '+r.satietyBefore+'→'+r.satietyAfter+' · '+esc(dt(r.at))+' · #'+r.eventId+'</small>':"";
+ return '<section class="market-audit" id="orchardInitiative" aria-label="居民果园提议"><div class="row"><b>绘溪与青禾的提议</b><span class="pill">'+(v.hui?"绘溪已实际用餐":v.first?"首笔实际成交":v.opened?"已开放，等待成交":"尚未开放")+'</span></div><p class="tiny">绘溪在3个完整游戏日中有 '+v.low+'/144 次实际饱腹偏低；青禾当时实际有 '+v.stock+' 份星莓。两人在果园交流 #'+v.id+'（'+esc(dt(v.startedAt))+'）。</p>'+(v.opened?'<small>实际开放：'+esc(dt(v.openedAt))+'</small>':'<small>可在果园明确开放下方简食摊；提议不是成交。</small>')+meal(v.first,"首笔成交")+((v.hui&&v.first?.eventId!==v.hui.eventId)?meal(v.hui,"绘溪实际用餐"):"")+(v.opened&&!v.hui?'<small>尚无绘溪实际购买凭证；不会保证成交。</small>':"")+'</section>';
+}
 function residentFruitHTML(w){
  const v=residentFruitView(w),locked=busy||playerTraveling()||heldKeys.size>0,who=id=>w.npcs.find(n=>n.id===id)?.name||"居民";
  const rows=v.history.map(r=>'<div class="place-resident"><div><b>'+esc(who(r.buyerId))+' 向青禾购买并食用星莓</b><small>'+esc(dt(r.at))+' · 饱腹 '+r.satietyBefore+' → '+r.satietyAfter+' · 钱包 '+r.buyerCoinsBefore+' → '+r.buyerCoinsAfter+' · 青禾库存 '+r.stockBefore+' → '+r.stockAfter+' · #'+r.eventId+(r.visitId?' · 自主觅食 #'+r.visitId+' → 抵达 #'+r.arrivalId:"")+'</small></div><button data-market-npc="'+esc(r.buyerId)+'">查看居民</button></div>').join("");
  const visit=v.visit,expansion=v.opened?'<div class="market-audit"><b>自主果园觅食路线 · '+(v.visitOpened?"已开放":"尚未开放")+'</b><p class="tiny">极度饥饿、真正空闲且有2星币的居民会在合法12格内自行走向果园。必须有青禾实际工作和富余原料，原先的自然来客与已有预约优先，在途时青禾暂不开始新的长谈，条件改变就取消。</p>'+(v.visitOpened?(visit?'<p><b>'+esc(visit.name)+' 正在前往晨露果园</b> · 剩余 '+visit.steps+' 格 · 尚未成交 #'+visit.eventId+'</p><button data-market-npc="'+esc(visit.id)+'">查看在途居民</button>':v.today?"<small>今日已实际成交，明日再等待符合条件的自主行程。</small>":"<small>等待满足条件的实际自主行程。</small>"):'<div class="actions"><button data-resident-fruit-go '+(locked||v.near?"disabled":"")+'>前往晨露果园简食摊</button><button class="primary" data-fruit-visit-open '+(locked||!v.near?"disabled":"")+'>开放自主果园觅食</button></div>')+'</div>':"";
- return '<section class="quest story-card" id="residentFruitPanel" aria-label="居民果园星莓简食"><div class="row"><h3>🫐 居民果园星莓简食</h3><span class="pill">'+(v.today?"✓ 今日实际成交":v.opened?"等待饥饿居民实地到访":"尚未开放")+'</span></div><p>青禾完成今日果园工作、仍实际在工位且库存有余时，真正到果园闲暇的饥饿居民可用自己的'+v.price+'星币买1份星莓，当场吃掉，恢复'+v.gain+'饱腹。至少保留'+v.reserve+'份星莓给面包坊，不增加凭空食物。</p><p>实际果园库存 <b>'+v.stock+'</b> 份 · 仅居民资金，不扣旅人钱包。</p>'+(!v.opened?'<div class="actions"><button data-resident-fruit-go '+(locked||v.near?"disabled":"")+'>前往晨露果园简食摊</button><button class="primary" data-resident-fruit-open '+(locked||!v.near?"disabled":"")+'>开放居民星莓简食</button></div>':"")+expansion+'<details '+(v.today?"open":"")+'><summary>最近7日实际成交 · '+v.history.length+'笔</summary>'+rows+'</details><small>全镇每日最多1份，与原面包自主购买共用每居民每日次数。工作、休整、会面优先；只在开放时允许短途主动觅食，实际成交前不消耗库存或星币，不调用API。</small></section>';
+ return '<section class="quest story-card" id="residentFruitPanel" aria-label="居民果园星莓简食"><div class="row"><h3>🫐 居民果园星莓简食</h3><span class="pill">'+(v.today?"✓ 今日实际成交":v.opened?"等待饥饿居民实地到访":"尚未开放")+'</span></div>'+orchardInitiativeHTML(w)+'<p>青禾完成今日果园工作、仍实际在工位且库存有余时，真正到果园闲暇的饥饿居民可用自己的'+v.price+'星币买1份星莓，当场吃掉，恢复'+v.gain+'饱腹。至少保留'+v.reserve+'份星莓给面包坊，不增加凭空食物。</p><p>实际果园库存 <b>'+v.stock+'</b> 份 · 仅居民资金，不扣旅人钱包。</p>'+(!v.opened?'<div class="actions"><button data-resident-fruit-go '+(locked||v.near?"disabled":"")+'>前往晨露果园简食摊</button><button class="primary" data-resident-fruit-open '+(locked||!v.near?"disabled":"")+'>开放居民星莓简食</button></div>':"")+expansion+'<details '+(v.today?"open":"")+'><summary>最近7日实际成交 · '+v.history.length+'笔</summary>'+rows+'</details><small>全镇每日最多1份，与原面包自主购买共用每居民每日次数。工作、休整、会面优先；只在开放时允许短途主动觅食，实际成交前不消耗库存或星币，不调用API。</small></section>';
 }
 function residentFruitProfileHTML(w,n){
  const history=residentFruitHistory(w).filter(r=>r.buyerId===n.id||n.id==="qing"),visit=residentFruitVisitView(w),pending=visit&&(visit.id===n.id||n.id==="qing");

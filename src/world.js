@@ -2484,7 +2484,7 @@ function closeConversation(w,reason){
    e.evidenceSnapshots=[snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==snapshot.eventId)].slice(0,3);
   }
  }
- recordIslandChartRelay(w,session,e); recordPatrolNoticeShare(w,session,e);recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
+ recordOrchardInitiative(w,session,e);recordIslandChartRelay(w,session,e); recordPatrolNoticeShare(w,session,e);recordPortableRationShare(w,session,e);recordWorkshopMaterialShare(w,session,e);recordWorkshopMaterialRelay(w,session,e);recordWorkshopRepair(w,session,e);recordArtistFeedback(w,session,e);recordWorkshopFollowup(w,session,e);recordOrchardWeatherShare(w,session,e);recordCafeFeedback(w,session,e);recordLibraryBookDiscussion(w,session,e);recordHobbyShare(w,session,e);recordParkSeasonShare(w,session,e);recordStarShare(w,session,e);recordCafeStory(w,session,e);
  w.socialCooldowns={...(w.socialCooldowns||{}),[key]:w.turn};
  const topics={...(w.socialHistory?.[key]?.topics||{}),[session.topic.key]:w.turn};
  const boundedTopics=Object.fromEntries(Object.entries(topics).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -2508,11 +2508,26 @@ function closeConversation(w,reason){
  }
  recordResidentSocialArchive(w,e,scoreBefore);
 }
+function orchardInitiativeCandidate(w,session,a,b){
+ if(w.orchardInitiative||residentFruitOpen(w)||session.location!=="orchard"||pairKey(a.id,b.id)!==pairKey("hui","qing"))return null;
+ const hui=w.npcs.find(n=>n.id==="hui"),qing=w.npcs.find(n=>n.id==="qing"),reflection=residentNeedReflection(w,hui),m=residentMarketView(qing),work=professionView(w,qing),day=Math.floor(w.minute/1440);
+ const low=reflection.factors.find(f=>f.label==="饱腹偏低")?.count;
+ if(reflection.completeDays!==3||reflection.samples!==144||low<94||m.berries<4||!work.complete||m.lastWageDay!==day)return null;
+ const proof=w.events.find(e=>e.id===work.eventId&&e.eventType==="professionComplete"&&e.npcId==="qing"&&e.placeId==="orchard"&&e.professionDay===day&&e.at<=w.minute);
+ if(!proof)return null;
+ return {startedAt:w.minute,days:reflection.rows.map(r=>({day:r.day,low:r.satietyLow})),low,stock:m.berries,workId:proof.id};
+}
+function recordOrchardInitiative(w,session,e){
+ const r=session.orchardInitiative;if(!r||w.orchardInitiative||residentFruitOpen(w)||e.source!=="rule"||e.location!=="orchard"||e.openedAt!==r.startedAt||
+  e.dialogue[0]?.id!=="hui"||e.dialogue[1]?.id!=="qing"||e.dialogue[0]?.text!==orchardInitiativeLines(r)[0].text||e.dialogue[1]?.text!==orchardInitiativeLines(r)[1].text)return;
+ e.orchardInitiative={low:r.low,stock:r.stock,workId:r.workId};w.orchardInitiative={...r,id:e.id,at:e.at};
+ if(!orchardInitiativeRecord(w)){delete w.orchardInitiative;delete e.orchardInitiative;}
+}
 function startConversation(w,pair,lines=null){
  const {a,b,key}=pair;if(!canStartConversation(w,a,b))return false;let topic=pair.topic,origin="rule";
  if(lines&&topicAvailable(w.socialHistory?.[key],"daily",w.turn)){
   topic={key:"daily",label:"临场交流",evidenceIds:[]};origin="ai";
- }else lines=groundedOpening(topic,a,b);
+ }else lines=groundedOpening(topic,a,b);const genericOpening=lines;
  const nearby=LOCS.find(k=>distance(a,PLACES[k])<=2&&distance(b,PLACES[k])<=2);
  const session={id:"social-"+w.turn+"-"+key,participants:[{id:a.id,name:a.name},{id:b.id,name:b.name}],topic,phase:"participating",openedTurn:w.turn,openedAt:w.minute,expiresTurn:w.turn+2,location:nearby||null,locationLabel:nearby?PLACES[nearby].name:"小镇街道",dialogue:[]};
  if(origin==="rule"&&!w.friendMeeting&&!w.socialInvitation){
@@ -2582,6 +2597,7 @@ function startConversation(w,pair,lines=null){
   const r=islandChartRelayCandidate(w,session,a,b);
   if(r){const {read,board,...facts}=r;session.islandChartRelay=facts;session.topic={...session.topic,label:"聊聊群岛实地海图",evidenceIds:[...new Set([r.readId,r.boardId,...session.topic.evidenceIds])].slice(0,3)};lines=islandChartRelayLines(facts).slice(0,2);}
  }
+ if(origin==="rule"&&lines===genericOpening&&!w.friendMeeting&&!w.socialInvitation){const initiative=orchardInitiativeCandidate(w,session,a,b);if(initiative){session.orchardInitiative=initiative;lines=orchardInitiativeLines(initiative);session.topic={...session.topic,label:session.topic.label+" · 果园提议"};}}
  appendDialogue(session,lines,origin,w);w.conversation=session;
  if(w.socialInvitation&&pairKey(...w.socialInvitation.ids)===key)delete w.socialInvitation;
  return true;
@@ -3471,6 +3487,10 @@ function residentFruitMealTick(w){
  q.residentMarket={...m,berries:m.berries-1,coins:m.coins+NPC_FRUIT_PRICE,lastTradeEventId:e.id};
  const row={day,at:e.at,eventId:e.id,workId:work.eventId,buyerId:buyer.id,sellerId:"qing",x:p.x,y:p.y,itemId:"starberry",quantity:1,price:NPC_FRUIT_PRICE,stockBefore:m.berries,stockAfter:m.berries-1,buyerCoinsBefore:purse.coins,buyerCoinsAfter:purse.coins-NPC_FRUIT_PRICE,sellerCoinsBefore:m.coins,sellerCoinsAfter:m.coins+NPC_FRUIT_PRICE,satietyBefore:before,satietyAfter:after,...(visit?{visitId:visit.id,arrivalId:arrival.id}:{})};
  w.residentFruitRecords=[row,...residentFruitHistory(w)].slice(0,7);
+ const initiative=orchardInitiativeRecord(w);if(initiative&&w.residentFruitOpenedAt>=initiative.at&&orchardInitiativeMeal(w,initiative,row)){
+  if(!initiative.firstMeal)initiative.firstMeal=structuredClone(row);
+  if(buyer.id==="hui"&&!initiative.huiMeal)initiative.huiMeal=structuredClone(row);
+ }
  recordNPCMarket(w,e);ledger.end=npcMarketTotals(w);
  remember(buyer,e,"我实际到晨露果园，用自己的2枚星币向青禾购买并吃掉1份星莓，饱腹"+before+"→"+after+"。");
  remember(q,e,buyer.name+" 在果园购买并实际食用1份星莓，我收到2星币，仍预留面包坊原料。");
@@ -4479,7 +4499,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  const e=event(w,source,n.name+" 与旅行者交谈："+sText(question,100));e.eventType="playerChat";
  // Do not turn questions about the current plan or memory recalls into
  // another semantic memory. Real messages and evidence IDs remain in chat.
- if(!direction&&!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)&&!residentNeedReflectionIntent(question)){
+ if(!direction&&!residentCurrentPlanQuery(question)&&!priorConversationQuery(question)&&!pastRecallRequest(question)&&!residentNeedReflectionIntent(question)&&!orchardInitiativeIntent(question)){
   const utterance=sText(question,160);
   if(utterance&&!/^(?:你好|您好|嗨|谢谢|早上好|晚上好)[！!。？?\s]*$/u.test(utterance)&&!n.memory.some(m=>m.type==="playerChat"&&dialogueQueryText(playerChatUtterance(m))===dialogueQueryText(utterance))){
    remember(n,e,(playerChatIsQuestion(utterance)?"旅行者曾问：":"旅行者曾说：")+utterance);
@@ -4490,6 +4510,7 @@ function recordChat(w,n,result,question,source,candidates=[]){
  n.chat=n.chat.slice(-40);if(!direction)changeRelationship(n,"player",2);return answer;
 }
 function ruleReply(w,n,q){
+ if(orchardInitiativeIntent(q))return orchardInitiativeReply(w,n);
  if(residentNeedReflectionIntent(q))return residentNeedReflectionReply(w,n);
  if(islandChartIntent(q)){const board=islandChartBoard(w),read=board&&n.memory.find(m=>islandChartReadProof(w,n,m,board)),heard=islandChartHeard(w,n);
   if(read&&(!heard||!/听|转述|谁/.test(q)))return {reply:islandChartReadText(),evidenceIds:[read.eventId]};

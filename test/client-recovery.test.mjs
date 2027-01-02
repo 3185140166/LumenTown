@@ -1,3 +1,4 @@
+import {orchardInitiativeView} from "../worker/index.js";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import vm from "node:vm";
@@ -734,7 +735,7 @@ function quickChatHarness(){
  let candidates=[{id:"post"},{id:"hui"}],result=true,resolve=null;
  const get=id=>nodes.get(id)||nodes.set(id,{value:"",textContent:"",innerHTML:"",hidden:false,disabled:false,open:false,focus(){},showModal(){this.open=true},close(){this.open=false;events.close?.()},addEventListener(name,handler){events[name]=handler}}).get(id);
  const context=vm.createContext({quickNPC:null,quickSession:null,quickDrafts:new Map(),worldEpoch:1,worldMode:"public",W:{npcs:[{id:"post"},{id:"hui"}]},gameFarmContext:null,gameFishContext:null,gameCookContext:null,mode:"rule",model:{},selected:"bai",draft:"",
-  $:get,nearbyLocked:()=>false,nearbyResidentView:()=>candidates,renderQuickResident(){context.updateQuickDraftControls(candidates.find(n=>n.id===context.quickNPC))},closeGameFarm(){},setTab(){},act:async(type,data)=>{calls.push({type,data});return result===null?await new Promise(r=>resolve=r):result}});
+  $:get,orchardInitiativeView,nearbyLocked:()=>false,nearbyResidentView:()=>candidates,renderQuickResident(){context.updateQuickDraftControls(candidates.find(n=>n.id===context.quickNPC))},closeGameFarm(){},setTab(){},act:async(type,data)=>{calls.push({type,data});return result===null?await new Promise(r=>resolve=r):result}});
  vm.runInContext(readFileSync("src/diary.js","utf8")+"\n"+piece("function quickSessionCurrent(","function renderQuickResident()")+piece('$("quickClose").onclick=closeQuickResident;','$("quickBook").onclick=')+piece('$("quickForm").onsubmit=','function updateStarterHUD()'),context);
  return {get,events,context,calls,setCandidates:v=>candidates=v,setResult:v=>result=v,resolve:v=>resolve(v),open:id=>context.openQuickResident(id),close:()=>context.closeQuickResident(),send:()=>get("quickForm").onsubmit({preventDefault(){}})};
 }

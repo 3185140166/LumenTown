@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v8.0 居民发起的真实果园提议**：参考 [Generative Agents 的经历、反思、下一步计划](https://arxiv.org/abs/2304.03442)、[AI Town 的真实会话状态](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md) 与 [Widelands 基于实存供需](https://github.com/widelands/widelands/blob/master/src/economy/economy.cc)。旧需求回顾只展示历史，玩家需自行发现很多分散的服务；28日规则样本发现绘溪反复低饱腹且与青禾实际交流。基于三个完整日144次实际采样、今日真实果园工作和余量≥4，在原自然规则对话中首次提出居民简食摊，不抢占专项会话、不强制日程或自动开放。既有果园入口供旅人明确开放、实际库存交易完成后才记录首笔成交及绘溪本人真实用餐，免费事实问答、身份隔离和无新增资源/模型调用。
+
 **v7.9.1 外环警示辨识度**：v7.9 实玩浅色沙地上的金色外环轮廓较弱，手机提示把动作词拆行。参考 [Xbox 多渠道提示](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/103)，对每个实际受威胁格补四组双重高对比角标，不改受击区域；HUD 保留招式、内移/外闪H和实计时，减少重复敌名。320/390及桌面实际闪避与读数检查。
 
 **v7.9 星汐外环**：参考 [FLARE 独立状态技能与合法范围](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 和 [Veloren 闪避及冲击波](https://github.com/veloren/veloren/blob/master/CHANGELOG.md)。星汐巨像半血以下、旅人真实处于两格外围时下一次预警锁定合法外环；内侧一格或外部可躲开，贴身时仍是原全波。保存与读取形状、移动、H及触控、标记与实判统一；不改变旧攻击预警、资源、伤害或冷却。

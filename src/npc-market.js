@@ -156,6 +156,38 @@ function residentFruitHistory(w){
  }
  return out.sort((a,b)=>b.at-a.at).slice(0,7);
 }
+// A single resident-led proposal, grounded in a completed real conversation.
+// Keep its compact evidence separately from the rotating event and daily
+// purchase histories. It never creates an opening, purchase, or reward.
+function orchardInitiativeRecord(w){
+ const r=w?.orchardInitiative,eligible=["hui","qing"];
+ if(!r||!Number.isSafeInteger(r.id)||r.id<=0||r.id>w.seq||!Number.isSafeInteger(r.at)||r.at>w.minute||!Number.isSafeInteger(r.startedAt)||r.startedAt>r.at||r.at-r.startedAt>60||r.startedAt%30!==0||
+  !Array.isArray(r.days)||r.days.length!==3||r.days.some((d,i)=>!d||d.day!==Math.floor(r.startedAt/1440)-1-i||!Number.isInteger(d.low)||d.low<0||d.low>48)||r.days.reduce((a,b)=>a+b.low,0)!==r.low||r.low<94||r.low>144||!Number.isSafeInteger(r.stock)||r.stock<4||r.stock>NPC_BERRY_CAP||!Number.isSafeInteger(r.workId)||r.workId<1||r.workId>=r.id||!eligible.every(id=>w.npcs?.some(n=>n.id===id)))return null;
+ const e=w.events?.find(e=>e.id===r.id),work=w.events?.find(e=>e.id===r.workId);
+ if(e&&(e.kind!=="social"||e.at!==r.at||e.location!=="orchard"||e.openedAt!==r.startedAt||e.source!=="rule"||e.orchardInitiative?.low!==r.low||e.orchardInitiative?.stock!==r.stock||e.orchardInitiative?.workId!==r.workId||e.dialogue?.[0]?.id!=="hui"||e.dialogue?.[1]?.id!=="qing"||
+  e.dialogue[0].text!==orchardInitiativeLines(r)[0].text||e.dialogue[1].text!==orchardInitiativeLines(r)[1].text)||work&&(work.eventType!=="professionComplete"||work.npcId!=="qing"||work.placeId!=="orchard"||work.professionDay!==Math.floor(r.startedAt/1440)||work.at>r.startedAt))return null;
+ return r;
+}
+function orchardInitiativeLines(r){return [{id:"hui",text:"青禾，过去三个完整游戏日，我有 "+r.low+"/144 次实际饱腹偏低记录。想在果园附近有份简食。"},{id:"qing",text:"我已完成今天的果园工作，现有 "+r.stock+" 份星莓。我们提议开放果园简食摊，只售富余星莓、保留面包坊供货；还没有开放或成交。"}]}
+function orchardInitiativeMeal(w,r,meal,expected=null){
+ if(!meal||!residentFruitOpen(w)||w.residentFruitOpenedAt<r.at||meal.at<=w.residentFruitOpenedAt||meal.eventId<=r.id||meal.at>w.minute||expected&&meal.buyerId!==expected)return null;
+ return residentFruitHistory({...w,minute:meal.at,residentFruitRecords:[meal]})[0]||null;
+}
+function orchardInitiativeView(w){
+ const r=orchardInitiativeRecord(w);if(!r)return null;
+ const opened=residentFruitOpen(w)&&w.residentFruitOpenedAt>=r.at,first=opened?orchardInitiativeMeal(w,r,r.firstMeal):null,hui=opened?orchardInitiativeMeal(w,r,r.huiMeal,"hui"):null;
+ return {id:r.id,at:r.at,startedAt:r.startedAt,days:r.days,low:r.low,stock:r.stock,workId:r.workId,opened,openedAt:opened?w.residentFruitOpenedAt:null,first,hui,stage:hui?"huiMeal":first?"firstMeal":opened?"opened":"proposal"};
+}
+function orchardInitiativeIntent(q){return /^(?:请问)?(?:你们的|你的|你们)?果园(?:简食)?提议(?:怎么样|进展|是什么)?[？?。！!]*$/u.test(q)}
+function orchardInitiativeReply(w,n){
+ const v=orchardInitiativeView(w);if(!v||!["hui","qing"].includes(n.id))return {reply:"我没有参与这次果园简食提议的真实交流，不能替其他居民描述自己的经历。",evidenceIds:[]};
+ const lead=n.id==="hui"?"我曾和青禾谈过自己的三日饱腹记录（"+v.low+"/144 次偏低）。":"绘溪亲口告诉我她的三日饱腹记录（"+v.low+"/144 次偏低）；那时我确实有 "+v.stock+" 份星莓。我们商量了保留面包坊原料的简食摊。";
+ let result=!v.opened?"这还是提议，尚未开放；旅人可以去晨露果园，明确选择开放已有简食摊。":"简食摊已经实际开放，仍须等待符合真实库存、工作和饥饿条件的购买。";const ids=[v.id];
+ if(v.hui){result=n.id==="hui"?"我实际用自己的2星币买并吃了1份星莓，饱腹 "+v.hui.satietyBefore+"→"+v.hui.satietyAfter+"。":"绘溪实际向我购买并食用了1份星莓，支付2星币。";ids.push(v.hui.eventId)}
+ else if(v.first&&n.id==="qing"){result="我已经真实售出首份星莓给"+(w.npcs.find(x=>x.id===v.first.buyerId)?.name||"居民")+"，但没有证据说明绘溪已买到。";ids.push(v.first.eventId)}
+ else if(v.first)result="简食摊已开放，但我自己还没有真实购买凭证。";
+ return {reply:lead+result,evidenceIds:ids};
+}
 function residentFruitView(w){
  const opened=residentFruitOpen(w),day=Math.floor(w.minute/1440),seller=w.npcs?.find(n=>n.id==="qing"),m=residentMarketView(seller),history=residentFruitHistory(w);
  return {opened,visitOpened:residentFruitVisitOpen(w),visit:residentFruitVisitView(w),day,near:landmarkNear(w.player,"orchard"),stock:m.berries,reserve:NPC_SUPPLY_QTY,price:NPC_FRUIT_PRICE,gain:NPC_FRUIT_SATIETY,today:history.find(r=>r.day===day)||null,history};

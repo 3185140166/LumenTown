@@ -248,6 +248,7 @@ function remember(n,e,summary){
  }else if(e.kind==="social"&&e.sessionId){
   Object.assign(m,{type:"chat",sessionId:e.sessionId,evidenceIds:e.evidenceIds||[],sourceSnapshot:eventSnapshot(e),evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,3)});
   const shared=sharedConversationFact(e);if(shared)m.sharedConversation=shared;
+  if(e.orchardInitiative&&["hui","qing"].includes(n.id))m.orchardInitiative=structuredClone(e.orchardInitiative);
   if(e.bulletinExchange&&["post",e.bulletinExchange.listenerId].includes(n.id))m.bulletinExchange={...e.bulletinExchange};
   if(e.hobbyShare&&[e.hobbyShare.npcId,e.hobbyShare.listenerId].includes(n.id))m.hobbyShare=structuredClone(e.hobbyShare);
   if(e.islandChartRelay&&e.islandChartRelay.listenerId===n.id)m.islandChartRelay=structuredClone(e.islandChartRelay);

@@ -10792,3 +10792,36 @@ test("model destination list follows actual shelter opening and existing validat
  test("harbor catch opens only at real dock, revision-safe shared option remains separate from personal world",async()=>{
  const {harborCatchView}=await import("../worker/index.js"),{call}=cadenceFixture(),state=async(id,world="public")=>(await call("/api/state?world="+world,id)).j,act=(id,s,type,extra={})=>call("/api/action",id,{world:"public",type,revision:s.revision,playerRevision:s.playerRevision,...extra});let a=await state("owner");await state("guest");assert.equal((await act("owner",a,"harborCatchOpen",{operation:"open"})).status,400);a=(await act("owner",a,"move",{x:17,y:25})).j;const inventory=structuredClone(a.world.player.inventory),coins=a.world.player.coins;const rs=await Promise.all([act("owner",a,"harborCatchOpen",{operation:"open"}),act("owner",a,"harborCatchOpen",{operation:"open"})]);assert.deepEqual(rs.map(r=>r.status).sort(),[200,409]);const pub=await state("guest"),priv=await state("owner","private"),owner=await state("owner");assert.ok(harborCatchView(pub.world).opened);assert.equal(harborCatchView(priv.world).opened,false);assert.equal(owner.world.player.coins,coins);assert.deepEqual(owner.world.player.inventory,inventory);assert.equal(owner.model.globalUsed,0);
  });
+
+test("resident orchard initiative grows from actual three-day need and real Qing-Hui conversation into paid meal, not free food or an invented promise",async()=>{
+ const {orchardInitiativeView,orchardInitiativeIntent,orchardInitiativeReply,freeRuleChatIntent}=await import("../worker/index.js"),w=initialWorld(),initial=structuredClone(w.player);
+ assert.equal(orchardInitiativeView(w),null);assert.ok(orchardInitiativeIntent("果园提议进展？")&&freeRuleChatIntent("果园提议进展？"));
+ for(let i=0;i<48*14&&!orchardInitiativeView(w);i++)advanceLife(w,10000+i*7000);
+ const v=orchardInitiativeView(w);assert.ok(v);assert.equal(v.stage,"proposal");assert.equal(v.days.length,3);assert.equal(v.low,v.days.reduce((a,b)=>a+b.low,0));assert.ok(v.low>=94&&v.low<=144);assert.equal(v.stock,10);
+ const e=w.events.find(x=>x.id===v.id),work=w.events.find(x=>x.id===v.workId),hui=w.npcs.find(n=>n.id==="hui"),qing=w.npcs.find(n=>n.id==="qing");
+ assert.equal(e.location,"orchard");assert.equal(e.source,"rule");assert.deepEqual(e.dialogue.slice(0,2).map(l=>l.id),["hui","qing"]);assert.match(e.dialogue[0].text,new RegExp(v.low+"/144"));assert.equal(work?.eventType,"professionComplete");assert.equal(work?.npcId,"qing");for(const n of [hui,qing])assert.ok(n.memory.some(m=>m.eventId===v.id&&m.orchardInitiative?.low===v.low));assert.deepEqual(w.player,initial);
+ assert.match(orchardInitiativeReply(w,hui).reply,/尚未开放/);assert.match(orchardInitiativeReply(w,w.npcs[0]).reply,/没有参与/);assert.equal(residentFruitOpen(w),false);
+ const older=structuredClone(w);delete older.orchardInitiative;assert.equal(orchardInitiativeView(older),null);
+ const malformed=structuredClone(w);malformed.orchardInitiative.days[0].low=49;assert.equal(orchardInitiativeView(malformed),null);
+ const tampered=structuredClone(w);tampered.events.find(x=>x.id===v.id).dialogue[0].text="伪造";assert.equal(orchardInitiativeView(tampered),null);
+ assert.throws(()=>residentFruitOpenAction(w,{operation:"open"}),/实际走到/);movePlayer(w,{x:36,y:18});const coins=w.player.coins,inventory=structuredClone(w.player.inventory);residentFruitOpenAction(w,{operation:"open"});residentFruitOpenAction(w,{operation:"visit"});assert.equal(orchardInitiativeView(w).stage,"opened");assert.equal(orchardInitiativeView(w).first,null);
+ for(let i=0;i<48*14&&!orchardInitiativeView(w).hui;i++)advanceLife(w,20000000+i*7000);
+ const actual=orchardInitiativeView(w);assert.equal(actual.stage,"huiMeal");assert.equal(actual.first.buyerId,"hui");assert.ok(actual.hui.eventId>actual.id&&actual.hui.at>actual.openedAt);assert.equal(actual.hui.stockAfter,actual.hui.stockBefore-1);assert.equal(actual.hui.buyerCoinsBefore-actual.hui.buyerCoinsAfter,2);assert.equal(actual.hui.satietyAfter-actual.hui.satietyBefore,30);assert.equal(w.player.coins,coins);assert.deepEqual(w.player.inventory,inventory);assert.match(orchardInitiativeReply(w,w.npcs.find(n=>n.id==="hui")).reply,/实际用自己的2星币/);
+ const saved=JSON.parse(JSON.stringify(w));assert.deepEqual(orchardInitiativeView(saved),actual);for(let i=0;i<48*8;i++)advanceLife(saved,30000000+i*7000);assert.deepEqual(orchardInitiativeView(saved).hui,actual.hui);assert.equal(orchardInitiativeView(saved).id,v.id);
+ const invalid=structuredClone(saved);invalid.orchardInitiative.huiMeal.stockAfter+=1;assert.equal(orchardInitiativeView(invalid).hui,null);
+});
+
+test("orchard initiative factual dialogue is free and world-scoped with no private identity disclosure",async()=>{
+ const {orchardInitiativeView}=await import("../worker/index.js"),{db,call,env}=cadenceFixture(),old=globalThis.fetch,w=initialWorld();delete env.LLM_API_KEY;env.LLM_PUBLIC_AI="false";let calls=0;
+ for(let i=0;i<48*14&&!orchardInitiativeView(w);i++)advanceLife(w,1000+i*7000);const proposal=orchardInitiativeView(w);assert.ok(proposal);
+ globalThis.fetch=async()=>{calls++;throw Error("no model needed")};
+ try{
+  await call("/api/state?world=private","owner");await call("/api/state?world=public","owner");
+  const pub=structuredClone(w);delete pub.player;delete pub.quest;for(const n of pub.npcs){delete n.relationships.player;n.chat=[]}
+  await db.prepare("UPDATE public_worlds SET state_json=?,last_step_ms=0 WHERE id=1").bind(JSON.stringify(pub)).run();
+  let a=(await call("/api/state?world=public","owner")).j;assert.equal(orchardInitiativeView(a.world).id,proposal.id);
+  const resident=a.world.npcs.find(n=>n.id==="hui");let r=await call("/api/action","owner",{type:"move",world:"public",revision:a.revision,playerRevision:a.playerRevision,x:resident.x,y:resident.y});assert.equal(r.status,200);a=r.j;
+  r=await call("/api/action","owner",{type:"chat",world:"public",revision:a.revision,playerRevision:a.playerRevision,npc:"hui",mode:"ai",message:"果园提议进展？"});assert.equal(r.status,200,JSON.stringify(r.j));assert.match(r.j.reply,/尚未开放/);assert.equal(r.j.model.used,0);
+  const peer=(await call("/api/state?world=public","guest")).j;assert.equal(orchardInitiativeView(peer.world).id,proposal.id);assert.deepEqual(peer.world.npcs.find(n=>n.id==="hui").chat,[]);assert.equal(orchardInitiativeView((await call("/api/state?world=private","owner")).j.world),null);assert.equal(calls,0);
+ }finally{globalThis.fetch=old}
+});
