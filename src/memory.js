@@ -21,10 +21,10 @@ function patrolReportMemory(m){
 // Store a bounded, actor-scoped meal receipt only when the authoritative
 // engine has actually updated this resident's last meal from the same event.
 // The seller or donor remembers the trade, not eating the meal.
-const MEAL_EVENT_SOURCES=Object.freeze({home:"homeMeal",bread:"npcTrade",cafeBread:"npcTrade",marketBread:"npcTrade",orchardFruit:"residentFruitMeal",travelMeal:"travelerMeal",bakerySelf:"bakerySelfMeal",neighborBread:"neighborMeal"});
+const MEAL_EVENT_SOURCES=Object.freeze({home:"homeMeal",bread:"npcTrade",cafeBread:"npcTrade",marketBread:"npcTrade",orchardFruit:"residentFruitMeal",travelMeal:"travelerMeal",bakerySelf:"bakerySelfMeal",neighborBread:"neighborMeal",harborCatch:"harborCatchMeal"});
 function mealProof(m,residentId){
  const r=m?.mealProof;if(!r||!["meal","npcTrade"].includes(m.type)||!Number.isSafeInteger(m.eventId)||m.eventId<=0||m.eventId>=MEMORY_PERSONAL_EVENT_BASE||!Number.isSafeInteger(m.at)||m.at<0||m.sourceSnapshot?.eventId!==m.eventId||m.sourceSnapshot.at!==m.at||r.eventId!==m.eventId||r.at!==m.at||typeof r.residentId!=="string"||residentId!==undefined&&r.residentId!==residentId||!Object.hasOwn(MEAL_EVENT_SOURCES,r.source)||!Number.isSafeInteger(r.gain)||r.gain<=0||r.gain>100)return null;
- if(r.source==="home")return r.itemId===null?r:null;
+ if(r.source==="home"||r.source==="harborCatch")return r.itemId===null?r:null;
  if(r.source==="orchardFruit")return r.itemId==="starberry"?r:null;
  if(r.source==="travelMeal")return Object.hasOwn(TRAVELER_MEALS,r.itemId)?r:null;
  return r.itemId==="honeyBread"?r:null;
@@ -32,12 +32,12 @@ function mealProof(m,residentId){
 function ownMealProof(n,e,m){
  const r=n.lastMeal;if(!r||r.eventId!==e.id||r.at!==e.at||r.gained!==e.satietyGained||MEAL_EVENT_SOURCES[r.source]!==e.eventType)return null;
  const eater=["npcTrade","residentFruitMeal"].includes(e.eventType)?e.buyerId:e.npcId;if(eater!==n.id)return null;
- const itemId=r.source==="home"?null:r.source==="orchardFruit"?"starberry":r.source==="travelMeal"?r.itemId:"honeyBread";
+ const itemId=r.source==="home"||r.source==="harborCatch"?null:r.source==="orchardFruit"?"starberry":r.source==="travelMeal"?r.itemId:"honeyBread";
  if(itemId!==null&&e.itemId!==itemId)return null;
  return mealProof({...m,mealProof:{eventId:e.id,at:e.at,residentId:n.id,source:r.source,itemId,gain:r.gained,portable:r.source==="home"&&r.portable===true}},n.id);
 }
 function mealProofText(r){
- const food=r.source==="home"?(r.portable===true?"随身简餐":"家中简餐"):r.source==="orchardFruit"?ITEMS.starberry.name:r.source==="travelMeal"?ITEMS[r.itemId].name:ITEMS.honeyBread.name;
+ const food=r.source==="harborCatch"?"自收湾鱼晚餐":r.source==="home"?(r.portable===true?"随身简餐":"家中简餐"):r.source==="orchardFruit"?ITEMS.starberry.name:r.source==="travelMeal"?ITEMS[r.itemId].name:ITEMS.honeyBread.name;
  return "实际吃了"+food+"，饱腹 +"+r.gain;
 }
 // A resident's own short encounter survives later conversations. Recording
@@ -181,7 +181,7 @@ function remember(n,e,summary){
   Object.assign(m,{type:"npcTrade",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),evidenceIds:e.evidenceIds||[],evidenceSnapshots:(e.evidenceSnapshots||[]).slice(0,1)});
  }else if(e.eventType==="portableRationPacked"){
   Object.assign(m,{type:"rationPack",placeId:e.placeId,sourceSnapshot:eventSnapshot(e)});
- }else if(["homeMeal","travelerMeal","mealContribution","bakerySelfMeal","neighborMeal"].includes(e.eventType)){
+ }else if(["homeMeal","travelerMeal","mealContribution","bakerySelfMeal","neighborMeal","harborCatchMeal"].includes(e.eventType)){
   Object.assign(m,{type:"meal",placeId:e.placeId,sourceSnapshot:eventSnapshot(e),...(e.evidenceIds?.length?{evidenceIds:e.evidenceIds.slice(0,e.mealOrigin==="homeLunch"?2:1)}:{})});
   if(e.eventType==="travelerMeal"&&e.mealOrigin==="cafePantry"&&e.npcId===n.id&&e.id<MEMORY_PERSONAL_EVENT_BASE){
    const fields={pantryItemId:e.itemId,pantryDonationId:e.evidenceIds?.[0],pantryGain:e.satietyGained};
@@ -456,7 +456,7 @@ function todayRecallContext(w,n,q,dayOverride){
   const mealFact=mealProof(m,n.id);
   if(mealFact){kind="meal";text=mealProofText(mealFact)}
   else if(snapshot&&["meal","npcTrade"].includes(m.type)&&meal?.eventId===m.eventId&&meal.at===m.at&&Number.isSafeInteger(meal.gained)&&meal.gained>=0){
-   const food=meal.source==="home"?(meal.portable===true?"随身简餐":"家中简餐"):meal.source==="orchardFruit"?ITEMS.starberry.name:meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread","marketBread"].includes(meal.source)?"蜜果面包":null;
+   const food=meal.source==="harborCatch"?"自收湾鱼晚餐":meal.source==="home"?(meal.portable===true?"随身简餐":"家中简餐"):meal.source==="orchardFruit"?ITEMS.starberry.name:meal.source==="travelMeal"&&Object.hasOwn(TRAVELER_MEALS,meal.itemId)?ITEMS[meal.itemId].name:["bread","bakerySelf","neighborBread","cafeBread","marketBread"].includes(meal.source)?"蜜果面包":null;
    if(food){kind="meal";text="实际吃了"+food+"，饱腹 +"+meal.gained}
   }
   if(kind&&(intent==="activity"||kind===intent))rows.push({eventId:m.eventId,at:m.at,type:kind,text});

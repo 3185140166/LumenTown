@@ -245,6 +245,20 @@ function communitySoupView(w,p){
 const SATIETY_INITIAL=90,SATIETY_HUNGRY=45,SATIETY_HOME_MEAL=60,SATIETY_BREAD_MEAL=40;
 function residentSatiety(n){return Number.isSafeInteger(n?.satiety)?Math.max(0,Math.min(100,n.satiety)):SATIETY_INITIAL}
 function residentHungry(n){return residentSatiety(n)<=SATIETY_HUNGRY}
+// One renewable resident-owned catch, separate from all traveler fishing.
+const HARBOR_CATCH_GOAL="低潮收取岸边小鱼笼",HARBOR_CATCH_GAIN=40;
+function harborCatchOpen(w){return Number.isSafeInteger(w?.harborCatchOpenedAt)&&w.harborCatchOpenedAt>=0&&w.harborCatchOpenedAt<=w.minute}
+function harborCatchHistory(w){
+ if(!harborCatchOpen(w))return [];const seen=new Set(),day=Math.floor(w.minute/1440),rows=[];
+ for(const r of Array.isArray(w.harborCatchRecords)?w.harborCatchRecords:[]){
+  if(!r||!Number.isSafeInteger(r.day)||r.day>day||seen.has(r.day)||r.mealId!==undefined&&Number.isSafeInteger(r.mealAt)&&Math.floor(r.mealAt/1440)<day-6||!Number.isSafeInteger(r.at)||r.at<=w.harborCatchOpenedAt||r.at>w.minute||Math.floor(r.at/1440)!==r.day||!coastTide(r.at-30).low||!coastTide(r.at-1).low||!["clear","cloud"].includes(climateAt(r.at-30).weather)||!Number.isSafeInteger(r.workId)||r.workId<=0||!Number.isSafeInteger(r.catchId)||r.catchId<=r.workId||r.catchId>w.seq)continue;
+  const work=w.events?.find(e=>e.id===r.workId),caught=w.events?.find(e=>e.id===r.catchId);
+  if(work&&(work.eventType!=="professionComplete"||work.npcId!=="xi"||work.placeId!=="harbor"||Math.floor(work.at/1440)!==r.day||work.at>r.at-30)||caught&&(caught.eventType!=="harborCatch"||caught.npcId!=="xi"||caught.placeId!=="harbor"||caught.at!==r.at||caught.evidenceIds?.[0]!==r.workId||caught.quantity!==1))continue;
+  if(r.mealId!==undefined){if(!Number.isSafeInteger(r.mealId)||r.mealId<=r.catchId||r.mealId>w.seq||!Number.isSafeInteger(r.mealAt)||r.mealAt<=r.at||r.mealAt>w.minute||Math.floor(r.mealAt/1440)<r.day||r.mealAt%1440<1140||r.gain!==HARBOR_CATCH_GAIN)continue;const e=w.events?.find(e=>e.id===r.mealId);if(e&&(e.eventType!=="harborCatchMeal"||e.npcId!=="xi"||e.at!==r.mealAt||e.placeId!=="harbor"||e.satietyGained!==r.gain||e.evidenceIds?.[0]!==r.catchId))continue;}
+  seen.add(r.day);rows.push({...r});
+ }return rows.sort((a,b)=>b.at-a.at).slice(0,7);
+}
+function harborCatchView(w){const xi=w.npcs?.find(n=>n.id==="xi"),day=Math.floor(w.minute/1440),history=harborCatchHistory(w),today=history.find(r=>r.day===day)||null,pending=history.find(r=>!r.mealId)||null;return {opened:harborCatchOpen(w),near:!!w.player&&landmarkNear(w.player,"harbor"),day,history,today,pending,stock:pending?1:0,satiety:xi?residentSatiety(xi):null,low:coastTide(w.minute).low,window:coastTide(w.minute).today};}
 // The remote residents may carry today's existing one-per-day household ration.
 // No additional food is created and no player inventory or market stock is used.
 const PORTABLE_RATION_RESIDENTS=Object.freeze(["xi","ye","hui"]);
@@ -281,7 +295,7 @@ function portableRationView(w){
 }
 function residentNeedView(n){
  const satiety=residentSatiety(n),m=n?.lastMeal;
- return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread","marketBread","orchardFruit"].includes(m.source)?m:null};
+ return {satiety,hungry:satiety<=SATIETY_HUNGRY,lastMeal:m&&Number.isSafeInteger(m.eventId)&&Number.isFinite(m.at)&&["home","bread","travelMeal","bakerySelf","neighborBread","cafeBread","marketBread","orchardFruit","harborCatch"].includes(m.source)?m:null};
 }
 
 
@@ -303,6 +317,7 @@ function residentMealVisual(w,n,visual=null,tile=32){
  else if(m.source==="home"&&e.eventType==="homeMeal"&&e.npcId===n.id&&n.location===n.home){label="家中简餐";icon="🍲";}
  else if(["bread","cafeBread"].includes(m.source)&&e.eventType==="npcTrade"&&e.buyerId===n.id&&e.itemId==="honeyBread"&&n.location===(m.source==="bread"?"bakery":"cafe")){label="自主购买蜜果面包";item="honeyBread";}
  else if(m.source==="marketBread"&&e.eventType==="npcTrade"&&e.marketBread===true&&e.buyerId===n.id&&n.location==="market"&&e.itemId==="honeyBread"){label="夕市自主购买蜜果面包";item="honeyBread";}
+ else if(m.source==="harborCatch"&&e.eventType==="harborCatchMeal"&&n.id==="xi"&&n.location==="harbor"&&harborCatchHistory(w).some(r=>r.mealId===e.id)){label="自收湾鱼晚餐";icon="🍲";}
  else if(m.source==="orchardFruit"&&e.eventType==="residentFruitMeal"&&e.buyerId===n.id&&e.sellerId==="qing"&&e.itemId==="starberry"&&n.location==="orchard"){label="果园自主星莓简食";item="starberry";}
  else if(m.source==="bakerySelf"&&e.eventType==="bakerySelfMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="自制蜜果面包";item="honeyBread";}
  else if(m.source==="neighborBread"&&e.eventType==="neighborMeal"&&e.npcId===n.id&&n.location==="bakery"&&e.itemId==="honeyBread"){label="面包坊公益餐";item="honeyBread";}
@@ -344,6 +359,7 @@ function residentLastMealDescription(m){
  if(m.source==="cafeBread")return "吃了咖啡馆代售的蜜果面包";
  if(m.source==="marketBread")return "在夕市购买并吃了小邮代售的蜜果面包";
  if(m.source==="orchardFruit")return "在果园购买并吃了青禾的星莓简食";
+ if(m.source==="harborCatch")return "在月湾码头烹食了自己低潮收取的湾鱼";
  if(m.source==="travelMeal"){
   if(!Object.hasOwn(TRAVELER_MEALS,m.itemId))return "实际用了一份旅人餐食，具体食物记录不完整";
   return (m.paid===true?"向旅人支付8星币购买并吃了":m.marketDelivery===true?"在集市吃了小邮送达的旅人捐赠的":m.pantry===true?"在咖啡馆爱心餐架吃了旅人捐赠的":"吃了一位旅人分享的")+travelerMealName(m);

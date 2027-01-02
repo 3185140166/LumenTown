@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.8 月湾低潮小鱼笼**：参考 [Widelands 需求库存门槛](https://github.com/widelands/widelands/blob/master/src/economy/economy.cc) 与 [实际生产条件](https://github.com/widelands/widelands/blob/master/data/tribes/buildings/productionsites/barbarians/ironmine/init.lua)。同样28日规则仿真，已有随身简餐和夕市代售时汐舟晚间饱腹为零190次，拆分原简餐则加剧白天饱腹偏低，撤回。原创可选低潮收笼：完成原职业、真实停驻、晴好低潮和一份存货上限，晚间实际在家休息并饥饿才用餐，无额外货币、工资或旅人资源。
+
 **v7.7 今日安全练习路线**：参考 [Veloren 开源训练木桩](https://github.com/veloren/veloren/blob/master/CHANGELOG.md) 和 [FLARE 技能状态与冷却分离](https://github.com/flareteam/flare-engine/wiki/Power-Definitions)。将已有四种安全训练连成每日可选目标，真实3次 J、1次 K、成功 L、实际 H 两格，Lv.2 解锁后进阶。原个人分日记录派生，不新造经验、货币、记录或模型请求；冒险面板展示进度并用真实合法相邻路径返回木桩。双端实际0→4及返回，保留实战状态。
 
 **v7.6.7 手机动作回执避让状态栏**：v7.6.6 实玩安全闪避完成后，真实回执在390px遮住经验条。非战斗窄屏状态栏下预留安全距离，不改变战斗提示、操作键和实际状态。双端真实闪避与320/390px可见几何验证。
