@@ -2968,28 +2968,39 @@ function professionIncome(w,n,e){
  if(berries)e.text+=" 居民专用星莓收获 +"+berries+"。";
  recordNPCMarket(w,e);
 }
-// The orchard worker physically delivers two berries to the bakery's
+// The orchard worker physically delivers a finite berry order to the bakery's
 // standing procurement counter. Both NPC accounts are changed atomically.
+function bakerySurplusOpenAction(w,data,shared=w){
+ if(data.operation!=="open"||bakerySurplusOpen(shared))throw Error("富余原料订单已开放或操作无效。");
+ if(!w.player||!landmarkNear(w.player,"bakery"))throw Error("请实际走到蜜糖面包坊3个合法通行格内。");
+ shared.bakerySurplusOpenedAt=shared.minute;return "已开放富余原料订单。青禾实际送达且库存富余时，蜜芽可购买额外两份原料并亲自烘焙，不消耗旅人的星币。";
+}
 function residentSupplyTick(w){
  const qing=w.npcs.find(n=>n.id==="qing"),mi=w.npcs.find(n=>n.id==="mi"),p=PLACES.bakery,day=Math.floor(w.minute/1440);
  if(!qing||!mi||qing.destination||qing.location!=="bakery"||qing.x!==p.x||qing.y!==p.y||qing.recovery||qing.action==="rest")return;
  const seller=residentMarketView(qing),buyer=residentMarketView(mi);
  if(seller.lastSupplyDay===day||seller.berries<NPC_SUPPLY_QTY||buyer.coins<NPC_SUPPLY_PRICE||seller.coins>NPC_WALLET_MAX-NPC_SUPPLY_PRICE||buyer.berries>NPC_BERRY_CAP-NPC_SUPPLY_QTY)return;
- const e=event(w,"npcMarket","青禾在面包坊供货柜台交付居民专用星莓 ×"+NPC_SUPPLY_QTY+"，蜜芽支付 "+NPC_SUPPLY_PRICE+" 星币。");
- Object.assign(e,{eventType:"npcSupply",buyerId:"mi",sellerId:"qing",placeId:"bakery",itemId:"starberry",quantity:NPC_SUPPLY_QTY,price:NPC_SUPPLY_PRICE});
- qing.residentMarket={...seller,coins:seller.coins+NPC_SUPPLY_PRICE,berries:seller.berries-NPC_SUPPLY_QTY,lastSupplyDay:day,lastSupplyEventId:e.id};
- mi.residentMarket={...buyer,coins:buyer.coins-NPC_SUPPLY_PRICE,berries:buyer.berries+NPC_SUPPLY_QTY,lastSupplyEventId:e.id};
- recordNPCMarket(w,e);remember(qing,e);remember(mi,e,"面包坊供货柜台收到青禾的居民专用星莓 ×"+NPC_SUPPLY_QTY+"，支付 "+NPC_SUPPLY_PRICE+" 星币。");
+ const extra=bakerySurplusOpen(w)&&w.minute>w.bakerySurplusOpenedAt&&seller.berries>=8&&buyer.lastBatchDay!==day&&buyer.berries===0&&buyer.bread<=3&&buyer.coins>=2*NPC_SUPPLY_PRICE&&seller.coins<=NPC_WALLET_MAX-2*NPC_SUPPLY_PRICE;
+ const qty=extra?2*NPC_SUPPLY_QTY:NPC_SUPPLY_QTY,price=extra?2*NPC_SUPPLY_PRICE:NPC_SUPPLY_PRICE;
+ const e=event(w,"npcMarket","青禾在面包坊供货柜台交付居民专用星莓 ×"+qty+"，蜜芽支付 "+price+" 星币。"+(extra?" 低库存时额外收购两份富余星莓（保留果园库存）。":""));
+ Object.assign(e,{eventType:"npcSupply",buyerId:"mi",sellerId:"qing",placeId:"bakery",itemId:"starberry",quantity:qty,price,...(extra?{surplusOrder:true}: {})});
+ qing.residentMarket={...seller,coins:seller.coins+price,berries:seller.berries-qty,lastSupplyDay:day,lastSupplyEventId:e.id};
+ mi.residentMarket={...buyer,coins:buyer.coins-price,berries:buyer.berries+qty,lastSupplyEventId:e.id};
+ if(extra)w.bakerySurplusRecord={day,at:e.at,supplyId:e.id,quantity:qty,price};
+ recordNPCMarket(w,e);remember(qing,e);remember(mi,e,"面包坊供货柜台收到青禾的居民专用星莓 ×"+qty+"，支付 "+price+" 星币。");
 }
 // A separate supplementary baking batch requires a full work interval,
 // already-owned berries and room for every loaf; it never pays another wage.
 function residentSupplementBake(w,n,wasAt,previousMinute){
  if(n.id!=="mi"||!wasAt||!professionAt(n,professionSpec(n))||Math.floor(previousMinute/1440)!==Math.floor(w.minute/1440))return;
  const m=residentMarketView(n),day=Math.floor(w.minute/1440);
- if(m.lastBatchDay===day||m.berries<NPC_SUPPLY_QTY||m.bread>NPC_BREAD_CAP-NPC_SUPPLY_BREAD)return;
+ const r=bakerySurplusRecord(w),ordinary=m.lastBatchDay===day&&r?.day===day&&!r.batchId?w.events.find(e=>e.id===m.lastBatchEventId&&e.eventType==="npcBatch"&&e.npcId==="mi"&&!e.surplusBatch&&e.id>r.supplyId&&e.at<=previousMinute&&Math.floor(e.at/1440)===day):null;
+ const extra=!!ordinary&&w.minute-previousMinute===30&&!n.recovery&&!w.conversation?.participants.some(p=>p.id===n.id);
+ if(m.lastBatchDay===day&&!extra||m.berries<NPC_SUPPLY_QTY||m.bread>NPC_BREAD_CAP-NPC_SUPPLY_BREAD)return;
  const e=event(w,"npcMarket","蜜芽在面包坊完成加料烘焙，消耗居民专用星莓 ×"+NPC_SUPPLY_QTY+"，补充蜜果面包 ×"+NPC_SUPPLY_BREAD+"。");
- const donation=bakeryDonationRecord(w),pending=donation&&!donation.batchEventId;
+ const donation=bakeryDonationRecord(w),pending=!extra&&donation&&!donation.batchEventId;
  Object.assign(e,{eventType:"npcBatch",npcId:n.id,placeId:"bakery",inputId:"starberry",inputQty:NPC_SUPPLY_QTY,outputId:"honeyBread",outputQty:NPC_SUPPLY_BREAD,...(pending?{evidenceIds:[donation.eventId],donationEventId:donation.eventId}:{})});
+ if(extra){Object.assign(e,{surplusBatch:true,evidenceIds:[r.supplyId,ordinary.id]});e.text+=" 富余原料单的第二次实际工作烘焙，不额外发放工资。";w.bakerySurplusRecord={...r,batchId:e.id,batchAt:e.at,ordinaryBatchId:ordinary.id};}
  if(pending){w.bakeryDonation={...donation,usedAt:w.minute,batchEventId:e.id};e.text+=donation.mode==="purchase"?" 使用了向旅人收购的星莓原料。":" 使用了旅人捐赠的星莓原料。";}
  n.residentMarket={...m,berries:m.berries-NPC_SUPPLY_QTY,bread:m.bread+NPC_SUPPLY_BREAD,lastBatchDay:day,lastBatchEventId:e.id};recordNPCMarket(w,e);remember(n,e);
 }
