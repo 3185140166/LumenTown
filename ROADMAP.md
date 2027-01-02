@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.8.3 手机近场三项玩法避让**：v7.8.2 真实390px码头截图显示第三钓鱼入口被裁去并贴住方向键。沿用已有拥挤联机操作的可见触控区域设计，仅三项近场玩法且无旅人折叠条的窄屏布局使用紧凑居民行、三项玩法行和方向键安全间距，保留原 F 顺序、不隐藏任何玩法。真实320/390px几何与实际点击钓鱼。
+
 **v7.8.2 码头真实渔获地图状态**：延续 [Widelands 真实库存门槛](https://github.com/widelands/widelands/blob/master/src/economy/economy.cc)，将已有鱼笼真实存货与当天实际食用凭证纳入现有附近玩法状态，不额外占用地图空间或改变午休、钓鱼入口及顺序；历史食用不冒充当天，规则实存才显示一份。
 
 **v7.8 月湾低潮小鱼笼**：参考 [Widelands 需求库存门槛](https://github.com/widelands/widelands/blob/master/src/economy/economy.cc) 与 [实际生产条件](https://github.com/widelands/widelands/blob/master/data/tribes/buildings/productionsites/barbarians/ironmine/init.lua)。同样28日规则仿真，已有随身简餐和夕市代售时汐舟晚间饱腹为零190次，拆分原简餐则加剧白天饱腹偏低，撤回。原创可选低潮收笼：完成原职业、真实停驻、晴好低潮和一份存货上限，晚间实际在家休息并饥饿才用餐，无额外货币、工资或旅人资源。
