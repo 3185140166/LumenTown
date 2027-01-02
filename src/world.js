@@ -3770,8 +3770,11 @@ function startResidentAspirations(w){
   if(old)n.aspirationHistory=[old,...(Array.isArray(n.aspirationHistory)?n.aspirationHistory:[]).map(aspirationRecord).filter(Boolean)].slice(0,3);
   // A resident adopts the most pressing long-term priority at a three-day boundary.
   const soc=residentSocialLevel(n),food=residentSatiety(n);
-  const kind=soc<=35&&soc<=food?"social":food<=45?"wellness":"craft";
-  n.aspiration={kind,startedAt:w.minute,untilDay:day+ASPIRATION_DAYS,progress:[]};
+  const current=soc<=35&&soc<=food?"social":food<=45?"wellness":"craft",reflection=residentNeedReflection(w,n),socialLow=reflection.factors.find(f=>f.label==="社交满足偏低").count;
+  // Only three fully observed days can elevate a non-urgent craft goal.
+  const reflective=current==="craft"&&reflection.completeDays===3&&reflection.samples===144&&socialLow*100>=65*reflection.samples;
+  const kind=reflective?"social":current,basis=reflective?{kind:"recentSocialNeed",rows:reflection.rows.map(r=>({day:r.day,samples:r.samples,socialLow:r.socialLow}))}:null;
+  n.aspiration={kind,startedAt:w.minute,untilDay:day+ASPIRATION_DAYS,progress:[],...(basis?{basis}:{})};
  }
 }
 function progressResidentAspirations(w,events){
@@ -4792,7 +4795,7 @@ function ruleReply(w,n,q){
  if(/^(?:你的?)?(?:目前|现在)?(?:生活目标|三日目标|长期目标|最近的目标|有什么目标)(?:是什么|完成了吗|进度如何|怎么样)?[？?。!！]*$/.test(q)){
   const v=residentAspiration(w,n);if(!v)return {reply:"我还没有开始新的三日生活目标。"};
   const ids=v.completedEventId&&n.memory.some(m=>m.eventId===v.completedEventId)?[v.completedEventId]:[];
-  return {reply:"我的三日生活目标是「"+v.title+"」，"+(v.complete?"已经通过真实生活活动完成。":"实际完成 "+v.progress.length+"/"+v.target+" 天，还在努力。"),evidenceIds:ids};
+  return {reply:"我的三日生活目标是「"+v.title+"」，"+(v.complete?"已经通过真实生活活动完成。":"实际完成 "+v.progress.length+"/"+v.target+" 天，还在努力。")+(v.basis?" 制定时，我前三个完整游戏日的144次实际观察有"+v.basis.rows.reduce((a,r)=>a+r.socialLow,0)+"次社交满足偏低，所以想多主动联络邻里。":"") ,evidenceIds:ids};
  }
  if(/^(?:你的?)?(?:最近|今天)?(?:爱好|休闲爱好|休闲活动)(?:是什么|做了什么|完成了吗|怎么样)?[？?。!！]*$/.test(q)){
   const v=hobbyView(w,n);if(!v)return {reply:"我暂时没有专属休闲爱好记录。"};

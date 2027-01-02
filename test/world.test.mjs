@@ -10714,3 +10714,15 @@ test("explicit three-day need review in private and public AI mode is determinis
  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
  }finally{globalThis.fetch=original}
 });
+
+test("reflection-based social aspirations require three full days of actual observations and preserve urgent or already active goals",()=>{
+ const w=initialWorld(),observed=new Map();let proof=null,completed=0,works=0,chat=0,greetings=0,social0=0,food0=0,previousSeq=0;
+ for(let i=0;i<48*28;i++){const previous=w.minute,day=Math.floor(previous/1440);for(const n of w.npcs){if(!n.aspiration||n.aspiration.untilDay<=day){const own=[day-1,day-2,day-3].map(d=>observed.get(n.id+"|"+d));if(own.every(r=>r?.samples===48))observed.set(n.id+"|candidate|"+day,own.map(r=>({...r})));}}
+ advanceLife(w,1000+i*7000);for(const n of w.npcs){const key=n.id+"|"+day,r=observed.get(key)||{day,samples:0,socialLow:0};r.samples++;r.socialLow+=Number(residentSocialLevel(n)<=35);observed.set(key,r);social0+=Number(residentSocialLevel(n)===0);food0+=Number(residentSatiety(n)===0);
+ const v=residentAspiration(w,n);if(v.basis&&v.startedAt===previous){assert.deepEqual(v.basis.rows,observed.get(n.id+"|candidate|"+day));assert.equal(v.kind,"social");assert.ok(v.basis.rows.reduce((a,q)=>a+q.socialLow,0)>=94);assert.match(ruleReply(w,n,"你的三日目标是什么？").reply,/前三个完整游戏日的144次实际观察/);if(!proof)proof={snapshot:structuredClone(w),id:n.id};}}
+ for(const e of w.events.filter(e=>e.id>previousSeq)){if(e.eventType==="professionComplete")works++;if(e.kind==="social"&&e.sessionId)chat++;if(e.eventType==="neighborGreeting")greetings++;if(e.eventType==="aspirationCompleted")completed++;}previousSeq=w.seq;}
+ assert.ok(proof,"natural chronically low-social resident has a real reflection-based aspiration");assert.equal(works,264);assert.equal(chat,280);assert.equal(greetings,99);assert.equal(completed,73);assert.equal(social0,1536);assert.equal(food0,599);assert.equal(w.player.coins,30);
+ const current=proof.snapshot.npcs.find(n=>n.id===proof.id),original=structuredClone(current.aspiration);startResidentAspirations(proof.snapshot);assert.deepEqual(current.aspiration,original);const saved=JSON.parse(JSON.stringify(proof.snapshot)),n=saved.npcs.find(n=>n.id===proof.id);assert.deepEqual(residentAspiration(saved,n).basis,original.basis);n.aspiration.basis.rows[0].socialLow=49;assert.equal(residentAspiration(saved,n).basis,undefined);
+ const copy=JSON.parse(JSON.stringify(proof.snapshot)),urgent=copy.npcs.find(n=>n.id===proof.id);delete urgent.aspiration;urgent.satiety=10;urgent.socialLevel=90;startResidentAspirations(copy);assert.equal(urgent.aspiration.kind,"wellness");assert.equal(urgent.aspiration.basis,undefined);
+ const partial=JSON.parse(JSON.stringify(proof.snapshot)),old=partial.npcs.find(n=>n.id===proof.id);delete old.aspiration;delete old.needDayHistory;old.satiety=90;old.socialLevel=90;startResidentAspirations(partial);assert.equal(old.aspiration.kind,"craft");
+});
