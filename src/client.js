@@ -874,7 +874,7 @@ function openBakerySurplus(){if(!W)return false;openPlaceGuide("bakery");const c
 function harborBreakRows(w,rows){
  if(!w?.player||!rows.some(r=>r.id==="harbor"&&r.kind==="landmark"))return rows;const v=harborBreakView(w);if(!v.near)return rows;
  const distance=mapRoute(w.player,sites.harbor)?.length;if(!Number.isInteger(distance)||distance>3)return rows;
- const today=Math.floor(w.minute/1440),done=v.history.some(r=>Math.floor(r.at/1440)===today),row={kind:"service",id:"harbor-break",name:"月湾邻里午休",icon:"🌊",distance,status:!v.opened?"可开放":done?"今日已续谈":"已开放",tab:"place",entry:"harbor-break"};
+ const today=Math.floor(w.minute/1440),done=v.history.some(r=>Math.floor(r.at/1440)===today),catchView=harborCatchView(w),catchStatus=catchView.pending?" · 湾鱼实存1":catchView.history.some(r=>r.mealId&&Math.floor(r.mealAt/1440)===today)?" · 湾鱼已食":"",row={kind:"service",id:"harbor-break",name:"月湾邻里午休",icon:"🌊",distance,status:(!v.opened?"可开放":done?"今日已续谈":"已开放")+catchStatus,tab:"place",entry:"harbor-break"};
  return rows[0]?.kind==="service"?[rows[0],row,...rows.slice(1,2)]:[row,...rows.slice(0,2)];
 }
 function openHarborBreak(){
