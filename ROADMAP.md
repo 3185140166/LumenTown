@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.3.2 快捷交谈餐食入口**：参考 [Xbox UI 上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。v7.3.1 手机真实蜜芽暖汤收购画面仍堆叠缺面包、缺菇汤的灰色按钮，挤压当日委托。现场交谈与完整档案一致，只显示实际持有的餐食；无餐食时一条补给提示，已分享则说明今日状态。保留有偿出售和直接分享的原判定、私档隔离、任务与存档，双端验证空背包、买面包后的入口、实际暖汤交易。
+
 **v7.3.1 闪避练习可读性**：参考 [Xbox 多渠道提示](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/103) 与 [UI 上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。v7.3 双端实际画面出现上一轮格挡文字遮住新落点计时。活动演练优先显示预警，实时计算窗口，明确模拟落点、合法自动方向和两格路线；手动方向仍优先，服务器重新校验，无新推理或属性变化。
 
 **v7.3 工坊闪避演练**：参考 [Godot 动作 RPG 翻滚](https://github.com/rhian-cs/godot-action-rpg-tutorial) 与 [GDQuest 命中/承伤区域](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)。已有木桩只能练普攻、蓄力、格挡，不能安全试走闪避。明确在木桩相邻安全格启动模拟落点，1.5秒预警、最后0.9秒 H/触控/Shift 真正两格合法闪避，自动方向只选择完整合法路径；移动离开取消，过期不计失败，独立练习记录，无真实战斗收益或冷却。
