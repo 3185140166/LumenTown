@@ -4910,6 +4910,16 @@ function drawNavigationRoute(){
  ctx.strokeStyle=preview?"#d9b6ff":historic?"#9fe8ff":meetup?"#92f0b7":"#ffe291";ctx.lineWidth=3/camera.scale;ctx.setLineDash([6/camera.scale,5/camera.scale]);ctx.stroke();ctx.setLineDash([]);
  const end=pixels.at(-1);ctx.strokeStyle=preview?"#d9b6ff":historic?"#9fe8ff":meetup?"#92f0b7":"#ffdd83";ctx.lineWidth=2/camera.scale;ctx.beginPath();ctx.arc(end.x,end.y,8/camera.scale,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
+// The legal conversation endpoint is a map cue, not an actor. At a readable
+// scale redraw its hollow ring after sprites, so a crowd cannot swallow it.
+function residentPreviewEndpoint(preview,walking,view,combat,scale){
+ if(walking||view==="resident"||combat||!Number.isFinite(scale)||scale<.65||preview?.kind!=="resident"||!preview.path?.length)return null;
+ const p=preview.path.at(-1);return Number.isInteger(p?.x)&&Number.isInteger(p?.y)?p:null;
+}
+function drawResidentPreviewEndpoint(){
+ const p=residentPreviewEndpoint(currentDestinationPreview(),playerTraveling(),mapView,document.body.classList.contains("game-combat-active"),camera.scale);if(!p)return;
+ const r=10/camera.scale;ctx.save();ctx.beginPath();ctx.arc((p.x+.5)*T,(p.y+.5)*T,r,0,Math.PI*2);ctx.strokeStyle="#30253f";ctx.lineWidth=6/camera.scale;ctx.stroke();ctx.strokeStyle="#e9c5ff";ctx.lineWidth=3.5/camera.scale;ctx.stroke();ctx.restore();
+}
 function drawObservedRoute(){
  const ob=observedRoute();if(!ob)return;
  const n=W.npcs.find(n=>n.id===ob.id),trail=residentRecentTrail(W,n);
@@ -5146,6 +5156,7 @@ const latest=!W.conversation&&W.events.slice().reverse().find(e=>e.kind==="socia
 if(latest){const a=renderPos[latest.dialogue[0]?.id],b=renderPos[latest.dialogue[1]?.id],residents=latest.dialogue.slice(0,2).map(l=>W.npcs.find(n=>n.id===l.id));
  if(mapSocialReach(...residents)&&a&&b&&(Math.abs(a.x-b.x)+Math.abs(a.y-b.y))<=T*2+4){label("💬 "+latest.dialogue[0].name+" ↔ "+latest.dialogue[1].name,(a.x+b.x)/2,Math.min(a.y,b.y)-57,true)}}
 if(typeof drawAdventureTideOutline==="function")drawAdventureTideOutline(ctx,now);
+drawResidentPreviewEndpoint();
 ctx.restore();
 drawMiniMap(now);updateNavigation();updateEventMarker();layoutMapLabels(now);
 // Dispatch the queued action on the first rendered frame after the actual
