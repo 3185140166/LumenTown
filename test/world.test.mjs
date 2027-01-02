@@ -10778,3 +10778,8 @@ test("model destination list follows actual shelter opening and existing validat
   assert.equal(seen.length,2);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,2);
  }finally{globalThis.fetch=old}
 });
+
+ test("market consignment advertises only its next actual schedule check, not hypothetical delivery or a replacement for held escrow",async()=>{
+ const {marketBreadWindow,marketBreadOpenAction,marketBreadRecord,marketMealDonate}=await import("../worker/index.js"),w=initialWorld();assert.equal(marketBreadWindow(w).state,"closed");movePlayer(w,{x:28,y:15});marketBreadOpenAction(w,{operation:"open"});const base=marketBreadWindow(w);assert.equal(base.state,"waiting");assert.equal(base.next,1140);assert.equal(base.missing,Math.max(0,5-residentMarketView(w.npcs.find(n=>n.id==="mi")).bread));w.player.inventory.honeyBread=1;marketMealDonate(w,{day:0,item:"honeyBread",quantity:1});assert.equal(marketBreadWindow(w).charityPending,true);w.minute=1140;assert.equal(marketBreadWindow(w).next,2580);w.minute=1440;assert.equal(marketBreadWindow(w).next,2580);const invalid=structuredClone(w);invalid.marketBreadParcel={phase:"transit",loadId:99999999};assert.equal(marketBreadWindow(invalid).state,"unverified");assert.equal(marketBreadWindow(invalid).next,null);
+ const live=initialWorld();movePlayer(live,{x:28,y:15});marketBreadOpenAction(live,{operation:"open"});for(let i=0;i<48*28;i++){advanceLife(live,1000+i*7000);const r=marketBreadRecord(live);if(r?.phase==="transit"){assert.equal(marketBreadWindow(live).state,"held");assert.equal(marketBreadWindow(live).next,null);const prior=structuredClone(live);marketBreadWindow(live);assert.deepEqual(live,prior);return}}assert.fail("actual postal load not observed");
+ });

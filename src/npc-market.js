@@ -79,7 +79,18 @@ function marketBreadRecord(w){
  if(!row.arrivalId||!w.npcs.some(n=>n.id===r.buyerId&&!["post","mi"].includes(n.id))||r.gain!==SATIETY_BREAD_MEAL||!check(r.finishId,"npcTrade",r.finishedAt,"market",e=>e.marketBread===true&&e.buyerId===r.buyerId&&e.sellerId==="mi"&&e.carrierId==="post"&&e.price===3&&e.fee===1&&e.satietyGained===r.gain&&e.evidenceIds?.join("|")===[r.loadId,r.arrivalId].join("|")))return null;
  return {...row,finishId:r.finishId,finishedAt:r.finishedAt,buyerId:r.buyerId,gain:r.gain};
 }
-function marketBreadView(w){return {opened:marketBreadOpen(w),near:!!w.player&&landmarkNear(w.player,"bakery"),parcel:marketBreadRecord(w),bread:residentMarketView(w.npcs?.find(n=>n.id==="mi")).bread,reserve:NPC_EVENING_BREAD_RESERVE}}
+// This is only the next scheduled eligibility check, never a promised delivery.
+// If a loaf remains held or its receipt is invalid, no new load is forecast.
+function marketBreadWindow(w){
+ const opened=marketBreadOpen(w),r=marketBreadRecord(w),day=Math.floor(w.minute/1440),bread=residentMarketView(w.npcs?.find(n=>n.id==="mi")).bread,charity=marketMealRecord(w);
+ if(!opened)return {state:"closed",next:null,day,bread,missing:Math.max(0,NPC_EVENING_BREAD_RESERVE+1-bread),charityPending:false};
+ const missing=Math.max(0,NPC_EVENING_BREAD_RESERVE+1-bread),charityPending=["shelf","transit"].includes(charity?.phase);
+ if(w.marketBreadParcel&&!r)return {state:"unverified",next:null,day,bread,missing,charityPending};
+ if(r?.phase==="transit")return {state:"held",next:null,day,bread,missing,charityPending};
+ const slot=day*1440+1140,next=w.minute<slot&&r?.day!==day?slot:slot+1440;
+ return {state:"waiting",next,day,bread,missing,charityPending};
+}
+function marketBreadView(w){return {opened:marketBreadOpen(w),near:!!w.player&&landmarkNear(w.player,"bakery"),parcel:marketBreadRecord(w),bread:residentMarketView(w.npcs?.find(n=>n.id==="mi")).bread,reserve:NPC_EVENING_BREAD_RESERVE,window:marketBreadWindow(w)}}
 function marketBreadCargoVisual(w){const r=marketBreadRecord(w),post=w.npcs?.find(n=>n.id==="post");if(r?.phase!=="transit"||!post||!mapPassable(post.x,post.y))return null;const known=w.events?.some(e=>e.id===r.loadId&&e.eventType==="marketBreadLoaded")||post.memory?.some(m=>m.type==="npcTrade"&&m.eventId===r.loadId&&m.at===r.loadedAt&&m.sourceSnapshot?.eventId===r.loadId&&m.sourceSnapshot?.at===r.loadedAt);return known?{phase:"transit",carrierId:"post",item:"honeyBread",icon:"🍞",label:"携带代售面包 ×1",status:r.arrivalId?"已真实到过集市 · 尚未售出":"实际装载 · 尚未抵达",eventId:r.loadId,at:r.loadedAt,charity:false}:null;}
 // The ledger is tracked prospectively. Current stock is always authoritative;
 // previous releases' missing economic history is never inferred from balances.
