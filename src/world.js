@@ -1812,6 +1812,33 @@ function cleanAIMeeting(w,m){
     !MEETING_PLACES.has(m.destination)||typeof m.topic!=="string"||!Object.hasOwn(AI_MEETING_TOPICS,m.topic))return null;
  return {ids:m.ids.slice(),destination:m.destination,topic:m.topic};
 }
+// Compact, currently feasible meeting choices for the existing model call.
+// This is advisory, not a reservation: the unchanged engine validates again.
+function aiMeetingOptions(w){
+ if(w.conversation||w.socialInvitation||w.friendMeeting||w.turn-(w.lastFriendMeetingTurn??-FRIEND_INTERVAL)<FRIEND_INTERVAL)return [];
+ const routine=new Map(rulesDecisions(w).map(d=>[d.id,d])),wet=["rain","snow"].includes(climateAt(w.minute).weather);
+ const available=w.npcs.filter(n=>n.energy>=40&&!n.destination&&!n.recovery&&residentSatiety(n)>20&&freePlan(routine.get(n.id))&&
+  w.shoppingTrip?.id!==n.id&&!w.lifePlan?.agendas?.some(a=>a.id===n.id&&!["done","cancelled"].includes(a.stage))&&remainingBlock(w,n)>=3);
+ const routes=new Map(available.map(n=>[n.id,new Map([...MEETING_PLACES].flatMap(id=>{
+  if(wet&&OUTDOOR_LEISURE.has(id)||distance(n,PLACES[id])>FRIEND_MAX_ROUTE)return [];
+  const path=pathTo(n,PLACES[id]);return path&&path.length<=FRIEND_MAX_ROUTE?[[id,path.length]]:[];
+ }))]));
+ const choices=[];
+ for(let i=0;i<available.length;i++)for(let j=i+1;j<available.length;j++){
+  const a=available[i],b=available[j],key=pairKey(a.id,b.id);
+  if(w.turn-(w.socialCooldowns?.[key]??-FRIEND_PAIR_COOLDOWN)<FRIEND_PAIR_COOLDOWN||mutualFriend(a,b)<0)continue;
+  const topics=Object.keys(AI_MEETING_TOPICS).filter(topic=>topicAvailable(w.socialHistory?.[key],"aiMeeting:"+topic,w.turn));if(!topics.length)continue;
+  const time=Math.min(remainingBlock(w,a),remainingBlock(w,b)),need=Math.min(residentSocialLevel(a),residentSocialLevel(b)),pair=[];
+  for(const [destination,stepsA] of routes.get(a.id)){
+   const stepsB=routes.get(b.id).get(destination);if(stepsB===undefined)continue;
+   const ticks=Math.max(1,Math.ceil(Math.max(stepsA,stepsB)/NPC_STEP_TILES));if(time<ticks+2)continue;
+   pair.push({ids:[a.id,b.id],destination,topics,steps:[stepsA,stepsB],time,need});
+  }
+  pair.sort((x,y)=>Math.max(...x.steps)-Math.max(...y.steps)||x.steps[0]+x.steps[1]-y.steps[0]-y.steps[1]||x.destination.localeCompare(y.destination));
+  if(pair.length)choices.push(pair[0]);
+ }
+ return choices.sort((a,b)=>a.need-b.need||a.steps[0]+a.steps[1]-b.steps[0]-b.steps[1]||a.ids.join("|").localeCompare(b.ids.join("|"))).slice(0,3).map(({need,...option})=>option);
+}
 function installAIMeeting(w,m,plans){
  if(!m||w.conversation||w.socialInvitation||w.friendMeeting||w.turn-(w.lastFriendMeetingTurn??-FRIEND_INTERVAL)<FRIEND_INTERVAL)return;
  m=cleanAIMeeting(w,m);if(!m)return;

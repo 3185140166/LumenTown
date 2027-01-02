@@ -1144,7 +1144,7 @@ test("public planning uses one shared two-minute gate, original 50/500 caps, one
   const personal=await db.prepare("SELECT state_json FROM public_players WHERE user_id=?").bind("owner").first(),p=JSON.parse(personal.state_json);p.events.push({id:1000000001,kind:"rule",text:"owner-private"});await db.prepare("UPDATE public_players SET state_json=? WHERE user_id=?").bind(JSON.stringify(p),"owner").run();
   globalThis.fetch=async(_,options)=>{count++;request=JSON.parse(options.body);return new Response(JSON.stringify({model:"mock",choices:[{message:{content:JSON.stringify({decisions:f.decisions,meeting:f.meeting})}}],usage:{prompt_tokens:2000,completion_tokens:500,total_tokens:2500}}),{status:200})};
   const first=await call("/api/action","owner",{type:"aiPlan",world:"public",revision:a.revision});assert.equal(first.status,200);assert.equal(first.j.planReady,true);assert.equal(first.j.usage.total,2500);assert.equal(first.j.model.cap,50);assert.equal(first.j.model.globalCap,500);
-  assert.equal(request.max_tokens,1000);assert.equal(request.enable_thinking,false);assert.doesNotMatch(JSON.stringify(request),/owner-private/);const ctx=JSON.parse(request.messages[1].content);assert.equal(ctx.residents.length,2);assert.ok(ctx.residents.every(n=>typeof n.routineAction==="string"&&Number.isInteger(n.freeTimeHalfHours)));
+  assert.equal(request.max_tokens,1000);assert.equal(request.enable_thinking,false);assert.doesNotMatch(JSON.stringify(request),/owner-private/);const ctx=JSON.parse(request.messages[1].content);assert.equal(ctx.residents.length,2);assert.ok(ctx.residents.every(n=>typeof n.routineAction==="string"&&Number.isInteger(n.freeTimeHalfHours)));assert.ok(ctx.meetingOptions?.some(o=>o.ids.includes("bai")&&o.ids.includes("cheng")&&o.topics.includes("ideas")));assert.ok(JSON.stringify(ctx.meetingOptions).length<600);assert.match(request.messages[0].content,/meetingOptions.*建议/);
   await db.prepare("UPDATE public_worlds SET last_plan_ms=? WHERE id=1").bind(Date.now()-46000).run();
   const early=await call("/api/action","guest",{type:"aiPlan",world:"public",revision:first.j.revision});assert.ok(early.j.skipped);assert.ok(early.j.retryAfterMs>=73000&&early.j.retryAfterMs<=74000);assert.equal(count,1);
   const tick=await call("/api/action","guest",{type:"ruleStep",world:"public",revision:first.j.revision});assert.ok(tick.j.world.friendMeeting);assert.equal(tick.j.world.friendMeeting.origin,"ai");assert.equal(tick.j.model.globalUsed,1);
@@ -10741,5 +10741,24 @@ test("stateless factual chat remains free in AI mode without a provider or model
   r=await act("chat",{npc:"bai",mode:"ai",message:"你好，讲个原创故事吧"});assert.equal(r.status,403);assert.equal(s.model.used,0);
  }
  assert.equal(calls,0);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+ }finally{globalThis.fetch=old}
+});
+
+test("bounded meeting shortlist contains only current legal choices and never mutates world or fabricates meetings",async()=>{
+ const {aiMeetingOptions}=await import("../worker/index.js"),f=aiMeetingFixture(),before=structuredClone(f.w),options=aiMeetingOptions(f.w);
+ assert.ok(options.length>0&&options.length<=3);assert.deepEqual(f.w,before);assert.ok(JSON.stringify(options).length<600);
+ for(const row of options){const w=structuredClone(f.w),res=row.ids.map(id=>w.npcs.find(n=>n.id===id)),p=mapDirectionAdvice(res[0],row.destination);assert.notEqual(p.distance,null);assert.deepEqual(res.map(n=>mapDirectionAdvice(n,row.destination).distance),row.steps);assert.ok(row.steps.every(x=>x<=10));for(const topic of row.topics){const fresh=structuredClone(f.w);installLifePlan(fresh,{decisions:f.decisions,meeting:{ids:row.ids,destination:row.destination,topic}},"mock",1000);advanceLife(fresh,1000);assert.ok(fresh.events.some(e=>e.eventType==="aiMeetingIntent"));}}
+ for(const mutate of [w=>w.friendMeeting={ids:["bai","cheng"]},w=>w.lastFriendMeetingTurn=w.turn,w=>w.npcs[1].destination="cafe",w=>w.npcs[1].energy=30,w=>w.npcs[1].satiety=20,w=>w.socialCooldowns={"bai|cheng":w.turn},w=>w.minute=9*60]){const w=structuredClone(f.w);mutate(w);assert.deepEqual(aiMeetingOptions(w),[])}
+ const blocked=structuredClone(f.w);blocked.socialHistory={"bai|cheng":{topics:{"aiMeeting:ideas":0,"aiMeeting:stories":0,"aiMeeting:plans":0}}};assert.deepEqual(aiMeetingOptions(blocked),[]);
+});
+
+test("private model consumes actual shortlist in a single mock call and creates an intent only after real engine tick",async()=>{
+ const {aiMeetingOptions}=await import("../worker/index.js"),{db,call}=cadenceFixture(),f=aiMeetingFixture(),old=globalThis.fetch;let calls=0,chosen;
+ try{
+  await call("/api/state?world=private","owner");await db.prepare("UPDATE towns SET state_json=? WHERE user_id=?").bind(JSON.stringify(f.w),"owner").run();
+  const s=(await call("/api/state?world=private","owner")).j;
+  globalThis.fetch=async(_url,options)=>{calls++;const payload=JSON.parse(JSON.parse(options.body).messages[1].content);assert.deepEqual(payload.meetingOptions,aiMeetingOptions(f.w));chosen=payload.meetingOptions[0];return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({decisions:f.decisions,meeting:{ids:chosen.ids,destination:chosen.destination,topic:chosen.topics[0]}})}}],usage:{total_tokens:100}}),{status:200})};
+  const r=await call("/api/action","owner",{type:"aiPlan",world:"private",revision:s.revision,automatic:true});assert.equal(r.status,200,JSON.stringify(r.j));assert.equal(calls,1);assert.equal(r.j.model.used,1);assert.equal(r.j.world.minute,s.world.minute);assert.ok(!r.j.world.events.some(e=>e.eventType==="aiMeetingIntent"));
+  const tick=await call("/api/action","owner",{type:"ruleStep",world:"private",revision:r.j.revision});assert.equal(tick.status,200);assert.equal(calls,1);assert.ok(tick.j.world.events.some(e=>e.eventType==="aiMeetingIntent"&&e.placeId===chosen.destination));assert.equal(tick.j.model.used,1);
  }finally{globalThis.fetch=old}
 });
