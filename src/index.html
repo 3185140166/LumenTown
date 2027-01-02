@@ -289,6 +289,15 @@ body.game-shell .game-drawer-close:focus-visible,body.game-shell #gameDock butto
  body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyLandmarkChips{display:grid;grid-template-columns:minmax(0,1fr);flex-basis:100%;gap:4px}
  body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyLandmarkChips button{justify-self:start;min-height:34px;max-width:100%;text-align:left;font-size:11px;white-space:normal;padding:4px 6px}
  body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyLandmarkChips span{font-size:11px}
+ /* A remote live conversation is still actionable, but must share the
+    resident row rather than push the third actual service below the pad. */
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(0,176px)}
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))) >*{grid-column:1/-1}
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))) #viewConversation{grid-column:1;grid-row:1;min-width:0;width:100%;font-size:11px;padding:5px 6px;min-height:36px}
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyBar{grid-column:2;grid-row:1;min-width:0;gap:3px}
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyBar b{font-size:11px;white-space:nowrap;flex:none}
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyBar kbd{padding:2px 4px;flex:none}
+ body.game-shell #gameInteraction:has(#nearbyLandmarkChips>button:nth-child(3)):has(#viewConversation:not([hidden])):has(#nearbyBar button):not(:has(#nearbyTravelerBar:not([hidden]))) #nearbyBar .nearby-chips button{padding:4px 5px;white-space:nowrap;flex:none}
  /* Crowded mobile hub: keep the three primary actions and traveler
     disclosure in the same visible dock, rather than wrapping every label
     above its buttons and clipping the bottom row. Expanded social list is
