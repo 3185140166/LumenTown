@@ -2928,3 +2928,15 @@ test("explicit workshop L drill resolves real 900ms timing, ordinary block, miss
  act('practiceDrillStart',due+3300);movePlayer(w,{x:41,y:9});assert.equal(V(due+3400).drill.lastResult,"cancelled");assert.equal(V(due+3400).drill.attempts,2);movePlayer(w,{x:40,y:9});act('practiceDrillStart',due+4000);assert.equal(act('practiceDrillSettle',due+11000).adventurePracticeDrillEffect,undefined);assert.equal(V(due+11000).drill.lastResult,"expired");assert.equal(V(due+11000).drill.attempts,2);
  assert.deepEqual(w.player.adventure,real);assert.equal(w.player.coins,coins);assert.equal(w.seq,seq);assert.equal(V(due+11000).hits,2);
 });
+
+test("safe workshop H dodge drill validates real legal two-tile displacement and timing without modifying combat state",()=>{
+ const w=initialWorld();movePlayer(w,{x:40,y:9});assert.throws(()=>adventureAction(w,{operation:"practiceDodgeStart"},10000),/Lv.2/);
+ let now=100000;now=defeat(w,'moss1',now);now=defeat(w,'moss2',now);movePlayer(w,{x:40,y:9});now+=600;const real=structuredClone(w.player.adventure),coins=w.player.coins,seq=w.seq;
+ const act=(operation,t,data={})=>adventureAction(w,{operation,...data},t),V=t=>adventureView(w,t).practice;
+ assert.ok(V(now).dodgeDrill.canStart);act("practiceDodgeStart",now);assert.equal(V(now).canStrike,false);assert.equal(V(now).drill.canStart,false);
+ assert.throws(()=>act("practiceDodge",now+599,{direction:"away"}),/窗口/);assert.throws(()=>act("practiceDodge",now+600,{direction:"west"}),/合法/);assert.deepEqual([w.player.x,w.player.y],[40,9]);
+ const hit=act("practiceDodge",now+600,{direction:"away"});assert.equal(hit.path.length,2);assert.deepEqual(hit.path.at(-1),{x:w.player.x,y:w.player.y});assert.equal(adventureDistance({x:40,y:9},w.player),2);assert.equal(hit.practiceDodgeEffect.result,"escaped");assert.equal(V(now+600).dodgeDrill.successes,1);assert.deepEqual(w.player.adventure,real);assert.equal(w.player.coins,coins);assert.equal(w.seq,seq);
+ assert.throws(()=>act("practiceDodge",now+601,{direction:"away"}));movePlayer(w,{x:40,y:9});act("practiceDodgeStart",now+2100);assert.equal(act("practiceDodgeSettle",now+3600).practiceDodgeEffect.result,"miss");assert.equal(V(now+3600).dodgeDrill.attempts,2);assert.equal(V(now+3600).dodgeDrill.successes,1);
+ act("practiceDodgeStart",now+4200);movePlayer(w,{x:41,y:9});assert.equal(V(now+4250).dodgeDrill.lastResult,"cancelled");assert.equal(V(now+4250).dodgeDrill.attempts,2);movePlayer(w,{x:40,y:9});act("practiceDodgeStart",now+4800);act("practiceDodgeSettle",now+12000);assert.equal(V(now+12000).dodgeDrill.lastResult,"expired");assert.equal(V(now+12000).dodgeDrill.attempts,2);
+ assert.equal(adventureView(JSON.parse(JSON.stringify(w)),now+12000).practice.dodgeDrill.successes,1);const tomorrow=structuredClone(w);tomorrow.minute+=1440;assert.equal(adventureView(tomorrow,now+12000).practice.dodgeDrill.successes,0);assert.deepEqual(w.player.adventure,real);
+});

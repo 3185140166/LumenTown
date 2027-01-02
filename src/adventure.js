@@ -345,6 +345,7 @@ function adventureThreatRecord(r,rawEnemy=null){
 // monster and begins a safe return; future ticks use the shared game clock.
 function adventureAdvanceMovement(w,path,{quick=false}={}){
  if(w.player?.adventurePracticeDrill?.startedAt!==undefined&&path.some(p=>!adventureNear(p,ADVENTURE_PRACTICE_DUMMY,1)))adventurePracticeCancelDrill(w);
+ if(w.player?.adventurePracticeDodge?.startedAt!==undefined&&path.length)adventurePracticeDodgeCancel(w);
  if(!w.player?.adventure||!path.length)return null;
  const s=adventureState(w),active=Object.values(ADVENTURE_MONSTERS).filter(m=>s.enemies[m.id]?.hp>0&&(s.enemies[m.id].hp<m.hp||s.enemies[m.id].alert||s.enemies[m.id].groupWaiting));
  if(!active.length)return null;
@@ -1056,12 +1057,48 @@ function adventurePracticeDrillAction(w,s,op,now){
  w.player.adventurePracticeDrill={day:r.day,attempts:r.attempts+1,guarded:r.guarded+Number(guarded),precise:r.precise+Number(precise),missed:r.missed+Number(!guarded),lastResult:result};
  return {receipt:"模拟来击结算 · "+(precise?"精准格挡":guarded?"守势成功":"未接住来击")+" · 真实生命、经验不变",adventurePracticeDrillEffect:{x:p.dummy.x,y:p.dummy.y,result,attempts:r.attempts+1}};
 }
+function adventurePracticeDodgeRecord(w){
+ const day=Math.floor(w.minute/1440),r=w.player?.adventurePracticeDodge,int=n=>Number.isSafeInteger(n)&&n>=0&&n<=9999;
+ if(r?.day!==day||!int(r.attempts)||!int(r.successes)||r.successes>r.attempts)return {day,attempts:0,successes:0};
+ const record={day,attempts:r.attempts,successes:r.successes,...(["escaped","miss","cancelled","expired"].includes(r.lastResult)?{lastResult:r.lastResult}:{})};
+ if(Number.isSafeInteger(r.startedAt)&&r.startedAt>=0&&r.dueAt===r.startedAt+ADVENTURE_PRACTICE_WINDUP_MS&&Number.isInteger(r.origin?.x)&&Number.isInteger(r.origin?.y)&&mapPassable(r.origin.x,r.origin.y)&&adventureDistance(r.origin,ADVENTURE_PRACTICE_DUMMY)===1){record.startedAt=r.startedAt;record.dueAt=r.dueAt;record.origin={x:r.origin.x,y:r.origin.y};}
+ return record;
+}
+function adventurePracticeDodgeCancel(w,result="cancelled"){
+ const r=adventurePracticeDodgeRecord(w);if(r.startedAt===undefined)return false;delete r.startedAt;delete r.dueAt;delete r.origin;r.lastResult=result;w.player.adventurePracticeDodge=r;return true;
+}
+function adventurePracticeDodgePlan(w,direction="away"){
+ const p=w?.player;if(!p||adventureDistance(p,ADVENTURE_PRACTICE_DUMMY)!==1||adventureZoneAt(p))return null;
+ const route=face=>{const [dx,dy]=ADVENTURE_DODGE_DIRECTIONS[face],path=[1,2].map(k=>({x:p.x+dx*k,y:p.y+dy*k}));if(path.some(q=>!mapPassable(q.x,q.y)||adventureZoneAt(q)||adventureDistance(q,ADVENTURE_PRACTICE_DUMMY)===0))return null;return {face,path}};
+ if(direction!=="away")return Object.hasOwn(ADVENTURE_DODGE_DIRECTIONS,direction)?route(direction):null;
+ return Object.keys(ADVENTURE_DODGE_DIRECTIONS).map(route).filter(Boolean).sort((a,b)=>adventureDistance(b.path.at(-1),ADVENTURE_PRACTICE_DUMMY)-adventureDistance(a.path.at(-1),ADVENTURE_PRACTICE_DUMMY)||a.face.localeCompare(b.face))[0]||null;
+}
+function adventurePracticeDodgeView(w,now,safe,level,guardActive){
+ const r=adventurePracticeDodgeRecord(w),active=r.startedAt!==undefined,remaining=active?Math.max(0,r.dueAt-now):0,stale=active&&(now<r.startedAt||now-r.dueAt>ADVENTURE_PRACTICE_STALE_MS),same=active&&adventureDistance(w.player,r.origin)===0,plan=safe&&!guardActive&&level>=2?adventurePracticeDodgePlan(w):null;
+ return {...r,active,remaining,stale,canStart:!!plan&&!active&&r.attempts<9999,canDodge:!!plan&&active&&same&&!stale&&remaining>0&&remaining<=ADVENTURE_GUARD_WINDOW_MS,canSettle:safe&&active&&(stale||remaining===0),face:plan?.face||null};
+}
+function adventurePracticeDodgeAction(w,s,op,data,now){
+ if(!Number.isSafeInteger(now)||now<0)throw Error("练习时刻无效。");
+ const v=adventurePracticeView(w,s,now),d=v.dodgeDrill,r=adventurePracticeDodgeRecord(w);
+ if(op==="practiceDodgeCancel"){if(!d.active||!adventurePracticeDodgeCancel(w))throw Error("当前没有闪避演练。");return {receipt:"已取消闪避演练 · 不计失败"}}
+ if(!v.safe||v.drill.active)throw Error("请在木桩相邻安全格，先结束其他演练。");
+ if(op==="practiceDodgeStart"){if(!d.canStart)throw Error("闪避演练需要Lv.2和连续两个合法落点。");w.player.adventurePracticeDodge={...r,startedAt:now,dueAt:now+ADVENTURE_PRACTICE_WINDUP_MS,origin:{x:w.player.x,y:w.player.y}};return {receipt:"模拟落点来击 · 最后0.9秒按 H，真实生命不变。"}}
+ if(op==="practiceDodge"){
+  if(!d.canDodge)throw Error("请等待模拟闪避窗口。");
+  const plan=adventurePracticeDodgePlan(w,data.direction);if(!plan)throw Error("该方向没有连续两个合法闪避格。");
+  const from={x:w.player.x,y:w.player.y};w.player.adventurePracticeDodge={day:r.day,attempts:r.attempts+1,successes:r.successes+1,lastResult:"escaped"};
+  const path=movePlayerPath(w,{steps:plan.path},{quick:true});return {receipt:"模拟闪避成功 · 实际移动2格 · 生命、经验与实战冷却不变",path,dodge:{from,to:path.at(-1),direction:plan.face,escaped:true},practiceDodgeEffect:{...from,result:"escaped",attempts:r.attempts+1}};
+ }
+ if(op!=="practiceDodgeSettle"||!d.canSettle)throw Error("模拟闪避尚未到达结算时刻。");
+ if(d.stale){adventurePracticeDodgeCancel(w,"expired");return {receipt:"模拟闪避已过期 · 不计失败"}}
+ w.player.adventurePracticeDodge={day:r.day,attempts:r.attempts+1,successes:r.successes,lastResult:"miss"};return {receipt:"模拟闪避未完成 · 真实生命不变",practiceDodgeEffect:{...r.origin,result:"miss",attempts:r.attempts+1}};
+}
 function adventurePracticeView(w,s=adventureState(w),now=Date.now()){
  if(!w?.player||!s)return null;const day=Math.floor(w.minute/1440),raw=w.player.adventurePractice,stats=adventureStats(s);
  const record=raw?.day===day&&Number.isSafeInteger(raw.hits)&&raw.hits>=1&&raw.hits<=9999&&Number.isSafeInteger(raw.powerHits)&&raw.powerHits>=0&&raw.powerHits<=raw.hits&&Number.isSafeInteger(raw.totalDamage)&&raw.totalDamage>=raw.hits&&raw.totalDamage<=9999999&&Number.isSafeInteger(raw.focus)&&raw.focus>=0&&raw.focus<=3&&Number.isSafeInteger(raw.lastAt)&&raw.lastAt>=0&&Number.isSafeInteger(raw.lastDamage)&&raw.lastDamage>0&&raw.lastDamage<=raw.totalDamage?raw:{day,hits:0,powerHits:0,totalDamage:0,focus:0,lastAt:null,lastDamage:0};
  const near=adventureNear(w.player,ADVENTURE_PRACTICE_DUMMY,1),safe=near&&!adventureZoneAt(w.player)&&!s.wildThreat&&!Object.values(s.enemies).some(r=>r.hp>0&&r.alert&&!r.returnMinute),cooldown=Number.isSafeInteger(record.lastAt)?Math.max(0,Math.min(ADVENTURE_ATTACK_MS,record.lastAt+ADVENTURE_ATTACK_MS-now)):0,normalDamage=Math.max(1,stats.attack-ADVENTURE_PRACTICE_DUMMY.defense),powerDamage=Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-ADVENTURE_PRACTICE_DUMMY.defense),ready=safe&&cooldown===0&&record.hits<9999&&record.totalDamage+Math.max(normalDamage,powerDamage)<=9999999;
- const drill=adventurePracticeDrillView(w,s,now,safe,cooldown,record.focus,stats.level);
- return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,drill,canStrike:ready&&!drill.active,canPower:ready&&!drill.active&&stats.level>=2&&record.focus===3};
+ const drill=adventurePracticeDrillView(w,s,now,safe,cooldown,record.focus,stats.level),dodgeDrill=adventurePracticeDodgeView(w,now,safe,stats.level,drill.active);if(dodgeDrill.active)drill.canStart=false;
+ return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,drill,dodgeDrill,canStrike:ready&&!drill.active&&!dodgeDrill.active,canPower:ready&&!drill.active&&!dodgeDrill.active&&stats.level>=2&&record.focus===3};
 }
 function adventurePracticeAction(w,s,op,now){
  if(!Number.isSafeInteger(now)||now<0)throw Error("练习时刻无效。");const v=adventurePracticeView(w,s,now),power=op==="practicePower";
@@ -1247,7 +1284,7 @@ function lanternStationAction(w,data,now=Date.now()){
  if(!to?.unlocked||to.here||!mapPassable(to.x,to.y)||adventureZoneAt(to))throw Error("目的驿站尚未实地点亮或不可搭乘。");
  // No path, XP, coin, stamp, atlas progress or arrival-side interaction is
  // fabricated. The real personal relocation is atomic in the existing CAS.
- const p=w.player;adventurePracticeCancelDrill(w);delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
+ const p=w.player;adventurePracticeCancelDrill(w);adventurePracticeDodgeCancel(w);delete p.restBench;delete p.harborWitnessPending;delete p.bridgeWalkPending;
  p.x=to.x;p.y=to.y;p.stationArrival={x:to.x,y:to.y,at:now};
  const e=event(w,"explore","旅人从"+v.origin.name+"搭乘星灯驿车，抵达"+to.name+"。");
  Object.assign(e,{eventType:"lanternStationTransit",origin:v.origin.id,destination:to.id,x:to.x,y:to.y});
@@ -1259,6 +1296,7 @@ function adventureAction(w,data,now=Date.now()){
  const commit=(receipt,extra={})=>{p.adventure=s;return {receipt,...extra}};
  if(op==="practiceStrike"||op==="practicePower")return adventurePracticeAction(w,s,op,now);
  if(["practiceDrillStart","practiceGuard","practiceDrillSettle","practiceDrillCancel"].includes(op))return adventurePracticeDrillAction(w,s,op,now);
+ if(["practiceDodgeStart","practiceDodge","practiceDodgeSettle","practiceDodgeCancel"].includes(op))return adventurePracticeDodgeAction(w,s,op,data,now);
  if(["startEchoTrial","pauseEchoTrial","resumeEchoTrial","cancelEchoTrial"].includes(op))return echoTrialAction(w,s,v,op);
  if(op==="setGroupCombat"){
   if(typeof data.enabled!=="boolean"||!v.groupView.canChange||data.enabled===v.groupView.enabled)throw Error("完成初次训练并达到 Lv.3 后，在齿轮工坊安全切换巡护模式。");
