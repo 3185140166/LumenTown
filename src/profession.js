@@ -746,8 +746,7 @@ function aspirationRecord(g){
  }
  const complete=progress.length===ASPIRATION_TARGET&&Number.isSafeInteger(g.completedEventId)&&g.completedEventId>0&&Number.isSafeInteger(g.completedAt)&&g.completedAt>=progress.at(-1).at;
  if(progress.length===ASPIRATION_TARGET&&!complete)progress.pop();
- const firstDay=Math.floor(g.startedAt/1440),rows=g.basis?.rows,basis=g.kind==="social"&&g.basis?.kind==="recentSocialNeed"&&Array.isArray(rows)&&rows.length===3&&rows.every((r,i)=>r?.day===firstDay-1-i&&r.day>=0&&r.samples===48&&Number.isSafeInteger(r.socialLow)&&r.socialLow>=0&&r.socialLow<=48)&&rows.reduce((a,r)=>a+r.socialLow,0)*100>=65*144?{kind:"recentSocialNeed",rows:rows.map(r=>({day:r.day,samples:48,socialLow:r.socialLow}))}:null;
- return {kind:g.kind,startedAt:g.startedAt,untilDay:g.untilDay,progress,complete,...(basis?{basis}:{}),...(complete?{completedEventId:g.completedEventId,completedAt:g.completedAt}:{})};
+ return {kind:g.kind,startedAt:g.startedAt,untilDay:g.untilDay,progress,complete,...(complete?{completedEventId:g.completedEventId,completedAt:g.completedAt}:{})};
 }
 function residentAspiration(w,n){
  const g=aspirationRecord(n?.aspiration);
