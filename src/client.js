@@ -1190,6 +1190,17 @@ function quickIslandChartFor(w,id){
  return read?{kind:"read",eventId:read.eventId,question:"你亲自研读过星潮群岛海图吗？"}:heard?{kind:"heard",eventId:heard.eventId,question:"你听谁说过星潮群岛海图？"}:null;
 }
 function quickFreeQuestion(q){return freeRuleChatIntent(String(q??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,400))}
+// Make the current draft's cost clear before any request is sent.
+function quickChatModeText(chatMode,configured,q){
+ if(chatMode!=="ai")return "免费规则对话 · 不调用模型";
+ if(!String(q??"").trim())return configured?"真实大模型 · 普通聊天消耗额度，事实问答（问路、需求回顾等）免费":"真实大模型暂不可用 · 问路、需求回顾、见闻等事实问答仍免费";
+ if(quickFreeQuestion(q))return configured?"真实大模型 · 本条事实问答免费":"真实大模型暂不可用 · 本条事实问答免费";
+ return configured?"真实大模型 · 普通聊天可能消耗1次额度":"真实大模型暂不可用 · 本条普通聊天暂不能发送";
+}
+function updateQuickModeText(candidate,configured){
+ const label=quickChatModeText(mode,configured,$("quickInput").value)+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
+ if($("quickMode").textContent!==label)$("quickMode").textContent=label;
+}
 function fillQuickIslandChart(){
  const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
  const proof=quickIslandChartFor(W,s.npc);if(!proof)return false;
@@ -1237,7 +1248,7 @@ function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
  const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，事实问答（问路、需求回顾等）免费":"真实大模型暂不可用 · 问路、需求回顾、见闻等事实问答仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
+ updateQuickModeText(candidate,configured);
  $("quickSend").disabled=!can||mode==="ai"&&!configured&&!quickFreeQuestion($("quickInput").value);
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
@@ -4176,9 +4187,9 @@ function quickDirectionPlace(n){
  return a?.from==="player"&&b?.from===n.id&&b.source==="rule"&&Object.hasOwn(MAP_CONFIG.places,b.directionPlace)&&mapDirectionQuery(a.text)===b.directionPlace?b.directionPlace:null;
 }
 $("quickInput").addEventListener("input",()=>{
- if(mode!=="ai"||model.configured&&model.canUseAI&&!model.quotaReached)return;
- const candidate=nearbyResidentView(W).some(n=>n.id===quickNPC);
- $("quickSend").disabled=!candidate||!quickSessionCurrent(quickSession)||quickSession.pending||nearbyLocked()||!quickFreeQuestion($("quickInput").value);
+ const configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached,candidate=nearbyResidentView(W).find(n=>n.id===quickNPC);
+ updateQuickModeText(candidate,configured);
+ $("quickSend").disabled=!candidate||!quickSessionCurrent(quickSession)||quickSession.pending||nearbyLocked()||mode==="ai"&&!configured&&!quickFreeQuestion($("quickInput").value);
 });
 function fillQuickDirection(id){
  const s=quickSession,input=$("quickInput");

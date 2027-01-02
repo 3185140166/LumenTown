@@ -1103,3 +1103,8 @@ test("real island chart reader or hearsay prompt fills an empty draft only and s
  h.open(relay.speakerId);assert.match(btn.textContent,/亲自研读/);assert.equal(btn.onclick(),true);assert.match(input.value,/亲自研读过/);h.close();
  h.setCandidates([{id:"shi"}]);h.open("shi");assert.equal(btn.hidden,true);
 });
+
+test("draft cost hint distinguishes guaranteed free rule intent from possible model call without sending",async()=>{
+ const {freeRuleChatIntent}=await import("../worker/index.js"),ctx=vm.createContext({freeRuleChatIntent});vm.runInContext(piece("function quickFreeQuestion(","function fillQuickIslandChart("),ctx);
+ const f=ctx.quickChatModeText;assert.match(f("rule",false,"你好"),/免费规则/);assert.match(f("ai",true,"你最近三天生活怎么样？"),/本条事实问答免费/);assert.match(f("ai",false,"星潮灯塔怎么走？"),/本条事实问答免费/);assert.match(f("ai",true,"讲个原创故事吧"),/可能消耗1次/);assert.match(f("ai",false,"讲个原创故事吧"),/暂不能发送/);assert.match(f("ai",false,""),/事实问答仍免费/);
+});
