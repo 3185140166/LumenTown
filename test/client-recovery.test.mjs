@@ -736,6 +736,9 @@ function quickChatHarness(){
  vm.runInContext(piece("function quickSessionCurrent(","function renderQuickResident()")+piece('$("quickClose").onclick=closeQuickResident;','$("quickBook").onclick=')+piece('$("quickForm").onsubmit=','function updateStarterHUD()'),context);
  return {get,events,context,calls,setCandidates:v=>candidates=v,setResult:v=>result=v,resolve:v=>resolve(v),open:id=>context.openQuickResident(id),close:()=>context.closeQuickResident(),send:()=>get("quickForm").onsubmit({preventDefault(){}})};
 }
+test("quick chat opens with typing focus on desktop but close focus for coarse touch; empty transcript compacts without unmounting history",()=>{
+ const h=quickChatHarness(),focus=[];h.get("quickInput").focus=()=>focus.push("input");h.get("quickClose").focus=()=>focus.push("close");h.context.matchMedia=()=>({matches:true});assert.ok(h.open("post"));assert.equal(focus.at(-1),"close");h.close();h.context.matchMedia=()=>({matches:false});assert.ok(h.open("post"));assert.equal(focus.at(-1),"input");const css=readFileSync("src/index.html","utf8"),client=readFileSync("src/client.js","utf8");assert.match(css,/quick-dialog \.chatlog\{height:auto;min-height:0;max-height:min\(235px,36dvh\)/);assert.match(client,/log\.dataset\.empty!==empty/);
+});
 test("interrupted nearby chat only restores the same resident draft in this world, never auto-sends",()=>{
  const h=quickChatHarness();assert.equal(h.open("post"),true);h.get("quickInput").value="今天送了哪些信？";
  h.setCandidates([{id:"hui"}]);h.context.renderQuickResident();assert.equal(h.get("quickDiscard").hidden,false);
