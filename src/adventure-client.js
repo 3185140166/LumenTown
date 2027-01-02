@@ -886,7 +886,7 @@ function updateAdventureHUD(){
  $("combatQuestSummary").dataset.untracked=String(trackedQuest==="off"&&!activeTactics);
  const task=$("combatQuestLabel"),baseTask=trackedQuest==="off"?(activeTactics?"":"未追踪任务 · U"):$("navLabel")?.textContent+" · "+$("navGoal")?.textContent,taskText=baseTask+(activeTactics?(baseTask?" · ":"")+adventureTacticsSummary(activeTactics):"");if(task.textContent!==taskText)task.textContent=taskText;task.title=activeTactics?.steps.filter(x=>!x.done).map(x=>x.hint).join("；")||"";
  const taskGo=$("combatQuestGo"),nav=navigation();taskGo.hidden=trackedQuest==="off"||!nav?.target||nav.path===null;taskGo.disabled=locked||$("navGo").disabled;taskGo.textContent=nav?.path?.length?"前往任务":nav?.target?.kind==="adventureMonster"?"选择目标":"任务互动";
- const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,groupDirections=adventureGroupDirections(W,v),threatText=(groupDirections?groupDirections.active+" · ":"")+(t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+enemy.name+" · "+adventureThreatAttackLabel(enemy,t)+(adventureOuterRing(enemy,t)?" · 内移/外闪 H":adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+((adventureTideLine(enemy,t)||adventureOuterRing(enemy,t))?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"")+(groupDirections?" · "+groupDirections.next+"另1只":"");if(threat.renderedText!==threatText){
+ const threat=$("combatThreatStatus"),t=v.wildThreat,enemy=t&&v.monsters.find(a=>a.id===t.id),safeMark=adventureMarkEscaped(v,t,enemy),counterOpen=!!enemy?.counterBonus,groupDirections=adventureGroupDirections(W,v),threatText=(groupDirections?groupDirections.active+" · ":"")+(t&&enemy?(safeMark?"✓ "+enemy.name+" · 已离开标记，勿返回":t.phase==="windup"?"⚠ "+(adventureOuterRing(enemy,t)?"":enemy.name+" · ")+adventureThreatAttackLabel(enemy,t)+(adventureOuterRing(enemy,t)?" · 内移/外闪 H":adventureTideLine(enemy,t)?" · 侧闪 H":t.cross?" · 十字标记，斜角避开":adventureRuneCaster(enemy)?" · 固定落印":adventureThreatRadius(enemy)>1?" · 2格范围":"")+((adventureTideLine(enemy,t)||adventureOuterRing(enemy,t))?"":enemy.shellBreakReady?"预警 · 破招 K / 闪避":"预警 · 闪避/移动"):t.phase==="approach"?(t.foxRetreat?"灵狐退步蓄势 · 回扑":enemy.name+"正在"+(t.fury?"疾步":adventureRuneCaster(enemy)?ADVENTURE_RUNE_RHYTHM.move:ADVENTURE_RHYTHMS[enemy.kind].move)+"靠近"):counterOpen?enemy.trialShield?"✦ 回响试炼 · 反击破印":"✦ 回响守卫 · 反击机会 +"+enemy.counterBonus+"伤害":enemy.name+(enemy.skirmishReady?" · 冷却中，贴身可能后撤":enemy.foxRetreatReady?" · 冷却中，贴身可能退步":"攻击冷却中")):"")+(groupDirections?" · "+groupDirections.next+"另1只":"");if(threat.renderedText!==threatText){
   // The countdown also lives in the existing warning HUD so it remains
   // visible when the map clock is covered by touch controls near map edges.
   threat.renderedText=threatText;threat.textContent=threatText;
@@ -1930,11 +1930,24 @@ function adventureTideOutlineSegments(m,t,tile=32){
   return [-1,1].map(side=>{const cx=x+sx*span*side,cy=y+sy*span*side;return {cell:q,points:[{x:cx-dx*tip+sx*wing,y:cy-dy*tip+sy*wing},{x:cx+dx*tip,y:cy+dy*tip},{x:cx-dx*tip-sx*wing,y:cy-dy*tip-sy*wing}]}})
  });
 }
+// The island's pale sand makes an amber-only fill easy to miss. Mark
+// the corners of the actual ring cells with two-tone brackets. All points
+// and their stroke width stay strictly inside the legal damaged footprint.
+function adventureOuterRingOutlineSegments(m,t,tile=32){
+ if(!adventureOuterRing(m,t))return [];
+ return adventureThreatTiles(m,t).flatMap(cell=>{
+  const x=cell.x*tile,y=cell.y*tile,inset=tile*.12,arm=tile*.20;
+  return [[1,1],[-1,1],[1,-1],[-1,-1]].map(([dx,dy])=>{
+   const cx=x+(dx>0?inset:tile-inset),cy=y+(dy>0?inset:tile-inset);
+   return {cell,points:[{x:cx+dx*arm,y:cy},{x:cx,y:cy},{x:cx,y:cy+dy*arm}]};
+  });
+ });
+}
 function drawAdventureTideOutline(g,now){
  if(!W||adventureMapWorld!==W||!gameShellActive()||mapView==="resident")return;
  const v=adventureMapView,t=v?.wildThreat,m=t&&v.monsters.find(m=>m.id===t.id);
- if(!adventureTideLine(m,t)||!adventureWarningPose(t,m,adventureWarningNow(),reducedMotion.matches))return;
- const segments=adventureTideOutlineSegments(m,t,T);if(!segments.length)return;
+ const ring=adventureOuterRing(m,t);if((!ring&&!adventureTideLine(m,t))||!adventureWarningPose(t,m,adventureWarningNow(),reducedMotion.matches))return;
+ const segments=ring?adventureOuterRingOutlineSegments(m,t,T):adventureTideOutlineSegments(m,t,T);if(!segments.length)return;
  g.save();g.lineJoin="round";g.lineCap="round";
  for(const [color,width] of [["#563b22",3.4],["#ffe0a3",1.8]]){g.strokeStyle=color;g.lineWidth=width;for(const segment of segments){g.beginPath();g.moveTo(segment.points[0].x,segment.points[0].y);for(const q of segment.points.slice(1))g.lineTo(q.x,q.y);g.stroke()}}
  g.restore();

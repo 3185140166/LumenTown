@@ -2998,3 +2998,12 @@ test("star colossus commits its below-half legal outer ring only from actual two
  for(const branch of [inside,dodge]){assert.equal(branch.player.coins,coins);assert.equal(adventureState(branch).xp,xp);assert.deepEqual(adventureState(branch).loot,loot)}
  const stale=structuredClone(w);adventureAction(stale,{operation:"pulse"},ring.lastAt+6000);assert.equal(adventureState(stale).hp,hp);assert.equal(adventureState(stale).wildThreat.outerRing,true);
 });
+
+
+test("star outer ring marker brackets use four high-contrast corner paths inside each actual legal marked tile",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),ctx=vm.createContext({adventureOuterRing,adventureThreatTiles});
+ vm.runInContext(source.slice(source.indexOf("function adventureOuterRingOutlineSegments("),source.indexOf("function drawAdventureTideOutline(")),ctx);
+ const m=ADVENTURE_MONSTERS.starColossus,t={id:m.id,phase:"windup",outerRing:true},tiles=adventureThreatTiles(m,t),lines=ctx.adventureOuterRingOutlineSegments(m,t,32);
+ assert.equal(lines.length,4*tiles.length);for(const q of tiles){const segments=lines.filter(s=>s.cell.x===q.x&&s.cell.y===q.y);assert.equal(segments.length,4);for(const s of segments)assert.ok(s.points.every(p=>p.x>=q.x*32+3&&p.x<=(q.x+1)*32-3&&p.y>=q.y*32+3&&p.y<=(q.y+1)*32-3))}
+ assert.equal(ctx.adventureOuterRingOutlineSegments(m,{...t,outerRing:false}).length,0);assert.equal(ctx.adventureOuterRingOutlineSegments(m,{...t,phase:"recover"}).length,0);assert.equal(ctx.adventureOuterRingOutlineSegments(ADVENTURE_MONSTERS.moonKeeper,t).length,0);
+});

@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.9.1 外环警示辨识度**：v7.9 实玩浅色沙地上的金色外环轮廓较弱，手机提示把动作词拆行。参考 [Xbox 多渠道提示](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/103)，对每个实际受威胁格补四组双重高对比角标，不改受击区域；HUD 保留招式、内移/外闪H和实计时，减少重复敌名。320/390及桌面实际闪避与读数检查。
+
 **v7.9 星汐外环**：参考 [FLARE 独立状态技能与合法范围](https://github.com/flareteam/flare-engine/wiki/Power-Definitions) 和 [Veloren 闪避及冲击波](https://github.com/veloren/veloren/blob/master/CHANGELOG.md)。星汐巨像半血以下、旅人真实处于两格外围时下一次预警锁定合法外环；内侧一格或外部可躲开，贴身时仍是原全波。保存与读取形状、移动、H及触控、标记与实判统一；不改变旧攻击预警、资源、伤害或冷却。
 
 **v7.8.4 并发对话与近场操作**：v7.8.3 真实交谈提示存在时曾将第三个钓鱼按钮挤到触控区。紧凑观察入口与居民行共享一排，保留完整可访问名称、原控制语义与互动优先级，三项玩法完整分行。用实际居民留言阅读后的并发对话验证320/390px全部入口与真正钓鱼触控。
