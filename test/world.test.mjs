@@ -10613,11 +10613,12 @@ test("evening consignment open is revision-safe shared policy with a separate pr
 });
 
 test("evening consignment prioritizes an actual charity loaf and preserves unsold escrow until real depot capacity",async()=>{
- const {marketBreadOpenAction,marketBreadRecord,marketBreadTick,marketMealDonate,marketMealRecord}=await import('../worker/index.js');
+ const {marketBreadOpenAction,marketBreadRecord,marketBreadTick,marketMealDonate,marketMealRecord,npcBreadStockBreakdown}=await import('../worker/index.js');
  const w=initialWorld();movePlayer(w,{x:28,y:15});marketBreadOpenAction(w,{operation:"open"});
  let before=null,step=0;for(let i=0;i<48*28;i++){if(w.minute%1440===1110)before=structuredClone(w);advanceLife(w,1000+i*7000);if(marketBreadRecord(w)?.phase==="transit"){step=i;break}}
  const loaded=marketBreadRecord(w);assert.ok(loaded&&before);
- const charity=structuredClone(before);charity.player.inventory.honeyBread=1;marketMealDonate(charity,{day:Math.floor(charity.minute/1440),item:"honeyBread",quantity:1});advanceLife(charity,1000+step*7000);assert.equal(marketMealRecord(charity).phase,"transit");assert.equal(marketBreadRecord(charity),null);
+ const held=npcBreadStockBreakdown(w);assert.equal(held.bakery,residentMarketView(w.npcs.find(n=>n.id==="mi")).bread);assert.equal(held.postalCommercialHeld,1);assert.equal(held.total,npcLedgerView(w).now.bread);assert.equal(held.postalCharityHeld,0);assert.deepEqual(held,npcBreadStockBreakdown(JSON.parse(JSON.stringify(w))));
+ const charity=structuredClone(before);charity.player.inventory.honeyBread=1;marketMealDonate(charity,{day:Math.floor(charity.minute/1440),item:"honeyBread",quantity:1});const shelf=npcBreadStockBreakdown(charity);assert.equal(shelf.postalCharityShelf,1);assert.equal(shelf.bakery,residentMarketView(charity.npcs.find(n=>n.id==="mi")).bread);advanceLife(charity,1000+step*7000);const carried=npcBreadStockBreakdown(charity);assert.equal(carried.postalCharityShelf,0);assert.equal(carried.postalCharityHeld,1);assert.equal(carried.postalCommercialHeld,0);assert.equal(carried.total,npcLedgerView(charity).now.bread);assert.equal(marketMealRecord(charity).phase,"transit");assert.equal(marketBreadRecord(charity),null);
  const post=w.npcs.find(n=>n.id==="post"),seller=w.npcs.find(n=>n.id==="mi");
  const invalid=structuredClone(w);invalid.marketBreadParcel.loadId=invalid.seq+1;assert.equal(marketBreadRecord(invalid),null);const invalidBefore=structuredClone(invalid);marketBreadTick(invalid);assert.deepEqual(invalid,invalidBefore);
  // Isolate the unsold branch after a genuinely loaded parcel. No buyer at the
@@ -10625,7 +10626,7 @@ test("evening consignment prioritizes an actual charity loaf and preserves unsol
  Object.assign(post,{x:29,y:8,location:"market",action:"wander",destination:null,recovery:null});w.minute+=30;for(const n of w.npcs.filter(n=>n!==post))n.satiety=100;
  marketBreadTick(w);const arrived=marketBreadRecord(w);assert.ok(arrived.arrivalId);assert.equal(arrived.phase,"transit");assert.equal(arrived.loadId,loaded.loadId);
  Object.assign(post,{x:28,y:15,location:"bakery",action:"work",destination:null});w.minute+=30;seller.residentMarket={...residentMarketView(seller),bread:12};marketBreadTick(w);assert.equal(marketBreadRecord(w).phase,"transit");assert.equal(residentMarketView(seller).bread,12);
- seller.residentMarket.bread=11;const total=npcLedgerView(w).now.bread;marketBreadTick(w);const returned=marketBreadRecord(w);assert.equal(returned.phase,"returned");assert.equal(returned.loadId,loaded.loadId);assert.equal(residentMarketView(seller).bread,12);assert.equal(npcLedgerView(w).now.bread,total);const snapshot=structuredClone(w);marketBreadTick(w);assert.deepEqual(w,snapshot);
+ seller.residentMarket.bread=11;const total=npcLedgerView(w).now.bread;marketBreadTick(w);const returned=marketBreadRecord(w);assert.equal(returned.phase,"returned");assert.equal(returned.loadId,loaded.loadId);assert.equal(residentMarketView(seller).bread,12);assert.equal(npcLedgerView(w).now.bread,total);assert.equal(npcBreadStockBreakdown(w).postalCommercialHeld,0);assert.equal(npcBreadStockBreakdown(w).bakery,12);const snapshot=structuredClone(w);marketBreadTick(w);assert.deepEqual(w,snapshot);
 });
 
 test("star island bridge is the sole new access, old map and all landmark route lengths keep their exact baseline",()=>{

@@ -85,8 +85,15 @@ function marketBreadCargoVisual(w){const r=marketBreadRecord(w),post=w.npcs?.fin
 // previous releases' missing economic history is never inferred from balances.
 const NPC_LEDGER_LIMIT=7,NPC_LEDGER_RECEIPTS=12;
 const NPC_LEDGER_FIELDS=["wages","travelerMealPurchases","travelerMealPaid","berriesHarvested","berriesDonated","berriesProcured","bakeryProcurementPaid","berriesDelivered","berriesUsed","berriesRetailSold","orchardRetailRevenue","berriesEaten","fruitSnackRevenue","breadRetailSold","bakeryRetailRevenue","breadBaked","breadDonated","breadEaten","pantryCookedDonated","pantryCookedEaten","pantryMealCount","supplyPaid","breadRevenue","supplyCount","saleCount","batchCount","selfMealCount","communityMealCount","cafeDispatchCount","cafeDeliveryCount","cafeReturnCount","cafeSaleCount","marketMealStockedCount","marketMealLoadedCount","marketMealArrivedCount","marketMealReturnedCount","marketMealEatenCount"];
+// Separate shelves and postal escrow from bakery-owned physical inventory.
+// A visit to market is not proof the parcel has been sold or unloaded.
+function npcBreadStockBreakdown(w){
+ const bakery=residentMarketView(w.npcs?.find(n=>n.id==="mi")).bread,branch=cafeStockView(w),pantry=cafePantryRecord(w),charity=marketMealRecord(w),commercial=marketBreadRecord(w);
+ const parts={bakery,cafeTransit:branch.transit,cafeShelf:branch.cafe,cafeCharity:Number(!!pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"),postalCharityShelf:Number(charity?.phase==="shelf"),postalCharityHeld:Number(charity?.phase==="transit"),postalCommercialHeld:Number(commercial?.phase==="transit")};
+ return {...parts,total:Object.values(parts).reduce((sum,n)=>sum+n,0)};
+}
 function npcMarketTotals(w){
- const total={coins:0,berries:0,bread:0};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries;total.bread+=m.bread}const branch=cafeStockView(w),pantry=cafePantryRecord(w);total.bread+=branch.transit+branch.cafe+Number(["shelf","transit"].includes(marketMealRecord(w)?.phase))+Number(marketBreadRecord(w)?.phase==="transit")+(pantry&&!pantry.mealEventId&&pantry.itemId==="honeyBread"?1:0);return total;
+ const total={coins:0,berries:0,bread:npcBreadStockBreakdown(w).total};for(const n of w.npcs||[]){const m=residentMarketView(n);total.coins+=m.coins;total.berries+=m.berries}return total;
 }
 function npcLedgerView(w){
  const now=npcMarketTotals(w),currentDay=Math.floor(w.minute/1440),ledger=Array.isArray(w.npcLedger)?w.npcLedger:[];
