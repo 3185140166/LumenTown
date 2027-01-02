@@ -1144,3 +1144,11 @@ test("draft cost hint distinguishes guaranteed free rule intent from possible mo
  const {freeRuleChatIntent}=await import("../worker/index.js"),ctx=vm.createContext({freeRuleChatIntent});vm.runInContext(piece("function quickFreeQuestion(","function fillQuickIslandChart("),ctx);
  const f=ctx.quickChatModeText;assert.match(f("rule",false,"你好"),/免费规则/);assert.match(f("ai",true,"你最近三天生活怎么样？"),/本条事实问答免费/);assert.match(f("ai",false,"星潮灯塔怎么走？"),/本条事实问答免费/);assert.match(f("ai",true,"讲个原创故事吧"),/可能消耗1次/);assert.match(f("ai",false,"讲个原创故事吧"),/暂不能发送/);assert.match(f("ai",false,""),/事实问答仍免费/);
 });
+
+ test("practice circuit markup discloses real progress, locked status, game-day rollover and safe return",()=>{
+ const ac=readFileSync("src/adventure-client.js","utf8"),c=vm.createContext({esc:x=>String(x),W:{},adventurePracticeApproachPath:()=>[{x:1,y:1}]});
+ vm.runInContext(ac.slice(ac.indexOf("function adventurePracticeCircuitText("),ac.indexOf("function adventureTacticsPanelHTML(")),c);
+ const steps=[{key:"J",name:"普攻命中",count:5,goal:3,done:true,locked:false},{key:"K",name:"蓄力命中",count:0,goal:1,done:false,locked:true},{key:"L",name:"成功守势",count:0,goal:1,done:false,locked:true},{key:"H",name:"实际闪避",count:0,goal:1,done:false,locked:true}];
+ c.v={practice:{circuit:{steps,count:1,total:4,next:steps[1],complete:false}},zone:null,wildThreat:false};
+ const html=vm.runInContext("adventurePracticeCircuitHTML(v,false)",c);assert.match(html,/data-practice-key="J" data-state="done" aria-label="J 普攻命中 已完成 3\/3"/);assert.match(html,/data-practice-key="K" data-state="locked" aria-label="K 蓄力命中 Lv.2解锁 0\/1"/);assert.equal((html.match(/<li class="practice-circuit-step"/g)||[]).length,4);assert.match(html,/游戏日更替后重新计数/);assert.match(html,/前往练习木桩 · 1格/);c.v.wildThreat=true;assert.match(vm.runInContext("adventurePracticeCircuitHTML(v,false)",c),/data-adventure-travel="practice-circuit" disabled>请先安全回镇/);
+ });
