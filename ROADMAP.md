@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.3.1 闪避练习可读性**：参考 [Xbox 多渠道提示](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/103) 与 [UI 上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。v7.3 双端实际画面出现上一轮格挡文字遮住新落点计时。活动演练优先显示预警，实时计算窗口，明确模拟落点、合法自动方向和两格路线；手动方向仍优先，服务器重新校验，无新推理或属性变化。
+
 **v7.3 工坊闪避演练**：参考 [Godot 动作 RPG 翻滚](https://github.com/rhian-cs/godot-action-rpg-tutorial) 与 [GDQuest 命中/承伤区域](https://github.com/gdquest-demos/godot-4-hitbox-hurtbox)。已有木桩只能练普攻、蓄力、格挡，不能安全试走闪避。明确在木桩相邻安全格启动模拟落点，1.5秒预警、最后0.9秒 H/触控/Shift 真正两格合法闪避，自动方向只选择完整合法路径；移动离开取消，过期不计失败，独立练习记录，无真实战斗收益或冷却。
 
 **v7.2.1 真实模型长期需求线索**：参考 [Generative Agents 经历—反思—规划](https://arxiv.org/abs/2304.03442)。28日仿真中直接改写规则目标虽然减少少量零需求采样，却使17项既有长周期玩法回归失败，故撤回。改为仅在已有批量模型规划中加入三个完整游戏日144次采样、偏低≥65%的简短有效线索，使模型在合法空闲路线、库存和既有目标条件允许时优先关注；零新增模型请求、无规则模式行为变化、无原始采样或私人信息外传。
