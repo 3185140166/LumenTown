@@ -10728,3 +10728,18 @@ test("existing batched model planning receives only compact fully observed chron
  assert.equal(seen.length,2);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,2);
  }finally{globalThis.fetch=old}
 });
+
+test("stateless factual chat remains free in AI mode without a provider or model authorization; ordinary chat is still denied",async()=>{
+ const {db,env,call}=cadenceFixture(),old=globalThis.fetch;delete env.LLM_API_KEY;env.LLM_PUBLIC_AI="false";let calls=0;globalThis.fetch=async()=>{calls++;throw Error("No provider allowed")};
+ const questions=["白曦怎么走？","你最近三天生活怎么样？","码头留言簿怎么样？","听谁说过随身简餐？","遗迹勘测","工坊试片","星潮群岛海图","共同巡护公告","每日巡护","星谱分享","花台写生","街区生活档案"];
+ // Use a known landmark for the rule route.
+ questions[0]="星潮灯塔怎么走？";
+ try{for(const world of ["private","public"]){let s=(await call("/api/state?world="+world,"guest")).j;
+  const act=async(type,extra)=>call("/api/action","guest",{type,world,revision:s.revision,playerRevision:s.playerRevision,...extra});
+  let r=await act("move",{x:5,y:7});assert.equal(r.status,200);s=r.j;
+  for(const q of questions){r=await act("chat",{npc:"bai",mode:"ai",message:q});assert.equal(r.status,200,q+JSON.stringify(r.j));assert.equal(r.j.model.used,0);assert.equal(r.j.usage,undefined);assert.equal(r.j.world.npcs.find(n=>n.id==="bai").chat.at(-1).source,"rule");s=r.j;}
+  r=await act("chat",{npc:"bai",mode:"ai",message:"你好，讲个原创故事吧"});assert.equal(r.status,403);assert.equal(s.model.used,0);
+ }
+ assert.equal(calls,0);assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM model_attempts").bind().first()).n,0);
+ }finally{globalThis.fetch=old}
+});

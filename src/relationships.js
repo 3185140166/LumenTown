@@ -280,3 +280,8 @@ function mergePublicEmotes(prior,rows,serverAt,anchor,now=anchor){
  }
  return [...latest.values()].sort((a,b)=>b.at-a.at||b.id.localeCompare(a.id)).slice(0,25);
 }
+
+// One stateless, factual intent contract shared by browser and authoritative server.
+// Only questions the existing rule dispatcher always answers without a model.
+function portableRationHeardIntent(q){return /^(?:你)?(?:听谁说过|听谁讲过|听说过谁的|听过谁的)(?:随身简餐|简餐袋)[？?。！!]*$/u.test(q)}
+function freeRuleChatIntent(q){return !!(residentNeedReflectionIntent(q)||harborNoteIntent(q)||portableRationHeardIntent(q)||mapDirectionQuery(q)||ruinsSurveyIntent(q)||workshopMaterialIntent(q)||islandChartIntent(q)||patrolReportIntent(q)||adventureDailyPatrolIntent(q)||starShareQuery(q)||flowerStudyQuery(q)||districtStoryQuery(q))}

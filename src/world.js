@@ -2059,7 +2059,6 @@ function recordPortableRationShare(w,session,e){
  e.evidenceIds=[...new Set([facts.mealId,facts.packId,...e.evidenceIds])].slice(0,3);
  e.evidenceSnapshots=[facts.snapshot,...e.evidenceSnapshots.filter(x=>x.eventId!==facts.mealId)].slice(0,3);
 }
-function portableRationHeardIntent(q){return /^(?:你)?(?:听谁说过|听谁讲过|听说过谁的|听过谁的)(?:随身简餐|简餐袋)[？?。！!]*$/u.test(q)}
 function portableRationHeardReply(w,n){
  const rows=portableRationHeardRecords(w,n);
  const m=rows[0],r=m?.portableRationShare,speaker=r&&w.npcs.find(a=>a.id===r.speakerId);

@@ -1189,7 +1189,7 @@ function quickIslandChartFor(w,id){
  const heard=islandChartHeard(w,n),read=n.memory?.find(m=>islandChartReadProof(w,n,m,board));
  return read?{kind:"read",eventId:read.eventId,question:"你亲自研读过星潮群岛海图吗？"}:heard?{kind:"heard",eventId:heard.eventId,question:"你听谁说过星潮群岛海图？"}:null;
 }
-function quickFreeQuestion(q){return !!mapDirectionQuery(q)||patrolReportIntent(q)||(typeof islandChartIntent==="function"&&islandChartIntent(q))}
+function quickFreeQuestion(q){return freeRuleChatIntent(String(q??"").replace(/[\u0000-\u001f]/g," ").trim().slice(0,400))}
 function fillQuickIslandChart(){
  const s=quickSession,input=$("quickInput");if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||!$("quickDialog").open||input.value.trim()||!nearbyResidentView(W).some(n=>n.id===s.npc))return false;
  const proof=quickIslandChartFor(W,s.npc);if(!proof)return false;
@@ -1237,7 +1237,7 @@ function renderQuickResident(){
  const n=W?.npcs.find(a=>a.id===quickNPC),candidate=nearbyResidentView(W).find(a=>a.id===quickNPC);
  const pending=!!quickSession?.pending,can=!!candidate&&!nearbyLocked()&&!pending,configured=mode==="ai"&&model.configured&&model.canUseAI&&!model.quotaReached;
  $("quickTitle").textContent=n?"💬 "+n.name+" · "+n.role:"居民已离开";
- $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，问路、巡护公告与海图免费":"真实大模型暂不可用 · 问路、巡护公告与海图仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
+ $("quickMode").textContent=(mode==="ai"?(configured?"真实大模型 · 普通聊天消耗额度，事实问答（问路、需求回顾等）免费":"真实大模型暂不可用 · 问路、需求回顾、见闻等事实问答仍免费"):"免费规则对话 · 不调用模型")+(candidate?" · 实际距离 "+candidate.distance+" 个可通行格":" · 超出3个可通行格，关闭后再靠近；未发送草稿暂存");
  $("quickSend").disabled=!can||mode==="ai"&&!configured&&!quickFreeQuestion($("quickInput").value);
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
@@ -2831,7 +2831,7 @@ for(const [id,item] of Object.entries(ITEMS).filter(([id,item])=>item.gift&&(W.p
  const gain=Math.max(0,Math.min(giftPoints(n,id),100-(n.relationships.player||0)));
  html+='<button data-economy="gift" data-item="'+id+'" '+(!isNear(n)||playerTraveling()||busy||id==="moonBouquet"&&(mapRoute(W.player,n)?.length??Infinity)>3?"disabled":"")+' title="背包余 '+W.player.inventory[id]+' 份">赠送'+esc(item.name)+' · +'+gain+' 好感 · 余 '+W.player.inventory[id]+'</button>';
 }
-html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+friendshipMomentHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"对话调用真实大模型。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
+html+='</div>'+dailyResidentHTML(n)+storyResidentHTML(n)+residentFriendshipHTML(n)+friendshipMomentHTML(n)+ '<p class="gift-preference">'+Object.entries(ITEMS).filter(([id,item])=>item.favorites?.includes(n.id)).map(([id,item])=>"♥ "+esc(item.name)+" +"+giftPoints(n,id)+" 好感").join(" ｜ ")+(Object.values(ITEMS).some(item=>item.favorites?.includes(n.id))?"。 ":"")+(cropUnlocked(W,"windflower")?"风铃花可赠送（普通 +4、青禾 +8）。":"")+'</p></div><div class="chat"><div class="chatlog" id="chatlog">'+(n.chat.length?n.chat.map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">靠近居民后可以自由聊天（与居民的个人聊天仅自己可见）。'+(mode==="ai"?"普通对话使用真实大模型，事实问答免费。":"当前为免费生活模拟。")+'</div>')+'</div><form class="chatinput" id="chatForm"><input id="chatMessage" maxlength="400" placeholder="聊聊今天的生活..." value="'+esc(draft)+'" '+(!isNear(n)||busy?"disabled":"")+'><button class="primary" '+(!isNear(n)||busy?"disabled":"")+' type="submit">发送</button></form></div>';
 }else if(tab==="coop"){
 html=patrolReportHTML()+flowerStandHTML()+postRelayHTML()+recipeSourceReturnHTML()+towerSignalHTML()+readerShelfHTML(W)+starAtlasHTML(W)+lightPuzzleHTML()+travelerBoardHTML()+scenicPairHTML()+benchPairHTML()+butterflyPairHTML()+communitySoupHTML()+coastMosaicHTML()+communityGardenHTML()+travelerBasketHTML()+trailHTML()+lanternHTML();
 }else if(tab==="quests"){

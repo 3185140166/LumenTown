@@ -1094,7 +1094,7 @@ test("real island chart reader or hearsay prompt fills an empty draft only and s
  let relay;for(let i=0;i<180&&!relay;i++){m.advanceLife(w,1);relay=m.islandChartRelays(w)[0]}assert.ok(relay);
  const h=quickChatHarness(),ctx=h.context;ctx.W=w;ctx.islandChartBoard=m.islandChartBoard;ctx.islandChartHeard=m.islandChartHeard;ctx.islandChartReadProof=m.islandChartReadProof;
  const source=readFileSync("src/items.js","utf8");vm.runInContext(source.slice(source.indexOf("function islandChartIntent("),source.indexOf("function islandChartReadText(")),ctx);
- ctx.mapDirectionQuery=()=>null;ctx.patrolReportIntent=()=>false;ctx.Event=function(name){this.type=name};
+ ctx.mapDirectionQuery=()=>null;ctx.patrolReportIntent=()=>false;ctx.freeRuleChatIntent=m.freeRuleChatIntent;ctx.Event=function(name){this.type=name};
  const input=h.get("quickInput"),btn=h.get("quickIslandChart");input.dispatchEvent=()=>ctx.updateQuickDraftControls({id:ctx.quickNPC});
  h.setCandidates([{id:relay.listenerId},{id:relay.speakerId}]);h.open(relay.listenerId);assert.equal(btn.hidden,false);assert.match(btn.textContent,/转述/);
  input.value="已有草稿";ctx.renderQuickResident();assert.equal(btn.disabled,true);assert.equal(btn.onclick(),false);assert.equal(input.value,"已有草稿");

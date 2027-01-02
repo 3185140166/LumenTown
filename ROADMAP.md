@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.4 事实问答预算一致**：参考 [AI Town 规则与模型的分层](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。v7.2 已有真实三日需求回顾不调用模型，但模型不可用时快捷交谈仍阻止发送；私人海图、日巡、街区档案等若干原本固定规则的问题在授权前检查不一致。以同一无状态判定连接浏览器、公共和私人授权前检查及实际规则分发；仅12类现有固定规则问答，所有其他普通聊天照原授权、额度和实际到达校验。零新增调用，真实双端发送及无提供商访客拒绝普通聊天测试。
+
 **v7.3.2 快捷交谈餐食入口**：参考 [Xbox UI 上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。v7.3.1 手机真实蜜芽暖汤收购画面仍堆叠缺面包、缺菇汤的灰色按钮，挤压当日委托。现场交谈与完整档案一致，只显示实际持有的餐食；无餐食时一条补给提示，已分享则说明今日状态。保留有偿出售和直接分享的原判定、私档隔离、任务与存档，双端验证空背包、买面包后的入口、实际暖汤交易。
 
 **v7.3.1 闪避练习可读性**：参考 [Xbox 多渠道提示](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/103) 与 [UI 上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。v7.3 双端实际画面出现上一轮格挡文字遮住新落点计时。活动演练优先显示预警，实时计算窗口，明确模拟落点、合法自动方向和两格路线；手动方向仍优先，服务器重新校验，无新推理或属性变化。
