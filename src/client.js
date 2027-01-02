@@ -1229,13 +1229,38 @@ function quickReconnectPlan(w,id){
  const v=destinationFinderPlan(w,"resident:"+id);
  return v?.kind==="resident"&&v.path?.length?v:null;
 }
+// Fit only short local reunion paths into a readable map view. The
+// existing full-town view remains available for long or occluded routes.
+function localReconnectFrame(player,route,tile,width,height,worldWidth,worldHeight,cssWidth,routeTop=0){
+ if(!player||route?.kind!=="resident"||!route.path?.length||route.path.length>12||![tile,width,height,worldWidth,worldHeight,cssWidth].every(Number.isFinite)||Math.min(tile,width,height,worldWidth,worldHeight,cssWidth)<=0)return null;
+ const points=[player,...route.path,{x:route.x,y:route.y}];if(points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
+ const xs=points.map(p=>(p.x+.5)*tile),ys=points.map(p=>(p.y+.5)*tile),mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2,ratio=width/cssWidth,mobile=cssWidth<=680;
+ const left=16*ratio,right=width-left,top=Math.max((mobile?220:80)*ratio,mobile&&Number.isFinite(routeTop)?routeTop:0),bottom=height-(mobile?166:100)*ratio;
+ if(right<=left||bottom<=top)return null;
+ for(const zoom of [1.7,1.35,1,.65]){
+  if(mobile&&zoom>1.35)continue;
+  const center={x:mx,y:my+(height/2-(top+bottom)/2)/zoom},view=surveyCamera(center,zoom,worldWidth,worldHeight,width,height);
+  if(view.scale+1e-6<.65)continue;
+  const margin=tile*view.scale*.35;
+  if(xs.every(x=>{const p=view.ox+(x-view.x)*view.scale;return p-margin>=left&&p+margin<=right})&&ys.every(y=>{const p=view.oy+(y-view.y)*view.scale;return p-margin>=top&&p+margin<=bottom}))return {center,zoom,view};
+ }
+ return null;
+}
 function previewQuickReconnect(){
  const s=quickSession;
  if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||keyPosition||!$("quickDialog").open)return false;
  const v=quickReconnectPlan(W,s.npc);if(!v)return false;
  if($("quickInput").value.trim())s.interrupted=true;
  if(!closeQuickResident())return false;
- destinationKey=v.key;destinationCacheWorld=null;updateDestinationHUD();setView("overview");revealMapForMove();return true;
+ destinationKey=v.key;destinationCacheWorld=null;updateDestinationHUD();
+ let frame=null;
+ if(typeof gameShellActive==="function"&&gameShellActive()){
+  const box=canvas.getBoundingClientRect(),hud=$("destinationRouteHUD").getBoundingClientRect(),routeTop=box.height>0?(hud.bottom-box.top+8)*canvas.height/box.height:0;
+  frame=localReconnectFrame(W.player,v,T,canvas.width,canvas.height,ground.width,ground.height,canvas.clientWidth,routeTop);
+ }
+ if(frame){const miniWasOpen=!$("miniPanel").hidden;surveyZoom=frame.zoom;setView("survey",frame.center);if(!miniWasOpen)setMiniVisible(false)}
+ else setView("overview");
+ revealMapForMove();return true;
 }
 function finishQuickResident({discard=false}={}){
  const s=quickSession,input=$("quickInput"),text=input.value;

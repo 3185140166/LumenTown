@@ -752,6 +752,13 @@ test("interrupted nearby chat only restores the same resident draft in this worl
  h.open("post");h.get("quickInput").value="不跨世界";h.setCandidates([]);h.events.cancel({preventDefault(){}});assert.equal(h.get("quickDialog").open,false);
  h.context.clearQuickDrafts();h.context.worldEpoch++;h.context.worldMode="private";h.setCandidates([{id:"post"}]);h.open("post");assert.equal(h.get("quickInput").value,"");assert.equal(h.calls.length,0);
 });
+test("short actual resident reunion fits a readable local map, long or occluded routes retain overview",()=>{
+ const c=vm.createContext({}),nav=readFileSync("src/navigation.js","utf8");vm.runInContext('const SURVEY_ZOOMS=[.65,1,1.35,1.7];'+nav.slice(nav.indexOf("function surveyCamera("),nav.indexOf("function minimapTarget("))+piece("function localReconnectFrame(","function previewQuickReconnect("),c);
+ const player={x:2,y:7},route={kind:"resident",x:10,y:7,path:[3,4,5,6,7].map(x=>({x,y:7}))};
+ for(const width of [320,390,1363]){const height=width<600?720:876,frame=c.localReconnectFrame(player,route,32,width,height,76*32,42*32,width);assert.ok(frame,JSON.stringify({width,frame}));assert.ok(frame.zoom>=.65&&frame.view.scale>width/(76*32)*2);const pts=[player,...route.path,{x:route.x,y:route.y}];for(const p of pts){const x=(p.x*32+16-frame.view.x)*frame.view.scale,y=(p.y*32+16-frame.view.y)*frame.view.scale;assert.ok(x>16&&x<width-16&&y>(width<=680?220:80)&&y<height-(width<=680?166:100));}}
+ assert.equal(c.localReconnectFrame(player,{...route,path:Array.from({length:13},(_,i)=>({x:i+3,y:7}))},32,390,720,76*32,42*32,390),null);
+ assert.equal(c.localReconnectFrame({x:2,y:0},{...route,x:10,y:0,path:[3,4,5,6,7].map(x=>({x,y:0}))},32,390,720,76*32,42*32,390),null);
+});
 test("interrupted resident chat previews only the latest legal reunion route and preserves an unsent resident-specific draft",()=>{
  const h=quickChatHarness(),c=h.context,previews=[];let route=null;
  Object.assign(c,{keyPosition:null,destinationKey:null,destinationCacheWorld:null,destinationFinderPlan:(w,key)=>route?.key===key?route:null,updateDestinationHUD:()=>previews.push(c.destinationKey),setView:v=>previews.push(v),revealMapForMove:()=>previews.push("map")});
