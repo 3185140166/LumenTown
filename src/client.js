@@ -1239,10 +1239,18 @@ function localReconnectFrame(player,route,tile,width,height,worldWidth,worldHeig
  if(right<=left||bottom<=top)return null;
  for(const zoom of [1.7,1.35,1,.65]){
   if(mobile&&zoom>1.35)continue;
-  const center={x:mx,y:my+(height/2-(top+bottom)/2)/zoom},view=surveyCamera(center,zoom,worldWidth,worldHeight,width,height);
+  const center={x:mx,y:my+(height/2-(top+bottom)/2)/zoom};let view=surveyCamera(center,zoom,worldWidth,worldHeight,width,height);
   if(view.scale+1e-6<.65)continue;
+  // The sprite centre alone is not enough: protect the actual nameplate
+  // above both reunion participants. Near the north map boundary, use only
+  // a bounded visual gutter (the world and click coordinates do not move).
+  const head=tile*view.scale*1.75+14*ratio,actorY=Math.min(ys[0],ys.at(-1));
+  const shortage=()=>Math.max(0,top+head-(actorY-view.y)*view.scale);
+  if(shortage()>0&&view.y>0){center.y-=Math.min(view.y,shortage()/view.scale);view=surveyCamera(center,zoom,worldWidth,worldHeight,width,height)}
+  const pad=Math.ceil(shortage());if(pad>Math.min(64*ratio,height*.12))continue;
+  if(pad)view={...view,oy:pad};
   const margin=tile*view.scale*.35;
-  if(xs.every(x=>{const p=view.ox+(x-view.x)*view.scale;return p-margin>=left&&p+margin<=right})&&ys.every(y=>{const p=view.oy+(y-view.y)*view.scale;return p-margin>=top&&p+margin<=bottom}))return {center,zoom,view};
+  if(xs.every(x=>{const p=view.ox+(x-view.x)*view.scale;return p-margin>=left&&p+margin<=right})&&ys.every(y=>{const p=view.oy+(y-view.y)*view.scale;return p-margin>=top&&p+margin<=bottom}))return {center,zoom,view,pad};
  }
  return null;
 }
@@ -1258,7 +1266,7 @@ function previewQuickReconnect(){
   const box=canvas.getBoundingClientRect(),hud=$("destinationRouteHUD").getBoundingClientRect(),routeTop=box.height>0?(hud.bottom-box.top+8)*canvas.height/box.height:0;
   frame=localReconnectFrame(W.player,v,T,canvas.width,canvas.height,ground.width,ground.height,canvas.clientWidth,routeTop);
  }
- if(frame){const miniWasOpen=!$("miniPanel").hidden;surveyZoom=frame.zoom;setView("survey",frame.center);if(!miniWasOpen)setMiniVisible(false)}
+ if(frame){const miniWasOpen=!$("miniPanel").hidden;surveyZoom=frame.zoom;setView("survey",frame.center);reunionSurveyView={key:v.key,id:v.id,epoch:worldEpoch,mode:worldMode,pad:frame.pad};if(!miniWasOpen)setMiniVisible(false)}
  else setView("overview");
  revealMapForMove();return true;
 }
@@ -3935,7 +3943,7 @@ function drawTownLight(minute){
  }
  if(p.shade>0||p.glow>0)ctx.drawImage(ambientLight,0,0);
 }
-let surveyCenter={x:C*T/2,y:R*T/2},surveyZoom=1,lastMiniDraw=-Infinity;
+let surveyCenter={x:C*T/2,y:R*T/2},surveyZoom=1,lastMiniDraw=-Infinity,reunionSurveyView=null;
 let mapView="overview",observedNPC=null,observedConversation=null,observerKey="",observerCache=null,camera={x:0,y:0,scale:1,ox:0,oy:0},gameFollowBottomPad=0;const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Labels remain sharp at any map scale and monitor DPR: the canvas only renders game art.
 const mapLabels=Object.entries(sites).map(([id,p])=>{
@@ -4137,6 +4145,7 @@ function setMiniVisible(show){
 function cameraCenter(){return {x:camera.x+(canvas.width/2-camera.ox)/camera.scale,y:camera.y+(canvas.height/2-camera.oy)/camera.scale}}
 function setView(view,focus=null,sessionId=null){
  if(!VIEW_BUTTONS[view])return;
+ reunionSurveyView=null;
  if(view!=="follow"){gameFollowBottomPad=0;if(typeof cancelAdventureKeyboard==="function")cancelAdventureKeyboard()}
  if(view!=="survey"&&sameRouteChoice){clearSameRoute();if(W&&footfallMode)updateSameRouteLegend();}
  if(view==="survey"){if(focus)surveyCenter=focus;else if(mapView!=="survey")surveyCenter=cameraCenter();setMiniVisible(true)}
@@ -4292,7 +4301,7 @@ function updateDestinationFinder(){
  if(host.renderedHTML!==html){host.renderedHTML=html;host.innerHTML=html;host.querySelectorAll("[data-destination-key]").forEach(b=>b.onclick=()=>{if(!W||busy||playerTraveling())return;destinationKey=b.dataset.destinationKey;destinationCacheWorld=null;root.open=false;updateDestinationHUD();setView("overview");revealMapForMove();})}
 }
 function clearDestinationFinder(reset=false){
- destinationKey=null;destinationCacheWorld=null;destinationCacheKey=null;destinationCache=null;
+ reunionSurveyView=null;destinationKey=null;destinationCacheWorld=null;destinationCacheKey=null;destinationCache=null;
  if(reset){$("destinationQuery").value="";$("destinationKind").value="all";$("destinationFinder").open=false;$("destinationFinder").hidden=true;$("destinationResults").innerHTML="";$("destinationResults").renderedHTML=""}
  updateDestinationHUD();
 }
@@ -4353,7 +4362,10 @@ $("eventMapClear").onclick=clearLifeEvent;
 $("eventMapGo").onclick=()=>{if(!W||!eventPin||busy||playerTraveling()||heldKeys.size)return;const route=currentEventRoute();if(!route?.path.length)return;setView("follow");act("move",route.destination)};
 function updateCamera(){const actor=mapView==="resident"&&W?.npcs.find(n=>n.id===observedNPC),pair=mapView==="resident"&&observedConversation?conversationObservation(W,renderPos,observedConversation,T):null,p=pair?.center||(actor?(renderPos[actor.id]||{x:actor.x*T+16,y:actor.y*T+16}):renderPos.player||(W?{x:W.player.x*T+16,y:W.player.y*T+16}:{x:12*T+16,y:10*T+16}));
  if(mapView==="overview"){let scale=Math.min(canvas.width/ground.width,canvas.height/ground.height);camera={x:0,y:0,scale,ox:(canvas.width-ground.width*scale)/2,oy:(canvas.height-ground.height*scale)/2}}
- else if(mapView==="survey")camera=surveyCamera(surveyCenter,surveyZoom,ground.width,ground.height,canvas.width,canvas.height);
+ else if(mapView==="survey"){
+  camera=surveyCamera(surveyCenter,surveyZoom,ground.width,ground.height,canvas.width,canvas.height);
+  const v=reunionSurveyView;if(v&&v.key===destinationKey&&v.epoch===worldEpoch&&v.mode===worldMode&&v.pad>0)camera={...camera,oy:Math.min(v.pad,canvas.height*.12)};
+ }
  else if(["east","south","forest","farEast"].includes(mapView)){
   const east=mapView==="east",forest=mapView==="forest",far=mapView==="farEast",scale=far?.78:forest?.70:east?.85:.65,x=(far?67:forest?54:east?43:27.5)*T,y=(far?20:forest?19.5:east?10.5:35)*T;
   if(typeof gameShellActive==="function"&&gameShellActive())camera=gameFollowCamera({x,y},canvas.width,canvas.height,ground.width,ground.height,Math.max(scale,Math.min(1.35,canvas.width/(32*T))));
@@ -4435,7 +4447,7 @@ function layoutMapLabels(now){
  const bounds=el=>{const r=el.getBoundingClientRect();return {left:r.left-box.left,top:r.top-box.top,right:r.right-box.left,bottom:r.bottom-box.top}};
  for(const l of mapLabels)if(!l.el.hidden)labels.push({id:"place:"+l.id,el:l.el,priority:20,...bounds(l.el)});
  if(typeof adventureLabelEntries==="function")for(const l of adventureLabelEntries()){if(l.id==="starCamp")l.el.style.translate="";labels.push({...l,...bounds(l.el)})}
- for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("adventure-trainer-cue")?74:el.classList.contains("meal-cue")?73:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
+ for(const [id,el] of actorLabels)if(!el.hidden)labels.push({id:"actor:"+id,el,priority:id===observedNPC?100:mapView==="survey"&&reunionSurveyView?.key===destinationKey&&id===reunionSurveyView.id?98:id==="player"?95:id===selected?90:el.classList.contains("talking")?80:el.classList.contains("map-need-urgent")?78:el.classList.contains("map-need-food")||el.classList.contains("map-need-company")?72:el.classList.contains("adventure-trainer-cue")?74:el.classList.contains("meal-cue")?73:el.classList.contains("greeting")?70:id===selectedVisitor?75:el.classList.contains("invited")?65:el.classList.contains("cargo-loaded")?60:el.classList.contains("meal-restored")?58:40,...bounds(el)});
  const reserve=[$("questMarker"),$("visitorMapPin"),$("eventMapPin"),...Object.values(farmLabels),basketLabel,gardenLabel,mosaicLabel,flowerStandLabel,artLabel,boardMapPin,lightPuzzleMapPin,residentLampMapPin,fishMapPin,tideSurveyPin,...Object.values(benchPins),...Object.values(butterflyPins),...bookmarkLabels,...Object.values(gatherLabels),...Object.values(trailLabels)].filter(el=>!el.hidden).map(bounds);
  // The note sign must not cover the real sprites, their nameplates or the
  // HUD, even when the visitor and a resident stand on the same tile.
