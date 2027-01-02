@@ -423,6 +423,9 @@ body.game-shell.game-combat-active #gameHint{max-width:calc(100% - 265px)}
 @media(max-width:680px){
  body.game-shell #observerControls:not([hidden]){top:108px;width:calc(100vw - 14px)}
  body.game-shell #gamePlayerHUD:not([hidden]){top:44px;left:7px;width:min(205px,58%);padding:5px 6px;font-size:11px;gap:2px}
+ /* Noncombat action receipts (including a successful practice dodge)
+    must leave the persistent health/XP HUD readable at narrow widths. */
+ body.game-shell:not(.game-combat-active):not(.game-dodge-active) .mapframe>#notice{top:116px;max-width:calc(100% - 16px)}
  body.game-shell #gameQuestHUD,body.game-shell #gameCombatHUD:not([hidden]){top:109px}
  body.game-shell #gameCombatHUD:not([hidden]){width:min(168px,44%);max-height:calc(100% - 265px)}
  #combatStats .adventure-reward{white-space:normal;overflow-wrap:anywhere;font-size:10px}

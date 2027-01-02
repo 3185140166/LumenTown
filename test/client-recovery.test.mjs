@@ -762,6 +762,9 @@ test("short actual resident reunion fits a readable local map, long or occluded 
 test("local reunion nameplate gutter is visual-only and cannot persist across camera changes or world context",()=>{
  const client=readFileSync("src/client.js","utf8");assert.match(client,/if\(!VIEW_BUTTONS\[view\]\)return;\s*reunionSurveyView=null/);assert.match(client,/function clearDestinationFinder\(reset=false\)\{\s*reunionSurveyView=null/);assert.match(client,/v.key===destinationKey&&v.epoch===worldEpoch&&v.mode===worldMode&&v.pad>0/);
 });
+test("narrow noncombat action receipt reserves space for health and experience without changing combat notice",()=>{
+ const html=readFileSync("src/index.html","utf8");assert.match(html,/body\.game-shell:not\(\.game-combat-active\):not\(\.game-dodge-active\) \.mapframe>#notice\{top:116px;max-width:calc\(100% - 16px\)\}/);assert.match(html,/body\.game-shell\.game-combat-active \.mapframe>#notice\{bottom:135px/);
+});
 test("resident route endpoint is the actual last tile and never repaints unrelated views",()=>{
  const c=vm.createContext({});vm.runInContext(piece("function residentPreviewEndpoint(","function drawResidentPreviewEndpoint("),c);const end={x:7,y:7},plan={kind:"resident",x:10,y:7,path:[{x:6,y:7},end]};
  assert.equal(c.residentPreviewEndpoint(plan,false,"survey",false,1),end);assert.equal(c.residentPreviewEndpoint(plan,false,"follow",false,.65),end);
