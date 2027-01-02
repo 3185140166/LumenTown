@@ -2963,3 +2963,11 @@ test("safe workshop H dodge drill validates real legal two-tile displacement and
  act("practiceDodgeStart",now+4200);movePlayer(w,{x:41,y:9});assert.equal(V(now+4250).dodgeDrill.lastResult,"cancelled");assert.equal(V(now+4250).dodgeDrill.attempts,2);movePlayer(w,{x:40,y:9});act("practiceDodgeStart",now+4800);act("practiceDodgeSettle",now+12000);assert.equal(V(now+12000).dodgeDrill.lastResult,"expired");assert.equal(V(now+12000).dodgeDrill.attempts,2);
  assert.equal(adventureView(JSON.parse(JSON.stringify(w)),now+12000).practice.dodgeDrill.successes,1);const tomorrow=structuredClone(w);tomorrow.minute+=1440;assert.equal(adventureView(tomorrow,now+12000).practice.dodgeDrill.successes,0);assert.deepEqual(w.player.adventure,real);
 });
+
+ test("daily safe practice circuit uses actual personal records, level gate, real guard/dodge and daily reset",()=>{
+ const w=initialWorld(),before=structuredClone(w);let now=100000;const V=()=>adventureView(w,now).practice,act=(operation,data={})=>adventureAction(w,{operation,...data},now);
+ assert.equal(V().circuit.count,0);assert.equal(V().circuit.total,4);assert.equal(V().circuit.next.key,"J");assert.deepEqual(w,before);
+ movePlayer(w,{x:40,y:9});for(let i=0;i<3;i++){act("practiceStrike");now+=600}assert.equal(V().circuit.count,1);assert.equal(V().circuit.next.key,"K");assert.equal(V().circuit.next.locked,true);assert.equal(adventureView(w,now).xp,0);
+ now=defeat(w,"moss1",now);now=defeat(w,"moss2",now);movePlayer(w,{x:40,y:9});now+=600;const real=structuredClone(w.player.adventure),coins=w.player.coins;
+ act("practicePower");now+=600;assert.equal(V().circuit.count,2);assert.equal(V().circuit.next.key,"L");act("practiceStrike");now+=600;act("practiceDrillStart");now+=700;act("practiceGuard");now+=800;act("practiceDrillSettle");assert.equal(V().circuit.count,3);assert.equal(V().circuit.next.key,"H");act("practiceDodgeStart");now+=700;const d=act("practiceDodge",{direction:"away"});assert.equal(d.path.length,2);assert.ok(V().circuit.complete);assert.equal(V().circuit.count,4);assert.deepEqual(w.player.adventure,real);assert.equal(w.player.coins,coins);assert.equal(adventureView(JSON.parse(JSON.stringify(w)),now).practice.circuit.count,4);const snapshot=structuredClone(w);V();assert.deepEqual(w,snapshot);w.minute+=1440;assert.equal(V().circuit.count,0);assert.equal(w.player.coins,coins);
+ });

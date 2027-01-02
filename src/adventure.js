@@ -1093,12 +1093,23 @@ function adventurePracticeDodgeAction(w,s,op,data,now){
  if(d.stale){adventurePracticeDodgeCancel(w,"expired");return {receipt:"模拟闪避已过期 · 不计失败"}}
  w.player.adventurePracticeDodge={day:r.day,attempts:r.attempts+1,successes:r.successes,lastResult:"miss"};return {receipt:"模拟闪避未完成 · 真实生命不变",practiceDodgeEffect:{...r.origin,result:"miss",attempts:r.attempts+1}};
 }
+// Four daily practice milestones derived from the existing authoritative
+// personal records. No second counter, grant, model call or claimed reward.
+function adventurePracticeCircuitView(level,record,drill,dodge){
+ const steps=[{key:"J",name:"普攻命中",count:Math.max(0,record.hits-record.powerHits),goal:3,locked:false},{key:"K",name:"蓄力命中",count:record.powerHits,goal:1,locked:level<2},{key:"L",name:"成功守势",count:drill.guarded,goal:1,locked:level<2},{key:"H",name:"实际闪避",count:dodge.successes,goal:1,locked:level<2}].map(r=>({...r,done:!r.locked&&r.count>=r.goal}));
+ const count=steps.filter(r=>r.done).length,next=steps.find(r=>!r.done)||null;return {count,total:4,complete:count===4,steps,next};
+}
+function adventurePracticeApproachPath(w){
+ const p=w?.player,d=ADVENTURE_PRACTICE_DUMMY;if(!p||adventureZoneAt(p))return null;
+ if(adventureDistance(p,d)===0){const q=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})).find(q=>mapPassable(q.x,q.y)&&!adventureZoneAt(q));return q?[q]:null}
+ const path=mapLegalRadiusRoute(p,d,1),end=path?.at(-1)||p;return path&&adventureDistance(end,d)===1&&!adventureZoneAt(end)?path:null;
+}
 function adventurePracticeView(w,s=adventureState(w),now=Date.now()){
  if(!w?.player||!s)return null;const day=Math.floor(w.minute/1440),raw=w.player.adventurePractice,stats=adventureStats(s);
  const record=raw?.day===day&&Number.isSafeInteger(raw.hits)&&raw.hits>=1&&raw.hits<=9999&&Number.isSafeInteger(raw.powerHits)&&raw.powerHits>=0&&raw.powerHits<=raw.hits&&Number.isSafeInteger(raw.totalDamage)&&raw.totalDamage>=raw.hits&&raw.totalDamage<=9999999&&Number.isSafeInteger(raw.focus)&&raw.focus>=0&&raw.focus<=3&&Number.isSafeInteger(raw.lastAt)&&raw.lastAt>=0&&Number.isSafeInteger(raw.lastDamage)&&raw.lastDamage>0&&raw.lastDamage<=raw.totalDamage?raw:{day,hits:0,powerHits:0,totalDamage:0,focus:0,lastAt:null,lastDamage:0};
  const near=adventureNear(w.player,ADVENTURE_PRACTICE_DUMMY,1),safe=near&&!adventureZoneAt(w.player)&&!s.wildThreat&&!Object.values(s.enemies).some(r=>r.hp>0&&r.alert&&!r.returnMinute),cooldown=Number.isSafeInteger(record.lastAt)?Math.max(0,Math.min(ADVENTURE_ATTACK_MS,record.lastAt+ADVENTURE_ATTACK_MS-now)):0,normalDamage=Math.max(1,stats.attack-ADVENTURE_PRACTICE_DUMMY.defense),powerDamage=Math.max(1,stats.attack+Math.ceil(stats.attack*.6)-ADVENTURE_PRACTICE_DUMMY.defense),ready=safe&&cooldown===0&&record.hits<9999&&record.totalDamage+Math.max(normalDamage,powerDamage)<=9999999;
  const drill=adventurePracticeDrillView(w,s,now,safe,cooldown,record.focus,stats.level),dodgeDrill=adventurePracticeDodgeView(w,now,safe,stats.level,drill.active);if(dodgeDrill.active)drill.canStart=false;
- return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,drill,dodgeDrill,canStrike:ready&&!drill.active&&!dodgeDrill.active,canPower:ready&&!drill.active&&!dodgeDrill.active&&stats.level>=2&&record.focus===3};
+ return {dummy:ADVENTURE_PRACTICE_DUMMY,day,near,safe,cooldown,normalDamage,powerDamage,level:stats.level,hits:record.hits,powerHits:record.powerHits,totalDamage:record.totalDamage,focus:record.focus,lastAt:record.lastAt,lastDamage:record.lastDamage,drill,dodgeDrill,circuit:adventurePracticeCircuitView(stats.level,record,drill,dodgeDrill),canStrike:ready&&!drill.active&&!dodgeDrill.active,canPower:ready&&!drill.active&&!dodgeDrill.active&&stats.level>=2&&record.focus===3};
 }
 function adventurePracticeAction(w,s,op,now){
  if(!Number.isSafeInteger(now)||now<0)throw Error("练习时刻无效。");const v=adventurePracticeView(w,s,now),power=op==="practicePower";
