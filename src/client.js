@@ -1220,6 +1220,23 @@ function updateQuickDraftControls(candidate){
  if(!candidate)s.interrupted=true;
  h.hidden=!s.interrupted||!$("quickInput").value.trim();h.disabled=!!s.pending;
 }
+// The resident may genuinely leave during another player's public tick.
+// Recover through the normal current-position route preview, never chase,
+// move, or send a draft merely because the resident has moved.
+function quickReconnectPlan(w,id){
+ const n=w?.npcs?.find(a=>a.id===id);
+ if(!n||nearbyResidentView(w).some(a=>a.id===id))return null;
+ const v=destinationFinderPlan(w,"resident:"+id);
+ return v?.kind==="resident"&&v.path?.length?v:null;
+}
+function previewQuickReconnect(){
+ const s=quickSession;
+ if(!quickSessionCurrent(s)||s.pending||nearbyLocked()||keyPosition||!$("quickDialog").open)return false;
+ const v=quickReconnectPlan(W,s.npc);if(!v)return false;
+ if($("quickInput").value.trim())s.interrupted=true;
+ if(!closeQuickResident())return false;
+ destinationKey=v.key;destinationCacheWorld=null;updateDestinationHUD();setView("overview");revealMapForMove();return true;
+}
 function finishQuickResident({discard=false}={}){
  const s=quickSession,input=$("quickInput"),text=input.value;
  if(quickSessionCurrent(s)&&!s.pending&&!discard&&text.trim()&&(s.interrupted||!nearbyResidentView(W).some(n=>n.id===s.npc))){
@@ -1251,6 +1268,10 @@ function renderQuickResident(){
  updateQuickModeText(candidate,configured);
  $("quickSend").disabled=!can||mode==="ai"&&!configured&&!quickFreeQuestion($("quickInput").value);
  $("quickInput").readOnly=!can;$("quickProfile").disabled=!n||pending;$("quickClose").disabled=pending;updateQuickDraftControls(candidate);
+ const reconnect=$("quickReconnect"),route=!candidate&&n?quickReconnectPlan(W,n.id):null;
+ reconnect.hidden=!route;reconnect.disabled=!route||pending||nearbyLocked()||!!keyPosition;
+ if(route)reconnect.textContent="🧭 重新会合 · "+route.distance+" 格 · 预览路线";
+
  const log=$("quickLog"),markup=n?.chat?.length?n.chat.slice(-12).map(m=>'<div class="bubble '+(m.from==="player"?"player":"")+'"><small>'+esc(m.from==="player"?"你":n.name+(m.source==="ai"?" · AI":" · 规则"))+'</small>'+esc(m.text)+chatEvidenceHTML(m)+'</div>').join(""):'<div class="empty">向附近居民打个招呼吧。</div>';
  const empty=String(!n?.chat?.length);if(log.dataset.empty!==empty)log.dataset.empty=empty;
  if(log.renderedHTML!==markup){log.renderedHTML=markup;log.innerHTML=markup;log.scrollTop=log.scrollHeight}
@@ -1341,6 +1362,7 @@ $("quickPatrolRelay").onclick=fillQuickPatrolRelay;
 $("quickIslandChart").onclick=fillQuickIslandChart;
 $("quickRecall").onclick=()=>{const s=quickSession,b=$("quickRecall"),input=$("quickInput");if(!quickSessionCurrent(s)||b.hidden||b.disabled||input.value.trim())return;input.value="昨天过得怎么样？";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC));if(!matchMedia("(pointer: coarse)").matches)input.focus();};
 $("quickDiscard").onclick=()=>{if(!quickSessionCurrent(quickSession)||quickSession.pending)return;quickDrafts.delete(quickNPC);quickSession.interrupted=false;$("quickInput").value="";$("quickStatus").textContent="草稿已丢弃。";updateQuickDraftControls(nearbyResidentView(W).find(n=>n.id===quickNPC))};
+$("quickReconnect").onclick=previewQuickReconnect;
 $("quickProfile").onclick=()=>{const id=quickNPC;if(!W?.npcs.some(n=>n.id===id)||!closeQuickResident())return;if(selected!==id)draft="";selected=id;setTab("people")};
 $("quickBook").onclick=async()=>{
  const id=quickNPC,c=nearbyResidentView(W).find(n=>n.id===id);
@@ -4231,8 +4253,9 @@ function updateDestinationHUD(){
   }
  }
  if($("destinationRouteTitle").textContent!==title)$("destinationRouteTitle").textContent=title;if($("destinationRouteDetail").textContent!==detail)$("destinationRouteDetail").textContent=detail;
- $("destinationRouteGo").textContent=v?.kind==="meeting"?"前往等候点":"按预览步行";
- $("destinationRouteGo").disabled=!v?.path?.length||busy||playerTraveling()||!!heldKeys.size;
+ const arrivedResident=v?.kind==="resident"&&v.path?.length===0&&nearbyResidentView(W).some(n=>n.id===v.id);
+ $("destinationRouteGo").textContent=arrivedResident?"与 "+v.name+" 交谈":v?.kind==="meeting"?"前往等候点":"按预览步行";
+ $("destinationRouteGo").disabled=(!v?.path?.length&&!arrivedResident)||busy||playerTraveling()||!!heldKeys.size||!!keyPosition;
  meet.hidden=!(v?.kind==="meeting"||option);meet.disabled=busy||playerTraveling()||!!heldKeys.size;
  if(!meet.hidden)meet.textContent=v.kind==="meeting"?"返回当前居民位置":"提前去 "+option.placeName+" 等候";
 }
@@ -4252,7 +4275,11 @@ $("destinationFinder").addEventListener("toggle",updateDestinationFinder);$("des
 $("destinationRouteClear").onclick=()=>clearDestinationFinder();
 $("destinationRouteMeet").onclick=()=>{const v=currentDestinationPreview(),option=v?.kind==="resident"?residentMeetingOption(W,v.id):null;if(!v||busy||playerTraveling()||heldKeys.size)return;const key=v.kind==="meeting"?"resident:"+v.id:option?.key;if(!key)return;destinationKey=key;destinationCacheWorld=null;updateDestinationHUD();setView("overview");};
 
-$("destinationRouteGo").onclick=()=>{const v=currentDestinationPreview(),p=v?.path?.at(-1);if(p&&!busy&&!playerTraveling()&&!heldKeys.size){setView("follow");act("move",p)}};
+$("destinationRouteGo").onclick=()=>{
+ const v=currentDestinationPreview();if(!v||busy||playerTraveling()||heldKeys.size||keyPosition)return;
+ if(v.kind==="resident"&&v.path?.length===0&&nearbyResidentView(W).some(n=>n.id===v.id)){setView("follow");openQuickResident(v.id);return}
+ const p=v.path?.at(-1);if(p){setView("follow");act("move",p)}
+};
 $("placeSelect").innerHTML=Object.entries(sites).map(([id,p])=>'<option value="'+esc(id)+'">'+esc(p.name)+'</option>').join("");
 $("bookmarkOpen").onclick=()=>{setTab("place");$("travelBookmarks")?.scrollIntoView({block:"start"})};
 $("placeDetail").onclick=()=>openPlaceGuide($("placeSelect").value);

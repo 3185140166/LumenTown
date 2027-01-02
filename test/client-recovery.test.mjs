@@ -752,6 +752,17 @@ test("interrupted nearby chat only restores the same resident draft in this worl
  h.open("post");h.get("quickInput").value="不跨世界";h.setCandidates([]);h.events.cancel({preventDefault(){}});assert.equal(h.get("quickDialog").open,false);
  h.context.clearQuickDrafts();h.context.worldEpoch++;h.context.worldMode="private";h.setCandidates([{id:"post"}]);h.open("post");assert.equal(h.get("quickInput").value,"");assert.equal(h.calls.length,0);
 });
+test("interrupted resident chat previews only the latest legal reunion route and preserves an unsent resident-specific draft",()=>{
+ const h=quickChatHarness(),c=h.context,previews=[];let route=null;
+ Object.assign(c,{keyPosition:null,destinationKey:null,destinationCacheWorld:null,destinationFinderPlan:(w,key)=>route?.key===key?route:null,updateDestinationHUD:()=>previews.push(c.destinationKey),setView:v=>previews.push(v),revealMapForMove:()=>previews.push("map")});
+ assert.ok(h.open("post"));h.get("quickInput").value="原草稿";
+ assert.equal(c.previewQuickReconnect(),false);h.setCandidates([{id:"hui"}]);
+ route={key:"resident:post",kind:"resident",path:[],distance:0};assert.equal(c.previewQuickReconnect(),false);
+ route={key:"resident:post",kind:"resident",path:[{x:1,y:2}],distance:1};c.keyPosition={x:1,y:1};assert.equal(c.previewQuickReconnect(),false);c.keyPosition=null;
+ assert.equal(c.previewQuickReconnect(),true);assert.deepEqual(previews,["resident:post","overview","map"]);assert.equal(h.get("quickDialog").open,false);assert.equal(h.calls.length,0);
+ h.open("hui");assert.equal(h.get("quickInput").value,"");h.close();h.setCandidates([{id:"post"}]);h.open("post");assert.equal(h.get("quickInput").value,"原草稿");assert.equal(h.calls.length,0);
+ c.worldEpoch++;assert.equal(c.previewQuickReconnect(),false);
+});
 test("nearby chat prevents close and duplicate send while pending, clears confirmed receipt, preserves failure and Escape draft",async()=>{
  const h=quickChatHarness();h.open("post");h.get("quickInput").value="你好";h.setResult(null);
  const p=h.send();assert.equal(h.calls.length,1);assert.equal(h.close(),false);h.events.cancel({preventDefault(){}});assert.equal(h.get("quickDialog").open,true);await h.send();assert.equal(h.calls.length,1);
