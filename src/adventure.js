@@ -49,10 +49,16 @@ function adventureTideDirection(m,hp,aim){
  if(m?.id!=="tidePhantom"||!Number.isSafeInteger(hp)||hp<=0||hp*2>m.hp||!aim)return null;
  return Object.keys(ADVENTURE_DODGE_DIRECTIONS).find(d=>{const q=adventureTideLineCells(m,d)[0];return q?.x===aim.x&&q?.y===aim.y})||null;
 }
-function adventureThreatAttackLabel(m,t){return adventureTideLine(m,t)?"潮光直刺":t?.cross&&m.id==="moonKeeper"?"月潮十字浪":t?.fury&&m.kind==="skyWarden"?ADVENTURE_WARDEN_FURY.attack:adventureRuneCaster(m)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[m.kind].attack}
+// At half health the Colossus can commit a pressure ring at its actual
+// legal two-step perimeter. Adjacent engagements still use the full wave.
+function adventureOuterRing(m,t){return m?.id==="starColossus"&&t?.id===m.id&&t.phase==="windup"&&t.outerRing===true}
+function adventureOuterRingIntent(m,hp,aim){
+ return m?.id==="starColossus"&&Number.isSafeInteger(hp)&&hp>0&&hp*2<=m.hp&&!!aim&&adventureThreatTiles(m,{id:m.id,phase:"windup",outerRing:true}).some(q=>q.x===aim.x&&q.y===aim.y);
+}
+function adventureThreatAttackLabel(m,t){return adventureOuterRing(m,t)?"星汐外环":adventureTideLine(m,t)?"潮光直刺":t?.cross&&m.id==="moonKeeper"?"月潮十字浪":t?.fury&&m.kind==="skyWarden"?ADVENTURE_WARDEN_FURY.attack:adventureRuneCaster(m)?ADVENTURE_RUNE_RHYTHM.attack:ADVENTURE_RHYTHMS[m.kind].attack}
 function adventureCreateThreat(m,phase,now,hp=m.currentHP,aim=null){
- const fury=adventureWardenFury(m,hp),cross=phase==="windup"&&adventureMoonCross(m,hp),line=phase==="windup"?adventureTideDirection(m,hp,aim):null;
- return {id:m.id,phase,lastAt:now,nextAt:now+(line?TIDE_LINE_WINDUP:cross?MOON_CROSS_WINDUP:adventureRhythm(m,hp)[phase]),...(line?{line}:{}),...(fury?{fury:true}:{}),...(cross?{cross:true}:{}),...(adventureRuneCaster(m)&&phase==="windup"&&aim?{aimX:aim.x,aimY:aim.y}:{})};
+ const fury=adventureWardenFury(m,hp),cross=phase==="windup"&&adventureMoonCross(m,hp),line=phase==="windup"?adventureTideDirection(m,hp,aim):null,outerRing=phase==="windup"&&adventureOuterRingIntent(m,hp,aim);
+ return {id:m.id,phase,lastAt:now,nextAt:now+(line?TIDE_LINE_WINDUP:cross?MOON_CROSS_WINDUP:adventureRhythm(m,hp)[phase]),...(line?{line}:{}),...(outerRing?{outerRing:true}:{}),...(fury?{fury:true}:{}),...(cross?{cross:true}:{}),...(adventureRuneCaster(m)&&phase==="windup"&&aim?{aimX:aim.x,aimY:aim.y}:{})};
 }
 function adventureGuardWindow(t,id,now){
  return !!t&&t.id===id&&t.phase==="windup"&&!Number.isSafeInteger(t.guardAt)&&Number.isFinite(now)&&now>=t.lastAt&&now<t.nextAt&&t.nextAt-now<=ADVENTURE_GUARD_WINDOW_MS;
@@ -333,11 +339,11 @@ function adventureLeash(m,player,pos=m){
 }
 function adventureThreatRecord(r,rawEnemy=null){
  if(!r||!Object.hasOwn(ADVENTURE_MONSTERS,r.id)||!["approach","windup","recover"].includes(r.phase)||!Number.isSafeInteger(r.lastAt)||r.lastAt<0||!Number.isSafeInteger(r.nextAt)||r.nextAt<r.lastAt)return null;
- const m=ADVENTURE_MONSTERS[r.id],fury=r.fury===true,cross=r.cross===true,rune=adventureRuneCaster(m)&&r.phase==="windup",line=adventureTideLine(m,r),fox=r.foxRetreat===true,durations=r.foxRetreat!==undefined?(fox&&m.id==="fox2"&&r.phase==="approach"&&!fury&&!cross&&r.line===undefined&&Number.isSafeInteger(rawEnemy?.hp)&&rawEnemy.hp>0&&rawEnemy.hp*2<=m.hp&&adventureTerritory(m,{x:rawEnemy.x,y:rawEnemy.y})?[FOX_RETREAT_MS]:[]):r.line!==undefined?(line&&!cross&&!fury&&rawEnemy?.hp>0&&rawEnemy.hp*2<=m.hp&&adventureTideLineCells({...m,...adventureSavedPosition(m,rawEnemy)},r.line).length?[TIDE_LINE_WINDUP]:[]):cross?(r.phase==="windup"&&!fury&&adventureMoonCross(m,rawEnemy?.hp)?[MOON_CROSS_WINDUP]:[]):fury&&m.kind==="skyWarden"?[ADVENTURE_WARDEN_FURY[r.phase]]:fury?[]:adventureRuneCaster(m)?[ADVENTURE_RUNE_RHYTHM[r.phase],...(!rune?[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]]:[])]:[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]];
+ const m=ADVENTURE_MONSTERS[r.id],fury=r.fury===true,cross=r.cross===true,rune=adventureRuneCaster(m)&&r.phase==="windup",line=adventureTideLine(m,r),fox=r.foxRetreat===true,outerRing=adventureOuterRing(m,r),durations=r.outerRing!==undefined?(outerRing&&!fury&&!cross&&r.line===undefined&&r.foxRetreat===undefined&&Number.isSafeInteger(rawEnemy?.hp)&&rawEnemy.hp>0&&rawEnemy.hp*2<=m.hp&&adventureTerritory(m,{x:rawEnemy.x,y:rawEnemy.y})&&adventureThreatTiles({...m,...adventureSavedPosition(m,rawEnemy)},r).length?[ADVENTURE_RHYTHMS.starColossus.windup]:[]):r.foxRetreat!==undefined?(fox&&m.id==="fox2"&&r.phase==="approach"&&!fury&&!cross&&r.line===undefined&&Number.isSafeInteger(rawEnemy?.hp)&&rawEnemy.hp>0&&rawEnemy.hp*2<=m.hp&&adventureTerritory(m,{x:rawEnemy.x,y:rawEnemy.y})?[FOX_RETREAT_MS]:[]):r.line!==undefined?(line&&!cross&&!fury&&rawEnemy?.hp>0&&rawEnemy.hp*2<=m.hp&&adventureTideLineCells({...m,...adventureSavedPosition(m,rawEnemy)},r.line).length?[TIDE_LINE_WINDUP]:[]):cross?(r.phase==="windup"&&!fury&&adventureMoonCross(m,rawEnemy?.hp)?[MOON_CROSS_WINDUP]:[]):fury&&m.kind==="skyWarden"?[ADVENTURE_WARDEN_FURY[r.phase]]:fury?[]:adventureRuneCaster(m)?[ADVENTURE_RUNE_RHYTHM[r.phase],...(!rune?[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]]:[])]:[ADVENTURE_LEGACY_RHYTHM[r.phase],ADVENTURE_RHYTHMS[m.kind][r.phase]];
  if(rune&&(!Number.isSafeInteger(r.aimX)||!Number.isSafeInteger(r.aimY)||!rawEnemy||!adventureThreatInRange({x:r.aimX,y:r.aimY},m,adventureSavedPosition(m,rawEnemy))))return null;
  if(!durations.includes(r.nextAt-r.lastAt))return null;
  const guarded=r.phase==="windup"&&Number.isSafeInteger(r.guardAt)&&r.guardAt>=r.lastAt&&r.guardAt<r.nextAt&&r.nextAt-r.guardAt<=ADVENTURE_GUARD_WINDOW_MS;
- return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt,...(fury?{fury:true}:{}),...(cross?{cross:true}:{}),...(line?{line:r.line}:{}),...(fox?{foxRetreat:true}:{}),...(guarded?{guardAt:r.guardAt}:{}),...(rune?{aimX:r.aimX,aimY:r.aimY}:{}),...(r.counterReady===true&&m.id==="ruinSentinel"&&r.phase==="recover"&&r.nextAt-r.lastAt===ADVENTURE_RHYTHMS.ruinSentinel.recover?{counterReady:true}:{})};
+ return {id:r.id,phase:r.phase,lastAt:r.lastAt,nextAt:r.nextAt,...(fury?{fury:true}:{}),...(cross?{cross:true}:{}),...(line?{line:r.line}:{}),...(outerRing?{outerRing:true}:{}),...(fox?{foxRetreat:true}:{}),...(guarded?{guardAt:r.guardAt}:{}),...(rune?{aimX:r.aimX,aimY:r.aimY}:{}),...(r.counterReady===true&&m.id==="ruinSentinel"&&r.phase==="recover"&&r.nextAt-r.lastAt===ADVENTURE_RHYTHMS.ruinSentinel.recover?{counterReady:true}:{})};
 }
 // An accepted movement path can advance an alerted or previously struck creature.
 // Process each actual step, not just a distant clicked destination. Walking
@@ -356,7 +362,7 @@ function adventureAdvanceMovement(w,path,{quick=false}={}){
    const pos=adventureSavedPosition(m,r);
    if(!adventureLeash(m,player,pos)){r=adventureReturnRecord(m,r,w.minute);disengaged.push(m.id);break}
    if(s.wildThreat?.id===m.id&&s.wildThreat.foxRetreat===true){r={...r,chasing:false};continue;}
-   if((adventureRuneCaster(m)||s.wildThreat?.cross===true||adventureTideLine(m,s.wildThreat))&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"){
+   if((adventureRuneCaster(m)||s.wildThreat?.cross===true||adventureOuterRing(m,s.wildThreat)||adventureTideLine(m,s.wildThreat))&&s.wildThreat?.id===m.id&&s.wildThreat.phase==="windup"){
     if(!adventureThreatHits(player,m,pos,s.wildThreat))delete s.wildThreat.guardAt;
     r={...r,chasing:false};continue;
    }
@@ -998,7 +1004,7 @@ function adventureThreatInRange(player,m,position=m){
  return adventureThreatRadius(m)===1?adventureNear(player,position):!!player&&adventureThreatTiles({...m,x:position.x,y:position.y}).some(p=>p.x===player.x&&p.y===player.y);
 }
 function adventureThreatHits(player,m,position,t){
- if(adventureTideLine(m,t)||adventureRuneCaster(m)||m?.id==="moonKeeper"&&t?.id===m.id&&t.phase==="windup"&&t.cross===true)return !!player&&adventureThreatTiles({...m,x:position.x,y:position.y},t).some(p=>p.x===player.x&&p.y===player.y);
+ if(adventureOuterRing(m,t)||adventureTideLine(m,t)||adventureRuneCaster(m)||m?.id==="moonKeeper"&&t?.id===m.id&&t.phase==="windup"&&t.cross===true)return !!player&&adventureThreatTiles({...m,x:position.x,y:position.y},t).some(p=>p.x===player.x&&p.y===player.y);
  return adventureThreatInRange(player,m,position);
 }
 // The exact marked area uses a tiny legal breadth-first walk inside the
@@ -1011,7 +1017,7 @@ function adventureThreatTiles(m,t=null){
  if(rune&&(t?.id!==m.id||t.phase!=="windup"||!Number.isSafeInteger(center.x)||!Number.isSafeInteger(center.y)||!adventureThreatInRange(center,m)))return [];
  const q=[{x:center.x,y:center.y,d:0}],seen=new Set([center.x+","+center.y]);
  for(let i=0;i<q.length;i++){const a=q[i];if(a.d>=radius)continue;for(const [dx,dy] of ADVENTURE_NEIGHBORS){const p={x:a.x+dx,y:a.y+dy,d:a.d+1},k=p.x+","+p.y;if(!seen.has(k)&&(!cross||p.x===center.x||p.y===center.y)&&adventureInside(z,p)&&mapPassable(p.x,p.y)){seen.add(k);q.push(p)}}}
- return q.map(({x,y})=>({x,y}));
+ return q.filter(p=>!adventureOuterRing(m,t)||p.d===2).map(({x,y})=>({x,y}));
 }
 function adventureZoneAt(p){
  return p&&Object.values(ADVENTURE_ZONES).find(z=>p.x>=z.minX&&p.x<=z.maxX&&p.y>=z.minY&&p.y<=z.maxY)||null;
@@ -1164,7 +1170,7 @@ function adventurePulse(w,s,v,now){
  const commit=(receipt="",extra={})=>{p.adventure=s;return {receipt,...(movement.disengaged.length||Object.keys(movement.routes).length?{adventureMovement:movement}:{}),...extra}};
  if(!m)return prior?commit():{skipped:"无主动威胁"};
  const base=ADVENTURE_MONSTERS[m.id],active=s.wildThreat?.id===m.id?s.wildThreat:null,canStart=adventureThreatInRange(p,m),wide=adventureCommittedThreat(m,active),near=active?.phase==="windup"?adventureThreatHits(p,m,m,active):canStart;
- const set=(phase,point=m)=>{s.wildThreat=adventureCreateThreat(m.id==="tidePhantom"?{...m,x:point.x,y:point.y}:m,phase,now,m.currentHP,p);s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
+ const set=(phase,point=m)=>{s.wildThreat=adventureCreateThreat(["tidePhantom","starColossus"].includes(m.id)?{...m,x:point.x,y:point.y}:m,phase,now,m.currentHP,p);s.enemies[m.id]={hp:m.currentHP,x:point.x,y:point.y,chasing:phase==="approach",alert:true}};
  // No retroactive damage: first pulse, stale/offline gap, or clock change
  // always starts a fresh readable windup/approach.
  if(!active||now<active.lastAt||now-active.lastAt>ADVENTURE_PULSE_GAP_MS){set(canStart?"windup":"approach");return commit((alternate?"轮攻换手 · ":"")+m.name+"注意到了你 · "+(canStart?"即将攻击，移动可躲避":"正在靠近"))}

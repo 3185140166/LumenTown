@@ -303,4 +303,4 @@ export {portableRationShareCandidate,portableRationHeardReply,recordPortableRati
 
 export {patrolNoticeReadProof,patrolNoticeHeardRecords,patrolNoticeShareCandidate,recordPatrolNoticeShare,patrolNoticeShareView,patrolReportIntent};
 
-export {adventureTideLine};
+export {adventureTideLine,adventureOuterRing};
