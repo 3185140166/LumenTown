@@ -9,7 +9,7 @@ const adventureMapLabels=new Map(),adventureZoneLabels=new Map();let starCampLab
 const ruinsSurveyLabels=new Map();let ruinsSurveyMapWorld=null,ruinsSurveyMapView=null,ruinsSurveyMapTrial=null;
 let adventureMapWorld=null,adventureMapView=null,adventureMoveReceipt=null,adventureContactFrame=null;
 const adventureMotion=new Map();
-let adventureWarningClock=null,adventureFastPulseStamp=null;
+let adventureWarningClock=null,adventureFastPulseStamp=null,adventurePrimaryRefresh=null;
 // Estimate display time from the server sample when this exact world arrived.
 // Never use a potentially skewed local wall clock for an enemy telegraph.
 function adventureClockSample(j,receivedAt,epoch,mode){
@@ -782,7 +782,7 @@ function adventureDodgeCue(w,v,now,manual=false){
 function updateAdventureHUD(){
  const header=$("adventureOpen"),hud=$("gameCombatHUD"),panel=$("gameAdventurePanel");if(!header||!hud||!panel)return;
  const now=adventureControlNow(),shell=gameShellActive(),v=W?adventureView(W,now):null,controls=$("gameCombatControls");adventurePlayerHUD(shell?v:null,now);
- if(!shell||!v){header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active","game-field-meal-active");return}
+ if(!shell||!v){cancelAdventurePrimaryRefresh();header.hidden=true;delete header.dataset.healthRisk;hud.hidden=true;if(controls)controls.hidden=true;closeAdventurePanel();document.body.classList.remove("game-combat-active","game-dodge-active","game-field-meal-active");return}
  header.hidden=false;const risk=adventureHealthRisk(v,now);header.dataset.healthRisk=risk.severity;const certified=v.expeditionView?.complete>=3,levelLabel="Lv."+v.level+(certified?" ✦":""),hpLabel="♥"+v.hp+"/"+v.maxHP;
  if($("adventureHeaderLevel").textContent!==levelLabel)$("adventureHeaderLevel").textContent=levelLabel;
  if($("adventureHeaderHP").textContent!==hpLabel)$("adventureHeaderHP").textContent=hpLabel;
@@ -842,7 +842,9 @@ function updateAdventureHUD(){
  primary.title=defeatedLock?"已击败：松开后重新按 J / Space 或点击恢复自由挥剑；实际相邻才命中":"J / Space / 点击：按住连续挥剑，松开停止；冷却末0.3秒可缓冲一次短按；实际相邻才命中";
  const attackRemaining=Math.max(v.cooldown,practice?.cooldown||0,adventureSwingRemaining(adventureFreeSwing,c,performance.now())),attackMeter=adventureRecoveryMeter(attackRemaining,ADVENTURE_ATTACK_MS);
  updateAdventureRecoveryMeter(primary,attackMeter);
- buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?"⚔ 冷却 "+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":practice?"⚔ 练习 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS||!!practice?.drill?.active||!!practice?.dodgeDrill?.active,e=>{if(e.detail===0)adventureButtonAttackTap()});
+ const primaryUnavailable=actionLocked||attackRemaining>ADVENTURE_TAP_BUFFER_MS||!!practice?.drill?.active||!!practice?.dodgeDrill?.active;
+ buttonState("combatPrimary",queuedAttack?"⚔ 已缓冲 · J":attackMeter?(primaryUnavailable?"⚔ 冷却 ":"⚔ 可预按 ")+attackMeter.seconds+"s · J":defeatedLock?"⚔ 继续 · J":practice?"⚔ 练习 · J":ready?"⚔ 普攻 · J":"⚔ 挥剑 · J",primaryUnavailable,e=>{if(e.detail===0)adventureButtonAttackTap()});
+ scheduleAdventurePrimaryRefresh(c,attackRemaining,visible);
  buttonState("combatPotion","药 ×"+v.potions+" · P",actionLocked||!potionReady,()=>adventureRequestPotion());
  fieldMeal.title=quickMeal?"食用1份 "+quickMeal.name+"，恢复 "+quickMeal.gain+" HP · R（不消耗药水）":"只在野区脱战、生命未满时食用";
  fieldMeal.setAttribute("aria-label",fieldMeal.title);
@@ -996,6 +998,25 @@ function adventureRecoveryMeter(remaining,duration){
 function updateAdventureRecoveryMeter(button,meter){
  if(!meter){delete button.dataset.recovery;button.style.removeProperty("--recovery-progress");return}
  button.dataset.recovery="true";button.style.setProperty("--recovery-progress",meter.progress+"%");
+}
+// The HUD's ordinary 180ms interval is deliberately coarse. Refresh only
+// the two recovery boundaries that change the attack button's meaning,
+// re-reading current state rather than predicting damage or eligibility.
+function cancelAdventurePrimaryRefresh(){
+ if(adventurePrimaryRefresh){clearTimeout(adventurePrimaryRefresh.timer);adventurePrimaryRefresh=null}
+}
+function scheduleAdventurePrimaryRefresh(c,remaining,visible){
+ if(!visible||document.hidden||!W||!Number.isFinite(remaining)||remaining<=0){cancelAdventurePrimaryRefresh();return}
+ const delay=Math.max(1,Math.ceil(remaining>ADVENTURE_TAP_BUFFER_MS?remaining-ADVENTURE_TAP_BUFFER_MS:remaining)),now=performance.now(),due=now+delay;
+ if(adventurePrimaryRefresh&&adventureContextCurrent(adventurePrimaryRefresh)&&adventurePrimaryRefresh.world===W&&Math.abs(adventurePrimaryRefresh.due-due)<=4)return;
+ cancelAdventurePrimaryRefresh();
+ const pending={epoch:c.epoch,mode:c.mode,world:W,due,timer:null};adventurePrimaryRefresh=pending;
+ pending.timer=setTimeout(()=>{
+  if(adventurePrimaryRefresh!==pending)return;
+  adventurePrimaryRefresh=null;
+  if(!adventureContextCurrent(pending)||pending.world!==W||document.hidden||!gameShellActive()||$("gameCombatControls")?.hidden||adventurePanelOpen||gameDrawer||mapView!=="follow"||$("quickDialog")?.open||$("newDialog")?.open||gameFarmContext||gameFishContext||gameCookContext)return;
+  updateAdventureHUD();
+ },delay);
 }
 async function executeAdventureFreeStrike(c,v,lock){
  // A target selected while a pulse or movement request was in flight

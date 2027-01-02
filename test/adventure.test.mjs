@@ -1255,6 +1255,19 @@ test("one short attack tap buffers through recovery; expiry, focus, world and me
  c.document.activeElement=map;c.handleAdventureKey("j",event("j"));c.gameDrawer="menu";c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);
  c.gameDrawer=null;c.handleAdventureKey("j",event("j"));c.worldEpoch=2;c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);assert.equal(calls.length,1);
 });
+test("attack HUD schedules only actual buffer and recovery boundary refreshes, cancels stale world and hidden UI",()=>{
+ const source=readFileSync("src/adventure-client.js","utf8"),timers=new Map(),refresh=[],controls={hidden:false},dialog={open:false};let next=0;
+ const c=vm.createContext({W:{},worldEpoch:1,worldMode:"private",ADVENTURE_TAP_BUFFER_MS:300,adventurePrimaryRefresh:null,document:{hidden:false},gameShellActive:()=>true,adventurePanelOpen:false,gameDrawer:null,mapView:"follow",gameFarmContext:null,gameFishContext:null,gameCookContext:null,$:id=>id==="gameCombatControls"?controls:dialog,performance:{now:()=>c.now},now:1000,adventureContextCurrent:x=>x.epoch===c.worldEpoch&&x.mode===c.worldMode,setTimeout:(f,ms)=>{timers.set(++next,{f,at:c.now+ms});return next},clearTimeout:id=>timers.delete(id),updateAdventureHUD:()=>refresh.push(c.now)});
+ vm.runInContext(source.slice(source.indexOf("function cancelAdventurePrimaryRefresh("),source.indexOf("async function executeAdventureFreeStrike(")),c);
+ const ctx=()=>({epoch:c.worldEpoch,mode:c.worldMode}),schedule=(remaining,visible=true)=>c.scheduleAdventurePrimaryRefresh(ctx(),remaining,visible),fire=()=>{const [id,t]=[...timers][0];timers.delete(id);c.now=t.at;t.f()};
+ schedule(550);assert.equal(timers.size,1);assert.equal([...timers.values()][0].at,1250);
+ c.now=1100;schedule(450);assert.equal(timers.size,1);assert.equal(next,1);fire();assert.deepEqual(refresh,[1250]);
+ schedule(300);assert.equal([...timers.values()][0].at,1550);fire();assert.deepEqual(refresh,[1250,1550]);schedule(0);assert.equal(timers.size,0);
+ schedule(200);const stale=[...timers.values()][0].f;c.worldEpoch++;schedule(200);stale();assert.equal(timers.size,1);assert.equal(refresh.length,2);c.W={};fire();assert.equal(refresh.length,2);
+ schedule(200);controls.hidden=true;fire();assert.equal(refresh.length,2);controls.hidden=false;
+ schedule(200);c.gameDrawer="menu";fire();assert.equal(refresh.length,2);c.gameDrawer=null;
+ schedule(200);schedule(200,false);assert.equal(timers.size,0);c.document.hidden=true;schedule(200);assert.equal(timers.size,0);
+});
 test("last-300ms physical tap survives the first eligible delayed frame without shortening real cooldown",()=>{
  for(const kind of ["key","touch"]){
   const {c,calls,event}=combatPhysicalHarness();c.cooldownUntil=1300;c.adventureView=()=>({cooldown:Math.max(0,c.cooldownUntil-c.now)});

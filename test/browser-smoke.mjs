@@ -890,7 +890,13 @@ try{
   const second=await requestFromInput(p,'practiceStrike',()=>mobile?p.touchscreen.tap(box.x+box.width/2,box.y+box.height/2):p.keyboard.press('j'));
   const taps=await p.evaluate(()=>window.edgeRecord);assert.equal(taps.length,2,JSON.stringify(taps));assert.ok(taps[1].trusted&&taps[1].hits===1&&taps[1].remaining>0&&taps[1].remaining<=300,JSON.stringify(taps));console.log('PRACTICE BUFFER TRUSTED '+label+' '+JSON.stringify(taps[1]));
   assert.equal(second.adventurePracticeEffect.hits,2);assert.equal(second.world.player.coins,before.world.player.coins);assert.deepEqual(second.world.player.adventure,before.world.player.adventure);assert.equal(second.model.used,0);
-  await p.waitForTimeout(650);assert.equal((await state(c)).world.player.adventurePractice.hits,2);await p.screenshot({path:'browser-shots/'+label+'-practice-dummy-buffer-edge.png'});assert.deepEqual(errors,[]);await c.close();console.log('PASS actual '+label+' late-window buffered practice tap exactly once, no true combat changes');
+  // The same real second hit exposes both UI boundaries. Measure against
+  // the actual clock, never an assumed 550ms client delay.
+  await p.waitForFunction(()=>window.edgeRead().hits===2,null,{timeout:10000,polling:'raf'});
+  const hudTiming=await p.evaluate(()=>new Promise((resolve,reject)=>{const started=performance.now(),initial=window.edgeRead(),deadline=started+initial.remaining;let buffer=null,ready=null;
+   function sample(){const q=window.edgeRead(),b=$('combatPrimary'),now=performance.now();if(q.hits!==2)return reject(Error('unexpected extra practice hit'));if(buffer===null&&q.remaining<=300&&b.getAttribute('aria-disabled')==='false'&&b.textContent.includes('可预按'))buffer={remaining:q.remaining,delay:Math.max(0,now-(deadline-300))};if(q.remaining<=0&&b.dataset.recovery!=='true'&&b.getAttribute('aria-disabled')==='false'&&b.textContent.includes('练习')){ready={delay:Math.max(0,now-deadline),remaining:q.remaining};return resolve({initial:initial.remaining,buffer,ready})}if(now-started>2000)return reject(Error('recovery HUD stayed stale '+JSON.stringify({q,text:b.textContent,buffer})));requestAnimationFrame(sample)}sample()}));
+  assert.ok(hudTiming.initial>300&&hudTiming.buffer&&hudTiming.buffer.delay<=130&&hudTiming.ready.delay<=130,JSON.stringify(hudTiming));console.log('PASS exact attack HUD recovery boundaries '+label+' '+JSON.stringify(hudTiming));
+  await p.waitForTimeout(150);assert.equal((await state(c)).world.player.adventurePractice.hits,2);await p.screenshot({path:'browser-shots/'+label+'-practice-dummy-buffer-edge.png'});assert.deepEqual(errors,[]);await c.close();console.log('PASS actual '+label+' late-window buffered practice tap exactly once, no true combat changes');
  }
  // A fresh resident greeting should not waste 235px before any message exists.
  for(const mobile of [false,true]){
