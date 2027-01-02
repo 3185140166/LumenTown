@@ -1242,16 +1242,23 @@ function cancelAdventureKeyboard(){
 }
 // Keyboard, short touch/mouse presses and native assistive button clicks
 // share one bounded explicit tap slot. It never becomes an unlimited queue.
+// A tap already accepted in the final 300ms may land just before a render
+// frame crosses its deadline. Permit at most 48ms of frame scheduling grace
+// only near that deadline; the actual cooldown and action validations remain.
+function adventureTapExpiry(c,now){
+ const v=adventureView(W,adventureControlNow()),remaining=Math.max(v.cooldown||0,v.practice?.safe?v.practice.cooldown||0:0,adventureFreeSwing?adventureSwingRemaining(adventureFreeSwing,c,now):0);
+ return now+ADVENTURE_TAP_BUFFER_MS+(remaining>=ADVENTURE_TAP_BUFFER_MS-48&&remaining<=ADVENTURE_TAP_BUFFER_MS?48:0);
+}
 function adventureButtonAttackTap(pointerId=null){
  if($("gameCombatControls").hidden||!adventureKeyboardContext({target:$("combatPrimary")},"j"))return false;
- adventureKeyboardTap={epoch:worldEpoch,mode:worldMode,keyboardInput:true,buttonInput:true,key:"j",pointerId,lock:adventureSelected||null,facing:adventureSwingFacing(),expires:performance.now()+ADVENTURE_TAP_BUFFER_MS};
+ const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,buttonInput:true,key:"j",pointerId,lock:adventureSelected||null,facing:adventureSwingFacing()};c.expires=adventureTapExpiry(c,performance.now());adventureKeyboardTap=c;
  adventureKeyboardAttackTick();return true;
 }
 function adventureKeyAttackDown(key,e){
  if(!adventureKeyboardContext(e,key))return false;
  e.preventDefault();
  if(e.repeat||adventureKeyboardHeld.has(key))return true;
- const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,key,lock:adventureSelected||null,facing:adventureSwingFacing(),expires:performance.now()+ADVENTURE_TAP_BUFFER_MS};
+ const c={epoch:worldEpoch,mode:worldMode,keyboardInput:true,key,lock:adventureSelected||null,facing:adventureSwingFacing()};c.expires=adventureTapExpiry(c,performance.now());
  adventureKeyboardHeld.set(key,c);adventureKeyboardTap=c;adventureKeyboardAttackTick();
  return true;
 }

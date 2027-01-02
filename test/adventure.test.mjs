@@ -1255,6 +1255,16 @@ test("one short attack tap buffers through recovery; expiry, focus, world and me
  c.document.activeElement=map;c.handleAdventureKey("j",event("j"));c.gameDrawer="menu";c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);
  c.gameDrawer=null;c.handleAdventureKey("j",event("j"));c.worldEpoch=2;c.adventureKeyboardAttackTick();assert.equal(c.adventureKeyboardHeld.size,0);assert.equal(calls.length,1);
 });
+test("last-300ms physical tap survives the first eligible delayed frame without shortening real cooldown",()=>{
+ for(const kind of ["key","touch"]){
+  const {c,calls,event}=combatPhysicalHarness();c.cooldownUntil=1300;c.adventureView=()=>({cooldown:Math.max(0,c.cooldownUntil-c.now)});
+  const tap=()=>{if(kind==="key"){c.handleAdventureKey("j",event("j"));c.adventureKeyboardRelease(event("j"));}else assert.equal(c.adventureButtonAttackTap(),true);};
+  tap();assert.equal(c.adventureKeyboardTap.expires,1348);c.now=1298;c.adventureKeyboardAttackTick();assert.equal(calls.length,0);c.now=1316;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(calls[0].at,1316);assert.equal(calls[0].repeat,false);c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+  c.now=2000;c.cooldownUntil=2301;tap();assert.equal(c.adventureKeyboardTap.expires,2300);c.now=2316;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);assert.equal(c.adventureKeyboardTap,null);
+  c.now=3000;c.cooldownUntil=3300;tap();c.now=3349;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+  c.now=4000;c.cooldownUntil=4300;tap();c.worldEpoch++;c.now=4316;c.adventureKeyboardAttackTick();assert.equal(calls.length,1);
+ }
+});
 test("Shift+Tab and other modifier chords never spend dodge; release alone preserves direction and X clears only the actual lock",()=>{
  const {c,calls,event}=combatPhysicalHarness();
  const down=event("Shift");assert.equal(c.handleAdventureKey("shift",down),true);assert.equal(down.prevented,undefined);assert.equal(calls.length,0);

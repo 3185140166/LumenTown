@@ -1,5 +1,7 @@
 # LumenTown 迭代路线图
 
+**v7.6 攻击缓冲边界**：参考 [Godot 输入缓冲示例](https://github.com/drkitt/godot-input-buffer) 和 [Godot 输入帧累积文档](https://docs.godotengine.org/en/latest/classes/class_input.html)。v7.5.2 木桩实玩偶发普通攻击请求未发出；复现为1000ms短按、1300ms截止、1298ms仍冷却、首个可执行帧1316ms被丢弃。仅对实际处于最后300ms且接近截止边界的短按给予最多48ms帧宽限，保留单槽、原冷却、世界/锁定/菜单取消和服务端实判。确定性测试含300ms边界、301ms过早及过期与换档；双端实玩真正短按一次只命中一次，不新增实际收益。
+
 **v7.5.2 模型可用地标一致**：延续 [AI Town 输入校验与状态分层](https://github.com/a16z-infra/ai-town/blob/main/ARCHITECTURE.md)。原模型规划包含全部24地标，即使私人或公共世界尚未实际开放雨亭时，模型仍可能提议无效路线并回退。候选地名与现有引擎使用同一开放判定；未开放时23个、开放后24个，地图仍显示可开放提示，既有规则、盖章及资源不变。双世界模型替身验证实际开放隔离和旧存档。
 
 **v7.5.1 对话发送前额度提示**：参考 [Xbox 界面操作上下文](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/114)。v7.4 实际模型不可用的双端对话中，用户虽然知道部分事实问答免费，却不能在发送前确认当前输入是否属于此类。原状态行按草稿更新，区分确定免费、可能消耗1次及不可发送，保留真实距离；不增加额外卡片、不发送草稿、服务端仍校验。双端真实输入普通和事实问题并检验实际规则回复。
